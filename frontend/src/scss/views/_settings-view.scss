@@ -1,0 +1,89 @@
+.settings-view {
+    //The menu beside the content: a lit LCD, the active line inverted
+    .layout {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 30px 34px;
+    }
+
+    .menu {
+        flex: 1 1 220px;
+        margin: 5px;
+        padding: 8px;
+        border-radius: 6px;
+        background: var(--ov-lcd);
+        box-shadow: 0 0 0 5px var(--ov-silver-mid), 0 0 0 6px var(--ov-steel), 0 10px 20px #000, inset 0 0 26px var(--ov-lcd-glow);
+
+        button,
+        a {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            min-height: 44px;
+            padding: 0 12px;
+            border: 0;
+            background: none;
+            text-align: left;
+            text-decoration: none;
+            font-family: var(--ov-font-lcd);
+            font-size: 26px;
+            line-height: 1;
+            color: var(--ov-lcd-ink);
+
+            &.activated {
+                background: var(--ov-lcd-ink);
+                color: var(--ov-lcd-hi);
+            }
+        }
+
+        //How many changes wait in the section
+        .changes {
+            margin-left: auto;
+        }
+
+        hr {
+            height: 2px;
+            margin: 8px 0;
+            border: 0;
+            background: var(--ov-lcd-ink);
+        }
+    }
+
+    //The screen beside the menu: its section, or the users and logs pages, with 24px between the sheets
+    .content {
+        flex: 999 1 560px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+    }
+
+    .section {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+    }
+
+    //The second number of a pair, and the unit after a number
+    .unit {
+        font-size: 16px;
+        color: var(--ov-text-soft);
+    }
+
+    //What the setting is set to when it is not its default, and the way back
+    .default {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 10px;
+        margin: 0;
+        font-size: 15px;
+        color: var(--ov-lcd);
+
+        &.bad {
+            color: var(--ov-danger);
+        }
+    }
+}

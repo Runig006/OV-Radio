@@ -1,0 +1,43 @@
+// Button variants
+//
+// Easily pump out default styles, as well as :hover, :focus, :active,
+// and disabled options for all buttons
+
+// scss-docs-start btn-variant-mixin
+@mixin button-variant($colorName, $colorValue) {
+  .btn-#{$colorName} {
+    @include set-css-var('btn-bg', var(--#{$prefix}#{$colorName}));
+    @include set-css-var('btn-border-color', var(--#{$prefix}#{$colorName}));
+    @include set-css-var('btn-color', var(--#{$prefix}#{$colorName}-contrast));
+
+    @include set-css-var('btn-active-bg', var(--#{$prefix}#{$colorName}-variants-2));
+    @include set-css-var('btn-active-border-color', var(--#{$prefix}#{$colorName}-variants-2));
+    @include set-css-var('btn-active-color', var(--#{$prefix}#{$colorName}-variants-contrast-2));
+
+    @include set-css-var('btn-hover-bg', var(--#{$prefix}#{$colorName}-variants-3));
+    @include set-css-var('btn-hover-border-color', var(--#{$prefix}#{$colorName}-variants-3));
+    @include set-css-var('btn-hover-color', var(--#{$prefix}#{$colorName}-variants-contrast-3));
+
+    @include set-css-var('btn-disabled-bg', var(--#{$prefix}#{$colorName}-variants-saturation-5));
+    @include set-css-var('btn-disabled-border-color', var(--#{$prefix}#{$colorName}-variants-saturation-5));
+    @include set-css-var('btn-disabled-color', var(--#{$prefix}#{$colorName}-variants-contrast-saturation-5));
+  }
+
+  .btn-outline-#{$colorName} {
+    @include set-css-var('btn-bg', transparent);
+    @include set-css-var('btn-border-color', var(--#{$prefix}#{$colorName}));
+    @include set-css-var('btn-color', var(--#{$prefix}#{$colorName}));
+
+    @include set-css-var('btn-active-bg', var(--#{$prefix}#{$colorName}-variants-2));
+    @include set-css-var('btn-active-border-color', var(--#{$prefix}#{$colorName}-variants-2));
+    @include set-css-var('btn-active-color', var(--#{$prefix}#{$colorName}-variants-contrast-2));
+
+    @include set-css-var('btn-hover-bg', var(--#{$prefix}#{$colorName}-variants-3));
+    @include set-css-var('btn-hover-border-color', var(--#{$prefix}#{$colorName}-variants-3));
+    @include set-css-var('btn-hover-color', var(--#{$prefix}#{$colorName}-variants-contrast-3));
+
+    @include set-css-var('btn-disabled-bg', var(--#{$prefix}#{$colorName}-variants-saturation-5));
+    @include set-css-var('btn-disabled-border-color', var(--#{$prefix}#{$colorName}-variants-saturation-5));
+    @include set-css-var('btn-disabled-color', var(--#{$prefix}#{$colorName}-variants-contrast-saturation-5));
+  }
+}

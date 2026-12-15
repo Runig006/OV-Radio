@@ -1,0 +1,38 @@
+{
+    "edit": "Editar",
+    "mergeWith": "Fusionar con…",
+    "editTitle": "Editar «{name}»",
+    "mergeTitle": "Fusionar «{name}» con…",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "songs": "Ninguna canción | {count} canción | {count} canciones",
+    "fields": {
+        "name": "Nombre",
+        "mbid": "MusicBrainz ID",
+        "mbidHint": "Opcional: el ID de MusicBrainz de este artista.",
+        "year": "Año",
+        "yearHint": "Vacío: sin año.",
+        "artist": "Artista",
+        "aliases": "Alias",
+        "aliasesHint": "Otros nombres con los que aparece en las etiquetas. Escribe uno y pulsa Intro."
+    },
+    "picture": {
+        "none": "Sin imagen",
+        "changePhoto": "Cambiar foto",
+        "changeCover": "Cambiar carátula"
+    },
+    "errors": {
+        "too_large": "La imagen pasa de 15 MB",
+        "not_image": "Eso no es una imagen",
+        "invalid": "No vale",
+        "taken": "Ya hay uno con ese nombre",
+        "not_found": "Ya no existe"
+    },
+    "merge": {
+        "search": "Buscar para fusionar",
+        "nothing": "No hay nada que fusionar con eso",
+        "whoStays": "¿Cuál se queda?",
+        "text": "«{gone}» desaparece y no tiene canciones que pasar a «{kept}». | «{gone}» desaparece y su canción pasa a «{kept}». | «{gone}» desaparece y sus {count} canciones pasan a «{kept}».",
+        "submit": "Fusionar"
+    }
+}

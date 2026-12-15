@@ -1,0 +1,459 @@
+import asyncio
+import hashlib
+import logging
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+import ov_radio.models  # noqa: F401  (imports every model so the metadata is complete)
+from ov_radio.config import get_settings
+from ov_radio.database import enable_sqlite_foreign_keys
+from ov_radio.fileservices.file_service import FileService
+from ov_radio.fileservices.local_backend import LocalBackend
+from ov_radio.fileservices.staging_files_backend import StagingFilesBackend
+from ov_radio.models.album import Album
+from ov_radio.models.album_song import AlbumSong
+from ov_radio.models.artist import Artist
+from ov_radio.models.artist_song import ArtistSong
+from ov_radio.models.base import Base
+from ov_radio.models.song import FileStatus, Song
+from ov_radio.services.crud.song_service import SongService
+from ov_radio.workers.change_queue import ChangeQueue
+from ov_radio.workers.change_tracker import TrackedSession
+from ov_radio.workers.file_placement_worker import FilePlacementWorker
+
+WORKER_LOGGER = "ov_radio.workers.file_placement_worker"
+CONTENT = b"0123456789" * 100
+
+# Seconds a lock test may wait before it fails instead of hanging, and how long it lets a blocked save try
+LOCK_TIMEOUT = 20
+BLOCKED_WAIT = 0.5
+
+# Environment kept to restore it after the module
+saved_storage_urls: str | None = None
+
+
+def setUpModule() -> None:
+    # Model validation reads the storage names from the settings: "local" and "temp" are known here
+    global saved_storage_urls
+    saved_storage_urls = os.environ.get("OV_RADIO_STORAGE_URLS")
+    os.environ["OV_RADIO_STORAGE_URLS"] = '{"local": "file:///unused"}'
+    get_settings.cache_clear()
+
+
+def tearDownModule() -> None:
+    # Restore the environment and the settings cache
+    if saved_storage_urls is None:
+        os.environ.pop("OV_RADIO_STORAGE_URLS", None)
+    else:
+        os.environ["OV_RADIO_STORAGE_URLS"] = saved_storage_urls
+    get_settings.cache_clear()
+
+
+async def list_keys(backend: LocalBackend | StagingFilesBackend, prefix: str) -> list[str]:
+    # Keys listed under prefix
+    keys: list[str] = []
+    async for key in backend.iter_files(prefix):
+        keys.append(key)
+    return keys
+
+
+class TestRefValidation(unittest.TestCase):
+    # Models accept only full refs of known storages
+
+    def test_song_file_unknown_storage(self) -> None:
+        song = Song()
+        with self.assertRaises(ValueError):
+            song.file = "nope://x.opus"
+
+    def test_song_file_missing_separator(self) -> None:
+        song = Song()
+        with self.assertRaises(ValueError):
+            song.file = "x.opus"
+
+    def test_known_storages_and_none(self) -> None:
+        song = Song()
+        song.file = "temp://x.opus"
+        song.cover = "local://a/b.webp"
+        self.assertEqual(song.file, "temp://x.opus")
+        self.assertEqual(song.cover, "local://a/b.webp")
+        song.file = None
+        self.assertIsNone(song.file)
+
+    def test_album_cover_and_artist_image(self) -> None:
+        album = Album()
+        artist = Artist()
+        with self.assertRaises(ValueError):
+            album.cover = "nope://c.webp"
+        with self.assertRaises(ValueError):
+            artist.image = "nope://i.webp"
+        album.cover = "local://c.webp"
+        artist.image = "local://i.webp"
+        artist.name = "Still searchable"
+        self.assertEqual(artist.name_searchable, "still searchable")
+
+
+class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
+    # Worker over a SQLite file, a local storage and a staging storage in a temporary folder.
+    # The tracker pushes into get_change_queue(): it is patched here to return a queue of the test.
+
+    async def asyncSetUp(self) -> None:
+        # Temporary folder, removed after the engine is disposed
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        root = Path(self.temp_dir.name)
+        self.root = root
+        self.work_dir = root / "work"
+        self.work_dir.mkdir()
+
+        # Database with foreign keys on and the whole schema; the busy timeout is the time a writer waits for the lock
+        self.engine = create_async_engine(
+            f"sqlite+aiosqlite:///{(root / 'test.sqlite3').as_posix()}",
+            connect_args={"timeout": 30},
+        )
+        event.listen(self.engine.sync_engine, "connect", enable_sqlite_foreign_keys)
+        async with self.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+
+        # Storages and file service
+        self.local = LocalBackend(root / "catalog", self.work_dir)
+        self.staging = StagingFilesBackend(
+            LocalBackend(root / "temp", self.work_dir),
+            "temp",
+            1024 * 1024,
+            frozenset({".opus"}),
+        )
+        self.service = FileService({"local": self.local, "temp": self.staging}, self.work_dir)
+
+        # Tracked sessions produce changes, the worker uses plain ones
+        self.tracked = async_sessionmaker(self.engine, expire_on_commit=False, sync_session_class=TrackedSession)
+        self.plain = async_sessionmaker(self.engine, expire_on_commit=False)
+
+        # Queue of this test instead of the process-wide one
+        self.queue = ChangeQueue()
+        patcher = mock.patch("ov_radio.workers.change_tracker.get_change_queue", return_value=self.queue)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.worker = FilePlacementWorker(self.plain, self.service, "local", self.queue)
+
+    async def asyncTearDown(self) -> None:
+        # The database file must be free before the folder goes away
+        await self.engine.dispose()
+
+    async def stage_file(self, name: str, content: bytes) -> str:
+        # Work file staged in temp, returns its ref
+        work_file = self.work_dir / name
+        work_file.write_bytes(content)
+        return await self.staging.stage(work_file)
+
+    async def create_artist(self, name: str) -> int:
+        # Artist through a tracked session
+        async with self.tracked() as session:
+            artist = Artist(name=name)
+            session.add(artist)
+            await session.commit()
+            return artist.id
+
+    async def create_album(self, name: str, artist_id: int) -> int:
+        # Album through a tracked session
+        async with self.tracked() as session:
+            album = Album(name=name, artist_id=artist_id)
+            session.add(album)
+            await session.commit()
+            return album.id
+
+    async def create_song(
+        self,
+        title: str,
+        file: str | None,
+        status: FileStatus,
+        album_id: int | None,
+        artist_id: int | None,
+        track: int = 1,
+    ) -> int:
+        # Song and its primary links through a tracked session
+        async with self.tracked() as session:
+            song = Song(title=title, file=file, file_status=int(status), info_status=1, origin=1)
+            session.add(song)
+            await session.flush()
+            if album_id is not None:
+                session.add(AlbumSong(song_id=song.id, album_id=album_id, disc=1, track=track, is_primary=True))
+            if artist_id is not None:
+                session.add(ArtistSong(song_id=song.id, artist_id=artist_id, sort=0, is_primary=True))
+            await session.commit()
+            return song.id
+
+    async def load_song(self, song_id: int) -> Song:
+        # Song as stored, read through a plain session
+        async with self.plain() as session:
+            song = await session.get(Song, song_id)
+            self.assertIsNotNone(song)
+            return song
+
+    async def create_placed_song(self, title: str = "Song") -> tuple[int, str]:
+        # Song placed by the worker in the catalog, returns its id and its placed ref; the queue is left empty
+        ref = await self.stage_file(f"{title}.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        album_id = await self.create_album("Album", artist_id)
+        song_id = await self.create_song(title, ref, FileStatus.PENDING, album_id, artist_id)
+        await self.worker.process(self.queue.drain())
+        song = await self.load_song(song_id)
+        self.queue.drain()
+        self.queue.drain_trash()
+        return song_id, song.file
+
+    async def start_paused_worker(self, changes: set[tuple[str, int]]) -> tuple[asyncio.Task, asyncio.Event]:
+        # Worker whose transfer stops half way, inside the locked transaction; returns its task and the release event
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        original_transfer = self.service.transfer
+
+        async def paused_transfer(source_ref: str, target_ref: str) -> None:
+            entered.set()
+            await release.wait()
+            await original_transfer(source_ref, target_ref)
+
+        patcher = mock.patch.object(self.service, "transfer", side_effect=paused_transfer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        task = asyncio.create_task(self.worker.process(changes))
+        await asyncio.wait_for(entered.wait(), LOCK_TIMEOUT)
+        return task, release
+
+    async def save_song(self, item: dict) -> None:
+        # API save through a tracked session
+        async with self.tracked() as session:
+            await SongService(session).save([item])
+
+    async def delete_song(self, song_id: int) -> None:
+        # API delete through a tracked session
+        async with self.tracked() as session:
+            await SongService(session).delete([song_id])
+
+    async def finish_blocked_api(self, worker_task: asyncio.Task, release: asyncio.Event, api_task: asyncio.Task) -> None:
+        # The API call must still wait while the worker holds the lock; then both finish in time
+        await asyncio.sleep(BLOCKED_WAIT)
+        self.assertFalse(api_task.done())
+        release.set()
+        await asyncio.wait_for(asyncio.gather(worker_task, api_task), LOCK_TIMEOUT)
+
+    async def test_pending_song_is_placed(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        album_id = await self.create_album("Album", artist_id)
+        song_id = await self.create_song("Song", ref, FileStatus.PENDING, album_id, artist_id)
+
+        await self.worker.process(self.queue.drain())
+
+        key = "Artist (1)/Album (1)/music/files/01 - Song (1).opus"
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file, f"local://{key}")
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.md5, hashlib.md5(CONTENT).hexdigest())
+        self.assertEqual(song.size, len(CONTENT))
+        self.assertTrue(await self.local.exists(key))
+        self.assertEqual(await list_keys(self.staging, ""), [])
+
+    async def test_artist_rename_moves_file(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        album_id = await self.create_album("Album", artist_id)
+        song_id = await self.create_song("Song", ref, FileStatus.PENDING, album_id, artist_id)
+        await self.worker.process(self.queue.drain())
+        old_key = "Artist (1)/Album (1)/music/files/01 - Song (1).opus"
+        old_song = await self.load_song(song_id)
+
+        async with self.tracked() as session:
+            artist = await session.get(Artist, artist_id)
+            artist.name = "Renamed"
+            await session.commit()
+        await self.worker.process(self.queue.drain())
+
+        new_key = "Renamed (1)/Album (1)/music/files/01 - Song (1).opus"
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file, f"local://{new_key}")
+        self.assertEqual(song.md5, old_song.md5)
+        self.assertTrue(await self.local.exists(new_key))
+        self.assertFalse(await self.local.exists(old_key))
+
+    async def test_album_artist_rename_moves_album_songs(self) -> None:
+        # Songs credit another artist: the album folder hangs from the album artist
+        album_artist_id = await self.create_artist("Album Artist")
+        song_artist_id = await self.create_artist("Song Artist")
+        album_id = await self.create_album("Album", album_artist_id)
+        song_ids: list[int] = []
+        for track in [1, 2]:
+            ref = await self.stage_file(f"{track}.tmp.opus", CONTENT + bytes([track]))
+            song_ids.append(await self.create_song(f"Song {track}", ref, FileStatus.PENDING, album_id, song_artist_id, track))
+        await self.worker.process(self.queue.drain())
+
+        async with self.tracked() as session:
+            artist = await session.get(Artist, album_artist_id)
+            artist.name = "Renamed"
+            await session.commit()
+        await self.worker.process(self.queue.drain())
+
+        for track, song_id in enumerate(song_ids, start=1):
+            key = f"Renamed (1)/Album (1)/music/files/0{track} - Song {track} ({song_id}).opus"
+            song = await self.load_song(song_id)
+            self.assertEqual(song.file, f"local://{key}")
+            self.assertTrue(await self.local.exists(key))
+        self.assertEqual(await list_keys(self.local, "Album Artist (1)"), [])
+
+    async def test_commit_failure_moves_file_back(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        album_id = await self.create_album("Album", artist_id)
+        song_id = await self.create_song("Song", ref, FileStatus.PENDING, album_id, artist_id)
+        changes = self.queue.drain()
+
+        with mock.patch.object(AsyncSession, "commit", side_effect=RuntimeError("boom")):
+            with self.assertLogs(WORKER_LOGGER, level=logging.ERROR):
+                await self.worker.process(changes)
+
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file, ref)
+        self.assertEqual(song.file_status, FileStatus.PENDING)
+        self.assertIsNone(song.md5)
+        self.assertTrue(await self.service.exists(ref))
+        self.assertEqual(await list_keys(self.local, ""), [])
+
+    async def test_song_without_primary_is_untouched(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        song_id = await self.create_song("Lonely", ref, FileStatus.PENDING, None, None)
+
+        with self.assertLogs(WORKER_LOGGER, level=logging.WARNING):
+            await self.worker.process(self.queue.drain())
+
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file, ref)
+        self.assertEqual(song.file_status, FileStatus.PENDING)
+        self.assertTrue(await self.service.exists(ref))
+
+    async def test_occupied_target_is_untouched(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        album_id = await self.create_album("Album", artist_id)
+        song_id = await self.create_song("Song", ref, FileStatus.PENDING, album_id, artist_id)
+        key = "Artist (1)/Album (1)/music/files/01 - Song (1).opus"
+        other_file = self.work_dir / "other.tmp"
+        other_file.write_bytes(b"other")
+        await self.local.put(other_file, key)
+
+        with self.assertLogs(WORKER_LOGGER, level=logging.WARNING):
+            await self.worker.process(self.queue.drain())
+
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file, ref)
+        self.assertEqual(song.file_status, FileStatus.PENDING)
+        self.assertTrue(await self.service.exists(ref))
+        self.assertEqual(await self.service.checksum(f"local://{key}"), (hashlib.md5(b"other").hexdigest(), 5))
+
+    async def test_enqueue_pending(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        pending_id = await self.create_song("Pending", ref, FileStatus.PENDING, None, artist_id)
+        await self.create_song("Placed", "local://somewhere/placed.opus", FileStatus.PLACED, None, artist_id)
+        self.queue.drain()
+
+        await self.worker.enqueue_pending()
+
+        self.assertEqual(self.queue.drain(), {("Song", pending_id)})
+
+    async def test_api_file_change_waits_for_worker_move(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        album_id = await self.create_album("Album", artist_id)
+        song_id = await self.create_song("Song", ref, FileStatus.PENDING, album_id, artist_id)
+        new_ref = await self.stage_file("two.tmp.opus", CONTENT + b"2")
+        worker_task, release = await self.start_paused_worker(self.queue.drain())
+
+        api_task = asyncio.create_task(self.save_song({"id": song_id, "file": new_ref}))
+        await self.finish_blocked_api(worker_task, release, api_task)
+
+        # The API read the row after the worker commit, so the file the worker placed is the old ref
+        key = "Artist (1)/Album (1)/music/files/01 - Song (1).opus"
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file, new_ref)
+        self.assertEqual(self.queue.drain_trash(), {f"local://{key}"})
+        await self.worker.trash_refs({f"local://{key}"})
+        self.assertFalse(await self.local.exists(key))
+        self.assertTrue((self.root / "catalog" / ".trash" / key).exists())
+
+    async def test_api_title_change_waits_for_worker_move(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        album_id = await self.create_album("Album", artist_id)
+        song_id = await self.create_song("Song", ref, FileStatus.PENDING, album_id, artist_id)
+        worker_task, release = await self.start_paused_worker(self.queue.drain())
+
+        api_task = asyncio.create_task(self.save_song({"id": song_id, "title": "New title"}))
+        await self.finish_blocked_api(worker_task, release, api_task)
+        await asyncio.wait_for(self.worker.process(self.queue.drain()), LOCK_TIMEOUT)
+
+        new_key = "Artist (1)/Album (1)/music/files/01 - New title (1).opus"
+        old_key = "Artist (1)/Album (1)/music/files/01 - Song (1).opus"
+        song = await self.load_song(song_id)
+        self.assertEqual(song.title, "New title")
+        self.assertEqual(song.file, f"local://{new_key}")
+        self.assertTrue(await self.local.exists(new_key))
+        self.assertFalse(await self.local.exists(old_key))
+
+    async def test_api_delete_waits_for_worker_move(self) -> None:
+        ref = await self.stage_file("one.tmp.opus", CONTENT)
+        artist_id = await self.create_artist("Artist")
+        album_id = await self.create_album("Album", artist_id)
+        song_id = await self.create_song("Song", ref, FileStatus.PENDING, album_id, artist_id)
+        worker_task, release = await self.start_paused_worker(self.queue.drain())
+
+        api_task = asyncio.create_task(self.delete_song(song_id))
+        await self.finish_blocked_api(worker_task, release, api_task)
+
+        key = "Artist (1)/Album (1)/music/files/01 - Song (1).opus"
+        async with self.plain() as session:
+            self.assertIsNone(await session.get(Song, song_id))
+        self.assertEqual(self.queue.drain_trash(), {f"local://{key}"})
+        await self.worker.trash_refs({f"local://{key}"})
+        self.assertFalse(await self.local.exists(key))
+        self.assertTrue((self.root / "catalog" / ".trash" / key).exists())
+
+    async def test_replacing_placed_file_trashes_the_old_one(self) -> None:
+        song_id, placed_ref = await self.create_placed_song()
+        new_ref = await self.stage_file("two.tmp.opus", CONTENT + b"2")
+
+        await asyncio.wait_for(self.save_song({"id": song_id, "file": new_ref}), LOCK_TIMEOUT)
+
+        self.assertEqual(self.queue.drain_trash(), {placed_ref})
+        await self.worker.trash_refs({placed_ref})
+        _, key = self.service.split_ref(placed_ref)
+        self.assertFalse(await self.local.exists(key))
+        self.assertTrue((self.root / "catalog" / ".trash" / key).exists())
+
+    async def test_trash_refs_leaves_a_ref_another_row_uses(self) -> None:
+        song_id, placed_ref = await self.create_placed_song()
+        artist_id = await self.create_artist("Other")
+        await self.create_song("Twin", placed_ref, FileStatus.PLACED, None, artist_id)
+
+        await self.worker.trash_refs({placed_ref})
+
+        self.assertTrue(await self.service.exists(placed_ref))
+        _, key = self.service.split_ref(placed_ref)
+        self.assertFalse((self.root / "catalog" / ".trash" / key).exists())
+
+    async def test_removing_all_albums_reaches_the_tracker(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        await asyncio.wait_for(self.save_song({"id": song_id, "albums": []}), LOCK_TIMEOUT)
+
+        self.assertIn(("Song", song_id), self.queue.drain())
+
+
+if __name__ == "__main__":
+    unittest.main()

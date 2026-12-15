@@ -1,0 +1,186 @@
+//The buttons that edit and merge a group, under its info, for who manages the library
+.group-manage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+//The editor and the merger: two dialogs of their own, as wide as the batch editor. Everything is under their class
+.group-dialog {
+    width: min(640px, 94vw);
+
+    .group-editor,
+    .group-merger {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    //The picture of the group on the left, the button that changes it on the right
+    .picture-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .picture {
+        flex: none;
+        width: 120px;
+        height: 120px;
+        overflow: hidden;
+        border-radius: 8px;
+        background: var(--ov-ground-line);
+
+        img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        &.contain img {
+            object-fit: contain;
+        }
+
+        .none {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            padding: 8px;
+            text-align: center;
+            font-size: 14px;
+            color: var(--ov-muted);
+        }
+    }
+
+    .picture-side {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    //The file picker is the input of the button, hidden
+    .picker {
+        display: none;
+    }
+
+    .problem {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--ov-danger-ink);
+    }
+
+    .message {
+        margin: 0;
+        color: var(--ov-muted);
+    }
+
+    //The groups found: one row each, with its picture
+    .results {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 280px;
+        margin: 0;
+        padding: 0;
+        overflow: auto;
+        list-style: none;
+    }
+
+    .result {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 8px;
+        border: 1px solid var(--ov-border);
+        border-radius: 8px;
+        background: var(--ov-panel);
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+
+        &.picked {
+            border-color: var(--ov-lcd);
+        }
+    }
+
+    .thumb {
+        flex: none;
+        width: 48px;
+        height: 48px;
+        overflow: hidden;
+        border-radius: 4px;
+        background: var(--ov-ground-line);
+
+        img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        &.contain img {
+            object-fit: contain;
+        }
+    }
+
+    .text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .name {
+        overflow: hidden;
+        font-weight: 600;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .sub {
+        font-size: 14px;
+        color: var(--ov-muted);
+    }
+
+    .question {
+        margin: 0;
+        font-family: var(--ov-font-lcd);
+        font-size: 24px;
+        line-height: 1;
+        color: var(--ov-lcd);
+    }
+
+    .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .choice {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .summary {
+        margin: 0;
+        font-size: 16px;
+    }
+}
+
+//The editor's save bar is its foot: the empty actions row of the dialog is not drawn
+.group-editor-dialog .actions {
+    display: none;
+}

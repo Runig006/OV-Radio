@@ -1,0 +1,389 @@
+//MiniDisc card: a translucent shell, the disc behind the cover window and the silver shutter on the right.
+//Hovered or focused, the card flips to the back: the disc with its gate open, and the info on the label
+//The shell of each card, from the eight of the palette; a song takes the one of its id % 8
+@for $i from 0 through length($ov-shells) - 1 {
+    .ov-shell-#{$i} {
+        --ov-card-shell: var(--ov-shell-#{$i});
+    }
+}
+
+//A failed song: a grey shell
+.ov-shell-failed {
+    --ov-card-shell: #96a3a8d8;
+}
+
+//The record itself: the same grooves on the front disc, the back platter and the wallet pockets
+.ov-record {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle, #5c6568 0 9%, #f4f7f7 9% 17%, #8f999c 17% 18%, transparent 18%),
+        conic-gradient(#ffffff, #9fcbe0, #dcb6d2, #ffffff, #b4dba6, #f0dfae, #ffffff, #a9c0e2, #e2b3bd, #ffffff);
+}
+
+.song-card {
+    position: relative;
+    min-width: 0;
+    //Off screen a card is neither laid out nor painted: a long library stays light
+    content-visibility: auto;
+    contain-intrinsic-size: auto 240px;
+
+    &:hover,
+    &:focus-visible {
+        z-index: 5;
+    }
+
+    .flip {
+        position: relative;
+        perspective: 900px;
+        aspect-ratio: 1 / 1.08;
+    }
+
+    .inner {
+        position: absolute;
+        inset: 0;
+        transform-style: preserve-3d;
+        transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    &:hover .inner,
+    &:focus-visible .inner {
+        transform: rotateY(180deg);
+        transition: transform 0.5s cubic-bezier(0.3, 0.1, 0.2, 1.15) 0.14s;
+    }
+
+    .face {
+        position: absolute;
+        inset: 0;
+        box-sizing: border-box;
+        overflow: hidden;
+        border-radius: 10px;
+        background: var(--ov-card-shell);
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        isolation: isolate;
+
+        //The shell over the disc tints it; a small hole under the shutter leaves it bare
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: var(--ov-card-shell);
+            opacity: 0.6;
+        }
+    }
+
+    .front::before {
+        clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 84% 38%, 84% 58%, 96% 58%, 96% 38%, 84% 38%);
+    }
+
+    .back::before {
+        clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 4% 38%, 4% 58%, 16% 58%, 16% 38%, 4% 38%);
+    }
+
+    .front {
+        border: 1px solid #ffffff80;
+        box-shadow: 0 5px 12px #000000a0;
+    }
+
+    .back {
+        transform: rotateY(180deg);
+        border: 1px solid #ffffffa0;
+        box-shadow: 0 10px 26px #000;
+    }
+
+    //Front: the disc, as tall as the cover and the label, sits behind the shutter; a failed one is jammed out of its slot
+    .disc {
+        position: absolute;
+        z-index: -1;
+        left: 1%;
+        top: 4.5%;
+        height: 92.3%;
+        aspect-ratio: 1;
+        transition: transform 0.3s ease;
+    }
+
+    &.busy .disc .ov-record {
+        animation: ov-spin 1.8s linear infinite;
+    }
+
+    &.tagging .disc .ov-record {
+        animation: ov-spin 7s linear infinite;
+    }
+
+    &.failed .disc {
+        transform: translate(13%, 9%) rotate(24deg);
+    }
+
+    //Back: the platter turns while the card is flipped
+    .platter {
+        position: absolute;
+        z-index: -1;
+        right: 1%;
+        top: 4.5%;
+        height: 92.3%;
+        aspect-ratio: 1;
+    }
+
+    &:hover .platter .ov-record,
+    &:focus-visible .platter .ov-record {
+        animation: ov-spin 1.8s linear infinite;
+    }
+
+    .cover {
+        position: absolute;
+        left: 5%;
+        top: 4.5%;
+        width: 76%;
+        height: 70.4%;
+        overflow: hidden;
+        border-radius: 3px;
+    }
+
+    //The blurred copy behind the picture: the same picture scaled up and blurred, it fades in with the real one
+    .backdrop {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        filter: blur(14px) brightness(0.7);
+        transform: scale(1.15);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+
+        &.loaded {
+            opacity: 1;
+        }
+    }
+
+    //The real cover fades in, whole inside the window; without one the disc shows plain
+    .image {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+
+        &.loaded {
+            opacity: 1;
+        }
+    }
+
+    .shutter {
+        position: absolute;
+        left: 82%;
+        top: 32%;
+        width: 16%;
+        height: 36%;
+        box-sizing: border-box;
+        border-radius: 3px;
+        border: 1px solid var(--ov-steel);
+        background: var(--ov-metal);
+    }
+
+    .tag {
+        position: absolute;
+        left: 5%;
+        top: 4.5%;
+        padding: 3px 8px;
+        border-radius: 3px;
+        background: var(--ov-panel-deep);
+        color: var(--ov-danger);
+        font-family: var(--ov-font-lcd);
+        font-size: 19px;
+        line-height: 1;
+
+        &.tagging {
+            color: var(--ov-lcd-hi);
+        }
+    }
+
+    .blink {
+        animation: ov-blink 1s steps(2) infinite;
+    }
+
+    .label {
+        position: absolute;
+        left: 5%;
+        right: 4%;
+        bottom: 3.2%;
+        height: 20.5%;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+        padding: 0 8px;
+        border-radius: 3px;
+        background: #fbfcfc;
+        color: var(--ov-ink);
+    }
+
+    .title,
+    .subtitle,
+    .info-title,
+    .line {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .title {
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 17px;
+    }
+
+    .subtitle {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 15px;
+        color: #3f484b;
+
+        &.busy,
+        &.failed {
+            color: var(--ov-danger-ink);
+        }
+
+        &.tagging {
+            color: var(--ov-accent-ok);
+        }
+    }
+
+    .gloss {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(125deg, #ffffff66, #ffffff00 34%);
+    }
+
+    //Back: the gate of the shutter slides down as the card opens and leaves the disc bare where it was
+    .gate-slot {
+        position: absolute;
+        left: 2%;
+        top: 32%;
+        width: 16%;
+        height: 36%;
+    }
+
+    .gate {
+        display: block;
+        height: 100%;
+        box-sizing: border-box;
+        border: 1px solid var(--ov-steel);
+        border-radius: 3px;
+        background: var(--ov-metal);
+        transition: transform 0.3s ease;
+    }
+
+    &:hover .gate,
+    &:focus-visible .gate {
+        transform: translateY(75%);
+        transition: transform 0.35s ease 0.55s;
+    }
+
+    //On the right of the shutter, so the open gate stays in sight
+    .info {
+        position: absolute;
+        left: 20%;
+        right: 4%;
+        bottom: 3.2%;
+        height: 52%;
+        box-sizing: border-box;
+        overflow: hidden;
+        padding: 6px 8px 7px;
+        border-radius: 3px;
+        background: #fbfcfc;
+        color: var(--ov-ink);
+    }
+
+    .info-title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        margin-bottom: 2px;
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 15px;
+        white-space: normal;
+    }
+
+    .line {
+        display: block;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 14px;
+    }
+
+    .reason {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 14px;
+        color: var(--ov-danger-ink);
+    }
+
+    .message {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 4;
+        overflow: hidden;
+        font-size: 10.5px;
+        font-weight: 500;
+        line-height: 13px;
+        overflow-wrap: anywhere;
+    }
+
+    //Selection: a checkbox on the top-left corner, above both faces. It shows on hover with a mouse, and while any song is picked
+    .select {
+        position: absolute;
+        z-index: 3;
+        top: 6px;
+        left: 6px;
+        //The look of the box comes from the shared mixin
+        @include pick-box;
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    &.picking .select,
+    &.selected .select {
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    @media (hover: hover) {
+        &:hover .select,
+        &:focus-visible .select,
+        .select:focus-visible {
+            visibility: visible;
+            pointer-events: auto;
+        }
+    }
+
+    //A picked card: an outline in the lit colour, and a tint over both faces that lets the pictures through
+    &.selectable {
+        -webkit-touch-callout: none;
+        user-select: none;
+    }
+
+    &.selected {
+        outline: 3px solid var(--ov-lcd);
+        outline-offset: 2px;
+    }
+
+    &.selected::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--ov-lcd) 28%, transparent);
+        pointer-events: none;
+    }
+}

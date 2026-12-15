@@ -1,0 +1,35 @@
+//The look of the checkbox square: the card's selection box and the song window's pick box share it
+@mixin pick-box {
+    //The square: 28px, a lit border, a dark ground, a shadow under it
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 2px solid var(--ov-lcd);
+    border-radius: 4px;
+    background: var(--ov-ground-line);
+    color: var(--ov-lcd);
+    box-shadow: 0 4px 10px #000;
+
+    //A picked square: lit inside, the tick in the ink colour
+    &.checked {
+        background: var(--ov-lcd);
+        color: var(--ov-lcd-ink);
+    }
+
+    //The tick is drawn in pixels: one square per 3px, a step up and then down
+    .tick {
+        position: absolute;
+        left: 3px;
+        top: 12px;
+        width: 3px;
+        height: 3px;
+        background: currentColor;
+        box-shadow: 3px 3px 0 currentColor, 6px 6px 0 currentColor, 9px 3px 0 currentColor, 12px 0 0 currentColor, 15px -3px 0 currentColor;
+        opacity: 0;
+    }
+
+    //The tick shows on a picked square
+    &.checked .tick {
+        opacity: 1;
+    }
+}

@@ -1,0 +1,82 @@
+//The selection bar: the silver frame of the save bar around the LCD, fixed over the foot of the page while songs are picked
+.selection-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    z-index: 7;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: min(1200px, calc(100% - 28px));
+    margin: 0;
+    padding: 8px;
+    border-radius: 6px;
+    background: var(--ov-ground-line);
+    box-shadow: 0 0 0 5px var(--ov-silver-mid), 0 0 0 6px var(--ov-steel), 0 12px 26px #000;
+    transform: translateX(-50%);
+
+    //The count on the green screen
+    .count {
+        flex: 1 1 200px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 12px;
+        min-height: 48px;
+        margin: 0;
+        padding: 0 14px;
+        border-radius: 4px;
+        background: var(--ov-lcd);
+        color: var(--ov-lcd-ink);
+        box-shadow: inset 0 0 22px var(--ov-lcd-glow);
+        font-family: var(--ov-font-lcd);
+        font-size: 24px;
+        line-height: 1;
+    }
+
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    //Narrow screens: the icons alone, the labels come from 600px. The keys share the line in equal parts
+    @media (max-width: 599.98px) {
+        .label {
+            display: none;
+        }
+
+        .actions {
+            flex: 1 1 100%;
+
+            .btn {
+                flex: 1 1 44px;
+                width: auto;
+                min-width: 44px;
+                padding: 0;
+            }
+        }
+    }
+}
+
+//Errors of the bar and of its delete dialog
+.problem {
+    flex: 1 1 100%;
+    margin: 0;
+    color: var(--ov-danger);
+}
+
+//The songs that could not go, in the delete dialog
+.selection-problems {
+    margin: 0;
+    padding-left: 1.2em;
+    color: var(--ov-danger);
+}
+
+//While songs are picked the page keeps room under its last row for the bar
+.app.has-selection .main {
+    padding-bottom: 130px;
+}

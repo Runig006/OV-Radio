@@ -1,0 +1,680 @@
+{
+    "title": "OV-Radio",
+    "logout": "Log out",
+    "error": "Error {status}: {detail}",
+    "retry": "Retry",
+    "form": {
+        "unchanged": "No changes",
+        "changed": "Unsaved changes",
+        "new": "New, not saved",
+        "done": "Done",
+        "failed": "Error",
+        "nothing": "Empty"
+    },
+    "nav": {
+        "songs": "Songs",
+        "artists": "Artists",
+        "albums": "Albums",
+        "genres": "Genres",
+        "playlists": "Playlists",
+        "add": "Add",
+        "settings": "Settings",
+        "menu": "Menu"
+    },
+    "connection": {
+        "on": "Connected: changes arrive on their own",
+        "off": "No live connection: reconnecting"
+    },
+    "header": {
+        "live": "Live",
+        "connected": "Connected",
+        "disconnected": "Disconnected",
+        "sections": "Sections",
+        "previous": "Previous section",
+        "next": "Next section"
+    },
+    "selection": {
+        "label": "Selection",
+        "count": "No songs selected | {count} song selected | {count} songs selected",
+        "max": "(max. {max})",
+        "selectAll": "Select all",
+        "edit": "Edit",
+        "keep": "Keep",
+        "retry": "Retry",
+        "delete": "Delete",
+        "clear": "Clear selection",
+        "pick": "Select",
+        "deleteTitle": "Delete {count} song? | Delete {count} songs?",
+        "deleteText": "The files go to the trash.",
+        "confirmDelete": "Delete",
+        "cancel": "Cancel"
+    },
+    "songCard": {
+        "tags": {
+            "downloading": "REC",
+            "tagging": "TAG EDIT",
+            "failed": "DISC ERROR",
+            "tagFailed": "TOC ERR"
+        },
+        "bitrate": "{rate} kbps"
+    },
+    "songEditor": {
+        "title": "Edit «{title}»",
+        "fields": {
+            "title": "Title",
+            "artists": "Artists",
+            "album": "Album",
+            "track": "Track",
+            "disc": "Disc",
+            "year": "Year",
+            "genres": "Genres",
+            "variant": "Version"
+        },
+        "variants": {
+            "original": "Original",
+            "nightcore": "Nightcore",
+            "daycore": "Daycore",
+            "sped_up": "Sped up",
+            "slowed": "Slowed"
+        },
+        "save": "Save",
+        "cancel": "Cancel",
+        "errors": {
+            "required": "Required",
+            "busy": "The song is busy: try again in a moment",
+            "no_file": "The song has no file"
+        }
+    },
+    "songBatchEditor": {
+        "title": "Edit 1 song | Edit {n} songs",
+        "unavailable": "1 of the selected songs cannot be edited now | {n} of the selected songs cannot be edited now",
+        "summary": "No song will change | 1 song will change | {n} songs will change",
+        "apply": "Change",
+        "modes": {
+            "replace": "Replace",
+            "add": "Add",
+            "remove": "Remove"
+        },
+        "albumHint": "Empty: the songs become singles. A new album by name goes to the first artist of each song.",
+        "noArtist": "They would be left with no artist: {songs}",
+        "andMore": "and {n} more"
+    },
+    "songWindow": {
+        "select": "Select",
+        "unselect": "Unselect",
+        "close": "Close",
+        "edit": "Edit",
+        "delete": "Delete",
+        "deleteTitle": "Delete «{title}»",
+        "deleteText": "The file goes to the trash.",
+        "confirmDelete": "Delete",
+        "cancel": "Cancel",
+        "deleteErrors": {
+            "in_playlist": "A playlist source still lists it: take it out of that source first",
+            "busy": "The song is busy: try again in a moment",
+            "no_file": "The song has no file"
+        },
+        "single": "Single",
+        "duration": "Length",
+        "track": "Track {track}",
+        "discTrack": "Disc {disc}, track {track}",
+        "quality": "Quality",
+        "bitRate": "{rate} kbps",
+        "samplingRate": "{rate} Hz",
+        "channels": "No channels | {count} channel | {count} channels",
+        "size": "Size",
+        "status": "Status",
+        "added": "Added",
+        "tagHint": {
+            "title": "Waiting",
+            "retry": "{hint}. Trying again at {time}",
+            "noRetry": "{hint}",
+            "log": "{module} log"
+        },
+        "edited": "Edited by hand",
+        "statuses": {
+            "ready": "Ready",
+            "placePending": "Saving"
+        }
+    },
+    "links": {
+        "wikipedia": "Wikipedia",
+        "website": "Official website",
+        "spotify": "Spotify",
+        "deezer": "Deezer",
+        "apple_music": "Apple Music",
+        "tidal": "TIDAL",
+        "amazon_music": "Amazon Music",
+        "amazon": "Amazon",
+        "youtube": "YouTube",
+        "bandcamp": "Bandcamp",
+        "soundcloud": "SoundCloud",
+        "discogs": "Discogs",
+        "allmusic": "AllMusic",
+        "lastfm": "Last.fm",
+        "wikidata": "Wikidata",
+        "musicbrainz": "MusicBrainz"
+    },
+    "login": {
+        "name": "User name",
+        "password": "Password",
+        "submit": "Log in",
+        "wrong": "Wrong user name or password"
+    },
+    "library": {
+        "title": "Library",
+        "search": "Search",
+        "sort": "Sort by",
+        "sorts": {
+            "title": "Title",
+            "artist": "Artist",
+            "album": "Album",
+            "year": "Year",
+            "created_at": "Added"
+        },
+        "ascending": "Ascending",
+        "descending": "Descending",
+        "total": "No songs | {total} song | {total} songs",
+        "empty": "No songs",
+        "unknownArtist": "Unknown artist",
+        "groupSorts": {
+            "name": "Name",
+            "songCount": "Songs"
+        },
+        "groupTotal": {
+            "artists": "No artists | {total} artist | {total} artists",
+            "albums": "No albums | {total} album | {total} albums",
+            "genres": "No genres | {total} genre | {total} genres"
+        },
+        "groupEmpty": "Nothing to show",
+        "songCount": "No songs | {count} song | {count} songs",
+        "albumCount": "No albums | {count} album | {count} albums",
+        "back": "Back",
+        "wikipedia": "Source: Wikipedia"
+    },
+    "songStatus": {
+        "downloading": "Downloading…",
+        "tagPending": "Identifying…",
+        "failed": "Download failed",
+        "tagFailed": "Identification failed"
+    },
+    "playlists": {
+        "title": "Playlists",
+        "new": "New playlist",
+        "edit": "Edit",
+        "name": "Name",
+        "public": "Public",
+        "data": "Details",
+        "sourceTotal": "{total} source | {total} sources",
+        "sources": "Sources",
+        "sourcesHint": "Songs come in this order, one source after another.",
+        "addSource": "Add source",
+        "removeSource": "Remove source",
+        "noSources": "No sources: the playlist will only have what you add by hand.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "sync": "Sync",
+        "syncing": "Syncing…",
+        "empty": "No playlists",
+        "syncFailed": "Could not list {source}: {error}",
+        "reference": "URL or ID",
+        "placeholder": "A link or ID of any supported service",
+        "syncBroke": "The sync failed: {error}",
+        "syncInterval": "Sync automatically",
+        "syncRemovals": "Sync removals",
+        "syncRemovalsHint": "If a video is removed from the original list, it also leaves here",
+        "removedTitle": "Remove sources",
+        "removedHint": "Removed sources no longer sync this playlist. Choose what happens to their songs:",
+        "keepSongs": "Keep their songs in the playlist",
+        "removeSongs": "Remove them from the playlist",
+        "removedInvalid": "One of the removed sources no longer belongs to this playlist: reload the page",
+        "delete": "Delete",
+        "deleteTitle": "Delete «{name}»",
+        "deleteSongs": "Also delete the song that is only in this playlist | Also delete the {count} songs that are only in this playlist",
+        "syncIntervals": {
+            "manual": "Manual only",
+            "hours": "Every hour | Every {n} hours",
+            "weekly": "Every week"
+        }
+    },
+    "add": {
+        "title": "Add",
+        "links": "Links",
+        "linksHint": "One link or ID per line, up to {max}. They are read in the background, like the sources of a playlist; what the library already has is not downloaded again.",
+        "services": "Supported services: {services}",
+        "placeholder": "One link or ID per line, of any supported service",
+        "lines": "Links or IDs",
+        "lineTotal": "{n} of {max} lines",
+        "send": "Add",
+        "files": "Files",
+        "filesNote": "Audio or ZIP",
+        "fileTotal": "No files | 1 file | {n} files",
+        "filesHint": "Loose audio or ZIPs with audio inside. With the yt-dlp .info.json, they keep their YouTube ID.",
+        "drop": "Drop the files here or click to pick them",
+        "removeFile": "Remove",
+        "upload": "Upload",
+        "results": "Result",
+        "created": "{n} new | {n} new",
+        "known": "{n} already there | {n} already there",
+        "skipped": "{n} left out | {n} left out",
+        "nothing": "Nothing to add",
+        "waiting": "Waiting",
+        "lineError": "Line {line} ({reference}): {error}",
+        "errors": {
+            "unlisted": "Could not be read",
+            "archive": "The ZIP cannot be opened",
+            "unsupported": "Neither audio nor a ZIP"
+        }
+    },
+    "validation": {
+        "unsupported": "Unsupported type",
+        "invalid": "Not a valid link or ID of any supported service",
+        "ambiguous": "That ID fits more than one service: paste the full link",
+        "channel": "Channels are not supported: paste a playlist or a video",
+        "mix": "YouTube Mixes never end: paste a playlist or a single video",
+        "duplicate": "This source is already in the list",
+        "unknown_source": "That source does not belong to this playlist",
+        "literal_error": "Value not allowed",
+        "missing": "Required",
+        "string_too_short": "Required",
+        "string_too_long": "Too long",
+        "unknown": "Unknown setting",
+        "invalid_type": "Invalid value",
+        "invalid_item": "There is an empty value",
+        "invalid_choice": "Value not allowed",
+        "too_small": "Below the minimum",
+        "too_large": "Above the maximum",
+        "greater_than_equal": "Below the minimum",
+        "less_than_equal": "Above the maximum",
+        "too_long": "Too long",
+        "invalid_url": "It has to be an http or https URL",
+        "encryption_key_missing": "ENCRYPTION_KEY is missing on the server: no secret can be stored without it",
+        "taken": "There is already a user with that name",
+        "last_admin": "This is the last user who can manage users",
+        "wrong_password": "The current password is not correct",
+        "has_playlists": "It has playlists: delete them first",
+        "self": "You cannot delete yourself",
+        "too_short": "Minimum 6 characters",
+        "password_mismatch": "The passwords do not match"
+    },
+    "users": {
+        "title": "Users",
+        "new": "New user",
+        "total": "{total} user | {total} users",
+        "edit": "Edit",
+        "delete": "Delete",
+        "deleteConfirm": "Delete the user {name}?",
+        "name": "Name",
+        "password": "Password",
+        "passwordHint": "Leave it empty to keep the current one.",
+        "permissions": "Permissions",
+        "none": "No permissions",
+        "empty": "No users",
+        "save": "Save",
+        "cancel": "Cancel"
+    },
+    "profile": {
+        "title": "My profile",
+        "name": "Name",
+        "changePassword": "Change password",
+        "passwordHint": "To change it you need the current one. Leave it empty to keep it.",
+        "currentPassword": "Current password",
+        "newPassword": "New password",
+        "repeatPassword": "Repeat the new password",
+        "save": "Save",
+        "saved": "Profile saved.",
+        "keys": {
+            "title": "API keys",
+            "hint": "To log in from a player without giving it your password. The key is only shown when it is created.",
+        "create": "Create key",
+        "name": "What it is for: Symfonium, MCP…",
+            "empty": "There are no keys yet.",
+            "createdAt": "Created on {date}",
+            "copyNow": "Key for {name}. Copy it now: it will not be shown again.",
+            "copy": "Copy",
+            "copied": "Copied",
+            "delete": "Delete key",
+            "deleteConfirm": "Delete the key for {name}? It will no longer be able to log in."
+        }
+    },
+    "permissions": {
+        "library": {
+            "view": "View library",
+            "manage": "Manage library"
+        },
+        "downloads": {
+            "manage": "Manage downloads"
+        },
+        "playlists": {
+            "manage": "Manage playlists"
+        },
+        "users": {
+            "manage": "Manage users"
+        }
+    },
+    "downloadFailures": {
+        "unavailable": "Video not available",
+        "private": "Private video",
+        "age_restricted": "Age-restricted",
+        "blocked": "The service has stopped us",
+        "skipped": "Live or out of duration",
+        "unsupported": "No service can download it",
+        "error": "Could not download"
+    },
+    "tagFailures": {
+        "service_unavailable": "The identification service is not answering",
+        "error": "Could not identify"
+    },
+    "sourceTypes": {
+        "youtube": {
+            "label": "YouTube"
+        }
+    },
+    "settings": {
+        "title": "Settings",
+        "save": "Save",
+        "discard": "Discard",
+        "saved": "Saved. Already in use, no restart needed",
+        "reset": "Back",
+        "changes": "No changes | 1 unsaved change | {n} unsaved changes",
+        "menu": "Settings sections",
+        "rangeTo": "to",
+        "addMedia": "Add a format…",
+        "sections": {
+            "general": "General",
+            "downloads": "Downloads",
+            "identification": "Identification",
+            "modules": "Modules"
+        },
+        "sheets": {
+            "general": "General",
+            "youtube": "YouTube",
+            "pot": "PO token",
+            "yt_dlp": "yt-dlp",
+            "match": "Matching",
+            "release": "Album edition",
+            "tags": "Tags"
+        },
+        "sheetHints": {
+            "release": "A song appears in many editions of the same album: digital, CD, vinyl, remasters, deluxe… Here you decide which one is used; the year, the track number and the cover come from it. Compilations and box sets are always discarded."
+        },
+        "units": {
+            "seconds": "s",
+            "hours": "hours",
+            "days": "days"
+        },
+        "pairs": {
+            "duration": {
+                "label": "Accepted duration",
+                "hint": "The shortest is a jingle; the longest, a mix or a whole album."
+            },
+            "pause": {
+                "label": "Pause between downloads",
+                "hint": "Random between the two, from the end of one to the start of the next, so YouTube does not flag the IP."
+            }
+        },
+        "default": "Default: {value}",
+        "yes": "yes",
+        "no": "no",
+        "empty": "empty",
+        "secret": {
+            "stored": "Stored",
+            "notSet": "Not set",
+            "willClear": "It will be cleared when you save",
+            "clear": "Clear"
+        },
+        "fields": {
+            "system": {
+                "language": "Interface language"
+            },
+            "downloaders": {
+                "youtube": {
+                    "min_duration": "Minimum duration",
+                    "max_duration": "Maximum duration",
+                    "pause_min": "Minimum pause between downloads",
+                    "pause_max": "Maximum pause between downloads"
+                },
+                "yt_dlp": {
+                    "update_hours": "Look for an update",
+                    "cookies": "YouTube cookies"
+                },
+                "pot": {
+                    "local": "Own server",
+                    "url": "Server URL"
+                }
+            },
+            "workers": {
+                "downloads": {
+                    "parallel": "Downloads at once"
+                },
+                "tags": {
+                    "batch_size": "Songs per batch"
+                }
+            },
+            "checker": {
+                "match": {
+                    "min_score": "Minimum AcoustID score",
+                    "duration_tolerance": "Duration difference",
+                    "text_duration_tolerance": "Difference by artist and title"
+                },
+                "release": {
+                    "preferred_media": "Preferred formats"
+                },
+                "tags": {
+                    "max_genres": "Genres per song"
+                }
+            },
+            "logs": {
+                "retention": {
+                    "days": "Keep the logs"
+                }
+            },
+            "modules": {
+                "acoustid": {
+                    "key": "AcoustID key"
+                }
+            },
+            "metadata": {
+                "identification": {
+                    "order": "Identification order"
+                },
+                "enrichment": {
+                    "order": "Enrichment order"
+                }
+            }
+        },
+        "hints": {
+            "system": {
+                "language": "Changes the language for everybody, the login page included."
+            },
+            "downloaders": {
+                "pot": {
+                    "local": "OV-Radio starts its own bgutil server with Deno. Turn it off to use an external one.",
+                    "url": "For example https://yt-pass.ov-code.com. Empty: no PO token."
+                },
+                "yt_dlp": {
+                    "cookies": "A cookies.txt in Netscape format, exported from a browser signed in to YouTube. Use it when YouTube says \"Sign in to confirm you're not a bot\". It is stored encrypted and never shown again: type a new file to replace it. Empty: it stays as it is.",
+                    "update_hours": "How many hours OV-Radio waits between two looks at PyPI for a new yt-dlp. YouTube changes often and an old yt-dlp stops downloading."
+                }
+            },
+            "workers": {
+                "downloads": {
+                    "parallel": "More than 3 without a PO token is asking YouTube to stop you."
+                },
+                "tags": {
+                    "batch_size": "AcoustID looks them all up at once."
+                }
+            },
+            "checker": {
+                "release": {
+                    "preferred_media": "The first one in the list wins."
+                },
+                "match": {
+                    "duration_tolerance": "When identified by the audio fingerprint.",
+                    "text_duration_tolerance": "When the fingerprint leads nowhere and it searches by artist and title: an official video adds an intro and an outro.",
+                    "min_score": "AcoustID scores from 0 to 1 how much the fingerprint of the song looks like one it knows. Below this value the match is discarded."
+                },
+                "tags": {
+                    "max_genres": "The MusicBrainz genres with the most votes; 0 leaves the song without genres."
+                }
+            },
+            "logs": {
+                "retention": {
+                    "days": "Today's file aside. Applied at the next rotation, at midnight."
+                }
+            },
+            "modules": {
+                "acoustid": {
+                    "key": "The application key of AcoustID, free: get one at acoustid.org/new-application. Without it the module cannot identify by the audio fingerprint. It is stored encrypted and never shown again: type a new one to replace it."
+                }
+            },
+            "metadata": {
+                "identification": {
+                    "order": "The first one that knows the answer wins. Each module only takes part in what it can do: AcoustID by fingerprint; MusicBrainz by artist and title."
+                },
+                "enrichment": {
+                    "order": "For covers, descriptions and links to other services: the first one that has them wins."
+                }
+            }
+        },
+        "choices": {
+            "system": {
+                "language": {
+                    "es": "Español",
+                    "en": "English"
+                }
+            },
+            "checker": {
+                "release": {
+                    "preferred_media": {
+                        "digital_media": "Digital",
+                        "cd": "CD",
+                        "sacd": "SACD",
+                        "hybrid_sacd": "Hybrid SACD",
+                        "blu_spec_cd": "Blu-spec CD",
+                        "shm_cd": "SHM-CD",
+                        "hdcd": "HDCD",
+                        "enhanced_cd": "Enhanced CD",
+                        "vinyl": "Vinyl",
+                        "7_vinyl": "7\" Vinyl",
+                        "10_vinyl": "10\" Vinyl",
+                        "12_vinyl": "12\" Vinyl",
+                        "cassette": "Cassette",
+                        "minidisc": "MiniDisc",
+                        "dvd_audio": "DVD-Audio",
+                        "dvd_video": "DVD-Video",
+                        "blu_ray": "Blu-ray",
+                        "usb_flash_drive": "USB flash drive",
+                        "download_card": "Download card"
+                    }
+                }
+            }
+        }
+    },
+    "logs": {
+        "title": "Logs",
+        "total": "{total} line | {total} lines",
+        "file": "File",
+        "level": "Minimum level",
+        "search": "Search",
+        "empty": "Nothing to show",
+        "levels": {
+            "debug": "Debug",
+            "info": "Info",
+            "warning": "Warnings",
+            "error": "Errors",
+            "critical": "Critical"
+        }
+    },
+    "musicbrainzCreator": {
+        "new": "New",
+        "title": {
+            "artists": "New artist",
+            "albums": "New album"
+        },
+        "field": "MusicBrainz link or ID",
+        "hint": {
+            "artists": "musicbrainz.org/artist/…",
+            "albums": "A release or a release group: musicbrainz.org/release/…"
+        },
+        "ready": "Paste the link or the ID",
+        "asking": "Asking MusicBrainz…",
+        "already": "Already in your library: {name}",
+        "open": "Open",
+        "create": "Create",
+        "cancel": "Cancel",
+        "errors": {
+            "invalid": "Not a MusicBrainz link or ID",
+            "wrong_type": {
+                "artists": "That link is not an artist",
+                "albums": "That link is not a release or a release group"
+            },
+            "not_found": "MusicBrainz does not know it",
+            "taken": "There is already another one with that name and another MusicBrainz ID",
+            "unavailable": "MusicBrainz did not answer. Try again."
+        }
+    },
+    "libraryMaintenance": {
+        "link": "Library",
+        "title": "Clean up the library",
+        "intro": "Artists, albums and genres left without songs are no longer deleted on their own. You clean them up here. Genres with aliases always stay.",
+        "kinds": {
+            "albums": "Albums",
+            "artists": "Artists",
+            "genres": "Genres"
+        },
+        "count": "Count again",
+        "clean": "Clean up",
+        "confirmTitle": "Clean up the library?",
+        "confirm": "Delete {albums} albums, {artists} artists and {genres} genres with no songs? Genres with aliases stay.",
+        "confirmButton": "Delete",
+        "cancel": "Cancel",
+        "done": "Done",
+        "deleted": "Deleted {albums} albums, {artists} artists and {genres} genres."
+    },
+    "jobs": {
+        "title": "Jobs",
+        "working": "BUSY",
+        "idle": "IDLE",
+        "paused": "PAUSED",
+        "handling": "Running: {count}",
+        "queued": "Queued: {count}",
+        "failed": "Failed: {count}",
+        "retryAll": "Retry all",
+        "pause": "Pause",
+        "resume": "Resume",
+        "stages": {
+            "sync": "Playlist sync",
+            "additions": "Additions",
+            "downloads": "Downloads",
+            "tags": "Identification",
+            "place": "Saving",
+            "loudness": "Loudness"
+        }
+    },
+    "modules": {
+        "restart": "Changes to the modules apply when OV-Radio restarts.",
+        "pending": "Pending restart",
+        "enabled": "Enable the module",
+        "kinds": {
+            "source": "Sources",
+            "metadata": "Metadata",
+            "output": "Outputs",
+            "input": "Inputs"
+        },
+        "states": {
+            "running": "Running",
+            "disabled": "Off",
+            "failed": "Failed"
+        },
+        "names": {
+            "youtube": "YouTube",
+            "acoustid": "AcoustID",
+            "musicbrainz": "MusicBrainz",
+            "coverartarchive": "Cover Art Archive",
+            "deezer": "Deezer",
+            "wikidata": "Wikidata",
+            "wikipedia": "Wikipedia"
+        }
+    }
+}

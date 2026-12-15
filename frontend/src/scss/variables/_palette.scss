@@ -1,0 +1,76 @@
+//Radio + MiniDisc palette. Each colour is written once here: as a SCSS value for the DMSc variables (they need real colours to
+//compute their variants), and as a CSS custom property on :root for everything else, so the colours can be changed later
+$ov-silver-light: #ffffff;
+$ov-silver-mid: #c6cdcf;
+$ov-silver-soft: #eff3f3;
+$ov-silver-dark: #a9b2b5;
+$ov-silver-gradient: linear-gradient(#ffffff, #c6cdcf 30%, #eff3f3 54%, #a9b2b5);
+$ov-metal: linear-gradient(90deg, #ffffff, #a3adb0 55%, #e4e9ea);
+$ov-steel: #7b8588;
+$ov-chrome: #5f696c;
+$ov-ink: #1b2022;
+$ov-lcd: #b4d94a;
+$ov-lcd-ink: #1a2607;
+$ov-lcd-glow: #6f9420;
+$ov-lcd-hi: #c6ea5e;
+$ov-ground-line: #0b0e0f;
+$ov-ground: #151a1b;
+$ov-panel: #1f2628;
+$ov-panel-deep: #15191a;
+$ov-text: #eef2f2;
+$ov-text-soft: #cfd6d7;
+$ov-muted: #b4bfc1;
+$ov-border: #3a4346;
+$ov-input-bg: #000000;
+$ov-focus: #ff8a4c;
+$ov-danger: #ff8f66;
+$ov-danger-ink: #a1340a;
+$ov-accent-ok: #3a5f00;
+$ov-font-sans: Saira, system-ui, sans-serif;
+$ov-font-lcd: VT323, 'Courier New', monospace;
+
+//The eight shells of the MiniDisc cards, loud and translucent; a song takes the one of its id % 8
+$ov-shells: #1e90ffd8, #ff8c1ad8, #7ed321d8, #ff3d8fd8, #9b5cffd8, #00c9b7d8, #ff4545d8, #ffd60ad8;
+
+$ov-palette: (
+    'silver-light': $ov-silver-light,
+    'silver-mid': $ov-silver-mid,
+    'silver-soft': $ov-silver-soft,
+    'silver-dark': $ov-silver-dark,
+    'silver-gradient': $ov-silver-gradient,
+    'metal': $ov-metal,
+    'steel': $ov-steel,
+    'chrome': $ov-chrome,
+    'ink': $ov-ink,
+    'lcd': $ov-lcd,
+    'lcd-ink': $ov-lcd-ink,
+    'lcd-glow': $ov-lcd-glow,
+    'lcd-hi': $ov-lcd-hi,
+    'ground-line': $ov-ground-line,
+    'ground': $ov-ground,
+    'panel': $ov-panel,
+    'panel-deep': $ov-panel-deep,
+    'text': $ov-text,
+    'text-soft': $ov-text-soft,
+    'muted': $ov-muted,
+    'border': $ov-border,
+    'input-bg': $ov-input-bg,
+    'focus': $ov-focus,
+    'danger': $ov-danger,
+    'danger-ink': $ov-danger-ink,
+    'accent-ok': $ov-accent-ok,
+    'font-sans': $ov-font-sans,
+    'font-lcd': $ov-font-lcd
+);
+
+:root {
+    color-scheme: dark;
+
+    @each $name, $value in $ov-palette {
+        --ov-#{$name}: #{$value};
+    }
+
+    @for $i from 0 through length($ov-shells) - 1 {
+        --ov-shell-#{$i}: #{nth($ov-shells, $i + 1)};
+    }
+}

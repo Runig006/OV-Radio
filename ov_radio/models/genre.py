@@ -1,0 +1,24 @@
+from sqlalchemy import JSON, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from ov_radio.models.base import Entity
+from ov_radio.models.genre_external_id import GenreExternalId
+from ov_radio.models.searchable_name import SearchableName
+
+
+class Genre(SearchableName, Entity):
+    __tablename__ = "genres"
+
+    # Name and searchable variant, filled by SearchableName
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    name_searchable: Mapped[str] = mapped_column(String(100), index=True)
+
+    # Other spellings that mean this genre, e.g. Rock has ["Roca", "rock"]
+    aliases: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+    # Relationships
+    external_ids: Mapped[list[GenreExternalId]] = relationship(
+        lazy="raise",
+        viewonly=True,
+        order_by=GenreExternalId.id,
+    )

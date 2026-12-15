@@ -1,0 +1,21 @@
+//The MusicBrainz dialog: a dialog of its own, with the save bar as its foot like the song editor
+.musicbrainz-creator-dialog {
+    width: min(560px, 92vw);
+
+    .actions {
+        display: none;
+    }
+}
+
+.musicbrainz-creator {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+//The line under the field: what to paste
+.musicbrainz-creator .hint {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ov-text-soft);
+}

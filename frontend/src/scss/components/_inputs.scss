@@ -1,0 +1,86 @@
+//The inputs that are not a text field only place their parts; the frames and the fonts come from the theme and the buttons
+.number-input {
+    .box {
+        display: flex;
+        gap: 4px;
+    }
+
+    .dms-input {
+        width: 92px;
+        text-align: center;
+        padding-left: 0;
+        padding-right: 0;
+    }
+}
+
+.dial-input {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 360px;
+    max-width: 100%;
+
+    input[type="range"] {
+        flex: 1;
+        min-width: 0;
+        height: 48px;
+        margin: 0;
+        appearance: none;
+        -webkit-appearance: none;
+        border: 2px solid var(--ov-lcd);
+        border-radius: 4px;
+        background:
+            repeating-linear-gradient(90deg, var(--ov-lcd) 0 1px, transparent 1px 5%) 0 100% / 100% 12px no-repeat,
+            repeating-linear-gradient(90deg, var(--ov-lcd) 0 2px, transparent 2px 25%) 0 100% / 100% 22px no-repeat,
+            var(--ov-ground-line);
+
+        &::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 44px;
+            border: 3px solid var(--ov-ground-line);
+            border-radius: 5px;
+            background: var(--ov-lcd);
+        }
+
+        &::-moz-range-thumb {
+            box-sizing: border-box;
+            width: 16px;
+            height: 44px;
+            border: 3px solid var(--ov-ground-line);
+            border-radius: 5px;
+            background: var(--ov-lcd);
+        }
+    }
+
+    output {
+        flex: none;
+        width: 92px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid var(--ov-lcd);
+        border-radius: 4px;
+        background: var(--ov-ground-line);
+        font-family: var(--ov-font-lcd);
+        font-size: 24px;
+        line-height: 1;
+        color: var(--ov-lcd);
+    }
+}
+
+.keys-input {
+    .keys {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+}
+
+.ordered-input {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+}

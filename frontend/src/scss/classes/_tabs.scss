@@ -1,0 +1,64 @@
+.tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    list-style: none;
+    width: 100%;
+
+    padding: var(--#{$prefix}tabs-parent-padding-y) var(--#{$prefix}tabs-parent-padding-x);
+
+    color: var(--#{$prefix}tabs-parent-color);
+    background: var(--#{$prefix}tabs-parent-bg);
+
+    border-top: var(--#{$prefix}tabs-parent-border-top);
+    border-left: var(--#{$prefix}tabs-parent-border-left);
+    border-right: var(--#{$prefix}tabs-parent-border-right);
+    border-bottom: var(--#{$prefix}tabs-parent-border-bottom);
+
+    border-top-left-radius: var(--#{$prefix}tabs-parent-border-radius-top);
+    border-top-right-radius: var(--#{$prefix}tabs-parent-border-radius-top);
+
+    border-bottom-left-radius: var(--#{$prefix}tabs-parent-border-radius-bottom);
+    border-bottom-right-radius: var(--#{$prefix}tabs-parent-border-radius-bottom);
+
+    border-color: var(--#{$prefix}tabs-border-color);
+    border-style: solid;
+
+    .tab {
+        color: var(--#{$prefix}tabs-color);
+        background: transparent;
+
+        margin-top: var(--#{$prefix}tabs-margin-top);
+        margin-left: var(--#{$prefix}tabs-margin-left);
+        margin-right: var(--#{$prefix}tabs-margin-right);
+        margin-bottom: var(--#{$prefix}tabs-margin-bottom);
+
+        padding: var(--#{$prefix}tabs-padding-y) var(--#{$prefix}tabs-padding-x);
+        cursor: pointer;
+
+        &[data-#{$prefix}status="true"],
+        &.activated {
+            color: var(--#{$prefix}tabs-activated-color);
+            background: var(--#{$prefix}tabs-activated-bg);
+
+            border-color: var(--#{$prefix}tabs-border-color);
+            border-top-width: var(--#{$prefix}tabs-activated-border-top);
+            border-left-width: var(--#{$prefix}tabs-activated-border-left);
+            border-right-width: var(--#{$prefix}tabs-activated-border-right);
+            border-bottom-width: var(--#{$prefix}tabs-activated-border-bottom);
+
+            border-top-left-radius: var(--#{$prefix}tabs-parent-border-radius-top);
+            border-top-right-radius: var(--#{$prefix}tabs-parent-border-radius-top);
+            border-bottom-left-radius: var(--#{$prefix}tabs-parent-border-radius-bottom);
+            border-bottom-right-radius: var(--#{$prefix}tabs-parent-border-radius-bottom);
+
+            border-style: solid;
+        }
+    }
+}
+
+.tab-content {
+    >*:not(.activated):not([data-#{$prefix}status="true"]) {
+        display: none !important;
+    }
+}

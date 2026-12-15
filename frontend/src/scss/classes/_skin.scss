@@ -1,0 +1,182 @@
+//Radio + MiniDisc controls on top of DMSc: the buttons are flat LCD keys, no longer silver; black inputs, one focus ring
+
+@keyframes ov-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes ov-blink {
+    50% {
+        opacity: 0.25;
+    }
+}
+
+//One focus ring for everything the keyboard reaches
+:focus-visible {
+    outline: 3px solid var(--ov-focus);
+    outline-offset: 3px;
+}
+
+a {
+    color: var(--ov-text);
+
+    &:hover {
+        color: var(--ov-lcd);
+    }
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: #9aa6a8;
+    opacity: 1;
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    text-decoration: none;
+
+    i {
+        font-size: 18px;
+    }
+}
+
+//Primary: the LCD green, lit inside; the one filled key of a sheet
+.btn-primary {
+    --dms-btn-bg: var(--ov-lcd);
+    --dms-btn-border-color: var(--ov-lcd);
+    --dms-btn-color: var(--ov-lcd-ink);
+    --dms-btn-active-bg: var(--ov-lcd-hi);
+    --dms-btn-active-border-color: var(--ov-lcd-hi);
+    --dms-btn-active-color: var(--ov-lcd-ink);
+    --dms-btn-hover-bg: var(--ov-lcd-hi);
+    --dms-btn-hover-border-color: var(--ov-lcd-hi);
+    --dms-btn-hover-color: var(--ov-lcd-ink);
+    --dms-btn-disabled-bg: transparent;
+    --dms-btn-disabled-border-color: var(--ov-border);
+    --dms-btn-disabled-color: #8d989b;
+    box-shadow: inset 0 0 14px var(--ov-lcd-glow);
+
+    &:hover,
+    &:disabled {
+        box-shadow: none;
+    }
+}
+
+//Secondary: an unlit key, its frame and text in LCD green
+.btn-secondary {
+    --dms-btn-bg: var(--ov-ground-line);
+    --dms-btn-border-color: var(--ov-lcd);
+    --dms-btn-color: var(--ov-lcd);
+    --dms-btn-active-bg: var(--ov-lcd);
+    --dms-btn-active-border-color: var(--ov-lcd);
+    --dms-btn-active-color: var(--ov-lcd-ink);
+    --dms-btn-hover-bg: var(--ov-lcd);
+    --dms-btn-hover-border-color: var(--ov-lcd);
+    --dms-btn-hover-color: var(--ov-lcd-ink);
+    --dms-btn-disabled-bg: transparent;
+    --dms-btn-disabled-border-color: var(--ov-border);
+    --dms-btn-disabled-color: #8d989b;
+}
+
+//Destructive: an unlit key in the warm red of the failures
+.btn-danger {
+    --dms-btn-bg: var(--ov-ground-line);
+    --dms-btn-border-color: var(--ov-danger);
+    --dms-btn-color: var(--ov-danger);
+    --dms-btn-active-bg: var(--ov-danger);
+    --dms-btn-active-border-color: var(--ov-danger);
+    --dms-btn-active-color: #2a0d02;
+    --dms-btn-hover-bg: var(--ov-danger);
+    --dms-btn-hover-border-color: var(--ov-danger);
+    --dms-btn-hover-color: #2a0d02;
+    --dms-btn-disabled-bg: transparent;
+    --dms-btn-disabled-border-color: var(--ov-border);
+    --dms-btn-disabled-color: #8d989b;
+}
+
+//A button with only an icon: a square key
+.btn-icon {
+    flex: none;
+    width: 48px;
+    padding: 0;
+}
+
+.btn-link {
+    --dms-btn-link-color: var(--ov-text);
+    --dms-btn-link-hover-color: var(--ov-lcd);
+}
+
+//Inputs keep the focus ring of the rest, not DMSc's bare border
+.dms-input-wrapper .dms-input:focus-visible:not([type=color]) {
+    outline: 3px solid var(--ov-focus);
+    outline-offset: 3px;
+}
+
+//The switch is a latch: a black key with a block that slides from the off word to the on word
+.dms-input-wrapper-toggle .dms-input.switch[type="checkbox"] {
+    position: relative;
+    flex: none;
+    width: 104px;
+    height: 48px;
+    margin: 0;
+    background: var(--ov-ground-line);
+    border: 2px solid var(--ov-lcd);
+    border-radius: 4px;
+
+    &:checked {
+        background: var(--ov-ground-line);
+        border-color: var(--ov-lcd);
+    }
+
+    &::before {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        transform: none;
+        width: 46px;
+        height: 38px;
+        border: 0;
+        border-radius: 2px;
+        background: #7f8a8d;
+        transition: transform 0.16s, background 0.16s;
+    }
+
+    &:checked::before {
+        transform: translateX(48px);
+        background: var(--ov-lcd);
+    }
+
+    &::after {
+        content: attr(data-text);
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 50px;
+        line-height: 44px;
+        text-align: center;
+        font-family: var(--ov-font-lcd);
+        font-size: 25px;
+        color: var(--ov-muted);
+    }
+
+    &:checked::after {
+        left: 0;
+        right: auto;
+        color: var(--ov-lcd);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}

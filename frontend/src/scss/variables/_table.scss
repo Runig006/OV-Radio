@@ -1,0 +1,121 @@
+$table-color: var(--#{$prefix}card-color) !default;
+$table-bg: var(--#{$prefix}card-bg) !default;
+
+$table-th-bg: var(--#{$prefix}primary-variants-transparent-2) !default;
+$table-th-color: var(--#{$prefix}primary-variants-contrast-transparent-2) !default;
+
+$table-buttons-font-size: var(--#{$prefix}font-size-5) !default;
+$table-buttons-font-size-mobile: var(--#{$prefix}font-size-3) !default;
+
+$table-buttons-color: var(--#{$prefix}primary) !default;
+$table-buttons-color-hover: var(--#{$prefix}primary-variants-2) !default;
+$table-buttons-color-disabled: #ced4da !default;
+$table-buttons-color-activated: var(--#{$prefix}warning) !default;
+$table-buttons-color-activated-hover: var(--#{$prefix}warning-variants-2) !default;
+
+$table-hover-bg: var(--#{$prefix}secondary-variants-transparent-2) !default;
+$table-hover-color: var(--#{$prefix}secondary-variants-contrast-transparent-2) !default;
+
+$table-selected-bg: var(--#{$prefix}secondary-variants-transparent-4) !default;
+$table-selected-color: var(--#{$prefix}secondary-variants-contrast-transparent-4) !default;
+
+$table-toggle-bg: var(--#{$prefix}primary) !default;
+$table-toggle-hover-bg: var(--#{$prefix}primary-variants-2) !default;
+
+// Topper
+$table-topper-margin-bottom: 15px !default;
+
+// Footer
+$table-footer-border-color: var(--#{$prefix}color) !default;
+$table-footer-padding-top: 10px !default;
+$table-size-selector-width: 75px !default;
+
+// Paginator
+$table-paginate-bg: transparent !default;
+$table-paginate-font-size: var(--#{$prefix}font-size-5) !default;
+$table-paginate-font-size-mobile: var(--#{$prefix}font-size-3) !default;
+$table-paginate-color: var(--#{$prefix}color) !default;
+$table-paginate-border-radius: var(--#{$prefix}border-radius-circle) !default;
+$table-paginate-btn-size: 32px !default;
+$table-paginate-btn-margin: 2px !default;
+$table-paginate-input-width: 75px !default;
+$table-paginate-input-margin-x: 5px !default;
+
+$table-paginate-color-disabled: #ced4da !default;
+
+$table-paginate-hover-bg: var(--#{$prefix}primary-variants-2) !default;
+$table-paginate-hover-color: var(--#{$prefix}primary-variants-contrast-2) !default;
+
+$table-paginate-selected-bg: var(--#{$prefix}primary) !default;
+$table-paginate-selected-color: var(--#{$prefix}primary-contrast) !default;
+
+// Row drag-over
+$table-row-dragover-shadow: 0 0 0 3px var(--#{$prefix}primary-variants-transparent-4) !default;
+$table-row-dragover-bg: var(--#{$prefix}primary-variants-transparent-2) !default;
+$table-row-dragover-scale: scaleY(1.2) scaleX(1.05) !default;
+$table-row-dragover-transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease !default;
+
+// Selection bar
+$table-selection-bar-gap: 8px !default;
+$table-selection-bar-padding-x: 8px !default;
+$table-selection-bar-clear-opacity: 0.7 !default;
+
+:root,
+[data-#{$prefix}theme] {
+    @include set-css-var('table-color', $table-color);
+    @include set-css-var('table-bg', $table-bg);
+
+    @include set-css-var('table-th-bg', $table-th-bg);
+    @include set-css-var('table-th-color', $table-th-color);
+
+    @include set-css-var('table-buttons-font-size', $table-buttons-font-size);
+    @include set-css-var('table-buttons-font-size-mobile', $table-buttons-font-size-mobile);
+
+    @include set-css-var('table-buttons-color', $table-buttons-color);
+    @include set-css-var('table-buttons-color-hover', $table-buttons-color-hover);
+    @include set-css-var('table-buttons-color-disabled', $table-buttons-color-disabled);
+    @include set-css-var('table-buttons-color-activated', $table-buttons-color-activated);
+    @include set-css-var('table-buttons-color-activated-hover', $table-buttons-color-activated-hover);
+
+    @include set-css-var('table-hover-bg', $table-hover-bg);
+    @include set-css-var('table-hover-color', $table-hover-color);
+
+    @include set-css-var('table-selected-bg', $table-selected-bg);
+    @include set-css-var('table-selected-color', $table-selected-color);
+
+    @include set-css-var('table-toggle-bg', $table-toggle-bg);
+    @include set-css-var('table-toggle-hover-bg', $table-toggle-hover-bg);
+
+    @include set-css-var('table-topper-margin-bottom', $table-topper-margin-bottom);
+
+    @include set-css-var('table-footer-border-color', $table-footer-border-color);
+    @include set-css-var('table-footer-padding-top', $table-footer-padding-top);
+    @include set-css-var('table-size-selector-width', $table-size-selector-width);
+
+    @include set-css-var('table-paginate-bg', $table-paginate-bg);
+    @include set-css-var('table-paginate-font-size', $table-paginate-font-size);
+    @include set-css-var('table-paginate-font-size-mobile', $table-paginate-font-size-mobile);
+    @include set-css-var('table-paginate-color', $table-paginate-color);
+    @include set-css-var('table-paginate-border-radius', $table-paginate-border-radius);
+    @include set-css-var('table-paginate-btn-size', $table-paginate-btn-size);
+    @include set-css-var('table-paginate-btn-margin', $table-paginate-btn-margin);
+    @include set-css-var('table-paginate-input-width', $table-paginate-input-width);
+    @include set-css-var('table-paginate-input-margin-x', $table-paginate-input-margin-x);
+
+    @include set-css-var('table-paginate-color-disabled', $table-paginate-color-disabled);
+
+    @include set-css-var('table-paginate-hover-bg', $table-paginate-hover-bg);
+    @include set-css-var('table-paginate-hover-color', $table-paginate-hover-color);
+
+    @include set-css-var('table-paginate-selected-bg', $table-paginate-selected-bg);
+    @include set-css-var('table-paginate-selected-color', $table-paginate-selected-color);
+
+    @include set-css-var('table-row-dragover-shadow', $table-row-dragover-shadow);
+    @include set-css-var('table-row-dragover-bg', $table-row-dragover-bg);
+    @include set-css-var('table-row-dragover-scale', $table-row-dragover-scale);
+    @include set-css-var('table-row-dragover-transition', $table-row-dragover-transition);
+
+    @include set-css-var('table-selection-bar-gap', $table-selection-bar-gap);
+    @include set-css-var('table-selection-bar-padding-x', $table-selection-bar-padding-x);
+    @include set-css-var('table-selection-bar-clear-opacity', $table-selection-bar-clear-opacity);
+}

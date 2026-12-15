@@ -1,0 +1,132 @@
+from datetime import datetime
+from decimal import Decimal
+from enum import IntEnum
+
+from sqlalchemy import CHAR, BigInteger, DateTime, Numeric, SmallInteger, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
+
+from ov_radio.casts.catalog_path import CatalogPath, validate_ref
+from ov_radio.casts.searchable import fold_for_search
+from ov_radio.models.album import Album
+from ov_radio.models.album_song import AlbumSong
+from ov_radio.models.artist import Artist
+from ov_radio.models.artist_song import ArtistSong
+from ov_radio.config import get_settings
+from ov_radio.models.base import Entity
+from ov_radio.models.genre_song import GenreSong
+from ov_radio.models.song_external_id import SongExternalId
+
+
+class FileStatus(IntEnum):
+    # File staged in temp, waiting for the worker to place it
+    PENDING = 1
+    # Download in progress, no file yet
+    DOWNLOADING = 2
+    # In the catalog
+    PLACED = 3
+    # Changed from outside: its md5 no longer matches
+    ALTERED = 4
+    FAILED = 5
+    # Was placed but the file is gone
+    MISSING = 6
+
+
+class InfoStatus(IntEnum):
+    PENDING = 1
+    TAGGED = 2
+    FAILED = 3
+
+
+class SongOrigin(IntEnum):
+    UPLOAD = 1
+    PLAYLIST_SYNC = 2
+    SINGLE_DOWNLOAD = 3
+
+
+class Song(Entity):
+    __tablename__ = "songs"
+
+    # Title and searchable variant, filled whenever title is set
+    title: Mapped[str] = mapped_column(String(255))
+    title_searchable: Mapped[str] = mapped_column(String(255), index=True)
+
+    file: Mapped[str | None] = mapped_column(CatalogPath())
+    md5: Mapped[str | None] = mapped_column(CHAR(32))
+
+    cover: Mapped[str | None] = mapped_column(CatalogPath())
+
+    file_status: Mapped[int] = mapped_column(SmallInteger)
+
+    info_status: Mapped[int] = mapped_column(SmallInteger)
+    info_hint: Mapped[str | None] = mapped_column(String(255))
+    info_retry_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    origin: Mapped[int] = mapped_column(SmallInteger)
+    variant: Mapped[str | None] = mapped_column(String(20))
+
+    # Music info, duration in seconds
+    duration: Mapped[int | None]
+    size: Mapped[int | None] = mapped_column(BigInteger)
+    bit_rate: Mapped[int | None]
+    sampling_rate: Mapped[int | None]
+    channel_count: Mapped[int | None]
+
+    # Replay gain, track only
+    replaygain_track_gain: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    replaygain_track_peak: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+
+    # Expiry and last manual edit, UTC; expires_at None keeps it forever
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    manual_edited_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    album_songs: Mapped[list[AlbumSong]] = relationship(
+        lazy="raise",
+        viewonly=True,
+        order_by=AlbumSong.id,
+    )
+    artist_songs: Mapped[list[ArtistSong]] = relationship(
+        lazy="raise",
+        viewonly=True,
+        order_by=ArtistSong.sort,
+    )
+    genre_songs: Mapped[list[GenreSong]] = relationship(
+        lazy="raise",
+        viewonly=True,
+        order_by=GenreSong.sort,
+    )
+    external_ids: Mapped[list[SongExternalId]] = relationship(
+        lazy="raise",
+        viewonly=True,
+        order_by=SongExternalId.id,
+    )
+
+    @validates("title")
+    def fill_title_searchable(self, key: str, value: str) -> str:
+        self.title_searchable = fold_for_search(value)
+        return value
+
+    @validates("file", "cover")
+    def check_ref(self, key: str, value: str | None) -> str | None:
+        # File columns hold a full ref of a known storage
+        if value is None:
+            return None
+        return validate_ref(value, get_settings().storage_names())
+
+    # Primary relations, album_songs and artist_songs must be loaded
+    def get_primary_album_song(self) -> AlbumSong | None:
+        for album_song in self.album_songs:
+            if album_song.is_primary:
+                return album_song
+        return None
+
+    def get_primary_album(self) -> Album | None:
+        album_song = self.get_primary_album_song()
+        if album_song is None:
+            return None
+        return album_song.album
+
+    def get_primary_artist(self) -> Artist | None:
+        for artist_song in self.artist_songs:
+            if artist_song.is_primary:
+                return artist_song.artist
+        return None

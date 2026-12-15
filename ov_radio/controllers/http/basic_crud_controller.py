@@ -1,0 +1,96 @@
+from typing import Any
+
+from fastapi import APIRouter, Body, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.controllers.serializer import serialize_model
+from ov_radio.database import get_session
+from ov_radio.models.base import Entity
+from ov_radio.services.crud.basic_crud_service import BasicCrudService
+
+MAXIMUM_PAGE_SIZE = 500
+
+
+class BasicCrudController:
+    PREFIX: str = ""
+    SERVICE_CLASS: type[BasicCrudService]
+
+    # region Endpoints
+
+    async def scroll_models(
+        self,
+        after_id: int | None = Body(default=None, embed=True),
+        limit: int = Body(default=50, ge=1, le=MAXIMUM_PAGE_SIZE, embed=True),
+        session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        service = self.SERVICE_CLASS(session)
+        models = await service.scroll(after_id, limit)
+        if len(models) == limit:
+            next_after_id = models[-1].id
+        else:
+            next_after_id = None
+        return {"items": self.serialize_models(models), "next_after_id": next_after_id}
+
+    async def find_models(
+        self,
+        ids: list[int] = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+    ) -> list[dict[str, Any]]:
+        service = self.SERVICE_CLASS(session)
+        models = await service.find_by_ids(ids)
+        missing_ids = []
+        for requested_id in ids:
+            found = False
+            for model in models:
+                if model.id == requested_id:
+                    found = True
+                    break
+            if not found:
+                missing_ids.append(requested_id)
+        if missing_ids:
+            raise HTTPException(status_code=404, detail=f"{self.PREFIX} {missing_ids} do not exist")
+        return self.serialize_models(models)
+
+    async def save_models(
+        self,
+        items: list[dict[str, Any]] = Body(),
+        session: AsyncSession = Depends(get_session),
+    ) -> list[dict[str, Any]]:
+        service = self.SERVICE_CLASS(session)
+        models = await service.save(items)
+        return self.serialize_models(models)
+
+    async def delete_models(
+        self,
+        ids: list[int] = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+    ) -> None:
+        service = self.SERVICE_CLASS(session)
+        await service.delete(ids)
+
+    # endregion
+
+    # region Serialization
+
+    def serialize_model(self, model: Entity) -> dict[str, Any]:
+        return serialize_model(model)
+
+    def serialize_models(self, models: list[Entity]) -> list[dict[str, Any]]:
+        result = []
+        for model in models:
+            result.append(self.serialize_model(model))
+        return result
+
+    # endregion
+
+    # region Router
+
+    def build_router(self) -> APIRouter:
+        router = APIRouter(prefix=f"/{self.PREFIX}", tags=[self.PREFIX])
+        router.add_api_route("/scroll", self.scroll_models, methods=["QUERY"], name="scroll")
+        router.add_api_route("/find", self.find_models, methods=["QUERY"], name="find")
+        router.add_api_route("/save", self.save_models, methods=["POST"], name="save")
+        router.add_api_route("/delete", self.delete_models, methods=["DELETE"], status_code=204, name="delete")
+        return router
+
+    # endregion

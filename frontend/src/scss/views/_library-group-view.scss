@@ -1,0 +1,116 @@
+//One group of the library: its panel with the picture, the name on the LCD and what Wikipedia says; then its albums,
+//for an artist, and its songs
+.library-group {
+    > .back {
+        margin-bottom: 22px;
+    }
+
+    > .panel {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        overflow: hidden;
+        margin-bottom: 34px;
+        border: 1px solid var(--ov-border);
+        border-radius: 14px;
+        background: var(--ov-ground-line);
+        box-shadow: 0 4px 10px #000;
+
+        .photo {
+            flex: none;
+            width: 260px;
+            height: 260px;
+
+            img {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+
+                &.contain {
+                    object-fit: contain;
+                }
+            }
+        }
+
+        .data {
+            flex: 1 1 300px;
+            min-width: 0;
+            box-sizing: border-box;
+            padding: 20px 22px;
+        }
+
+        .name {
+            margin: 0;
+            font-family: var(--ov-font-lcd);
+            font-size: clamp(36px, 5vw, 48px);
+            font-weight: 400;
+            line-height: 0.95;
+            color: var(--ov-lcd);
+            overflow-wrap: anywhere;
+        }
+
+        .artist {
+            margin: 8px 0 0;
+            font-size: 19px;
+            font-weight: 600;
+        }
+
+        .line {
+            margin: 8px 0 0;
+            font-size: 17px;
+            color: var(--ov-muted);
+        }
+
+        .links {
+            margin-top: 16px;
+        }
+
+        //The text, on the panel grey beside the display; under it when there is no room
+        .about {
+            align-self: stretch;
+            flex: 2 1 380px;
+            min-width: 0;
+            box-sizing: border-box;
+            padding: 20px 22px;
+            background: var(--ov-panel);
+        }
+
+        .description {
+            max-width: 70ch;
+            margin: 0 0 8px;
+            font-size: 16px;
+            line-height: 1.5;
+            color: var(--ov-text-soft);
+        }
+
+        .source {
+            margin: 0;
+            font-size: 14px;
+
+            a {
+                color: var(--ov-muted);
+            }
+        }
+
+        @media (max-width: 599.98px) {
+            .photo {
+                width: 100%;
+            }
+
+            .data,
+            .about {
+                flex-basis: 100%;
+            }
+        }
+    }
+
+    > .heading {
+        margin: 0 0 16px;
+        font-family: var(--ov-font-lcd);
+        font-size: 30px;
+        font-weight: 400;
+        line-height: 1;
+        color: var(--ov-lcd);
+    }
+}

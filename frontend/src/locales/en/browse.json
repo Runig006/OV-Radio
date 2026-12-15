@@ -1,0 +1,37 @@
+{
+    "filters": "Filters",
+    "clearFilters": "Clear filters",
+    "artists": "Artists",
+    "albums": "Albums",
+    "genres": "Genres",
+    "songs": "Songs",
+    "fromYear": "From year",
+    "toYear": "To year",
+    "groups": {
+        "kind": "Kind",
+        "missing": "Missing",
+        "origin": "Origin",
+        "status": "Status"
+    },
+    "single": "Singles (no album)",
+    "withVariant": "Versions (nightcore, slowed…)",
+    "temporary": "Temporary",
+    "edited": "Edited by hand",
+    "withoutArtist": "Without artist",
+    "withoutGenre": "Without genre",
+    "withoutYear": "Without year",
+    "withoutCover": "Without cover",
+    "withoutMusicbrainz": "Not identified (MusicBrainz)",
+    "orphan": "Not in a playlist",
+    "origins": {
+        "addition": "Link",
+        "upload": "File",
+        "playlist": "Playlist"
+    },
+    "statuses": {
+        "ready": "Ready",
+        "busy": "In progress",
+        "failed": "Failed"
+    },
+    "albumCreatedAt": "Added"
+}

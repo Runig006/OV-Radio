@@ -1,0 +1,38 @@
+{
+    "edit": "Edit",
+    "mergeWith": "Merge with…",
+    "editTitle": "Edit “{name}”",
+    "mergeTitle": "Merge “{name}” with…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "songs": "No songs | {count} song | {count} songs",
+    "fields": {
+        "name": "Name",
+        "mbid": "MusicBrainz ID",
+        "mbidHint": "Optional: this artist's MusicBrainz ID.",
+        "year": "Year",
+        "yearHint": "Empty: no year.",
+        "artist": "Artist",
+        "aliases": "Aliases",
+        "aliasesHint": "Other names it appears under in the tags. Type one and press Enter."
+    },
+    "picture": {
+        "none": "No picture",
+        "changePhoto": "Change photo",
+        "changeCover": "Change cover"
+    },
+    "errors": {
+        "too_large": "The picture is over 15 MB",
+        "not_image": "That is not a picture",
+        "invalid": "Not valid",
+        "taken": "There is one with that name already",
+        "not_found": "It no longer exists"
+    },
+    "merge": {
+        "search": "Search to merge with",
+        "nothing": "Nothing to merge with that",
+        "whoStays": "Which one stays?",
+        "text": "“{gone}” goes away and has no songs to pass to “{kept}”. | “{gone}” goes away and its song passes to “{kept}”. | “{gone}” goes away and its {count} songs pass to “{kept}”.",
+        "submit": "Merge"
+    }
+}

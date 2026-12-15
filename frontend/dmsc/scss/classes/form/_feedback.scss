@@ -1,0 +1,36 @@
+.invalid-feedback {
+    @if($feedback-hide-by-default){
+        display: none;
+    }
+
+    width: 100%;
+    color: var(--#{$prefix}form-validation-invalid-feedback-color);
+
+    &.server-side {
+        display: block;
+    }
+}
+
+//If is the input that has the class
+.#{$prefix}input:invalid,
+.#{$prefix}input.invalid {
+    border-color: var(--#{$prefix}form-validation-invalid-border-color);
+    ~label {
+        color: var(--#{$prefix}form-validation-invalid-feedback-color);
+    }
+    ~.invalid-feedback {
+        display: block;
+    }
+}
+///If is the parent
+.invalid{
+    .#{$prefix}input{
+        border-color: var(--#{$prefix}form-validation-invalid-border-color);
+    }
+    label{
+        color: var(--#{$prefix}form-validation-invalid-feedback-color);
+    }
+    .invalid-feedback {
+        display: block;
+    }
+}

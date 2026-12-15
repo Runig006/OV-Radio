@@ -1,0 +1,60 @@
+//The list of items: each one a spine with a white label to read, and its state and keys in unlit LCD
+.spines {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.spine {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid #ffffff80;
+    border-radius: 8px;
+    background: var(--ov-card-shell);
+    box-shadow: 0 2px 4px #000000a0;
+
+    .label {
+        flex: 1 1 220px;
+        min-width: 0;
+        min-height: 48px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 5px 12px;
+        border-radius: 4px;
+        background: #fbfcfc;
+        color: var(--ov-ink);
+    }
+
+    .title {
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sub {
+        font-size: 14px;
+        line-height: 1.3;
+        color: #3f484b;
+
+        &.bad {
+            color: var(--ov-danger-ink);
+            font-weight: 600;
+        }
+    }
+
+    //The wrappers of the inputs keep the 48px of the tags, not the 52px of the base
+    .dms-input-wrapper,
+    .dms-input-wrapper-toggle {
+        min-height: 0;
+    }
+}

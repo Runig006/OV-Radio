@@ -1,0 +1,102 @@
+.playlist-edit-view {
+    .form {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+    }
+
+    .columns {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+    }
+
+    .data {
+        flex: 1 1 360px;
+        min-width: 0;
+
+        .field-row > .text {
+            flex-basis: 160px;
+        }
+    }
+
+    .sources {
+        flex: 999 1 560px;
+        min-width: 0;
+    }
+
+    .source-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .source {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 10px;
+        padding: 16px 18px;
+
+        & + .source {
+            border-top: 1px solid #2d3638;
+        }
+
+        .invalid-feedback {
+            margin-top: 6px;
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--ov-danger);
+
+            p {
+                margin: 0;
+            }
+        }
+    }
+
+    .options {
+        grid-column: 2 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 14px;
+    }
+
+    .sync {
+        flex: 1 1 220px;
+        min-width: 0;
+    }
+
+    .sync-name {
+        display: block;
+        font-weight: 600;
+    }
+
+    .sync-hint {
+        margin: 0;
+        font-size: 15px;
+        color: var(--ov-muted);
+    }
+
+    @media (max-width: 599.98px) {
+        .options {
+            grid-column: 1 / -1;
+        }
+    }
+
+    //The sources taken out, one radio group each in the dialog
+    .removed {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
+    .hint {
+        margin: 0;
+        color: var(--ov-muted);
+    }
+}

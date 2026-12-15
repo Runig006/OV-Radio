@@ -1,0 +1,20 @@
+//The song editor and the delete dialog: they are dialogs of their own, outside the song window
+.song-editor-dialog {
+    width: min(560px, 92vw);
+
+    //The save bar is the foot of the form: the empty actions row of the dialog is not drawn
+    .actions {
+        display: none;
+    }
+}
+
+.song-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.delete-error {
+    margin: 0;
+    color: var(--ov-danger-ink);
+}

@@ -1,0 +1,94 @@
+//Radio + MiniDisc: the palette first, then the DMSc variables that read it. DMSc's are !default, so these win
+@import 'variables/palette';
+
+$disableAutoDark: 1;
+$body-bg: $ov-ground;
+$body-color: $ov-text;
+$primary: $ov-lcd;
+$secondary: $ov-silver-mid;
+$tertiary: $ov-focus;
+$quaternary: #f7ab5c;
+$quinary: #b2de72;
+$senary: #6fb1ea;
+$septenary: #f08aa6;
+$octonary: #5fc9c1;
+$nonary: #f6d562;
+$denary: $ov-danger;
+$success: $ov-lcd;
+$info: #6fb1ea;
+$warning: #f6d562;
+$danger: $ov-danger;
+$light: $ov-silver-soft;
+$dark: $ov-panel-deep;
+
+//Saira for everything; VT323 only for the LCD, which sets its own font
+$font-family-sans-serif: $ov-font-sans;
+$font-weight-base: 500;
+$headings-family: $ov-font-sans;
+$headings-weight: 600;
+$headings-color: $ov-text;
+$icons-font: "'Font Awesome 7 Free'";
+
+$border-color: $ov-border;
+
+//Buttons are flat keys of the LCD: VT323 in a thin frame
+$btn-padding-y: 0.6rem;
+$btn-padding-x: 1.1rem;
+$btn-border-radius: 4px;
+$btn-border-width: 2px;
+$btn-font-family: $ov-font-lcd;
+$btn-font-size: 24px;
+$btn-font-weight: 400;
+$btn-line-height: 1;
+
+//Inputs: the same flat LCD key as the buttons, 48px tall: black inside, a lit frame, VT323 24px; the label above in soft silver
+$input-padding-y: 10px;
+$input-padding-x: 1rem;
+$input-font-family: $ov-font-lcd;
+$input-font-size: 24px;
+$input-font-weight: 400;
+$input-line-height: 1;
+$input-height: 48px;
+$input-bg: $ov-ground-line;
+$input-color: $ov-lcd;
+$input-border-color: $ov-lcd;
+$input-border-top: 2px;
+$input-border-bottom: 2px;
+$input-border-radius-top: 4px;
+$input-border-radius-bottom: 4px;
+$input-focus-bg: $ov-ground-line;
+$input-focus-border-color: $ov-focus;
+$input-focus-color: $ov-lcd;
+$input-disabled-bg: #0b0e0f;
+$input-disabled-border-color: $ov-border;
+$input-label-font-size: 0.9375rem;
+$input-label-font-weight: 600;
+$input-label-color: $ov-text-soft;
+$input-label-padding-x: 0;
+
+//Selects: the same LCD key; the dropdown is a black list with a lit line, its options 48px tall
+$select-font-family: $ov-font-lcd;
+$select-font-size: 24px;
+$select-font-weight: 400;
+$select-dropdown-bg: $ov-ground-line;
+$select-dropdown-color: $ov-lcd;
+$select-dropdown-border-bottom: 2px;
+$select-dropdown-border-radius-bottom: 4px;
+$select-dropdown-max-height: 336px;
+$select-option-height: 48px;
+$select-option-padding: 0.7rem 1rem;
+$select-option-line-height: 1;
+$select-option-selected-weight: 400;
+
+//The eye of a password: the line of the label above plus half the input
+$password-toggle-top: 48px;
+
+$dialog-border: 1px solid $ov-steel;
+$dialog-border-radius: 16px;
+$dialog-padding: 1.25rem;
+$dialog-width: 480px;
+$dialog-bg: $ov-panel;
+$dialog-color: $ov-text;
+$dialog-box-shadow: 0 16px 40px #000;
+$dialog-backdrop-bg: rgba(7, 9, 10, 0.7);
+$dialog-backdrop-blur: 2px;

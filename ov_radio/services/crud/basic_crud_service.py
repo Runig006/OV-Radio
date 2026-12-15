@@ -1,0 +1,133 @@
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.models.base import Entity
+from ov_radio.repositories.basic_repository import BasicRepository
+
+
+class BasicCrudService:
+    # Keys of a saved item that are not columns; pre_save and post_save handle them
+    RELATION_KEYS: tuple[str, ...] = ()
+
+    def __init__(self, session: AsyncSession, repository: BasicRepository):
+        self.session = session
+        self.repository = repository
+
+    async def find_by_ids(self, ids: list[int]) -> list[Entity]:
+        return await self.repository.find_detailed_models_by_ids(ids)
+
+    async def get_page(self, page: int, page_size: int) -> list[Entity]:
+        return await self.repository.get_page(page, page_size)
+
+    async def scroll(self, after_id: int | None, limit: int) -> list[Entity]:
+        return await self.repository.get_scroll(after_id, limit)
+
+    async def save(self, items: list[dict[str, Any]]) -> list[Entity]:
+        # An item with an id updates that row, one without an id creates a new one; same order back
+        relations = self.split_relations(items)
+        await self.pre_save(items, relations)
+        models = await self.fill_models(items)
+        await self.repository.add_models(models)
+        await self.post_save(models, relations)
+        await self.session.commit()
+        return models
+
+    async def delete(self, ids: list[int]) -> None:
+        await self.repository.delete_models_by_ids(ids)
+        await self.session.commit()
+
+    async def pre_save(self, items: list[dict[str, Any]], relations: list[dict[str, Any]]) -> None:
+        pass
+
+    async def post_save(self, models: list[Entity], relations: list[dict[str, Any]]) -> None:
+        pass
+
+    def split_relations(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        relations = []
+        for item in items:
+            item_relations = {}
+            for key in self.RELATION_KEYS:
+                if key in item:
+                    item_relations[key] = item.pop(key)
+            relations.append(item_relations)
+        return relations
+
+    async def fill_models(self, items: list[dict[str, Any]]) -> list[Entity]:
+        ids = []
+        for item in items:
+            if "id" in item:
+                ids.append(item["id"])
+        existing_by_id = {}
+        for model in await self.repository.find_models_by_ids(ids, for_update=True):
+            existing_by_id[model.id] = model
+        column_names = self.repository.get_column_names()
+        models = []
+        for item in items:
+            if "id" in item:
+                if item["id"] not in existing_by_id:
+                    raise LookupError(f"{self.repository.model.__name__} {item['id']} does not exist")
+                model = existing_by_id[item["id"]]
+            else:
+                model = self.repository.model()
+            for key, value in item.items():
+                if key == "id":
+                    continue
+                if key not in column_names:
+                    raise ValueError(f"{self.repository.model.__name__} has no field '{key}'")
+                setattr(model, key, value)
+            models.append(model)
+        return models
+
+    async def replace_children(
+        self,
+        children_by_owner: dict[int, list[dict[str, Any]]],
+        child_model: type[Entity],
+        owner_column: str,
+    ) -> None:
+        # Only the owners present in children_by_owner lose their old children and get the new ones
+        owner_ids = list(children_by_owner.keys())
+        if not owner_ids:
+            return
+        await self.repository.delete_children_of(child_model, owner_column, owner_ids)
+        children = []
+        for owner_id, owner_children in children_by_owner.items():
+            for child_values in owner_children:
+                child = child_model(**child_values)
+                setattr(child, owner_column, owner_id)
+                children.append(child)
+        await self.repository.add_models(children)
+
+    def collect_children(
+        self,
+        models: list[Entity],
+        relations: list[dict[str, Any]],
+        key: str,
+    ) -> dict[int, list[dict[str, Any]]]:
+        children_by_owner = {}
+        for index, model in enumerate(models):
+            if key in relations[index]:
+                children_by_owner[model.id] = relations[index][key]
+        return children_by_owner
+
+    def collect_links(
+        self,
+        models: list[Entity],
+        relations: list[dict[str, Any]],
+        ids_key: str,
+        id_column: str,
+    ) -> dict[int, list[dict[str, Any]]]:
+        # Pivot rows from a list of ids, in the given order: {owner_id: [{id_column: id, "sort": n}, ...]}
+        links_by_owner = {}
+        for index, model in enumerate(models):
+            if ids_key not in relations[index]:
+                continue
+            links = []
+            for sort, related_id in enumerate(relations[index][ids_key]):
+                link = {
+                    id_column: related_id,
+                    "sort": sort,
+                }
+                links.append(link)
+            links_by_owner[model.id] = links
+        return links_by_owner

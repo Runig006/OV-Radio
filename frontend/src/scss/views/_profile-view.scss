@@ -1,0 +1,58 @@
+//The profile on the left and the keys of the players beside it; one under the other when there is no room
+.profile-view {
+    .columns {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+    }
+
+    .form {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        flex: 1 1 480px;
+        min-width: 0;
+    }
+
+    .api-keys {
+        flex: 1 1 480px;
+        min-width: 0;
+    }
+
+    .new-key {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+
+            .dms-input-wrapper {
+                flex: 1 1 260px;
+                min-width: 0;
+            }
+        }
+    }
+
+    .key-form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        width: 100%;
+
+        .dms-input-wrapper {
+            flex: 1 1 200px;
+            min-width: 0;
+        }
+    }
+
+    @media (max-width: 599.98px) {
+        .form,
+        .api-keys {
+            flex-basis: 100%;
+        }
+    }
+}

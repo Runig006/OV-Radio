@@ -1,0 +1,29 @@
+//A row of round icon buttons, one per service
+.external-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    .link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--ov-panel-deep);
+        color: var(--ov-text-soft);
+        font-size: 16px;
+        text-decoration: none;
+        box-shadow: inset 0 0 0 1px var(--ov-steel);
+
+        &:hover,
+        &:focus-visible {
+            color: var(--ov-lcd);
+            box-shadow: inset 0 0 0 1px var(--ov-lcd);
+        }
+    }
+}

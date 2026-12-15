@@ -1,0 +1,91 @@
+//The library with its side panel: the filters on the left, which stay in sight, and the list beside them
+.library-view {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px 30px;
+
+    > .page {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
+.song-filters {
+    position: sticky;
+    //Under the compact header
+    top: 66px;
+    flex: none;
+    width: 290px;
+
+    .opener {
+        display: none;
+    }
+
+    //What the header and the 60px under the page leave: taller, the end of the page would push it under the header
+    .panel {
+        max-height: calc(100vh - 126px);
+    }
+
+    .scroll {
+        overflow-y: auto;
+        min-height: 0;
+    }
+
+    .picks {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px 18px;
+    }
+
+    .years {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .group {
+        padding: 4px 18px 8px;
+        border-top: 1px solid #2d3638;
+
+        summary {
+            padding: 8px 0;
+            font-family: var(--ov-font-lcd);
+            font-size: 23px;
+            line-height: 1;
+            color: var(--ov-lcd);
+            cursor: pointer;
+        }
+
+        .choice {
+            min-height: 36px;
+        }
+    }
+
+    //No room beside the list: the panel goes over it, behind its button
+    @media (max-width: 899.98px) {
+        position: static;
+        width: 100%;
+
+        .opener {
+            display: inline-flex;
+        }
+
+        .panel {
+            display: none;
+            max-height: none;
+            margin-top: 14px;
+        }
+
+        &.open .panel {
+            display: flex;
+        }
+    }
+}
+
+@media (max-width: 899.98px) {
+    .library-view {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}

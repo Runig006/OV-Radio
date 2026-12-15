@@ -1,0 +1,64 @@
+$accordion-padding-y: .375rem !default;
+$accordion-padding-x: .75rem !default;
+
+$accordion-bg: null !default;
+$accordion-color: null !default;
+
+$accordion-font-family: null !default;
+$accordion-font-size: var(--#{$prefix}font-size) !default;
+$accordion-font-weight: var(--#{$prefix}font-weight) !default;
+
+$accordion-border-radius: var(--#{$prefix}border-radius) !default;
+$accordion-border-width: 1px !default;
+$accordion-border-color: var(--#{$prefix}primary-variants-transparent-3) !default;
+
+//HEADER
+$accordion-header-bg: var(--#{$prefix}primary-variants-transparent-6) !default;
+$accordion-header-color: var(--#{$prefix}primary-variants-contrast-transparent-6) !default;
+
+$accordion-header-padding-x: $accordion-padding-x !default;
+$accordion-header-padding-y: $accordion-padding-y !default;
+
+$accordion-header-font-family: $accordion-font-family !default;
+$accordion-header-font-size: var(--#{$prefix}font-size-4) !default;
+$accordion-header-font-weight: $accordion-font-weight !default;
+
+$accordion-header-icon-font-family: var(--#{$prefix}icons-font) !default;
+$accordion-header-icon-font-size: null !default;
+$accordion-header-icon-font-weight: var(--#{$prefix}icons-weight) !default;
+$accordion-header-icon-content: "\f107" !default;
+
+$accordion-header-focus-icon-content: "\f106" !default;
+
+
+:root,
+[data-#{$prefix}theme] {
+    @include set-css-var('accordion-padding-y', $accordion-padding-y);
+    @include set-css-var('accordion-padding-x', $accordion-padding-x);
+
+    @include set-css-var('accordion-bg', $accordion-bg);
+    @include set-css-var('accordion-color', $accordion-color);
+
+    @include set-css-var('accordion-font-family', $accordion-font-family);
+    @include set-css-var('accordion-font-size', $accordion-font-size);
+    @include set-css-var('accordion-font-weight', $accordion-font-weight);
+
+    @include set-css-var('accordion-border-radius', $accordion-border-radius);
+    @include set-css-var('accordion-border-width', $accordion-border-width);
+    @include set-css-var('accordion-border-color', $accordion-border-color);
+
+    //HEADER
+    @include set-css-var('accordion-header-bg', $accordion-header-bg);
+    @include set-css-var('accordion-header-color', $accordion-header-color);
+
+    @include set-css-var('accordion-header-padding-x', $accordion-header-padding-x);
+    @include set-css-var('accordion-header-padding-y', $accordion-header-padding-y);
+
+    @include set-css-var('accordion-header-font-family', $accordion-header-font-family);
+    @include set-css-var('accordion-header-font-size', $accordion-header-font-size);
+    @include set-css-var('accordion-header-font-weight', $accordion-header-font-weight);
+
+    @include set-css-var('accordion-header-icon-font-family', $accordion-header-icon-font-family);
+    @include set-css-var('accordion-header-icon-font-size', $accordion-header-icon-font-size);
+    @include set-css-var('accordion-header-icon-font-weight', $accordion-header-icon-font-weight);
+}

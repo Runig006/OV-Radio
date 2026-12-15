@@ -1,0 +1,37 @@
+{
+    "filters": "Filtros",
+    "clearFilters": "Quitar filtros",
+    "artists": "Artistas",
+    "albums": "Álbumes",
+    "genres": "Géneros",
+    "songs": "Canciones",
+    "fromYear": "Desde el año",
+    "toYear": "Hasta el año",
+    "groups": {
+        "kind": "Tipo",
+        "missing": "Les falta",
+        "origin": "Origen",
+        "status": "Estado"
+    },
+    "single": "Singles (sin álbum)",
+    "withVariant": "Versiones (nightcore, slowed…)",
+    "temporary": "Temporales",
+    "edited": "Editadas a mano",
+    "withoutArtist": "Sin artista",
+    "withoutGenre": "Sin género",
+    "withoutYear": "Sin año",
+    "withoutCover": "Sin carátula",
+    "withoutMusicbrainz": "Sin identificar (MusicBrainz)",
+    "orphan": "Sin playlist",
+    "origins": {
+        "addition": "Enlace",
+        "upload": "Fichero",
+        "playlist": "Playlist"
+    },
+    "statuses": {
+        "ready": "Listas",
+        "busy": "En proceso",
+        "failed": "Con error"
+    },
+    "albumCreatedAt": "Añadido"
+}

@@ -1,0 +1,264 @@
+%#{$prefix}toggle-inline-layout {
+    flex-direction: row;
+    align-items: center;
+    min-height: 0;
+
+    .#{$prefix}input[type="checkbox"],
+    [type="radio"] {
+        margin-left: var(--#{$prefix}input-checkbox-margin-left);
+        margin-bottom: 0;
+    }
+    .#{$prefix}input.switch {
+        margin-left: var(--#{$prefix}input-switch-margin-left);
+        margin-bottom: 0;
+    }
+}
+
+.#{$prefix}input-wrapper-toggle {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    min-height: var(--#{$prefix}input-height);
+
+    &.inline {
+        @extend %#{$prefix}toggle-inline-layout;
+        justify-content: flex-start;
+    }
+
+    // labelPosition="end": label after the input in any layout
+    &.label-end > label {
+        order: 1;
+    }
+
+    label{
+        color: var(--#{$prefix}input-label-color);
+        background: var(--#{$prefix}input-label-bg);
+    }
+
+    .#{$prefix}input[type="checkbox"] {
+        transition: .2s;
+        appearance: none;
+        cursor: pointer;
+        height: var(--#{$prefix}input-checkbox-heigh);
+        width: var(--#{$prefix}input-checkbox-width);
+
+        background: var(--#{$prefix}input-checkbox-bg);
+
+        border-style: solid;
+        border-color: var(--#{$prefix}input-checkbox-border-color);
+        border-width: var(--#{$prefix}input-checkbox-border-width);
+        border-radius: var(--#{$prefix}input-checkbox-border-radius);
+
+        margin-top: var(--#{$prefix}input-checkbox-margin-top);
+        margin-bottom: var(--#{$prefix}input-checkbox-margin-bottom);
+        margin-left: var(--#{$prefix}input-checkbox-margin-left);
+        margin-right: var(--#{$prefix}input-checkbox-margin-right);
+
+        &:checked,
+        .checked {
+            background: var(--#{$prefix}input-checkbox-checked-bg);
+            border-color: var(--#{$prefix}input-checkbox-checked-border-color);
+            color: var(--#{$prefix}input-checkbox-checked-icon-color);
+
+            &::before {
+                content: $input-checkbox-checked-icon-content;
+                position: relative;
+                font-family: var(--#{$prefix}input-checkbox-checked-icon-family);
+                font-weight: var(--#{$prefix}input-checkbox-checked-icon-weight);
+                font-size: var(--#{$prefix}input-checkbox-checked-icon-size);
+
+                top: var(--#{$prefix}input-checkbox-checked-icon-top);
+                left: var(--#{$prefix}input-checkbox-checked-icon-left);
+            }
+        }
+    }
+
+    .#{$prefix}input.switch {
+        position: relative;
+
+        height: var(--#{$prefix}input-switch-heigh);
+        width: var(--#{$prefix}input-switch-width);
+
+        background: var(--#{$prefix}input-switch-bg);
+        border-color: var(--#{$prefix}input-switch-border-color);
+        border-width: var(--#{$prefix}input-switch-border-width);
+        border-radius: var(--#{$prefix}input-switch-border-radius);
+
+        margin-top: var(--#{$prefix}input-switch-margin-top);
+        margin-bottom: var(--#{$prefix}input-switch-margin-bottom);
+        margin-left: var(--#{$prefix}input-switch-margin-left);
+        margin-right: var(--#{$prefix}input-switch-margin-right);
+
+        transition:
+            background-color var(--#{$prefix}input-switch-transition),
+            border-color var(--#{$prefix}input-switch-transition);
+
+        &::before {
+            content: "";
+            position: absolute;
+            top: var(--#{$prefix}input-switch-icon-top);
+            left: var(--#{$prefix}input-switch-icon-left);
+            transform: translateY(-50%);
+
+            background: var(--#{$prefix}input-switch-icon-color);
+            height: var(--#{$prefix}input-switch-icon-height);
+            width: var(--#{$prefix}input-switch-icon-width);
+
+            border-style: solid;
+            border-radius: var(--#{$prefix}input-switch-icon-border-radius);
+            border-width: var(--#{$prefix}input-switch-icon-border-width);
+            border-color: var(--#{$prefix}input-switch-icon-border-color);
+
+            transition:
+                left var(--#{$prefix}input-switch-transition),
+                background-color var(--#{$prefix}input-switch-transition);
+        }
+
+        &:checked,
+        &.checked {
+            background: var(--#{$prefix}input-switch-checked-bg);
+            border-color: var(--#{$prefix}input-switch-checked-border-color);
+
+            &::before {
+                content: "";
+                position: absolute;
+                top: var(--#{$prefix}input-switch-checked-icon-top);
+                left: var(--#{$prefix}input-switch-checked-icon-left);
+                background: var(--#{$prefix}input-switch-icon-checked-color);
+            }
+        }
+    }
+
+    [type="radio"] {
+        transition: .2s;
+        appearance: none;
+        cursor: pointer;
+        height: var(--#{$prefix}input-radio-heigh);
+        width: var(--#{$prefix}input-radio-width);
+
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+
+        background: var(--#{$prefix}input-radio-bg);
+
+        border-style: solid;
+        border-color: var(--#{$prefix}input-radio-border-color);
+        border-width: var(--#{$prefix}input-radio-border-width);
+        border-radius: var(--#{$prefix}input-radio-border-radius);
+
+        margin-top: var(--#{$prefix}input-radio-margin-top);
+        margin-bottom: var(--#{$prefix}input-radio-margin-bottom);
+        margin-left: var(--#{$prefix}input-radio-margin-left);
+        margin-right: var(--#{$prefix}input-radio-margin-right);
+
+        &::before {
+            content: "";
+            display: block;
+            width: var(--#{$prefix}input-radio-dot-size);
+            height: var(--#{$prefix}input-radio-dot-size);
+            border-radius: 50%;
+            background: var(--#{$prefix}input-radio-dot-color);
+            transform: scale(0);
+            transition: transform .15s ease;
+        }
+
+        &:checked,
+        &.checked {
+            border-color: var(--#{$prefix}input-radio-checked-border-color);
+
+            &::before {
+                transform: scale(1);
+            }
+        }
+    }
+
+    > .#{$prefix}input[type="checkbox"],
+    > .#{$prefix}input.switch,
+    > [type="radio"] {
+        margin-left: 0;
+        margin-bottom: var(--#{$prefix}input-padding-y);
+    }
+
+    input:disabled{
+        background: var(--#{$prefix}input-disabled-bg) !important;
+        color: var(--#{$prefix}input-disabled-color) !important;
+        border-color: var(--#{$prefix}input-disabled-border-color) !important;
+        &::before {
+            background: var(--#{$prefix}input-disabled-bg) !important;
+        }
+    }
+}
+
+.#{$prefix}input-wrapper-toggle.justify {
+    @extend %#{$prefix}toggle-inline-layout;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.#{$prefix}input-wrapper-radios {
+    display: flex;
+    flex-direction: column;
+
+    &.label-end {
+        flex-direction: column-reverse;
+    }
+
+    [role="radiogroup"] {
+        display: flex;
+        flex-direction: column;
+    }
+
+    &.inline {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--#{$prefix}input-padding-x);
+
+        &.label-end {
+            flex-direction: row-reverse;
+        }
+
+        [role="radiogroup"] {
+            flex: 1 1 auto;
+            min-width: 0;
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: var(--#{$prefix}input-padding-x);
+
+            .#{$prefix}input-wrapper-toggle {
+                width: auto;
+            }
+        }
+
+        &.justify [role="radiogroup"] {
+            justify-content: space-between;
+        }
+    }
+}
+
+
+.#{$prefix}radios-line{
+    display: flex;
+    align-items: center;
+    flex-direction: row;
+    justify-content: space-between;
+    .#{$prefix}radio-labels,
+    .#{$prefix}radio-options{
+        display: flex;
+        align-items: center;
+        flex-direction: row;
+        justify-content: space-between;
+    }
+    .#{$prefix}radio-labels{
+        div{
+            margin-left: var(--#{$prefix}input-radio-margin-left);
+            margin-right: var(--#{$prefix}input-radio-margin-right);
+            width: var(--#{$prefix}input-radio-width);
+            text-align: center;
+        }
+    }
+
+
+}

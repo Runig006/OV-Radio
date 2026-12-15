@@ -1,0 +1,68 @@
+//The frame every page shares: the title with its count and its buttons on one line, and the line shown when there is
+//nothing or something failed. Header and message hang right off the page, so a card or a dialog inside never takes them
+.page {
+    > .header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px 16px;
+        margin-bottom: 24px;
+
+        .title {
+            margin: 0;
+            font-size: clamp(2rem, 5vw, 2.5rem);
+            font-weight: 600;
+            line-height: 1.1;
+            overflow-wrap: anywhere;
+        }
+
+        .total {
+            font-size: 18px;
+            font-weight: 500;
+            color: var(--ov-muted);
+        }
+
+        //The buttons of the page, at the end of the line
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-left: auto;
+        }
+    }
+
+    > .message {
+        margin-top: 32px;
+        text-align: center;
+        color: var(--ov-muted);
+
+        &.error {
+            color: var(--ov-danger);
+        }
+    }
+}
+
+//The grid of cards: as many 165px columns as fit, 44% for the narrow ones
+.card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(165px, 44%), 1fr));
+    gap: 26px 24px;
+}
+
+//A card that opens its page
+.card-link {
+    display: block;
+    min-width: 0;
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+        color: inherit;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--ov-focus);
+        outline-offset: 3px;
+    }
+}

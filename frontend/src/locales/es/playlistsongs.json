@@ -1,0 +1,18 @@
+{
+    "addButton": "Añadir a playlist",
+    "removeButton": "Quitar de la lista",
+    "addTitle": "Añadir 1 canción a una playlist | Añadir {count} canciones a una playlist",
+    "loading": "Cargando playlists…",
+    "noPlaylists": "No tienes playlists propias.",
+    "newPlaylist": "Crear una playlist",
+    "temporary": "temporal",
+    "songCount": "Ninguna canción | {count} canción | {count} canciones",
+    "added": "Ninguna añadida a «{name}» | Añadida 1 a «{name}» | Añadidas {added} a «{name}»",
+    "skipped": "{n} ya estaba | {n} ya estaban",
+    "add": "Añadir",
+    "close": "Cerrar",
+    "cancel": "Cancelar",
+    "removeTitle": "¿Quitar 1 canción de «{name}»? | ¿Quitar {count} canciones de «{name}»?",
+    "removeText": "Siguen en la biblioteca. Las que vienen de una fuente no volverán al sincronizar; para recuperarlas, añádelas a mano.",
+    "confirmRemove": "Quitar"
+}

@@ -1,0 +1,100 @@
+//The batch editor: a dialog of its own, outside the song window, like the song editor
+.song-batch-editor-dialog {
+    width: min(640px, 94vw);
+
+    //The save bar is the foot of the form: the empty actions row of the dialog is not drawn
+    .actions {
+        display: none;
+    }
+}
+
+.song-batch-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+//The five fields as blocks with a line between them, like the rows of a sheet
+.batch-fields {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+//One field: its header with the name and the apply switch; the controls only while the switch is on
+.batch-field {
+    min-width: 0;
+    padding: 14px 18px;
+
+    & + .batch-field {
+        border-top: 1px solid #2d3638;
+    }
+}
+
+.batch-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    min-width: 0;
+}
+
+.batch-name {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+//The controls under the header, the full width of the dialog
+.batch-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    margin-top: 12px;
+
+    .keys {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+
+    .dms-input-wrapper,
+    .dms-input-wrapper-toggle {
+        width: 100%;
+        min-height: 0;
+    }
+
+    .invalid-feedback {
+        display: block;
+        margin-top: 6px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--ov-danger);
+
+        p {
+            margin: 0;
+        }
+    }
+}
+
+.batch-hint {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ov-muted);
+}
+
+.batch-note {
+    margin: 0;
+}
+
+.batch-errors-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.batch-errors {
+    margin: 0;
+    padding-left: 1.2em;
+    color: var(--ov-danger-ink);
+}

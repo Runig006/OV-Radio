@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local data and secrets
+.env
+*.sqlite3
+storage/
+
+# Agent workspace
+.openclaw/
+
+# Frontend build
+frontend/node_modules/
+frontend/dist/
+
+# Plugin binaries, per platform, never versioned
+plugins/*/bin/

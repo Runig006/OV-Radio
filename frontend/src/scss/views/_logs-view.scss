@@ -1,0 +1,78 @@
+.logs-view {
+    //The file, the minimum level and the search: they wrap, the search takes the rest of the row
+    .filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+
+        .file {
+            flex: 0 1 220px;
+        }
+
+        .search {
+            flex: 1 1 200px;
+        }
+    }
+
+    //The unlit LCD: one line per record, time, level and logger, then the message, which may be a whole traceback
+    .entries {
+        margin: 0;
+        padding: 12px 14px;
+        border: 1px solid var(--ov-border);
+        border-radius: 8px;
+        background: var(--ov-input-bg);
+        list-style: none;
+        font-family: var(--ov-font-lcd);
+        font-size: 20px;
+        line-height: 1.25;
+        color: var(--ov-lcd);
+        font-variant-numeric: tabular-nums;
+    }
+
+    //Its parts hang off the entry: the message line of the page is a .message too
+    .entry {
+        display: grid;
+        grid-template-columns: max-content max-content minmax(0, 14rem) minmax(0, 1fr);
+        gap: 0 12px;
+        padding: 3px 0;
+
+        .time,
+        .logger {
+            color: var(--ov-muted);
+        }
+
+        .logger {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .message {
+            margin: 0;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font: inherit;
+        }
+
+        &.warning .level {
+            color: #f6d562;
+        }
+
+        &.error,
+        &.critical {
+            color: var(--ov-danger);
+        }
+    }
+
+    @media (max-width: 768px) {
+        .entry {
+            grid-template-columns: max-content max-content;
+
+            .logger,
+            .message {
+                grid-column: 1 / -1;
+            }
+        }
+    }
+}

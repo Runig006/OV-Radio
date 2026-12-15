@@ -1,0 +1,25 @@
+.playlists-view {
+    //The picture of a playlist: its discs, each on a square of its shell colour; they turn when the case is hovered
+    .discs {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+        box-sizing: border-box;
+        padding: 5px;
+    }
+
+    .pocket {
+        min-height: 0;
+        padding: 8%;
+        box-sizing: border-box;
+        border-radius: 3px;
+        background: var(--ov-card-shell);
+    }
+
+    .card-link:hover .pocket .ov-record {
+        animation: ov-spin 1.8s linear infinite;
+    }
+}

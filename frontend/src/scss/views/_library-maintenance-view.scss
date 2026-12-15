@@ -1,0 +1,46 @@
+//The cleanup page: one column, the counts as a list, the buttons of the sheet's foot at the end
+.library-maintenance-view {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+
+    //One kind of thing and how many have no song
+    .counts {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+
+        li {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 16px;
+            font-size: 18px;
+        }
+
+        .count {
+            font-weight: 600;
+        }
+    }
+
+    .confirm-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 20px;
+    }
+}
+
+//The cleanup's confirmation: a dialog of its own, its actions in the body
+.library-maintenance-dialog {
+    width: min(480px, 92vw);
+
+    .actions {
+        display: none;
+    }
+}

@@ -1,0 +1,23 @@
+$prefix: dms- !default;
+
+@import "colors";
+@import "positions";
+
+@import "breakpoints";
+@import "border";
+
+@import "fonts";
+@import "grid";
+@import "utilities";
+
+@import "accordion";
+@import "button";
+@import "tabs";
+@import "spinner";
+@import "dialog";
+
+@import "form";
+
+@import "container";
+
+@import "table";

@@ -1,0 +1,15 @@
+$container-max-widths: (
+    xs: 0px,
+    sm: 540px,
+    md: 720px,
+    lg: 960px,
+    xl: 1140px,
+    xxl: 1320px
+) !default;
+
+$container-padding-x: var(--#{$prefix}grid-gutter-x) !default;
+
+:root {
+    @include set-css-var-map('container-max-width', $container-max-widths
+);
+}

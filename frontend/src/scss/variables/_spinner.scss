@@ -1,0 +1,11 @@
+$spiner-icon: "\f110" !default;
+$spiner-animation-class: ".fa-spin-pulse" !default;
+
+$spiner-font-family: var(--#{$prefix}icons-font);
+$spiner-font-weight: bold;
+
+:root,
+[data-#{$prefix}theme] {
+    @include set-css-var('spinner-font-family', $spiner-font-family);
+    @include set-css-var('spinner-font-weight', $spiner-font-weight);
+}

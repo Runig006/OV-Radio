@@ -1,0 +1,93 @@
+$font-family-sans-serif: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji" !default;
+$font-family-monospace: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !default;
+$icons-font: "'Font Awesome 7'" !default;
+$icons-weight: 900 !default;
+
+$font-size-base: 1rem !default;
+$font-size-sm: $font-size-base * 0.85 !default;
+$font-size-lg: $font-size-base * 1.25 !default;
+
+$h1-font-size: $font-size-base * 2.5 !default;
+$h2-font-size: $font-size-base * 2 !default;
+$h3-font-size: $font-size-base * 1.75 !default;
+$h4-font-size: $font-size-base * 1.5 !default;
+$h5-font-size: $font-size-base * 1.25 !default;
+$h6-font-size: $font-size-base !default;
+
+$font-sizes: (
+  1: rfs-fluid-value($h1-font-size),
+  2: rfs-fluid-value($h2-font-size),
+  3: rfs-fluid-value($h3-font-size),
+  4: rfs-fluid-value($h4-font-size),
+  5: rfs-fluid-value($h5-font-size),
+  6: rfs-fluid-value($h6-font-size),
+  sm: rfs-fluid-value($font-size-sm),
+  lg: rfs-fluid-value($font-size-lg)
+) !default;
+
+$line-height-base: 1.5 !default;
+$line-height-sm: 1.25 !default;
+$line-height-lg: 2 !default;
+
+$headings-margin-top:     0 !default;
+$headings-margin-bottom:  $spacer * .5 !default;
+$headings-family:         null !default;
+$headings-style:          null !default;
+$headings-weight:         500 !default;
+$headings-height:         1.2 !default;
+$headings-color:          var(--#{$prefix}primary) !default;
+
+$paragraph-margin-bottom: 1rem !default;
+
+$font-weight-lighter: lighter !default;
+$font-weight-light: 300 !default;
+$font-weight-normal: 400 !default;
+$font-weight-medium: 500 !default;
+$font-weight-semibold: 600 !default;
+$font-weight-bold: 700 !default;
+$font-weight-bolder: bolder !default;
+$font-weight-base: $font-weight-normal !default;
+
+$font-weights: (
+  1: $font-weight-lighter,
+  2: $font-weight-light,
+  3: $font-weight-normal,
+  4: $font-weight-medium,
+  5: $font-weight-semibold,
+  6: $font-weight-bold,
+  7: $font-weight-bolder,
+
+  lighter: $font-weight-lighter,
+  light: $font-weight-light,
+  normal: $font-weight-normal,
+  medium: $font-weight-medium,
+  semibold: $font-weight-semibold,
+  bold: $font-weight-bold,
+  bolder: $font-weight-bolder,
+) !default;
+
+/* FONTS VARIABLES */
+:root, [data-#{$prefix}theme]{
+  @include set-css-var('font-family', $font-family-sans-serif);
+  @include set-css-var('font-family-monospace', $font-family-monospace);
+  @include set-css-var('icons-font', $icons-font);
+  @include set-css-var('icons-weight', $icons-weight);
+
+  @include set-css-var('font-size', rfs-fluid-value($font-size-base));
+  @include set-css-var-map('font-size', $font-sizes);
+
+  @include set-css-var('font-weight', $font-weight-base);
+  @include set-css-var-map('font-weight', $font-weights);
+
+  @include set-css-var('headings-family', $headings-family);
+  @include set-css-var('headings-weight', $headings-weight);
+  @include set-css-var('headings-style', $headings-style);
+  @include set-css-var('headings-height', $headings-height);
+  @include set-css-var('headings-color', $headings-color);
+  @include set-css-var('headings-margin-top', $headings-margin-top);
+  @include set-css-var('headings-margin-bottom', $headings-margin-bottom);
+
+  @include set-css-var('line-height', $line-height-base);
+  @include set-css-var('line-height-sm', $line-height-sm);
+  @include set-css-var('line-height-lg', $line-height-lg);
+}

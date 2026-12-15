@@ -1,0 +1,34 @@
+//The playlists to pick in the add dialog: one row each, the picked one lit
+.add-to-playlist-dialog {
+    .result {
+        margin: 0;
+    }
+
+    .playlist-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 50vh;
+        overflow: auto;
+    }
+
+    .playlist-pick {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        text-align: left;
+
+        //The one picked: its name and count light up
+        &.is-picked {
+            border-color: var(--ov-lcd);
+            color: var(--ov-lcd);
+        }
+    }
+
+    .playlist-count {
+        white-space: nowrap;
+        opacity: 0.8;
+    }
+}

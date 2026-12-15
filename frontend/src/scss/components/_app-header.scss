@@ -1,0 +1,278 @@
+//One slot per section of the LCD: the seven of AppHeader.vue
+$app-header-sections: 7;
+
+//The scroll stops under the compact header (59px), so anchors and scrollIntoView do not end hidden behind it
+html {
+    scroll-padding-top: 59px;
+}
+
+//The header is the LCD itself, with only a thin silver bezel round it: the top line, then the pixel sections with the cursor
+//The header floats at the top of the viewport, on PC and mobile; AppHeader.vue keeps its place in the flow with a spacer
+.app-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    //Above the page content and the SaveBar (6), below the SongWindow (900, 901) and the dialogs
+    z-index: 50;
+    padding: 6px clamp(6px, 1.2vw, 14px);
+    background:
+        repeating-linear-gradient(90deg, #ffffff2e 0 1px, #00000010 1px 2px, #ffffff00 2px 5px),
+        var(--ov-silver-gradient);
+    border-bottom: 1px solid var(--ov-silver-light);
+    box-shadow: 0 3px 0 var(--ov-chrome), 0 10px 22px #000;
+
+    //The green screen: VT323 in the LCD ink, the glow inside
+    .lcd {
+        padding: 8px clamp(10px, 1.4vw, 18px) 10px;
+        border-radius: 5px;
+        background: var(--ov-lcd);
+        color: var(--ov-lcd-ink);
+        font-family: var(--ov-font-lcd);
+        box-shadow: inset 0 0 26px var(--ov-lcd-glow);
+    }
+
+    //The top line: the logo on the left, the live status, then the user and the logout on the right
+    .top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 22px;
+        padding-bottom: 7px;
+        border-bottom: 2px solid var(--ov-lcd-ink);
+        font-size: 22px;
+        line-height: 1;
+    }
+
+    .logo {
+        font-size: 34px;
+        white-space: nowrap;
+    }
+
+    //The disc, "En directo" and the connection; it takes the room left after the logo
+    .status {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-right: auto;
+    }
+
+    .disc {
+        flex: none;
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+
+        //Spins only while the events socket is open
+        &.spin {
+            animation: ov-spin 1.8s linear infinite;
+        }
+    }
+
+    //The hole of the disc keeps the LCD colour
+    .disc-hub {
+        stroke: var(--ov-lcd);
+    }
+
+    .state {
+        white-space: nowrap;
+    }
+
+    .account {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .user {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--ov-lcd-ink);
+        white-space: nowrap;
+
+        &:hover {
+            color: var(--ov-lcd);
+            background: var(--ov-lcd-ink);
+        }
+    }
+
+    //The logout is a key of the LCD: a frame of ink, inverted on hover
+    .logout {
+        min-height: 36px;
+        padding: 0 12px;
+        border: 2px solid var(--ov-lcd-ink);
+        border-radius: 4px;
+        background: transparent;
+        color: var(--ov-lcd-ink);
+        font: inherit;
+        font-size: 22px;
+        line-height: 1;
+
+        &:hover {
+            background: var(--ov-lcd-ink);
+            color: var(--ov-lcd);
+        }
+    }
+
+    .nav {
+        margin-top: 9px;
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+
+    //The sections in one row; the cursor slides behind the active one in steps
+    .slots {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat($app-header-sections, minmax(0, 1fr));
+        min-width: 0;
+
+        //The scale ticks along the bottom edge
+        &::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 13px;
+            pointer-events: none;
+            background:
+                repeating-linear-gradient(90deg, var(--ov-lcd-ink) 0 2px, transparent 2px 2%) 0 100% / 100% 6px no-repeat,
+                repeating-linear-gradient(90deg, var(--ov-lcd-ink) 0 2px, transparent 2px 10%) 0 100% / 100% 13px no-repeat;
+        }
+    }
+
+    .cursor {
+        position: absolute;
+        top: 0;
+        bottom: 20px;
+        width: calc(100% / $app-header-sections);
+        background: var(--ov-lcd-ink);
+        transition: left 0.28s steps(5);
+
+        &.off {
+            display: none;
+        }
+
+        //One class per slot: the LCD has no room for a style computed on the fly
+        @for $slot from 0 through $app-header-sections - 1 {
+            &.slot-#{$slot} {
+                left: calc(#{$slot} * 100% / $app-header-sections);
+            }
+        }
+    }
+
+    .section {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        margin-bottom: 20px;
+        padding: 9px 0 6px;
+        color: var(--ov-lcd-ink);
+        text-decoration: none;
+
+        &.activated {
+            color: var(--ov-lcd-hi);
+        }
+
+        &:hover {
+            color: var(--ov-lcd-ink);
+        }
+    }
+
+    .icon {
+        flex: none;
+        width: 32px;
+        height: 32px;
+        fill: currentColor;
+    }
+
+    .label {
+        font-size: clamp(15px, 2vw, 26px);
+        line-height: 1;
+        white-space: nowrap;
+    }
+
+    //Narrow screens: seven icons only, the labels stay in the accessible name of each link
+    @media (max-width: 599.98px) {
+        .label {
+            display: none;
+        }
+
+        .icon {
+            width: 28px;
+            height: 28px;
+        }
+    }
+
+    //Compact, once the page has scrolled at all: only the buttons, about 59px; the top line and the labels go, the paddings and icons shrink
+    &.compact {
+        padding-top: 4px;
+        padding-bottom: 4px;
+
+        .lcd {
+            padding-top: 4px;
+            padding-bottom: 4px;
+        }
+
+        .top {
+            display: none;
+        }
+
+        .nav {
+            margin-top: 0;
+        }
+
+        .label {
+            display: none;
+        }
+
+        .section {
+            margin-bottom: 13px;
+            padding: 5px 0 0;
+        }
+
+        .icon {
+            width: 24px;
+            height: 24px;
+        }
+
+        .cursor {
+            bottom: 13px;
+        }
+    }
+
+    //The change between the two states eases in 200ms; none for reduced motion
+    @media (prefers-reduced-motion: no-preference) {
+        transition: padding 200ms;
+
+        .lcd {
+            transition: padding 200ms;
+        }
+
+        .nav {
+            transition: margin-top 200ms;
+        }
+
+        .section {
+            transition: padding 200ms, margin-bottom 200ms;
+        }
+
+        .icon {
+            transition: width 200ms, height 200ms;
+        }
+
+        .cursor {
+            transition: left 0.28s steps(5), bottom 200ms;
+        }
+    }
+}

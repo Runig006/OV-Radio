@@ -1,0 +1,15 @@
+//The page ground: the "Pantalla apagada" grid of 5px lines over the dark panel
+body {
+    background-color: var(--ov-ground);
+    background-image:
+        linear-gradient(var(--ov-ground-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--ov-ground-line) 1px, transparent 1px);
+    background-size: 5px 5px;
+    background-attachment: fixed;
+}
+
+.app {
+    .main {
+        padding: 30px clamp(14px, 3.8vw, 48px) 60px;
+    }
+}
