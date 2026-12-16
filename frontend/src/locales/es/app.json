@@ -138,22 +138,22 @@
         }
     },
     "links": {
-        "wikipedia": "Wikipedia",
+        "wikipedia.org": "Wikipedia",
         "website": "Web oficial",
-        "spotify": "Spotify",
-        "deezer": "Deezer",
-        "apple_music": "Apple Music",
-        "tidal": "TIDAL",
-        "amazon_music": "Amazon Music",
-        "amazon": "Amazon",
-        "youtube": "YouTube",
-        "bandcamp": "Bandcamp",
-        "soundcloud": "SoundCloud",
-        "discogs": "Discogs",
-        "allmusic": "AllMusic",
-        "lastfm": "Last.fm",
-        "wikidata": "Wikidata",
-        "musicbrainz": "MusicBrainz"
+        "spotify.com": "Spotify",
+        "deezer.com": "Deezer",
+        "music.apple.com": "Apple Music",
+        "tidal.com": "TIDAL",
+        "music.amazon.com": "Amazon Music",
+        "amazon.com": "Amazon",
+        "youtube.com": "YouTube",
+        "bandcamp.com": "Bandcamp",
+        "soundcloud.com": "SoundCloud",
+        "discogs.com": "Discogs",
+        "allmusic.com": "AllMusic",
+        "last.fm": "Last.fm",
+        "wikidata.org": "Wikidata",
+        "musicbrainz.org": "MusicBrainz"
     },
     "login": {
         "name": "Usuario",
@@ -249,7 +249,6 @@
         "files": "Ficheros",
         "filesNote": "Audio o ZIP",
         "fileTotal": "Ningún fichero | 1 fichero | {n} ficheros",
-        "filesHint": "Audio suelto o ZIPs con audio dentro. Si traen el .info.json de yt-dlp, se quedan con su ID de YouTube.",
         "drop": "Suelta aquí los ficheros o pulsa para elegirlos",
         "removeFile": "Quitar",
         "upload": "Subir",
@@ -271,7 +270,6 @@
         "invalid": "No es un enlace ni un ID válido de ningún servicio admitido",
         "ambiguous": "Ese ID vale para más de un servicio: pega el enlace completo",
         "channel": "Los canales no se admiten: pega una playlist o un vídeo",
-        "mix": "Los Mix de YouTube no tienen fin: pega una playlist o un vídeo suelto",
         "duplicate": "Esta source ya está en la lista",
         "unknown_source": "Esa source no es de esta playlist",
         "literal_error": "Valor no permitido",
@@ -366,7 +364,7 @@
         "error": "No se pudo identificar"
     },
     "sourceTypes": {
-        "youtube": {
+        "youtube.com": {
             "label": "YouTube"
         }
     },
@@ -388,9 +386,7 @@
         },
         "sheets": {
             "general": "General",
-            "youtube": "YouTube",
             "pot": "PO token",
-            "yt_dlp": "yt-dlp",
             "match": "Coincidencias",
             "release": "Edición del álbum",
             "tags": "Etiquetas"
@@ -409,8 +405,7 @@
                 "hint": "Lo más corto es un jingle; lo más largo, un mix o un álbum entero."
             },
             "pause": {
-                "label": "Pausa entre descargas",
-                "hint": "Al azar entre las dos, desde el final de una hasta el inicio de la siguiente, para que YouTube no marque la IP."
+                "label": "Pausa entre descargas"
             }
         },
         "default": "Por defecto: {value}",
@@ -428,15 +423,8 @@
                 "language": "Idioma de la interfaz"
             },
             "downloaders": {
-                "youtube": {
-                    "min_duration": "Duración mínima",
-                    "max_duration": "Duración máxima",
-                    "pause_min": "Pausa mínima entre descargas",
-                    "pause_max": "Pausa máxima entre descargas"
-                },
                 "yt_dlp": {
-                    "update_hours": "Buscar actualización",
-                    "cookies": "Cookies de YouTube"
+                    "update_hours": "Buscar actualización"
                 },
                 "pot": {
                     "local": "Servidor propio",
@@ -491,16 +479,9 @@
                 "pot": {
                     "local": "OV-Radio arranca su propio servidor bgutil con Deno. Apágalo para usar uno externo.",
                     "url": "Por ejemplo https://yt-pass.ov-code.com. Vacío: sin PO token."
-                },
-                "yt_dlp": {
-                    "cookies": "Un cookies.txt en formato Netscape, exportado de un navegador con la sesión de YouTube abierta. Para cuando YouTube pide \"Sign in to confirm you're not a bot\". Se guarda cifrado y no se vuelve a mostrar: escribe un fichero nuevo para sustituirlo. Vacío: se queda como está.",
-                    "update_hours": "Cada cuántas horas OV-Radio mira en PyPI si hay un yt-dlp nuevo. YouTube cambia a menudo y un yt-dlp viejo deja de descargar."
                 }
             },
             "workers": {
-                "downloads": {
-                    "parallel": "Más de 3 sin PO token es pedirle a YouTube que te frene."
-                },
                 "tags": {
                     "batch_size": "AcoustID las busca todas de una vez."
                 }
@@ -668,7 +649,6 @@
             "failed": "Fallido"
         },
         "names": {
-            "youtube": "YouTube",
             "acoustid": "AcoustID",
             "musicbrainz": "MusicBrainz",
             "coverartarchive": "Cover Art Archive",

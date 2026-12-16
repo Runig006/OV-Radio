@@ -1,21 +1,21 @@
-//The icon of each service, in the order its links are shown; the backend keeps only the id of each service, the address
-//is built here
+//The icon of each service by its domain (website has none), in the order its links are shown; the backend keeps only the
+//id of each service, the address is built here
 const ICONS = {
-    wikipedia: 'fa-brands fa-wikipedia-w',
+    'wikipedia.org': 'fa-brands fa-wikipedia-w',
     website: 'fa-solid fa-globe',
-    spotify: 'fa-brands fa-spotify',
-    deezer: 'fa-brands fa-deezer',
-    apple_music: 'fa-brands fa-apple',
-    tidal: 'fa-brands fa-tidal',
-    amazon_music: 'fa-brands fa-amazon',
-    amazon: 'fa-brands fa-amazon',
-    youtube: 'fa-brands fa-youtube',
-    bandcamp: 'fa-brands fa-bandcamp',
-    soundcloud: 'fa-brands fa-soundcloud',
-    discogs: 'fa-solid fa-record-vinyl',
-    allmusic: 'fa-solid fa-compact-disc',
-    lastfm: 'fa-brands fa-lastfm',
-    wikidata: 'fa-solid fa-barcode'
+    'spotify.com': 'fa-brands fa-spotify',
+    'deezer.com': 'fa-brands fa-deezer',
+    'music.apple.com': 'fa-brands fa-apple',
+    'tidal.com': 'fa-brands fa-tidal',
+    'music.amazon.com': 'fa-brands fa-amazon',
+    'amazon.com': 'fa-brands fa-amazon',
+    'youtube.com': 'fa-brands fa-youtube',
+    'bandcamp.com': 'fa-brands fa-bandcamp',
+    'soundcloud.com': 'fa-brands fa-soundcloud',
+    'discogs.com': 'fa-solid fa-record-vinyl',
+    'allmusic.com': 'fa-solid fa-compact-disc',
+    'last.fm': 'fa-brands fa-lastfm',
+    'wikidata.org': 'fa-solid fa-barcode'
 };
 
 //What kind of Spotify page each kind of entity has
@@ -27,10 +27,10 @@ function addressOf(externalId, kind) {
     if (/^https?:\/\//.test(externalId.external_id)) {
         return externalId.external_id;
     }
-    if (externalId.provider === 'youtube' && kind === 'songs') {
+    if (externalId.provider === 'youtube.com' && kind === 'songs') {
         return 'https://www.youtube.com/watch?v=' + externalId.external_id;
     }
-    if (externalId.provider === 'spotify' && SPOTIFY_PAGES[kind] !== undefined) {
+    if (externalId.provider === 'spotify.com' && SPOTIFY_PAGES[kind] !== undefined) {
         return 'https://open.spotify.com/' + SPOTIFY_PAGES[kind] + '/' + externalId.external_id;
     }
     return null;
@@ -64,7 +64,7 @@ export function linksOf(externalIds, language, kind) {
 }
 
 function betterArticle(candidate, known, language) {
-    if (candidate.provider !== 'wikipedia') {
+    if (candidate.provider !== 'wikipedia.org') {
         return false;
     }
     return articleRank(candidate, language) > articleRank(known, language);

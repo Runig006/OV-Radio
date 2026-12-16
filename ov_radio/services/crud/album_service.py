@@ -1,7 +1,9 @@
+from collections.abc import Hashable
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.casts.searchable import fold_for_search
 from ov_radio.models.base import Entity
 from ov_radio.models.album_external_id import AlbumExternalId
 from ov_radio.repositories.album_repository import AlbumRepository
@@ -14,6 +16,18 @@ class AlbumService(BasicCrudService):
 
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, repository=AlbumRepository(session))
+
+    def build_unique_key(self, item: dict[str, Any]) -> Hashable | None:
+        # One album per artist and folded name: two artists can have an album with the same name
+        return (item["artist_id"], fold_for_search(item["name"]))
+
+    async def find_ids_by_unique_keys(self, keys: list[Hashable]) -> dict[Hashable, int]:
+        names = [key[1] for key in keys]
+        albums = await self.repository.find_albums_by_searchable_names(names)
+        id_by_key = {}
+        for album in albums:
+            id_by_key[(album.artist_id, album.name_searchable)] = album.id
+        return id_by_key
 
     async def post_save(self, models: list[Entity], relations: list[dict[str, Any]]) -> None:
         external_ids_by_owner = self.collect_children(models, relations, "external_ids")

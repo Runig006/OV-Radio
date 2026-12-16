@@ -11,11 +11,12 @@ class WorkService(BasicCrudService):
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, repository=WorkRepository(session))
 
-    async def find_due_works(self, types: list[int], now: datetime, limit: int) -> list[Work]:
-        return await self.repository.find_due_works(types, now, limit)
+    async def find_next_due_work(self, types: list[int], now: datetime, skip_ids: list[int],
+                                 skip_playlist_ids: list[int]) -> Work | None:
+        return await self.repository.find_next_due_work(types, now, skip_ids, skip_playlist_ids)
 
-    async def find_next_run_at(self, types: list[int]) -> datetime | None:
-        return await self.repository.find_next_run_at(types)
+    async def find_next_run_at(self, types: list[int], skip_ids: list[int], skip_playlist_ids: list[int]) -> datetime | None:
+        return await self.repository.find_next_run_at(types, skip_ids, skip_playlist_ids)
 
     async def find_source_work(self, playlist_id: int, source_id: str) -> Work | None:
         return await self.repository.find_source_work(playlist_id, source_id)

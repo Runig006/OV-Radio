@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     # Local folders
     work_dir: str
-    plugins_dir: str = "plugins"
+    modules_dir: str = "modules"
     logs_dir: str = "logs"
 
     # Session cookie, the key signs it

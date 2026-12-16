@@ -1,7 +1,9 @@
+from collections.abc import Hashable
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.database import begin_immediate
 from ov_radio.models.base import Entity
 from ov_radio.repositories.basic_repository import BasicRepository
 from ov_radio.services.ws.ws_hub import get_ws_hub
@@ -39,14 +41,22 @@ class BasicCrudService:
         return await self.repository.scroll_models(search, filters, sort, direction, cursor, limit)
 
     async def save(self, items: list[dict[str, Any]]) -> list[Entity]:
-        # An item with an id updates that row, one without an id creates a new one; same order back
-        relations = self.split_relations(items)
-        await self.pre_save(items, relations)
-        models = await self.fill_models(items)
-        await self.repository.add_models(models)
-        await self.post_save(models, relations)
+        # An item with an id updates that row, one without an id creates a new one; same order back. Items without id
+        # that share a unique key are one row, and a row that already has the key comes back as it is. The write lock is
+        # taken before looking, so two saves at once never both miss the row (SQLite only; elsewhere it does nothing)
+        await begin_immediate(self.session)
+        unique_items, positions = self.merge_items_by_unique_key(items)
+        await self.fill_existing_ids(unique_items)
+        relations = self.split_relations(unique_items)
+        await self.pre_save(unique_items, relations)
+        unique_models = await self.fill_models(unique_items)
+        await self.repository.add_models(unique_models)
+        await self.post_save(unique_models, relations)
         await self.session.commit()
-        self.announce_changes([model.id for model in models], [])
+        self.announce_changes([model.id for model in unique_models], [])
+        models = []
+        for position in positions:
+            models.append(unique_models[position])
         return models
 
     async def delete(self, ids: list[int]) -> None:
@@ -61,6 +71,50 @@ class BasicCrudService:
         if not saved_ids and not deleted_ids:
             return
         get_ws_hub().publish_change(self.WS_KIND, saved_ids, deleted_ids)
+
+    def build_unique_key(self, item: dict[str, Any]) -> Hashable | None:
+        # What makes two new items the same row, e.g. the folded name of an artist; None keeps every item apart
+        return None
+
+    async def find_ids_by_unique_keys(self, keys: list[Hashable]) -> dict[Hashable, int]:
+        # The rows that already have those keys
+        return {}
+
+    def merge_items_by_unique_key(self, items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[int]]:
+        # The items without repeated keys, and for each given item its position among them
+        unique_items = []
+        positions = []
+        position_by_key = {}
+        for item in items:
+            key = None
+            if "id" not in item:
+                key = self.build_unique_key(item)
+            if key is not None and key in position_by_key:
+                positions.append(position_by_key[key])
+                continue
+            if key is not None:
+                position_by_key[key] = len(unique_items)
+            positions.append(len(unique_items))
+            unique_items.append(item)
+        return unique_items, positions
+
+    async def fill_existing_ids(self, items: list[dict[str, Any]]) -> None:
+        # An item without id whose key is already in a row is that row, untouched
+        keys = []
+        for item in items:
+            if "id" not in item:
+                keys.append(self.build_unique_key(item))
+        id_by_key = await self.find_ids_by_unique_keys(keys)
+        for item in items:
+            if "id" not in item:
+                key = self.build_unique_key(item)
+                if key in id_by_key:
+                    self.keep_existing_row(item, id_by_key[key])
+
+    def keep_existing_row(self, item: dict[str, Any], row_id: int) -> None:
+        # The values of the item are dropped: the caller gets the row as it is and decides
+        item.clear()
+        item["id"] = row_id
 
     async def pre_save(self, items: list[dict[str, Any]], relations: list[dict[str, Any]]) -> None:
         pass

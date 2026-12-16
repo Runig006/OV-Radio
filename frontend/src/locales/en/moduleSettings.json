@@ -1,0 +1,40 @@
+{
+    "core": {
+        "settings": {
+            "logs": {
+                "level": {
+                    "label": "Log level",
+                    "help": "Minimum level the log file keeps. Takes effect when the app starts."
+                },
+                "keep_days": {
+                    "label": "Days of logs kept",
+                    "help": "How many daily log files are kept besides the current one. Older files are deleted when the logs rotate at midnight. Takes effect when the app starts."
+                }
+            },
+            "downloads": {
+                "max_attempts": {
+                    "label": "Download attempts",
+                    "help": "Times a sync or a download is tried before giving up; a sync then waits for its next turn."
+                },
+                "sync_interval_hours": {
+                    "label": "Hours between syncs",
+                    "help": "How often a playlist source is synced when it has no interval of its own."
+                },
+                "pack_size": {
+                    "label": "Songs per pack",
+                    "help": "Downloaded songs saved together; each pack goes to the meta modules as one work."
+                },
+                "parallel_works": {
+                    "label": "Downloads at once",
+                    "help": "Syncs and single downloads that run at the same time."
+                }
+            },
+            "meta": {
+                "max_attempts": {
+                    "label": "Meta attempts",
+                    "help": "Times a pack of songs is retried in meta before it is dropped."
+                }
+            }
+        }
+    }
+}

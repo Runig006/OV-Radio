@@ -1,0 +1,50 @@
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.models.song import Song
+from ov_radio.services.crud.setting_service import SettingService
+
+
+class Module:
+    # Set by the registry from manifest.toml
+    name: str
+    version: str
+
+    # Source types this module downloads, listed by /downloads/types; named by domain, e.g. ("youtube.com",)
+    SOURCE_TYPES: tuple[str, ...] = ()
+
+    async def register_module_settings(self, setting_service: SettingService) -> None:
+        pass
+
+    async def start_module(self) -> None:
+        pass
+
+    async def stop_module(self) -> None:
+        pass
+
+    # Modules work only with the database, through the services and repositories built on the session. An unsure
+    # downloader leaves what it believes (artists, album...) in info_hint; a trusted one saves them with their services.
+    # The source has type, ref and options: the ref is the JSON object the user gave, or {"url": <text>} when the text was
+    # not JSON. It answers False when the source is not its own, True when it is and has nothing new, or its songs, saved
+    # and in source order; all of them go to meta. The file_status is the module's: DOWNLOADING while it works on a song,
+    # PENDING once the file is staged, FAILED when it could not, also before it raises. A song of its own it finds FAILED
+    # it downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
+    # can hand back one that already had its external id, untouched: the module looks at its state before downloading
+    async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
+                              settings: dict[str, Any]) -> bool | AsyncIterator[Song]:
+        raise NotImplementedError
+
+    # The songs of a pack with their relations loaded; the module saves what it changes through the services and sets
+    # the info_status (TAGGED, FAILED) of the songs it is done with, also of the ones it gives up on before it raises.
+    # An exception sends the pack back to meta later
+    async def process_songs(self, songs: list[Song], session: AsyncSession, settings: dict[str, Any]) -> None:
+        raise NotImplementedError
+
+    def has_download(self) -> bool:
+        return type(self).download_source is not Module.download_source
+
+    def has_meta(self) -> bool:
+        return type(self).process_songs is not Module.process_songs

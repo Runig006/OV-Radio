@@ -1,0 +1,186 @@
+import copy
+import shutil
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ov_radio.models.base import utc_now
+from ov_radio.models.playlist import Playlist
+from ov_radio.models.song import Song
+from ov_radio.models.work import Work, WorkType
+from ov_radio.modules.module import Module
+from ov_radio.modules.module_registry import ModuleRegistry
+from ov_radio.services.crud.playlist_service import PlaylistService
+from ov_radio.services.crud.setting_service import SettingService
+from ov_radio.services.crud.work_service import WorkService
+from ov_radio.workers.pipelines.meta_worker import get_meta_worker
+
+
+class DownloadFlow:
+    # Downloads to the database: the first module that takes the source owns it
+
+    def __init__(self, session_factory: async_sessionmaker, registry: ModuleRegistry, cache_root: Path,
+                 pack_size: int) -> None:
+        self.session_factory = session_factory
+        self.registry = registry
+        self.cache_root = cache_root
+        self.pack_size = pack_size
+
+    async def download_source(self, work: Work, source: dict[str, Any], origin: int) -> None:
+        # The cache dir of the flow goes away whatever happens
+        cache_dir = self.cache_root / str(work.id)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            async with self.session_factory() as session:
+                try:
+                    await self.offer_source_to_modules(session, work, source, origin, cache_dir)
+                except Exception as error:
+                    # Whatever failed, the source keeps it: the front sees there that the sync ended
+                    await session.rollback()
+                    if work.playlist_id is not None:
+                        await self.save_source_state(session, work, str(error), False)
+                    raise
+        finally:
+            shutil.rmtree(cache_dir)
+
+    async def offer_source_to_modules(self, session: AsyncSession, work: Work, source: dict[str, Any], origin: int,
+                                      cache_dir: Path) -> None:
+        setting_service = SettingService(session)
+        for module in self.registry.list_download_modules():
+            settings = await setting_service.get_values_by_prefix(module.name + ".")
+            result = await module.download_source(source, origin, session, cache_dir, settings)
+
+            # False: not mine, next module
+            if result is False:
+                continue
+
+            # True: mine and up to date
+            if result is True:
+                if work.playlist_id is not None:
+                    await self.save_source_state(session, work, None, True)
+                return
+
+            # The songs: this module owns the source
+            await self.consume_songs(session, module, work, source, result)
+            return
+
+        raise LookupError(f"No module downloads sources of type {source['type']}")
+
+    async def consume_songs(self, session: AsyncSession, module: Module, work: Work, source: dict[str, Any],
+                            songs: AsyncIterator[Song]) -> None:
+        # Every song goes to meta in packs; the playlist gets every song in source order
+        work_service = WorkService(session)
+        ordered_ids = []
+        pack = []
+        try:
+            async for song in songs:
+                if song.id is None:
+                    raise ValueError(f"Module {module.name} yielded a song it did not save")
+                ordered_ids.append(song.id)
+                pack.append(song.id)
+                if len(pack) >= self.pack_size:
+                    await self.create_meta_work(work_service, pack)
+                    pack = []
+        except Exception:
+            # What was yielded still goes to meta; a failed save left the session to roll back
+            await session.rollback()
+            await self.create_meta_work(work_service, pack)
+            raise
+
+        await self.create_meta_work(work_service, pack)
+        if work.playlist_id is not None:
+            await self.save_source_entries(session, work, ordered_ids, source["sync_deletes"])
+            await self.save_source_state(session, work, None, True)
+
+    async def create_meta_work(self, work_service: WorkService, song_ids: list[int]) -> None:
+        if not song_ids:
+            return
+
+        item = {
+            "type": WorkType.META,
+            "payload": {"song_ids": song_ids},
+            "run_at": utc_now(),
+        }
+        await work_service.save([item])
+        get_meta_worker().wake_worker()
+
+    # region Playlist of the source
+
+    async def save_source_entries(self, session: AsyncSession, work: Work, song_ids: list[int],
+                                  sync_deletes: bool) -> None:
+        playlist = await self.find_playlist(session, work.playlist_id)
+        if playlist is None:
+            return
+
+        # Each song once, in order
+        new_entries = []
+        wanted_ids = set()
+        for song_id in song_ids:
+            if song_id not in wanted_ids:
+                wanted_ids.add(song_id)
+                new_entry = {
+                    "song_id": song_id,
+                    "source_id": work.source_id,
+                }
+                new_entries.append(new_entry)
+
+        # Entries of other sources stay; the block of this source goes where its first old entry was
+        other_entries = []
+        old_entries = []
+        insert_position = None
+        for playlist_song in playlist.playlist_songs:
+            entry = {
+                "song_id": playlist_song.song_id,
+                "source_id": playlist_song.source_id,
+            }
+            if playlist_song.source_id != work.source_id:
+                other_entries.append(entry)
+                continue
+            if insert_position is None:
+                insert_position = len(other_entries)
+            if not sync_deletes and playlist_song.song_id not in wanted_ids:
+                old_entries.append(entry)
+        if insert_position is None:
+            insert_position = len(other_entries)
+
+        songs = other_entries[:insert_position] + new_entries + old_entries + other_entries[insert_position:]
+        item = {
+            "id": playlist.id,
+            "songs": songs,
+        }
+        await PlaylistService(session).save([item])
+
+    async def save_source_state(self, session: AsyncSession, work: Work, error: str | None, synced: bool) -> None:
+        playlist = await self.find_playlist(session, work.playlist_id)
+        if playlist is None:
+            return
+
+        # The list is copied so the JSON column sees the change
+        sources = copy.deepcopy(playlist.sources)
+        now = utc_now().isoformat()
+        found = False
+        for source in sources:
+            if source["id"] == work.source_id:
+                found = True
+                source["attempted_at"] = now
+                source["last_error"] = error
+                if synced:
+                    source["synced_at"] = now
+
+        # A source the user removed meanwhile is not saved back
+        if found:
+            item = {
+                "id": playlist.id,
+                "sources": sources,
+            }
+            await PlaylistService(session).save([item])
+
+    async def find_playlist(self, session: AsyncSession, playlist_id: int) -> Playlist | None:
+        playlists = await PlaylistService(session).find_by_ids([playlist_id])
+        if not playlists:
+            return None
+        return playlists[0]
+
+    # endregion

@@ -1,0 +1,40 @@
+{
+    "core": {
+        "settings": {
+            "logs": {
+                "level": {
+                    "label": "Nivel de log",
+                    "help": "Nivel mínimo que guarda el fichero de log. Se aplica al arrancar la app."
+                },
+                "keep_days": {
+                    "label": "Días de logs guardados",
+                    "help": "Cuántos ficheros diarios de log se guardan además del actual. Los más viejos se borran al rotar a medianoche. Se aplica al arrancar la app."
+                }
+            },
+            "downloads": {
+                "max_attempts": {
+                    "label": "Intentos de descarga",
+                    "help": "Veces que se intenta una sincronización o una descarga antes de rendirse; una sincronización vuelve a esperar su turno."
+                },
+                "sync_interval_hours": {
+                    "label": "Horas entre sincronizaciones",
+                    "help": "Cada cuánto se sincroniza una fuente de playlist que no tiene intervalo propio."
+                },
+                "pack_size": {
+                    "label": "Canciones por paquete",
+                    "help": "Canciones descargadas que se guardan juntas; cada paquete va a los módulos de meta como un solo trabajo."
+                },
+                "parallel_works": {
+                    "label": "Descargas a la vez",
+                    "help": "Sincronizaciones y descargas sueltas que corren al mismo tiempo."
+                }
+            },
+            "meta": {
+                "max_attempts": {
+                    "label": "Intentos de meta",
+                    "help": "Veces que se reintenta un paquete de canciones en meta antes de descartarlo."
+                }
+            }
+        }
+    }
+}

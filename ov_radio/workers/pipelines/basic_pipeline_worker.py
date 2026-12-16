@@ -8,12 +8,8 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.work import Work
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.services.files.file_service import FileService
 
 logger = logging.getLogger(__name__)
-
-# Works read at a time
-DUE_WORKS_LIMIT = 10
 
 # Retry delay: 60 seconds doubled on every attempt, 6 hours at most
 BACKOFF_BASE_SECONDS = 60
@@ -21,46 +17,89 @@ BACKOFF_MAX_SECONDS = 6 * 3600
 
 
 class BasicPipelineWorker:
-    # Runs the works of its types one at a time; with nothing due it sleeps on its event until a wake-up or the next due time
+    # Runs the works of its types, as many at once as it allows but never two of the same playlist; it sleeps on its event
+    # until a wake-up, a work that ends or the next due time
     WORK_TYPES: tuple[int, ...] = ()
 
     # Setting with the attempts a work gets before it gives up
     MAX_ATTEMPTS_KEY: str = ""
 
-    def __init__(self, file_service: FileService) -> None:
-        self.file_service = file_service
+    def __init__(self) -> None:
         self.event = asyncio.Event()
+
+        # Works running now, by id, and the playlist of each
+        self.running_tasks: dict[int, asyncio.Task] = {}
+        self.running_playlist_ids: dict[int, int | None] = {}
 
     def wake_worker(self) -> None:
         self.event.set()
 
+    async def read_parallel_works(self) -> int:
+        return 1
+
     # region Loop
 
     async def run_worker(self) -> None:
-        while True:
-            # Cleared before looking, so a wake-up that arrives while a work runs is not lost
-            self.event.clear()
-            work_ids = await self.find_due_work_ids()
-            for work_id in work_ids:
-                await self.run_work(work_id)
-            if work_ids:
-                continue
+        # The works still running stop with the worker
+        try:
+            await self.loop_works()
+        finally:
+            tasks = list(self.running_tasks.values())
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
-            # Nothing due: wait for a wake-up, or for the next due time
-            seconds = await self.find_seconds_to_next_work()
+    async def loop_works(self) -> None:
+        while True:
+            # Cleared before looking, so a wake-up or a work that ends meanwhile is not lost
+            self.event.clear()
+            parallel_works = await self.read_parallel_works()
+            while len(self.running_tasks) < parallel_works:
+                work = await self.find_next_due_work()
+                if work is None:
+                    break
+                self.start_work(work)
+
+            seconds = await self.find_seconds_to_wait(parallel_works)
             try:
                 await asyncio.wait_for(self.event.wait(), timeout=seconds)
             except TimeoutError:
                 pass
 
-    async def find_due_work_ids(self) -> list[int]:
-        async with session_factory() as session:
-            works = await WorkService(session).find_due_works(list(self.WORK_TYPES), utc_now(), DUE_WORKS_LIMIT)
-        return [work.id for work in works]
+    def start_work(self, work: Work) -> None:
+        self.running_playlist_ids[work.id] = work.playlist_id
+        self.running_tasks[work.id] = asyncio.create_task(self.run_tracked_work(work.id))
 
-    async def find_seconds_to_next_work(self) -> float | None:
+    async def run_tracked_work(self, work_id: int) -> None:
+        # The slot and the playlist free and the loop looks again when the work ends
+        try:
+            await self.run_work(work_id)
+        finally:
+            del self.running_tasks[work_id]
+            del self.running_playlist_ids[work_id]
+            self.event.set()
+
+    def list_busy_playlist_ids(self) -> list[int]:
+        playlist_ids = []
+        for playlist_id in self.running_playlist_ids.values():
+            if playlist_id is not None:
+                playlist_ids.append(playlist_id)
+        return playlist_ids
+
+    async def find_next_due_work(self) -> Work | None:
+        # The first due work that is not running and whose playlist has nothing running
         async with session_factory() as session:
-            next_run_at = await WorkService(session).find_next_run_at(list(self.WORK_TYPES))
+            return await WorkService(session).find_next_due_work(list(self.WORK_TYPES), utc_now(),
+                                                                 list(self.running_tasks), self.list_busy_playlist_ids())
+
+    async def find_seconds_to_wait(self, parallel_works: int) -> float | None:
+        # With every slot busy only a wake-up or a work that ends frees one
+        if len(self.running_tasks) >= parallel_works:
+            return None
+
+        async with session_factory() as session:
+            next_run_at = await WorkService(session).find_next_run_at(list(self.WORK_TYPES), list(self.running_tasks),
+                                                                      self.list_busy_playlist_ids())
         if next_run_at is None:
             return None
         return max((next_run_at - utc_now()).total_seconds(), 0)

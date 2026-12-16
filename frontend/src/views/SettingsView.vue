@@ -46,14 +46,8 @@
                                 <span v-if="activeSection.module.version !== null">{{ t('radio.settings.version', { version: activeSection.module.version }) }}</span>
                             </p>
                             <p v-if="activeSection.module.error !== null" class="default bad">{{ activeSection.module.error }}</p>
-                            <p class="default" :class="{ bad: activeSection.module.problems_24h.errors > 0 }">
-                                <span>
-                                    {{ t('radio.settings.problems', activeSection.module.problems_24h) }}
-                                </span>
-                                <RouterLink
-                                    v-if="activeSection.logFile !== null"
-                                    :to="{ name: 'logs', query: { file: activeSection.logFile } }"
-                                >
+                            <p v-if="activeSection.logFile !== null" class="default">
+                                <RouterLink :to="{ name: 'logs', query: { file: activeSection.logFile } }">
                                     {{ t('radio.settings.viewLog') }}
                                 </RouterLink>
                             </p>
@@ -66,7 +60,6 @@
                             <ModuleSettingsForm
                                 :definitions="activeSection.definitions"
                                 :model-value="drafts[activeSection.name]"
-                                :translations="activeSection.translations"
                                 :module-name="activeSection.name"
                                 @update:model-value="drafts[activeSection.name] = $event"
                             />
@@ -105,11 +98,14 @@ import { getApiErrorText } from '../errorTexts.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useModulesStore } from '../stores/modules.js';
 
-//The settings page: the core settings and the ones of every module, from QUERY /modules/list and /modules/core, saved
-//with POST /settings/save; beside them the users and the logs
+//The settings page: the system settings and the ones of every module, from QUERY /modules/list and the settings table,
+//saved with POST /settings/save; beside them the users and the logs
 const CORE_NAME = 'core';
 
-const { t, locale } = useI18n();
+//The backend writes a single log file
+const LOG_FILE = 'ov-radio.log';
+
+const { t, te } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const store = useModulesStore();
@@ -131,19 +127,22 @@ const isUsersPage = computed(function () {
     return ['users', 'user-new', 'user-edit'].includes(route.name);
 });
 
-//Text of the current language, then English, then whatever language the module has
-function textOf(translations, key) {
-    const languages = [translations?.[locale.value], translations?.en, ...Object.values(translations ?? {})];
-    for (const language of languages) {
-        if (language !== undefined && language !== null && language[key] !== undefined) {
-            return language[key];
-        }
+//The key of a setting inside its section: youtube.timeout_seconds is timeout_seconds in youtube; a system key stays whole
+function localKey(sectionName, key) {
+    if (sectionName !== CORE_NAME && key.startsWith(sectionName + '.')) {
+        return key.slice(sectionName.length + 1);
     }
-    return null;
+    return key;
 }
 
-function localKey(key) {
-    return key.replace(/^modules\.[^.]+\./, '');
+//The label of a setting from the locales of the front; its key inside the section when they have none
+function labelOf(sectionName, key) {
+    const local = localKey(sectionName, key);
+    const textKey = 'moduleSettings.' + sectionName + '.settings.' + local + '.label';
+    if (te(textKey)) {
+        return t(textKey);
+    }
+    return local;
 }
 
 //What the form shows when the table has no value: the default, or the empty value of the type
@@ -169,12 +168,11 @@ function baselineOf(definitions) {
     return values;
 }
 
-function secretsOf(definitions, translations) {
+function secretsOf(sectionName, definitions) {
     const secrets = [];
     for (const definition of definitions) {
         if (definition.secret) {
-            const label = textOf(translations, 'settings.' + localKey(definition.key) + '.label');
-            secrets.push({ key: definition.key, label: label ?? localKey(definition.key) });
+            secrets.push({ key: definition.key, label: labelOf(sectionName, definition.key) });
         }
     }
     return secrets;
@@ -182,50 +180,33 @@ function secretsOf(definitions, translations) {
 
 const sections = computed(function () {
     const list = [];
-    if (store.core !== null) {
-        const definitions = store.core.settings;
-        list.push({
-            name: CORE_NAME,
-            menuTitle: t('radio.settings.core'),
-            title: t('radio.settings.core'),
-            intro: t('radio.settings.coreIntro'),
-            note: null,
-            module: null,
-            logFile: null,
-            definitions: definitions,
-            translations: store.core.translations,
-            secrets: secretsOf(definitions, store.core.translations)
-        });
+    if (store.modules === null) {
+        return list;
     }
-    for (const module of store.modules ?? []) {
-        const definitions = [];
-        const translations = {};
-        for (const [language, texts] of Object.entries(module.translations ?? {})) {
-            translations[language] = { ...texts };
-        }
-        //Every module can be switched on and off; the backend adds this setting itself, the manifest does not have it
-        if (module.version !== null) {
-            definitions.push({ key: 'modules.' + module.name + '.enabled', type: 'bool', default: true, secret: false, minimum: null, maximum: null, choices: null });
-            for (const language of Object.keys(translations)) {
-                translations[language]['settings.enabled.label'] = t('radio.settings.enabled');
-            }
-            if (Object.keys(translations).length === 0) {
-                translations[locale.value] = { 'settings.enabled.label': t('radio.settings.enabled') };
-            }
-        }
-        definitions.push(...module.settings);
-        const name = textOf(module.translations, 'module.name') ?? module.name;
+    const coreDefinitions = store.listCoreDefinitions();
+    list.push({
+        name: CORE_NAME,
+        menuTitle: t('radio.settings.core'),
+        title: t('radio.settings.core'),
+        intro: t('radio.settings.coreIntro'),
+        note: null,
+        module: null,
+        logFile: null,
+        definitions: coreDefinitions,
+        secrets: secretsOf(CORE_NAME, coreDefinitions)
+    });
+    for (const module of store.modules) {
+        const definitions = store.listModuleDefinitions(module.name);
         list.push({
             name: module.name,
-            menuTitle: name,
-            title: name,
-            intro: textOf(module.translations, 'module.description'),
+            menuTitle: module.name,
+            title: module.name,
+            intro: null,
             note: t('radio.settings.state.' + module.state),
             module: module,
-            logFile: module.name + '.log',
+            logFile: LOG_FILE,
             definitions: definitions,
-            translations: translations,
-            secrets: secretsOf(module.settings, module.translations)
+            secrets: secretsOf(module.name, definitions)
         });
     }
     return list;
@@ -272,10 +253,15 @@ function saveBarText(section) {
     return count === 0 ? t('radio.settings.unchanged') : t('radio.settings.changed', { count: count });
 }
 
+//What a module does; the download capability with the types of source it takes
 function capabilitiesText(module) {
     const names = [];
     for (const capability of module.capabilities) {
-        names.push(capability.kind + ': ' + capability.name);
+        let name = t('radio.settings.capability.' + capability);
+        if (capability === 'download' && module.source_types.length > 0) {
+            name = name + ' (' + module.source_types.join(', ') + ')';
+        }
+        names.push(name);
     }
     return names.join(', ');
 }

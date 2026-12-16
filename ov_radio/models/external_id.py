@@ -5,7 +5,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 
 class ExternalIdColumns:
-    # Provider and its own id, a whole URL only where it has nothing shorter; the link is never stored, the front builds it
+    # Provider, the domain of the service (youtube.com) or a plain name when it has none, and its own id; a whole URL only
+    # where it has nothing shorter. The link is never stored, the front builds it
     provider: Mapped[str] = mapped_column(String(50))
     external_id: Mapped[str] = mapped_column(String(512))
 

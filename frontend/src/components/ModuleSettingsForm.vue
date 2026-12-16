@@ -1,0 +1,215 @@
+<template>
+    <FormPrinter class="module-settings-form" :schema="schema" :item="item" />
+</template>
+
+<script setup>
+import { computed, reactive, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import FormPrinter from '@doubledot/dmsc/components/form/formPrinter.vue';
+import { sameJSON } from '@doubledot/dmsc/js/utils.js';
+
+//The settings of a module (or the system ones) drawn by formPrinter:
+//  definitions: [{ key, type: 'string'|'int'|'float'|'bool'|'list', default, secret, minimum, maximum, choices }]
+//  modelValue:  { [key]: value }, the full key as the definition has it
+//  moduleName:  the section, 'core' when it is not given; its texts are read from the locales of the front at
+//               moduleSettings.<moduleName>.settings.<key>.label, .help and .choices.<choice>, <key> being the key
+//               without the <moduleName>. prefix
+const props = defineProps({
+    definitions: { type: Array, required: true },
+    modelValue: { type: Object, default: () => ({}) },
+    moduleName: { type: String, default: '' },
+});
+const emit = defineEmits(['update:modelValue']);
+
+const { t, te } = useI18n();
+
+//The decimals a float is edited with
+const FLOAT_DECIMALS = 2;
+
+const namespace = computed(function () {
+    if (props.moduleName !== '') {
+        return props.moduleName;
+    }
+    return 'core';
+});
+
+//The key of a setting inside its module: youtube.timeout_seconds is timeout_seconds; a system key stays whole
+function localKey(definition) {
+    if (namespace.value !== 'core' && definition.key.startsWith(namespace.value + '.')) {
+        return definition.key.slice(namespace.value.length + 1);
+    }
+    return definition.key;
+}
+
+//The form works on names without dots (formPrinter reads a dot as a path); the model keeps the full keys
+function fieldName(definition) {
+    return 'f_' + definition.key.replace(/[^a-zA-Z0-9_]/g, '_');
+}
+
+function textKey(definition, suffix) {
+    return 'moduleSettings.' + namespace.value + '.settings.' + localKey(definition) + '.' + suffix;
+}
+
+//The model of the form: a value per field, the default where the model has none
+const item = reactive({});
+
+function readModel() {
+    const values = {};
+    for (const definition of props.definitions) {
+        const value = props.modelValue?.[definition.key];
+        if (value !== undefined) {
+            values[fieldName(definition)] = value;
+        } else if (definition.secret) {
+            values[fieldName(definition)] = null;
+        } else {
+            values[fieldName(definition)] = definition.default ?? (definition.type === 'bool' ? false : definition.type === 'list' ? [] : null);
+        }
+    }
+    return values;
+}
+
+function writeModel() {
+    const values = {};
+    for (const definition of props.definitions) {
+        values[definition.key] = toValue(item[fieldName(definition)], definition);
+    }
+    return values;
+}
+
+//A number input gives text: '3' and 3 are the same value; no value is null
+function toValue(value, definition) {
+    if (definition.type === 'int' || definition.type === 'float') {
+        if (value === '' || value === null || value === undefined || Number.isNaN(Number(value))) {
+            return null;
+        }
+        return Number(value);
+    }
+    if (definition.type === 'string' && value === '') {
+        return null;
+    }
+    return value ?? null;
+}
+
+watch(
+    function () {
+        return [props.definitions, props.modelValue];
+    },
+    function () {
+        const incoming = readModel();
+        for (const name of Object.keys(item)) {
+            if (!(name in incoming)) {
+                delete item[name];
+            }
+        }
+        for (const [name, value] of Object.entries(incoming)) {
+            if (!sameJSON({ v: item[name] ?? null }, { v: value ?? null })) {
+                item[name] = value;
+            }
+        }
+    },
+    { immediate: true, deep: true }
+);
+
+watch(
+    item,
+    function () {
+        const values = writeModel();
+        if (!sameJSON(values, props.modelValue ?? {})) {
+            emit('update:modelValue', values);
+        }
+    },
+    { deep: true }
+);
+
+//The rules of vee-validate of a setting: a setting with a default cannot be left empty
+function rulesOf(definition) {
+    const rules = [];
+    if (definition.default !== null && definition.default !== undefined && definition.type !== 'bool' && definition.type !== 'list' && !definition.secret) {
+        rules.push('required');
+    }
+    if (definition.type === 'int') {
+        rules.push('integer');
+    }
+    if (definition.type === 'int' || definition.type === 'float') {
+        if (definition.minimum !== null && definition.minimum !== undefined) {
+            rules.push('min_value:' + definition.minimum);
+        }
+        if (definition.maximum !== null && definition.maximum !== undefined) {
+            rules.push('max_value:' + definition.maximum);
+        }
+    }
+    return rules.join('|');
+}
+
+function hasChoices(definition) {
+    return Array.isArray(definition.choices);
+}
+
+//The translated label of a choice (settings.<key>.choices.<choice>); the raw choice when the module has none
+function choiceOptions(definition) {
+    return definition.choices.map(function (choice) {
+        const key = textKey(definition, 'choices.' + choice);
+        return { value: choice, label: te(key) ? t(key) : String(choice) };
+    });
+}
+
+//A list with no choices is free: its options are what it holds
+function listOptions(definition) {
+    const options = [];
+    for (const value of item[fieldName(definition)] ?? []) {
+        options.push({ value: value, label: String(value) });
+    }
+    return options;
+}
+
+function buildField(definition) {
+    const labelKey = textKey(definition, 'label');
+    const helpKey = textKey(definition, 'help');
+    const field = {
+        name: fieldName(definition),
+        label: te(labelKey) ? labelKey : localKey(definition),
+        hint: te(helpKey) ? helpKey : null,
+        rules: rulesOf(definition),
+        customValidationTexts: { fieldLabel: te(labelKey) ? labelKey : localKey(definition) },
+    };
+    if (definition.type === 'bool') {
+        return { ...field, type: 'checkbox', switch: true };
+    }
+    if (definition.type === 'int' || definition.type === 'float') {
+        const number = { ...field, type: 'number' };
+        if (definition.minimum !== null && definition.minimum !== undefined) {
+            number.min = definition.minimum;
+        }
+        if (definition.maximum !== null && definition.maximum !== undefined) {
+            number.max = definition.maximum;
+        }
+        if (definition.type === 'float') {
+            number.decimals = FLOAT_DECIMALS;
+        } else {
+            number.stepper = true;
+        }
+        return number;
+    }
+    if (definition.type === 'list') {
+        if (hasChoices(definition)) {
+            return { ...field, type: 'select', multiple: true, allowEmpty: true, options: choiceOptions(definition) };
+        }
+        return { ...field, type: 'select', multiple: true, taggable: true, allowEmpty: true, options: listOptions(definition) };
+    }
+    if (hasChoices(definition)) {
+        return { ...field, type: 'select', options: choiceOptions(definition) };
+    }
+    if (definition.secret) {
+        return { ...field, type: 'password' };
+    }
+    return { ...field, type: 'text' };
+}
+
+const schema = computed(function () {
+    const fields = [];
+    for (const definition of props.definitions) {
+        fields.push(buildField(definition));
+    }
+    return fields;
+});
+</script>

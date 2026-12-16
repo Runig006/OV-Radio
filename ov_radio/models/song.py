@@ -59,7 +59,7 @@ class Song(Entity):
     file_status: Mapped[int] = mapped_column(SmallInteger)
 
     info_status: Mapped[int] = mapped_column(SmallInteger)
-    # What the source knew about the song, SongInfo.to_dict()
+    # What an unsure downloader believes of the song (artists, album...), for meta to check
     info_hint: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     origin: Mapped[int] = mapped_column(SmallInteger)

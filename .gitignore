@@ -15,5 +15,5 @@ storage/
 frontend/node_modules/
 frontend/dist/
 
-# Plugin binaries, per platform, never versioned
-plugins/*/bin/
+# Module binaries, per platform, never versioned
+modules/*/bin/

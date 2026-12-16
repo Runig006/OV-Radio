@@ -17,6 +17,13 @@ class GenreRepository(BasicRepository):
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Genre)
 
+    async def find_genres_by_searchable_names(self, names: list[str]) -> list[Genre]:
+        statement = select(Genre)
+        statement = statement.where(Genre.name_searchable.in_(names))
+        statement = statement.order_by(Genre.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     def build_song_count(self) -> ColumnElement[int]:
         statement = select(func.count(GenreSong.id))
         statement = statement.join(Song, Song.id == GenreSong.song_id)

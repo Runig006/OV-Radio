@@ -316,7 +316,8 @@ function intervalOptionsFor(source) {
 }
 
 function getTypeLabel(type) {
-    const key = 'app.sourceTypes.' + type + '.label';
+    //The type is a domain, so it goes in brackets
+    const key = "app.sourceTypes['" + type + "'].label";
     return te(key) ? t(key) : type;
 }
 

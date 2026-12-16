@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.work import Work, WorkType
@@ -11,21 +11,29 @@ class WorkRepository(BasicRepository):
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Work)
 
-    async def find_due_works(self, types: list[int], now: datetime, limit: int) -> list[Work]:
+    async def find_next_due_work(self, types: list[int], now: datetime, skip_ids: list[int],
+                                 skip_playlist_ids: list[int]) -> Work | None:
         statement = select(Work)
         statement = statement.where(Work.run_at <= now)
-        statement = statement.where(Work.type.in_(types))
+        statement = self.filter_runnable_works(statement, types, skip_ids, skip_playlist_ids)
         statement = statement.order_by(Work.run_at, Work.id)
-        statement = statement.limit(limit)
-        result = await self.session.scalars(statement)
-        return list(result.all())
+        statement = statement.limit(1)
+        return await self.session.scalar(statement)
 
-    async def find_next_run_at(self, types: list[int]) -> datetime | None:
+    async def find_next_run_at(self, types: list[int], skip_ids: list[int], skip_playlist_ids: list[int]) -> datetime | None:
         statement = select(Work.run_at)
-        statement = statement.where(Work.type.in_(types))
+        statement = self.filter_runnable_works(statement, types, skip_ids, skip_playlist_ids)
         statement = statement.order_by(Work.run_at)
         statement = statement.limit(1)
         return await self.session.scalar(statement)
+
+    def filter_runnable_works(self, statement: Select, types: list[int], skip_ids: list[int],
+                              skip_playlist_ids: list[int]) -> Select:
+        # Works of the types that are not running, with no playlist or a playlist with nothing running
+        statement = statement.where(Work.type.in_(types))
+        statement = statement.where(Work.id.not_in(skip_ids))
+        statement = statement.where(or_(Work.playlist_id.is_(None), Work.playlist_id.not_in(skip_playlist_ids)))
+        return statement
 
     async def find_source_work(self, playlist_id: int, source_id: str) -> Work | None:
         statement = select(Work)

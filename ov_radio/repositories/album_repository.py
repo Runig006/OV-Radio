@@ -18,6 +18,13 @@ class AlbumRepository(BasicRepository):
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Album)
 
+    async def find_albums_by_searchable_names(self, names: list[str]) -> list[Album]:
+        statement = select(Album)
+        statement = statement.where(Album.name_searchable.in_(names))
+        statement = statement.order_by(Album.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     def build_song_count(self) -> ColumnElement[int]:
         statement = select(func.count(AlbumSong.id))
         statement = statement.join(Song, Song.id == AlbumSong.song_id)

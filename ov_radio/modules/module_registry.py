@@ -1,0 +1,134 @@
+import importlib
+import importlib.util
+import logging
+import sys
+import tomllib
+import types
+from functools import lru_cache
+from pathlib import Path
+
+from ov_radio.modules.loaded_module import LoadedModule
+from ov_radio.modules.module import Module
+from ov_radio.services.crud.setting_service import SettingService
+
+logger = logging.getLogger(__name__)
+
+PARENT_PACKAGE = "ov_radio_loaded_modules"
+DEFAULT_PRIORITY = 100
+
+
+class ModuleRegistry:
+    def __init__(self) -> None:
+        self.modules_by_name: dict[str, LoadedModule] = {}
+
+    def load_modules(self, modules_dir: Path) -> None:
+        # Parent package of every module, created once without touching sys.path
+        if PARENT_PACKAGE not in sys.modules:
+            parent_package = types.ModuleType(PARENT_PACKAGE)
+            parent_package.__path__ = []
+            sys.modules[PARENT_PACKAGE] = parent_package
+
+        # A module that fails stays listed with its error; the others go on
+        for module_folder in sorted(modules_dir.iterdir()):
+            manifest_path = module_folder / "manifest.toml"
+            if not manifest_path.is_file():
+                continue
+            try:
+                loaded = self.load_module(module_folder, manifest_path)
+            except Exception as error:
+                logger.exception(f"Module {module_folder.name} failed to load")
+                loaded = LoadedModule(module_folder.name, "", DEFAULT_PRIORITY, "error", str(error), None)
+            self.modules_by_name[loaded.name] = loaded
+
+    def load_module(self, module_folder: Path, manifest_path: Path) -> LoadedModule:
+        with manifest_path.open("rb") as manifest_file:
+            manifest = tomllib.load(manifest_file)
+        for key in ("name", "version", "entry"):
+            if key not in manifest:
+                raise ValueError(f"manifest.toml of {module_folder.name} has no {key}")
+
+        name = manifest["name"]
+        module_name, class_name = manifest["entry"].split(":")
+
+        # The folder is imported as a package
+        package_name = f"{PARENT_PACKAGE}.{name}"
+        spec = importlib.util.spec_from_file_location(
+            package_name,
+            module_folder / "__init__.py",
+            submodule_search_locations=[str(module_folder)],
+        )
+        package = importlib.util.module_from_spec(spec)
+        sys.modules[package_name] = package
+        spec.loader.exec_module(package)
+
+        # The module class, a subclass of Module
+        python_module = importlib.import_module(f"{package_name}.{module_name}")
+        module_class = getattr(python_module, class_name)
+        if not issubclass(module_class, Module):
+            raise TypeError(f"{manifest['entry']} is not a subclass of Module")
+
+        instance = module_class()
+        instance.name = name
+        instance.version = manifest["version"]
+        priority = manifest.get("priority", DEFAULT_PRIORITY)
+        logger.info(f"Module {name} {instance.version} loaded")
+        return LoadedModule(name, instance.version, priority, "loaded", None, instance)
+
+    def sort_module_key(self, loaded: LoadedModule) -> tuple[int, str]:
+        return (loaded.priority, loaded.name)
+
+    def list_loaded_modules(self) -> list[LoadedModule]:
+        loaded_modules = list(self.modules_by_name.values())
+        loaded_modules.sort(key=self.sort_module_key)
+        return loaded_modules
+
+    def list_download_modules(self) -> list[Module]:
+        modules = []
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is not None and loaded.instance.has_download():
+                modules.append(loaded.instance)
+        return modules
+
+    def list_meta_modules(self) -> list[Module]:
+        modules = []
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is not None and loaded.instance.has_meta():
+                modules.append(loaded.instance)
+        return modules
+
+    async def register_modules_settings(self, setting_service: SettingService) -> None:
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is None:
+                continue
+            try:
+                await loaded.instance.register_module_settings(setting_service)
+            except Exception as error:
+                self.mark_module_failed(loaded, "register its settings", error)
+
+    async def start_modules(self) -> None:
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is None:
+                continue
+            try:
+                await loaded.instance.start_module()
+            except Exception as error:
+                self.mark_module_failed(loaded, "start", error)
+
+    async def stop_modules(self) -> None:
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is None:
+                continue
+            try:
+                await loaded.instance.stop_module()
+            except Exception as error:
+                self.mark_module_failed(loaded, "stop", error)
+
+    def mark_module_failed(self, loaded: LoadedModule, action: str, error: Exception) -> None:
+        logger.exception(f"Module {loaded.name} failed to {action}")
+        loaded.state = "error"
+        loaded.error = str(error)
+
+
+@lru_cache
+def get_module_registry() -> ModuleRegistry:
+    return ModuleRegistry()

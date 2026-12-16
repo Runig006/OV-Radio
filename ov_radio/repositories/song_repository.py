@@ -48,16 +48,21 @@ class SongRepository(BasicRepository):
         return await self.session.scalar(statement)
 
     async def find_songs_by_external_ids(self, provider: str, external_ids: list[str]) -> list[Song]:
-        # Songs that have an external id of the provider in the list, with their external ids and artists loaded
+        # Songs that have an external id of the provider in the list, with the relations of their detail loaded
         id_statement = select(SongExternalId.song_id).where(
             SongExternalId.provider == provider,
             SongExternalId.external_id.in_(external_ids),
         )
-        statement = select(Song)
+        statement = self.build_detail_query()
         statement = statement.where(Song.id.in_(id_statement))
-        statement = statement.options(selectinload(Song.external_ids))
-        statement = statement.options(selectinload(Song.artist_songs).selectinload(ArtistSong.artist))
         statement = statement.order_by(Song.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def find_external_id_rows(self, provider: str, external_ids: list[str]) -> list[SongExternalId]:
+        statement = select(SongExternalId)
+        statement = statement.where(SongExternalId.provider == provider)
+        statement = statement.where(SongExternalId.external_id.in_(external_ids))
         result = await self.session.scalars(statement)
         return list(result.all())
 
