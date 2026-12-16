@@ -1,0 +1,18 @@
+{
+  "settings.metadata.order.label": "Orden de metadatos",
+  "settings.metadata.order.help": "Nombres de los módulos de metadatos en el orden en que se consultan. Los que no estén en la lista van al final.",
+  "settings.downloader.concurrency.label": "Sincronizaciones simultáneas",
+  "settings.downloader.concurrency.help": "Cuántas fuentes se sincronizan a la vez. Se aplica al arrancar la aplicación.",
+  "settings.sync.check_minutes.label": "Intervalo de revisión (minutos)",
+  "settings.sync.check_minutes.help": "Minutos entre dos revisiones de las fuentes de listas cuya sincronización toca.",
+  "settings.audio.opus_bitrate.label": "Bitrate de Opus",
+  "settings.audio.opus_bitrate.help": "Bitrate al que se convierte toda canción que no sea ya Opus, p. ej. 160k. Se aplica a la siguiente canción que se añada.",
+  "settings.logs.level.label": "Nivel de los logs",
+  "settings.logs.level.help": "Nivel mínimo que guardan los archivos de log. Se aplica al arrancar la aplicación.",
+  "settings.logs.keep_days.label": "Días de logs guardados",
+  "settings.logs.keep_days.help": "Cuántos archivos diarios de log se guardan además del actual. Los más antiguos se borran cuando los logs rotan a medianoche.",
+  "settings.auth.session_days.label": "Días de sesión",
+  "settings.auth.session_days.help": "Cuántos días sigue válido un inicio de sesión. Se aplica al siguiente inicio de sesión.",
+  "modules.capability.downloader": "Descargador",
+  "modules.capability.metadata": "Metadatos"
+}

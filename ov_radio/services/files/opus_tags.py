@@ -1,0 +1,84 @@
+import os
+import re
+import shutil
+import uuid
+from pathlib import Path
+
+from mutagen.oggopus import OggOpus
+
+from ov_radio.models.song import Song
+
+# What is not a letter, digit or underscore cannot be in the name of a comment made from a provider
+INVALID_NAME_CHARS = re.compile(r"[^A-Z0-9_]")
+
+# Folder beside the file where the copy is written; the backends skip it
+WORK_FOLDER = ".tmp"
+
+
+class OpusTags:
+    # The Vorbis comments of an Ogg Opus file, written from the database: the file reflects the song, so every comment
+    # that is not built here is removed. No cover and no ReplayGain.
+
+    def add_comment(self, comments: list[tuple[str, str]], name: str, value: object) -> None:
+        # What is not known is not written
+        if value is None or value == "":
+            return
+        comments.append((name, str(value)))
+
+    def build_comments(self, song: Song) -> list[tuple[str, str]]:
+        # The song needs album_songs (with album and its artist), artist_songs (with artist) and external_ids loaded.
+        # info_hint is the JSON of SongInfo; it gives what has no column.
+        info_hint = song.info_hint or {}
+        comments: list[tuple[str, str]] = []
+
+        # Title and artists, one comment per credited artist in credit order
+        self.add_comment(comments, "TITLE", song.title)
+        for artist_song in song.artist_songs:
+            self.add_comment(comments, "ARTIST", artist_song.artist.name)
+
+        # Album, from the primary one
+        album_song = song.get_primary_album_song()
+        year: int | None = None
+        if album_song is not None:
+            album = album_song.album
+            year = album.year
+            self.add_comment(comments, "ALBUMARTIST", album.artist.name)
+            self.add_comment(comments, "ALBUM", album.name)
+            self.add_comment(comments, "TRACKNUMBER", album_song.track)
+            self.add_comment(comments, "DISCNUMBER", album_song.disc)
+
+        # Date and ISRC, when known
+        date = info_hint.get("release_date")
+        if not date:
+            date = year
+        self.add_comment(comments, "DATE", date)
+        self.add_comment(comments, "ISRC", info_hint.get("isrc"))
+
+        # The ids of the song, ours and the ones of the providers
+        self.add_comment(comments, "OV_RADIO_ID", song.id)
+        for external_id in song.external_ids:
+            provider = INVALID_NAME_CHARS.sub("_", external_id.provider.upper())
+            self.add_comment(comments, f"{provider}_ID", external_id.external_id)
+        return comments
+
+    def write(self, path: Path, comments: list[tuple[str, str]]) -> None:
+        # Written in a copy that replaces the file when it is complete: a failure leaves the audio as it was
+        work_dir = path.parent / WORK_FOLDER
+        work_dir.mkdir(exist_ok=True)
+        copy = work_dir / f"{uuid.uuid4().hex}{path.suffix}"
+        try:
+            shutil.copy2(path, copy)
+            audio = OggOpus(copy)
+            audio.tags.clear()
+            for name, value in comments:
+                audio.tags.append((name, value))
+            audio.save()
+            os.replace(copy, path)
+        except BaseException:
+            copy.unlink(missing_ok=True)
+            raise
+
+    def read(self, path: Path) -> list[tuple[str, str]]:
+        # The comments of the file as they are stored, in order
+        audio = OggOpus(path)
+        return list(audio.tags)
