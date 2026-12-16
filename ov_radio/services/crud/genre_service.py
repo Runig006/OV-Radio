@@ -10,6 +10,7 @@ from ov_radio.services.crud.basic_crud_service import BasicCrudService
 
 class GenreService(BasicCrudService):
     RELATION_KEYS = ("external_ids",)
+    WS_KIND = "genres"
 
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, repository=GenreRepository(session))

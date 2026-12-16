@@ -10,12 +10,13 @@ from ov_radio.database import begin_immediate, worker_session_factory
 from ov_radio.services.files.backend_builder import get_file_service
 from ov_radio.services.files.file_service import FileService
 from ov_radio.services.files.path_builder import PathBuilder
+from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.models.album import Album
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.workers.change_queue import ChangeQueue, get_change_queue
+from ov_radio.workers.system.change_queue import ChangeQueue, get_change_queue
 
 logger = logging.getLogger(__name__)
 
@@ -150,6 +151,7 @@ class FilePlacementWorker:
                     song.md5, song.size = await self.file_service.checksum(target_ref)
                     song.file_status = FileStatus.PLACED
                     await session.commit()
+                    get_ws_hub().publish_change("songs", [song_id], [])
                 return
 
             # Transfer first, the database follows
@@ -174,6 +176,8 @@ class FilePlacementWorker:
                     await self.file_service.transfer(target_ref, current_ref)
                 except Exception:
                     logger.exception("Moving song %s back from %s to %s failed", song_id, target_ref, current_ref)
+            else:
+                get_ws_hub().publish_change("songs", [song_id], [])
 
     async def is_ref_used(self, session: AsyncSession, ref: str) -> bool:
         # Any file column of any row holding the ref

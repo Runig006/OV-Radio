@@ -1,0 +1,21 @@
+.#{$prefix}table-selection-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--#{$prefix}table-selection-bar-gap);
+    padding: 0 var(--#{$prefix}table-selection-bar-padding-x);
+    background-color: var(--#{$prefix}table-selected-bg);
+    color: var(--#{$prefix}table-selected-color);
+    border-radius: var(--#{$prefix}border-radius);
+    font-size: var(--#{$prefix}table-paginate-font-size);
+
+    .#{$prefix}table-selection-bar-clear {
+        background: none;
+        border: none;
+        color: inherit;
+        cursor: pointer;
+        padding: 0;
+        opacity: var(--#{$prefix}table-selection-bar-clear-opacity);
+
+        &:hover { opacity: 1; }
+    }
+}

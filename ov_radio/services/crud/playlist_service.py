@@ -11,6 +11,7 @@ from ov_radio.services.crud.basic_crud_service import BasicCrudService
 class PlaylistService(BasicCrudService):
     # songs: {"song_id": 3, "source_id": None} in playlist order
     RELATION_KEYS = ("songs",)
+    WS_KIND = "playlists"
 
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, repository=PlaylistRepository(session))

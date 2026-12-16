@@ -83,6 +83,14 @@ $select-option-selected-weight: 400;
 //The eye of a password: the line of the label above plus half the input
 $password-toggle-top: 48px;
 
+//Tables: the head is an unlit LCD line, and the page buttons are the same square keys as the rest
+$table-th-bg: $ov-ground-line;
+$table-th-color: $ov-lcd;
+$table-footer-border-color: $ov-border;
+$table-size-selector-width: 104px;
+$table-paginate-btn-size: 48px;
+$table-paginate-border-radius: 4px;
+
 $dialog-border: 1px solid $ov-steel;
 $dialog-border-radius: 16px;
 $dialog-padding: 1.25rem;

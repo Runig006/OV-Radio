@@ -1,7 +1,8 @@
 import { callApi } from './client.js';
 
-//The rows of the settings table, a stretch at a time: {items: [{id, key, value, is_set}], next_after_id}
-//A secret never comes back: its value is null and is_set says whether it has one
+//The rows of the settings table, a stretch at a time: {items: [{id, key, type, options, value, is_set}], next_after_id}
+//type is int, select, secret...; options holds min, max and choices. A secret never comes back: its value is null and
+//is_set says whether it has one
 export function scrollSettings(afterId) {
     return callApi('QUERY', '/api/settings/scroll', { after_id: afterId ?? null, limit: 500 });
 }

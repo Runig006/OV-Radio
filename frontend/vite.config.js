@@ -26,7 +26,11 @@ export default defineConfig({
     server: {
         proxy: {
             //The front keeps /api in its own paths; the backend has no such prefix, so it is rewritten away
-            '/api': { target: API_URL, rewrite: (path) => path.replace(/^\/api/, '') }
+            '/api': {
+                target: API_URL,
+                ws: true,
+                rewrite: (path) => path.replace(/^\/api/, '')
+            }
         }
     }
 });

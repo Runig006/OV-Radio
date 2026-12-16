@@ -6,7 +6,7 @@ from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.song import Song
-from ov_radio.workers.change_queue import get_change_queue
+from ov_radio.workers.system.change_queue import get_change_queue
 
 # Key of session.info holding the changes of the open transaction
 CHANGES_KEY = "ov_radio_changes"

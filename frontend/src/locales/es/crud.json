@@ -1,0 +1,31 @@
+{
+    "forbidden": "No tienes permiso para eso.",
+    "songStatus": {
+        "missing": "Falta el fichero"
+    },
+    "songCard": {
+        "missing": "Sin fichero"
+    },
+    "songEditor": {
+        "albumNeedsArtist": "Un álbum nuevo necesita al menos un artista en la canción."
+    },
+    "group": {
+        "notFound": "Ya no existe."
+    },
+    "playlist": {
+        "notFound": "Esa playlist no existe.",
+        "queued": "Nada en cola: ya estaba en cola o sin fuentes. | {count} fuente en cola. | {count} fuentes en cola."
+    },
+    "playlistEdit": {
+        "ref": "Referencia (JSON)",
+        "refPlaceholder": "{'{'}\"playlist_id\": \"PL…\"{'}'}",
+        "type": "Tipo",
+        "syncedAt": "Sincronizada: {date}",
+        "attemptedAt": "Último intento: {date}",
+        "never": "nunca",
+        "badRef": "La referencia no es JSON válido: {ref}"
+    },
+    "profile": {
+        "needCurrent": "Escribe tu contraseña actual para guardar."
+    }
+}

@@ -1,0 +1,74 @@
+{
+    "settings": {
+        "title": "Ajustes",
+        "menuAria": "Secciones de ajustes",
+        "core": "Sistema",
+        "coreIntro": "Ajustes del propio sistema.",
+        "modules": "Módulos",
+        "state": {
+            "loaded": "Cargado",
+            "error": "Con error",
+            "unsupported": "No soportado"
+        },
+        "stateLabel": "Estado",
+        "version": "Versión {version}",
+        "viewLog": "Ver el log",
+        "capabilities": "Hace",
+        "capability": {
+            "download": "Descarga",
+            "meta": "Metadatos"
+        },
+        "secretSet": "Hay un valor guardado. Vacío lo conserva; escribe para cambiarlo.",
+        "secretUnset": "Sin valor guardado.",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "saved": "Guardado",
+        "unchanged": "Sin cambios",
+        "changed": "{count} sin guardar",
+        "invalid": "Hay campos con errores",
+        "loading": "Cargando…",
+        "noModules": "No hay módulos.",
+        "logs": "Logs"
+    },
+    "add": {
+        "title": "Añadir canciones",
+        "sheet": "Descargar",
+        "type": "Tipo",
+        "ref": "Enlace o referencia",
+        "refHint": "Un enlace del tipo elegido. También vale una referencia en JSON ({'{'}\"url\": \"…\"{'}'}).",
+        "send": "Añadir",
+        "queued": "En cola: {text}",
+        "noTypes": "No hay ningún módulo de descarga cargado.",
+        "typesLoading": "Cargando tipos…"
+    },
+    "library": {
+        "fileStatus": {
+            "1": "Pendiente",
+            "2": "Descargando",
+            "3": "En el catálogo",
+            "4": "Alterada",
+            "5": "Fallida",
+            "6": "Falta el fichero"
+        },
+        "columns": {
+            "title": "Título",
+            "artists": "Artistas",
+            "album": "Álbum",
+            "status": "Estado"
+        },
+        "refresh": "Actualizar",
+        "autoRefresh": "Se actualiza sola cuando algo cambia",
+        "empty": "Todavía no hay canciones.",
+        "loadMore": "Cargar más",
+        "total": "{count} canciones"
+    },
+    "logs": {
+        "noFiles": "Sin ficheros de log",
+        "columns": {
+            "time": "Hora",
+            "level": "Nivel",
+            "logger": "Origen",
+            "message": "Mensaje"
+        }
+    }
+}

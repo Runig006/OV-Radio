@@ -30,3 +30,11 @@ class SettingService(BasicCrudService):
         if not found:
             raise LookupError(f"Setting {key} is not registered")
         return found[0].value
+
+    async def get_values_by_prefix(self, prefix: str) -> dict[str, Any]:
+        # Values of the keys that start with the prefix, keyed without it
+        settings = await self.repository.find_by_key_prefix(prefix)
+        values = {}
+        for setting in settings:
+            values[setting.key.removeprefix(prefix)] = setting.value
+        return values

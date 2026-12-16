@@ -1,0 +1,81 @@
+.#{$prefix}table-body {
+    &.is-selectable tr {
+        cursor: pointer;
+
+        &:hover {
+            background-color: var(--#{$prefix}table-hover-bg);
+            color: var(--#{$prefix}table-hover-color);
+        }
+
+        &.is-selected {
+            background-color: var(--#{$prefix}table-selected-bg);
+            color: var(--#{$prefix}table-selected-color);
+        }
+    }
+
+    tr.row-dragover {
+        transform: var(--#{$prefix}table-row-dragover-scale);
+        transition: var(--#{$prefix}table-row-dragover-transition);
+        box-shadow: var(--#{$prefix}table-row-dragover-shadow);
+        background-color: var(--#{$prefix}table-row-dragover-bg);
+    }
+
+    td {
+        padding: 5px;
+
+        .#{$prefix}row-toggle {
+            width: 1em;
+            height: 1em;
+            line-height: 1em;
+            padding: 0;
+            margin: 0 2px;
+            border-radius: 50%;
+            background-color: var(--#{$prefix}table-toggle-bg);
+
+            &:hover { background-color: var(--#{$prefix}table-toggle-hover-bg); }
+        }
+    }
+
+    .loading {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 200px;
+        text-align: center;
+
+        .pacman {
+            height: 140px;
+            width: 200px;
+
+            &::before,
+            &::after {
+                content: "";
+                display: block;
+                height: 0;
+                width: 0;
+                position: absolute;
+                border: solid 70px var(--#{$prefix}primary);
+                border-radius: 50%;
+                border-right-color: transparent;
+            }
+
+            &::before {
+                animation: mouthTop 0.7s ease infinite;
+                border-bottom-color: transparent;
+            }
+
+            &::after {
+                border-top-color: transparent;
+                animation: mouthBottom 0.7s ease infinite;
+            }
+        }
+    }
+}
+
+@keyframes mouthTop {
+    50% { transform: rotate(44deg); }
+}
+
+@keyframes mouthBottom {
+    50% { transform: rotate(-44deg); }
+}

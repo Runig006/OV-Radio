@@ -4,7 +4,7 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from ov_radio.config import get_settings
-from ov_radio.workers.change_tracker import TrackedSession
+from ov_radio.workers.system.change_tracker import TrackedSession
 
 engine = create_async_engine(get_settings().database_url)
 

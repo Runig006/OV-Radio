@@ -180,12 +180,13 @@ html {
         color: var(--ov-lcd-ink);
         text-decoration: none;
 
-        &.activated {
-            color: var(--ov-lcd-hi);
-        }
-
         &:hover {
             color: var(--ov-lcd-ink);
+        }
+
+        //Last, so the active section wins over the hover
+        &.activated {
+            color: var(--ov-lcd-hi);
         }
     }
 

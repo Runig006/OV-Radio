@@ -1,0 +1,27 @@
+.#{$prefix}table-header {
+    tr {
+        background-color: var(--#{$prefix}table-th-bg);
+        color: var(--#{$prefix}table-th-color);
+
+        //Without this the browser draws the head in bold, and the LCD font has none
+        th {
+            font-weight: inherit;
+        }
+
+        th div {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 5px;
+
+            .order-icons {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+
+                i { line-height: 4px; }
+            }
+        }
+    }
+}

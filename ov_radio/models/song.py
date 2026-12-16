@@ -61,7 +61,6 @@ class Song(Entity):
     info_status: Mapped[int] = mapped_column(SmallInteger)
     # What the source knew about the song, SongInfo.to_dict()
     info_hint: Mapped[dict[str, Any] | None] = mapped_column(JSON)
-    info_retry_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     origin: Mapped[int] = mapped_column(SmallInteger)
     variant: Mapped[str | None] = mapped_column(String(20))
@@ -77,9 +76,10 @@ class Song(Entity):
     replaygain_track_gain: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     replaygain_track_peak: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
 
-    # Expiry and last manual edit, UTC; expires_at None keeps it forever
+    # Expiry, last manual edit and manual delete, UTC; expires_at None keeps it forever
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     manual_edited_at: Mapped[datetime | None] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     album_songs: Mapped[list[AlbumSong]] = relationship(
         lazy="raise",

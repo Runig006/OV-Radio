@@ -1,0 +1,74 @@
+{
+    "settings": {
+        "title": "Settings",
+        "menuAria": "Settings sections",
+        "core": "System",
+        "coreIntro": "Settings of the system itself.",
+        "modules": "Modules",
+        "state": {
+            "loaded": "Loaded",
+            "error": "Failed",
+            "unsupported": "Unsupported"
+        },
+        "stateLabel": "State",
+        "version": "Version {version}",
+        "viewLog": "See the log",
+        "capabilities": "Does",
+        "capability": {
+            "download": "Download",
+            "meta": "Metadata"
+        },
+        "secretSet": "A value is saved. Empty keeps it; type to replace it.",
+        "secretUnset": "No value saved.",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Saved",
+        "unchanged": "No changes",
+        "changed": "{count} unsaved",
+        "invalid": "Some fields have errors",
+        "loading": "Loading…",
+        "noModules": "No modules.",
+        "logs": "Logs"
+    },
+    "add": {
+        "title": "Add songs",
+        "sheet": "Download",
+        "type": "Type",
+        "ref": "Link or reference",
+        "refHint": "A link of the chosen type. A reference as JSON ({'{'}\"url\": \"…\"{'}'}) also works.",
+        "send": "Add",
+        "queued": "Queued: {text}",
+        "noTypes": "No download module is loaded.",
+        "typesLoading": "Loading types…"
+    },
+    "library": {
+        "fileStatus": {
+            "1": "Pending",
+            "2": "Downloading",
+            "3": "In the catalog",
+            "4": "Altered",
+            "5": "Failed",
+            "6": "File missing"
+        },
+        "columns": {
+            "title": "Title",
+            "artists": "Artists",
+            "album": "Album",
+            "status": "Status"
+        },
+        "refresh": "Refresh",
+        "autoRefresh": "Refreshes itself when something changes",
+        "empty": "No songs yet.",
+        "loadMore": "Load more",
+        "total": "{count} songs"
+    },
+    "logs": {
+        "noFiles": "No log files",
+        "columns": {
+            "time": "Time",
+            "level": "Level",
+            "logger": "Logger",
+            "message": "Message"
+        }
+    }
+}

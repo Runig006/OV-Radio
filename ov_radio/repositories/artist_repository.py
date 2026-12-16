@@ -10,6 +10,13 @@ class ArtistRepository(BasicRepository):
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Artist)
 
+    async def find_artists_by_searchable_names(self, names: list[str]) -> list[Artist]:
+        statement = select(Artist)
+        statement = statement.where(Artist.name_searchable.in_(names))
+        statement = statement.order_by(Artist.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     def build_detail_query(self) -> Select:
         statement = select(Artist)
         statement = statement.options(selectinload(Artist.external_ids))

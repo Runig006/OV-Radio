@@ -66,6 +66,16 @@
         gap: 24px;
     }
 
+    //The rows of the settings touch each other, and the body of the sheet already has the padding of the sides
+    .module-settings-form {
+        --dms-grid-gutter-y: 0;
+
+        .field-row {
+            padding-left: 0;
+            padding-right: 0;
+        }
+    }
+
     //The second number of a pair, and the unit after a number
     .unit {
         font-size: 16px;

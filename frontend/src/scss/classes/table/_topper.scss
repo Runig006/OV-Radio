@@ -1,0 +1,31 @@
+.#{$prefix}table-topper {
+    margin-bottom: var(--#{$prefix}table-topper-margin-bottom);
+    position: relative;
+
+    .#{$prefix}table-buttons {
+        display: flex;
+
+        div {
+            margin: 0 2px;
+        }
+    }
+
+    .#{$prefix}table-columns-panel {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        z-index: 1;
+        margin-top: .35rem;
+        background-color: var(--#{$prefix}bg);
+        border: 1px solid var(--#{$prefix}border-color);
+        border-radius: var(--#{$prefix}border-radius);
+
+        .#{$prefix}table-columns-panel-body {
+            padding: .75rem;
+
+            .#{$prefix}input-wrapper-toggle {
+                justify-content: space-between;
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+.#{$prefix}table-wrapper {
+    width: 100%;
+
+    .#{$prefix}table {
+        width: 100%;
+    }
+
+    @import "topper";
+    @import "header";
+    @import "body";
+    @import "selection-bar";
+    @import "footer";
+}

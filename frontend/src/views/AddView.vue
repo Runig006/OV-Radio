@@ -83,17 +83,17 @@ function errorText(error) {
     return error.statusCode + ': ' + detail;
 }
 
-//A reference written as JSON is sent as the ref object; anything else is a link or id, sent as text for the type to parse
+//A reference written as JSON is sent as the ref object; anything else is a link, sent as the url of the ref
 function buildBody() {
     const text = reference.value.trim();
     if (text.startsWith('{')) {
         try {
             return { type: type.value, ref: JSON.parse(text) };
         } catch {
-            //Not JSON after all: it goes as text and the backend says what it thinks
+            //Not JSON after all: it goes as a link and the backend says what it thinks
         }
     }
-    return { type: type.value, text: text };
+    return { type: type.value, ref: { url: text } };
 }
 
 async function send() {

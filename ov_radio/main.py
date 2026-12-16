@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from ov_radio.config import get_settings
 from ov_radio.controllers.auth import current_user
 from ov_radio.controllers.http import find_http_controllers
+from ov_radio.controllers.ws.ws_controller import WsController
 from ov_radio.database import worker_session_factory
 from ov_radio.logs.log_files import LogFiles
 from ov_radio.modules.base.loader import get_module_registry
@@ -79,6 +80,8 @@ def create_app() -> FastAPI:
             app.include_router(controller.build_router())
         else:
             app.include_router(controller.build_router(), dependencies=[Depends(current_user)])
+    # The socket checks the session itself: the guard of the routes needs a Request
+    app.include_router(WsController().build_router())
     app.add_exception_handler(LookupError, handle_missing_model)
     app.add_exception_handler(ValueError, handle_invalid_field)
     app.add_exception_handler(IntegrityError, handle_integrity_error)

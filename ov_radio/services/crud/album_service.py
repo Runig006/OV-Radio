@@ -10,6 +10,7 @@ from ov_radio.services.crud.basic_crud_service import BasicCrudService
 
 class AlbumService(BasicCrudService):
     RELATION_KEYS = ("external_ids",)
+    WS_KIND = "albums"
 
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, repository=AlbumRepository(session))

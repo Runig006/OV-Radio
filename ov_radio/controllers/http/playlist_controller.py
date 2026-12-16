@@ -1,15 +1,18 @@
+from typing import Any
+
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.basic_crud_controller import BasicCrudController
 from ov_radio.database import get_session
-from ov_radio.memory_models.sync_job import SyncJob
-from ov_radio.models.song import SongOrigin
+from ov_radio.models.base import utc_now
 from ov_radio.models.user import Permission
+from ov_radio.models.work import WorkType
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.playlist_service import PlaylistService
-from ov_radio.workers.sync_queue import get_sync_queue
+from ov_radio.services.crud.work_service import WorkService
+from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 
 class PlaylistController(BasicCrudController):
@@ -19,35 +22,47 @@ class PlaylistController(BasicCrudController):
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
     MANAGE_PERMISSION: Permission = Permission.PLAYLISTS_MANAGE
 
-    async def sync_playlist(
+    async def queue_playlist_sync(
         self,
-        id: int = Body(),
-        source_id: str | None = Body(default=None),
+        playlist_id: int = Body(alias="id", embed=True),
+        source_id: str | None = Body(default=None, embed=True),
         session: AsyncSession = Depends(get_session),
-    ) -> dict[str, int]:
-        # Every source of the playlist, or only the one asked for; a source already queued or running is not queued again
-        models = await PlaylistService(session).find_by_ids([id])
-        if not models:
-            raise HTTPException(status_code=404, detail=f"playlists [{id}] do not exist")
-        sources = models[0].sources or []
-        if source_id is not None:
-            chosen = []
-            for source in sources:
-                if source["id"] == source_id:
-                    chosen.append(source)
-            if not chosen:
-                raise HTTPException(status_code=404, detail=f"Source {source_id} does not exist in playlist {id}")
-            sources = chosen
+    ) -> dict[str, Any]:
+        # Every source of the playlist, or the given one, syncs now
+        playlists = await PlaylistService(session).find_by_ids([playlist_id])
+        if not playlists:
+            raise HTTPException(status_code=404, detail=f"playlists [{playlist_id}] do not exist")
 
-        queued = 0
+        sources = []
+        for source in playlists[0].sources or []:
+            if source_id is None or source["id"] == source_id:
+                sources.append(source)
+        if source_id is not None and not sources:
+            raise HTTPException(status_code=404, detail=f"source {source_id} does not exist in playlist {playlist_id}")
+
+        # A source without work gets one, one that has it is moved to now
+        work_service = WorkService(session)
+        now = utc_now()
+        items = []
         for source in sources:
-            job = SyncJob(playlist_id=id, source=source, origin=SongOrigin.PLAYLIST_SYNC)
-            if get_sync_queue().add(job):
-                queued += 1
-        return {"queued": queued}
+            work = await work_service.find_source_work(playlist_id, source["id"])
+            if work is None:
+                item = {
+                    "type": WorkType.SYNC_SOURCE,
+                    "playlist_id": playlist_id,
+                    "source_id": source["id"],
+                    "payload": {},
+                    "run_at": now,
+                }
+            else:
+                item = {"id": work.id, "run_at": now}
+            items.append(item)
+        await work_service.save(items)
+        get_download_worker().wake_worker()
+        return {"queued": len(items)}
 
     def build_router(self) -> APIRouter:
         router = super().build_router()
         manage = [Depends(require_permission(self.MANAGE_PERMISSION))]
-        router.add_api_route("/sync", self.sync_playlist, methods=["POST"], status_code=202, name="sync", dependencies=manage)
+        router.add_api_route("/sync", self.queue_playlist_sync, methods=["POST"], status_code=202, name="sync", dependencies=manage)
         return router

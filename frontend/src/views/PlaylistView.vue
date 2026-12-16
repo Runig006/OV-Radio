@@ -71,7 +71,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import AppDialog from '../components/AppDialog.vue';
@@ -80,10 +80,6 @@ import { syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
 import { getApiErrorText } from '../errorTexts.js';
-
-//After a sync is queued the playlist is read again this often, up to this many times
-const POLL_MS = 3000;
-const POLL_TIMES = 20;
 
 const props = defineProps({
     id: { type: Number, required: true }
@@ -103,7 +99,6 @@ const deleteError = ref(null);
 const syncMessage = ref(null);
 //Waiting for a sync that was queued: the attempts of its sources when it was asked, to see them change
 const waitingFrom = ref(null);
-let timer = null;
 
 const playlist = computed(function () {
     return playlists.byId[props.id];
@@ -137,12 +132,17 @@ watch(function () {
     return props.id;
 }, load, { immediate: true });
 
-onBeforeUnmount(stopWaiting);
+//The WS brings the playlist again: the sync ended once a source was tried again
+watch(playlist, function () {
+    if (waitingFrom.value !== null && playlist.value !== undefined && attemptsOf() !== waitingFrom.value) {
+        waitingFrom.value = null;
+    }
+});
 
 async function load() {
     error.value = null;
     isReady.value = false;
-    stopWaiting();
+    waitingFrom.value = null;
     try {
         await Promise.all([playlists.fetch([props.id]), songs.ensureLoaded()]);
     } catch (loadError) {
@@ -164,41 +164,17 @@ function attemptsOf() {
 
 async function sync() {
     syncMessage.value = null;
+    //Taken before asking: a quick sync can end before its answer comes
+    const attempts = attemptsOf();
     try {
         const answer = await syncPlaylist(props.id);
         syncMessage.value = t('crud.playlist.queued', { count: answer.queued }, answer.queued);
-        if (answer.queued > 0) {
-            startWaiting();
+        if (answer.queued > 0 && attemptsOf() === attempts) {
+            waitingFrom.value = attempts;
         }
     } catch (requestError) {
         error.value = requestError;
     }
-}
-
-//Reads the playlist and the songs again until a source was tried again, or for a while
-function startWaiting() {
-    stopWaiting();
-    waitingFrom.value = attemptsOf();
-    let times = 0;
-    timer = setInterval(async function () {
-        times += 1;
-        try {
-            await Promise.all([playlists.fetch([props.id]), songs.load(false, true)]);
-        } catch (pollError) {
-            error.value = pollError;
-            stopWaiting();
-            return;
-        }
-        if (attemptsOf() !== waitingFrom.value || times >= POLL_TIMES) {
-            stopWaiting();
-        }
-    }, POLL_MS);
-}
-
-function stopWaiting() {
-    clearInterval(timer);
-    timer = null;
-    waitingFrom.value = null;
 }
 
 function openDelete() {

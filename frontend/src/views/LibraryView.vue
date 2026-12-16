@@ -74,7 +74,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
@@ -82,7 +82,6 @@ import SongFilters from '../components/SongFilters.vue';
 import GroupCard from '../components/GroupCard.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import SongCard from '../components/SongCard.vue';
-import { IN_PROGRESS_STATUSES } from '../fileStatus.js';
 import { songPasses } from '../songFilters.js';
 import { useAlbumsStore, useArtistsStore, useEntityStore, useSongCounts, useSongsStore } from '../stores/library.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
@@ -119,8 +118,6 @@ const SORT_LABELS = {
 };
 //Cards drawn at first and added each time the end of the list comes near
 const STRETCH_SIZE = 60;
-//While a song is pending or downloading the songs are read again this often
-const REFRESH_MS = 5000;
 
 const { t } = useI18n();
 const songsStore = useSongsStore();
@@ -130,7 +127,6 @@ const viewStore = useLibraryViewStore();
 const counts = useSongCounts();
 const page = ref(null);
 const shownCount = ref(STRETCH_SIZE);
-let timer = null;
 
 const state = computed(function () {
     return viewStore.states[props.mode];
@@ -297,22 +293,6 @@ watch(function () {
     }
     Promise.all(loads).catch(function () {});
 }, { immediate: true });
-
-timer = setInterval(function () {
-    if (props.mode !== 'songs' || !songsStore.isLoaded) {
-        return;
-    }
-    const isBusy = songsStore.rows.some(function (song) {
-        return IN_PROGRESS_STATUSES.includes(song.file_status);
-    });
-    if (isBusy) {
-        songsStore.load(false, true).catch(function () {});
-    }
-}, REFRESH_MS);
-
-onBeforeUnmount(function () {
-    clearInterval(timer);
-});
 
 //The albums' creation date reads differently from the songs'
 function labelKeyOf(value) {

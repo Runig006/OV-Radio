@@ -24,12 +24,12 @@ from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.base import Base
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.services.crud.song_service import SongService
-from ov_radio.workers.change_queue import ChangeQueue
-from ov_radio.workers.change_tracker import TrackedSession
-from ov_radio.workers.file_placement_worker import FilePlacementWorker
+from ov_radio.workers.system.change_queue import ChangeQueue
+from ov_radio.workers.system.change_tracker import TrackedSession
+from ov_radio.workers.system.file_placement_worker import FilePlacementWorker
 from tests.fake_opus_tags import TAGS_MARK, FakeOpusTags
 
-WORKER_LOGGER = "ov_radio.workers.file_placement_worker"
+WORKER_LOGGER = "ov_radio.workers.system.file_placement_worker"
 CONTENT = b"0123456789" * 100
 
 # Seconds a lock test may wait before it fails instead of hanging, and how long it lets a blocked save try
@@ -138,7 +138,7 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
 
         # Queue of this test instead of the process-wide one
         self.queue = ChangeQueue()
-        patcher = mock.patch("ov_radio.workers.change_tracker.get_change_queue", return_value=self.queue)
+        patcher = mock.patch("ov_radio.workers.system.change_tracker.get_change_queue", return_value=self.queue)
         patcher.start()
         self.addCleanup(patcher.stop)
 

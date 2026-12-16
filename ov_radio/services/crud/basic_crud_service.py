@@ -4,11 +4,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.base import Entity
 from ov_radio.repositories.basic_repository import BasicRepository
+from ov_radio.services.ws.ws_hub import get_ws_hub
 
 
 class BasicCrudService:
     # Keys of a saved item that are not columns; pre_save and post_save handle them
     RELATION_KEYS: tuple[str, ...] = ()
+
+    # Kind of the WS messages that announce its rows to the front; None announces nothing
+    WS_KIND: str | None = None
 
     def __init__(self, session: AsyncSession, repository: BasicRepository):
         self.session = session
@@ -31,11 +35,21 @@ class BasicCrudService:
         await self.repository.add_models(models)
         await self.post_save(models, relations)
         await self.session.commit()
+        self.announce_changes([model.id for model in models], [])
         return models
 
     async def delete(self, ids: list[int]) -> None:
         await self.repository.delete_models_by_ids(ids)
         await self.session.commit()
+        self.announce_changes([], ids)
+
+    def announce_changes(self, saved_ids: list[int], deleted_ids: list[int]) -> None:
+        # Always after the commit: the front reads the rows as soon as it knows
+        if self.WS_KIND is None:
+            return
+        if not saved_ids and not deleted_ids:
+            return
+        get_ws_hub().publish_change(self.WS_KIND, saved_ids, deleted_ids)
 
     async def pre_save(self, items: list[dict[str, Any]], relations: list[dict[str, Any]]) -> None:
         pass
