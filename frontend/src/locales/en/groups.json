@@ -5,6 +5,15 @@
     "mergeTitle": "Merge “{name}” with…",
     "save": "Save",
     "cancel": "Cancel",
+    "create": "Create",
+    "new": {
+        "artists": "New artist",
+        "albums": "New album"
+    },
+    "newTitle": {
+        "artists": "New artist",
+        "albums": "New album"
+    },
     "songs": "No songs | {count} song | {count} songs",
     "fields": {
         "name": "Name",

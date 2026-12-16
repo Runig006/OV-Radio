@@ -161,8 +161,7 @@ const STATUS_TEXTS = {
     [SONG_STATUS.TAG_FAILED]: 'app.songStatus.tagFailed',
     [SONG_STATUS.MISSING]: 'crud.songStatus.missing'
 };
-//Statuses the edit button and the delete button show on
-const EDIT_STATUSES = [SONG_STATUS.READY, SONG_STATUS.ALTERED];
+//Statuses the delete button shows on
 const DELETE_STATUSES = [
     SONG_STATUS.READY,
     SONG_STATUS.ALTERED,
@@ -254,7 +253,7 @@ const statusText = computed(function () {
 });
 
 const canEdit = computed(function () {
-    return EDIT_STATUSES.includes(song.value.status) && auth.can('library.manage');
+    return auth.can('library.manage');
 });
 
 const canDelete = computed(function () {

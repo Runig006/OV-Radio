@@ -20,7 +20,6 @@
                     v-model="artists"
                     name="artists"
                     multiple
-                    taggable
                     allow-empty
                     :simple-value="false"
                     value-by="id"
@@ -35,7 +34,6 @@
                 <SelectInput
                     v-model="album"
                     name="album"
-                    taggable
                     allow-empty
                     :simple-value="false"
                     value-by="id"
@@ -72,7 +70,6 @@
                     v-model="genres"
                     name="genres"
                     multiple
-                    taggable
                     :simple-value="false"
                     value-by="id"
                     text-by="name"
@@ -218,22 +215,8 @@ function fill() {
     errorMessage.value = null;
 }
 
-//The ids of the rows of a kind; the ones typed for a new row are created first, in order
-async function resolveIds(store, rows, extra) {
-    const ids = [];
-    for (const row of rows) {
-        if (typeof row.id === 'number') {
-            ids.push(row.id);
-        } else {
-            const created = await store.save([{ name: row.name, ...extra }]);
-            ids.push(created[0].id);
-        }
-    }
-    return ids;
-}
-
 //The id's of the song and only the fields that differ from the song as the store has it
-async function buildItem() {
+function buildItem() {
     const song = props.song;
     const item = {
         id: song.id
@@ -241,18 +224,20 @@ async function buildItem() {
     if (title.value !== song.title) {
         item.title = title.value;
     }
-    let artistIds = song.artist_ids;
     if (hasArtistsChanged.value) {
-        artistIds = await resolveIds(artistsStore, artists.value, {});
+        const artistIds = idsOf(artists.value);
         item.artists = artistIds.map(function (artistId, index) {
-            return { artist_id: artistId, is_primary: index === 0 };
+            return {
+                artist_id: artistId,
+                is_primary: index === 0
+            };
         });
     }
     if (hasGenresChanged.value) {
-        item.genre_ids = await resolveIds(genresStore, genres.value, {});
+        item.genre_ids = idsOf(genres.value);
     }
     if (hasAlbumChanged.value) {
-        item.albums = await buildAlbums(artistIds);
+        item.albums = buildAlbums();
     }
     const variantValue = variant.value === 'original' ? null : variant.value;
     if (variantValue !== song.variant) {
@@ -261,26 +246,22 @@ async function buildItem() {
     return item;
 }
 
-//The entries of the song on its albums: the others stay as they are, the edited one is the primary. A new album takes
-//the first artist of the song
-async function buildAlbums(artistIds) {
+//The entries of the song on its albums: the others stay as they are, the edited one is the primary
+function buildAlbums() {
     const song = props.song;
     let albumId = null;
     if (album.value !== null) {
-        if (typeof album.value.id === 'number') {
-            albumId = album.value.id;
-        } else {
-            if (artistIds.length === 0) {
-                throw new Error(t('crud.songEditor.albumNeedsArtist'));
-            }
-            const created = await albumsStore.save([{ name: album.value.name, artist_id: artistIds[0] }]);
-            albumId = created[0].id;
-        }
+        albumId = album.value.id;
     }
     const entries = [];
     for (const entry of song.album_songs ?? []) {
         if (entry.album_id !== song.album_id && entry.album_id !== albumId) {
-            entries.push({ album_id: entry.album_id, disc: entry.disc, track: entry.track, is_primary: false });
+            entries.push({
+                album_id: entry.album_id,
+                disc: entry.disc,
+                track: entry.track,
+                is_primary: false
+            });
         }
     }
     if (albumId !== null) {
@@ -299,7 +280,7 @@ async function save() {
     isSaving.value = true;
     errorMessage.value = null;
     try {
-        const item = await buildItem();
+        const item = buildItem();
         await songs.save([item]);
     } catch (error) {
         errorMessage.value = error.statusCode === undefined ? error.message : getApiErrorText(error);

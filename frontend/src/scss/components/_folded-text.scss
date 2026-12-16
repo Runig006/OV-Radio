@@ -1,0 +1,18 @@
+//A text in one line cut with an ellipsis; a long one opens whole on a click
+.folded-text {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font: inherit;
+
+    &.long {
+        cursor: pointer;
+    }
+
+    &.open {
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+}

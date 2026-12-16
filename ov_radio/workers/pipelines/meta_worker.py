@@ -11,6 +11,7 @@ from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 class MetaWorker(BasicPipelineWorker):
     # Database to meta to database: runs the meta works one at a time
     WORK_TYPES = (WorkType.META,)
+    NAME = "meta"
     MAX_ATTEMPTS_KEY = "meta.max_attempts"
 
     async def register_meta_settings(self, setting_service: SettingService) -> None:

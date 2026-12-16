@@ -27,6 +27,7 @@ SEED_PAGE_SIZE = 100
 class DownloadWorker(BasicPipelineWorker):
     # Downloads to the database: the source syncs and the single downloads run side by side
     WORK_TYPES = (WorkType.SYNC_SOURCE, WorkType.DOWNLOAD)
+    NAME = "download"
     MAX_ATTEMPTS_KEY = "downloads.max_attempts"
 
     async def register_download_settings(self, setting_service: SettingService) -> None:
@@ -87,6 +88,15 @@ class DownloadWorker(BasicPipelineWorker):
                 if len(playlists) < SEED_PAGE_SIZE:
                     break
                 after_id = playlists[-1].id
+
+    async def seed_saved_playlists(self, playlists: list[dict[str, Any]]) -> None:
+        # The playlists as the save gave them back: their new sources get a work and the worker looks at them
+        async with session_factory() as session:
+            work_service = WorkService(session)
+            default_hours = await SettingService(session).get_value("downloads.sync_interval_hours")
+            for playlist in playlists:
+                await self.seed_playlist_works(work_service, playlist["id"], playlist["sources"], default_hours)
+        self.wake_worker()
 
     async def seed_playlist_works(self, work_service: WorkService, playlist_id: int,
                                   sources: list[dict[str, Any]] | None, default_hours: int) -> None:

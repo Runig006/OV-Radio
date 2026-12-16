@@ -20,6 +20,9 @@
                 <RouterLink v-if="auth.can('users.manage')" :to="{ name: 'users' }" :class="{ activated: isUsersPage }">
                     {{ t('app.users.title') }}
                 </RouterLink>
+                <RouterLink v-if="auth.can('users.manage')" :to="{ name: 'works' }" :class="{ activated: route.name === 'works' }">
+                    {{ t('radio.settings.works') }}
+                </RouterLink>
                 <RouterLink :to="{ name: 'logs' }" :class="{ activated: route.name === 'logs' }">
                     {{ t('radio.settings.logs') }}
                 </RouterLink>
@@ -63,12 +66,6 @@
                                 :module-name="activeSection.name"
                                 @update:model-value="drafts[activeSection.name] = $event"
                             />
-                            <ul v-if="activeSection.secrets.length > 0" class="secrets">
-                                <li v-for="secret in activeSection.secrets" :key="secret.key">
-                                    <strong>{{ secret.label }}:</strong>
-                                    {{ store.isSecretSet(secret.key) ? t('radio.settings.secretSet') : t('radio.settings.secretUnset') }}
-                                </li>
-                            </ul>
                             <p v-if="saveError !== null" class="message error">{{ getApiErrorText(saveError) }}</p>
                             <p v-else-if="message !== ''" class="message" aria-live="polite">{{ message }}</p>
                             <SaveBar
@@ -102,10 +99,10 @@ import { useModulesStore } from '../stores/modules.js';
 //saved with POST /settings/save; beside them the users and the logs
 const CORE_NAME = 'core';
 
-//The backend writes a single log file
-const LOG_FILE = 'ov-radio.log';
+//Every module logs to a file of its own, <name>.log
+const LOG_SUFFIX = '.log';
 
-const { t, te } = useI18n();
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const store = useModulesStore();
@@ -126,24 +123,6 @@ const isOverview = computed(function () {
 const isUsersPage = computed(function () {
     return ['users', 'user-new', 'user-edit'].includes(route.name);
 });
-
-//The key of a setting inside its section: youtube.timeout_seconds is timeout_seconds in youtube; a system key stays whole
-function localKey(sectionName, key) {
-    if (sectionName !== CORE_NAME && key.startsWith(sectionName + '.')) {
-        return key.slice(sectionName.length + 1);
-    }
-    return key;
-}
-
-//The label of a setting from the locales of the front; its key inside the section when they have none
-function labelOf(sectionName, key) {
-    const local = localKey(sectionName, key);
-    const textKey = 'moduleSettings.' + sectionName + '.settings.' + local + '.label';
-    if (te(textKey)) {
-        return t(textKey);
-    }
-    return local;
-}
 
 //What the form shows when the table has no value: the default, or the empty value of the type
 function emptyValue(definition) {
@@ -168,16 +147,6 @@ function baselineOf(definitions) {
     return values;
 }
 
-function secretsOf(sectionName, definitions) {
-    const secrets = [];
-    for (const definition of definitions) {
-        if (definition.secret) {
-            secrets.push({ key: definition.key, label: labelOf(sectionName, definition.key) });
-        }
-    }
-    return secrets;
-}
-
 const sections = computed(function () {
     const list = [];
     if (store.modules === null) {
@@ -192,8 +161,7 @@ const sections = computed(function () {
         note: null,
         module: null,
         logFile: null,
-        definitions: coreDefinitions,
-        secrets: secretsOf(CORE_NAME, coreDefinitions)
+        definitions: coreDefinitions
     });
     for (const module of store.modules) {
         const definitions = store.listModuleDefinitions(module.name);
@@ -204,9 +172,8 @@ const sections = computed(function () {
             intro: null,
             note: t('radio.settings.state.' + module.state),
             module: module,
-            logFile: LOG_FILE,
-            definitions: definitions,
-            secrets: secretsOf(module.name, definitions)
+            logFile: module.name + LOG_SUFFIX,
+            definitions: definitions
         });
     }
     return list;

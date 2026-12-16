@@ -62,17 +62,15 @@ class LayersTest(unittest.TestCase):
         self.assertEqual(violations, [])
 
     def test_a_module_package_is_imported_only_by_its_own_folder(self) -> None:
-        # Modules are reached through get_modules(), which finds them by their folders: no other file names one
+        # Modules are reached through the registry, which imports each folder of modules/ as a package under
+        # ov_radio_loaded_modules: no other file names one
         packages: dict[str, Path] = {}
-        for kind_folder in sorted((ROOT / "ov_radio" / "modules").iterdir()):
-            if not kind_folder.is_dir():
-                continue
-            for module_folder in sorted(kind_folder.iterdir()):
-                if (module_folder / "__init__.py").is_file():
-                    name: str = "ov_radio.modules.{}.{}".format(kind_folder.name, module_folder.name)
-                    packages[name] = module_folder
+        for module_folder in sorted((ROOT / "modules").iterdir()):
+            if (module_folder / "manifest.toml").is_file():
+                name: str = "ov_radio_loaded_modules.{}".format(module_folder.name)
+                packages[name] = module_folder
         # The scan must have found the modules, or the test would pass for nothing
-        self.assertIn("ov_radio.modules.source.youtube", packages)
+        self.assertIn("ov_radio_loaded_modules.youtube", packages)
         violations: list[str] = []
         for path in sorted((ROOT / "ov_radio").rglob("*.py")):
             for line, module in imports_of(path):

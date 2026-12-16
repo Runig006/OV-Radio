@@ -1,13 +1,15 @@
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.work import Work
+from ov_radio.modules.invalid_ref_error import InvalidRefError
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.services.ws.ws_hub import get_ws_hub
 
 logger = logging.getLogger(__name__)
 
@@ -21,15 +23,19 @@ class BasicPipelineWorker:
     # until a wake-up, a work that ends or the next due time
     WORK_TYPES: tuple[int, ...] = ()
 
+    # How the settings page calls it
+    NAME: str = ""
+
     # Setting with the attempts a work gets before it gives up
     MAX_ATTEMPTS_KEY: str = ""
 
     def __init__(self) -> None:
         self.event = asyncio.Event()
 
-        # Works running now, by id, and the playlist of each
+        # Works running now, by id, the playlist of each and when it started
         self.running_tasks: dict[int, asyncio.Task] = {}
         self.running_playlist_ids: dict[int, int | None] = {}
+        self.running_started_at: dict[int, datetime] = {}
 
     def wake_worker(self) -> None:
         self.event.set()
@@ -67,8 +73,11 @@ class BasicPipelineWorker:
                 pass
 
     def start_work(self, work: Work) -> None:
+        # The front hears of a work that starts and of one that ends, to show what runs
         self.running_playlist_ids[work.id] = work.playlist_id
+        self.running_started_at[work.id] = utc_now()
         self.running_tasks[work.id] = asyncio.create_task(self.run_tracked_work(work.id))
+        get_ws_hub().publish_change("works", [work.id], [])
 
     async def run_tracked_work(self, work_id: int) -> None:
         # The slot and the playlist free and the loop looks again when the work ends
@@ -77,6 +86,8 @@ class BasicPipelineWorker:
         finally:
             del self.running_tasks[work_id]
             del self.running_playlist_ids[work_id]
+            del self.running_started_at[work_id]
+            get_ws_hub().publish_change("works", [work_id], [])
             self.event.set()
 
     def list_busy_playlist_ids(self) -> list[int]:
@@ -115,6 +126,10 @@ class BasicPipelineWorker:
             return
         try:
             await self.run_due_work(work)
+        except InvalidRefError as error:
+            # A ref no module can read stays wrong until the user changes it: no retries
+            logger.error(f"Work {work.id} has a ref that cannot be downloaded: {error}")
+            await self.give_up_work(work, str(error), work.attempts + 1)
         except Exception as error:
             logger.exception(f"Work {work.id} failed")
             await self.save_work_failure(work, str(error))

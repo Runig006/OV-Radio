@@ -6,8 +6,6 @@
         @update:model-value="setOpen"
     >
         <Form v-if="modelValue" class="song-batch-editor" @submit="save">
-            <p v-if="unavailableCount > 0" class="batch-note">{{ unavailableText }}</p>
-
             <div class="batch-fields">
                 <section class="batch-field">
                     <div class="batch-head">
@@ -30,7 +28,6 @@
                             v-model="artistsValue"
                             name="artists"
                             multiple
-                            :taggable="artistsMode !== 'remove'"
                             :simple-value="false"
                             value-by="id"
                             text-by="name"
@@ -56,7 +53,6 @@
                         <SelectInput
                             v-model="album"
                             name="album"
-                            taggable
                             allow-empty
                             :simple-value="false"
                             value-by="id"
@@ -89,7 +85,6 @@
                             v-model="genresValue"
                             name="genres"
                             multiple
-                            :taggable="genresMode !== 'remove'"
                             :simple-value="false"
                             value-by="id"
                             text-by="name"
@@ -161,7 +156,6 @@ import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.
 import KeysInput from './form/KeysInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
-import { SONG_STATUS } from '../songStatus.js';
 import { sameArray } from '../utils.js';
 import { getApiErrorText } from '../errorTexts.js';
 
@@ -169,8 +163,6 @@ import { getApiErrorText } from '../errorTexts.js';
 const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
 //What a chosen list does to the list of each song
 const MODES = ['replace', 'add', 'remove'];
-//Only these songs can be saved now
-const EDITABLE_STATUSES = [SONG_STATUS.READY, SONG_STATUS.ALTERED];
 //Suggestions of a select at most
 const MAX_SUGGESTIONS = 20;
 //How many titles the message about songs left without artist names before "y N más"
@@ -244,26 +236,16 @@ const variantOptions = computed(function () {
     return options;
 });
 
-//The selected songs that exist in the store and can be edited now
-const editableRows = computed(function () {
+//The selected songs that exist in the store, whatever their status
+const selectedRows = computed(function () {
     const rows = [];
     for (const id of props.songIds) {
         const row = songs.byId[id];
-        if (row !== undefined && EDITABLE_STATUSES.includes(row.status)) {
+        if (row !== undefined) {
             rows.push(row);
         }
     }
     return rows;
-});
-
-//How many of the selected songs cannot be edited now
-const unavailableCount = computed(function () {
-    return props.songIds.length - editableRows.value.length;
-});
-
-const unavailableText = computed(function () {
-    const n = unavailableCount.value;
-    return t('app.songBatchEditor.unavailable', { n: n }, n);
 });
 
 const dialogTitle = computed(function () {
@@ -276,32 +258,32 @@ const dialogTitle = computed(function () {
 const plan = computed(function () {
     const items = [];
     const noArtist = [];
-    for (const song of editableRows.value) {
+    for (const song of selectedRows.value) {
         const item = {
             id: song.id
         };
         //Artists: the list the song ends with, checked against the one it has
         if (apply.value.artists) {
-            const references = listTarget(song.artist_ids, artistsMode.value, artistsValue.value);
-            if (listChanged(song.artist_ids, references)) {
-                item.artists = references;
+            const artistIds = listTarget(song.artist_ids, artistsMode.value, artistsValue.value);
+            if (listChanged(song.artist_ids, artistIds)) {
+                item.artists = artistIds;
             }
-            if (references.length === 0) {
+            if (artistIds.length === 0) {
                 noArtist.push(song.title);
             }
         }
         //Album: null makes it a single
         if (apply.value.album) {
-            const albumReference = album.value === null ? null : referenceOf(album.value);
-            if (albumChanged(song.album_id, albumReference)) {
-                item.album = albumReference;
+            const albumId = album.value === null ? null : album.value.id;
+            if (albumChanged(song.album_id, albumId)) {
+                item.album = albumId;
             }
         }
         //Genres: the same modes as the artists, and an empty list is fine
         if (apply.value.genres) {
-            const references = listTarget(song.genre_ids, genresMode.value, genresValue.value);
-            if (listChanged(song.genre_ids, references)) {
-                item.genres = references;
+            const genreIds = listTarget(song.genre_ids, genresMode.value, genresValue.value);
+            if (listChanged(song.genre_ids, genreIds)) {
+                item.genres = genreIds;
             }
         }
         //Variant: a field with nothing picked is not sent
@@ -352,9 +334,9 @@ watch(function () {
     }
 }, { immediate: true });
 
-//Every field starts unticked; a value the editable songs share is shown, otherwise the field starts empty
+//Every field starts unticked; a value the selected songs share is shown, otherwise the field starts empty
 function fill() {
-    const rows = editableRows.value;
+    const rows = selectedRows.value;
     apply.value = {
         artists: false,
         album: false,
@@ -404,52 +386,39 @@ function sameValue(a, b) {
     return a === b;
 }
 
-//The list a song ends with for one list field: replace takes the chosen ones, add appends the new ones, remove drops them
+//The ids a song ends with for one list field: replace takes the chosen ones, add appends the new ones, remove drops them
 function listTarget(currentIds, mode, rows) {
     if (mode === 'replace') {
-        return referencesOf(rows);
+        return idsOf(rows);
     }
-    const references = [];
+    const ids = [];
     if (mode === 'add') {
         for (const id of currentIds) {
-            references.push({ id: id });
+            ids.push(id);
         }
         for (const row of rows) {
-            if (typeof row.id !== 'number' || !currentIds.includes(row.id)) {
-                references.push(referenceOf(row));
+            if (!currentIds.includes(row.id)) {
+                ids.push(row.id);
             }
         }
-        return references;
+        return ids;
     }
     for (const id of currentIds) {
         if (!containsId(rows, id)) {
-            references.push({ id: id });
+            ids.push(id);
         }
     }
-    return references;
+    return ids;
 }
 
-//Whether a list changes: a typed name always does, otherwise the ids in order are compared
-function listChanged(currentIds, references) {
-    const ids = [];
-    for (const reference of references) {
-        if (typeof reference.id !== 'number') {
-            return true;
-        }
-        ids.push(reference.id);
-    }
+//Whether a list changes: the ids in order are compared
+function listChanged(currentIds, ids) {
     return !sameArray(ids, currentIds);
 }
 
-//Whether the album changes: a typed name always does; null is the single
-function albumChanged(currentId, reference) {
-    if (reference === null) {
-        return currentId !== null;
-    }
-    if (typeof reference.id !== 'number') {
-        return true;
-    }
-    return reference.id !== currentId;
+//Whether the album changes; null is the single
+function albumChanged(currentId, albumId) {
+    return albumId !== currentId;
 }
 
 function containsId(rows, id) {
@@ -461,40 +430,25 @@ function containsId(rows, id) {
     return false;
 }
 
-//The ids of the references of a list: the ones typed for a new row are created first, once for each name
-async function resolveIds(store, references, created) {
-    const ids = [];
-    for (const reference of references) {
-        if (typeof reference.id === 'number') {
-            ids.push(reference.id);
-            continue;
-        }
-        const name = store.$id + ':' + reference.name;
-        if (created[name] === undefined) {
-            const saved = await store.save([{ name: reference.name }]);
-            created[name] = saved[0].id;
-        }
-        ids.push(created[name]);
-    }
-    return ids;
-}
-
-//The item of the plan in the shape of POST /songs/save, with the typed names already created
-async function toSaveItem(item, created) {
+//The item of the plan in the shape of POST /songs/save
+function toSaveItem(item) {
     const song = songs.byId[item.id];
-    const saveItem = { id: item.id };
-    let artistIds = song.artist_ids;
+    const saveItem = {
+        id: item.id
+    };
     if (item.artists !== undefined) {
-        artistIds = await resolveIds(artistsStore, item.artists, created);
-        saveItem.artists = artistIds.map(function (artistId, index) {
-            return { artist_id: artistId, is_primary: index === 0 };
+        saveItem.artists = item.artists.map(function (artistId, index) {
+            return {
+                artist_id: artistId,
+                is_primary: index === 0
+            };
         });
     }
     if (item.genres !== undefined) {
-        saveItem.genre_ids = await resolveIds(genresStore, item.genres, created);
+        saveItem.genre_ids = item.genres;
     }
     if (item.album !== undefined) {
-        saveItem.albums = await buildAlbums(song, item.album, artistIds, created);
+        saveItem.albums = buildAlbums(song, item.album);
     }
     if (item.variant !== undefined) {
         saveItem.variant = item.variant;
@@ -502,33 +456,26 @@ async function toSaveItem(item, created) {
     return saveItem;
 }
 
-//The entries of the song on its albums: the others stay, the chosen one is the primary, null is a single. A new album
-//takes the first artist of the song
-async function buildAlbums(song, reference, artistIds, created) {
-    let albumId = null;
-    if (reference !== null) {
-        if (typeof reference.id === 'number') {
-            albumId = reference.id;
-        } else {
-            const name = 'albums:' + reference.name + ':' + artistIds[0];
-            if (artistIds.length === 0) {
-                throw new Error(t('crud.songEditor.albumNeedsArtist'));
-            }
-            if (created[name] === undefined) {
-                const saved = await albumsStore.save([{ name: reference.name, artist_id: artistIds[0] }]);
-                created[name] = saved[0].id;
-            }
-            albumId = created[name];
-        }
-    }
+//The entries of the song on its albums: the others stay, the chosen one is the primary, null is a single
+function buildAlbums(song, albumId) {
     const entries = [];
     for (const entry of song.album_songs ?? []) {
         if (entry.album_id !== song.album_id && entry.album_id !== albumId) {
-            entries.push({ album_id: entry.album_id, disc: entry.disc, track: entry.track, is_primary: false });
+            entries.push({
+                album_id: entry.album_id,
+                disc: entry.disc,
+                track: entry.track,
+                is_primary: false
+            });
         }
     }
     if (albumId !== null) {
-        entries.unshift({ album_id: albumId, disc: null, track: null, is_primary: true });
+        entries.unshift({
+            album_id: albumId,
+            disc: null,
+            track: null,
+            is_primary: true
+        });
     }
     return entries;
 }
@@ -543,10 +490,9 @@ async function save() {
     errorMessage.value = null;
     saveErrors.value = [];
     try {
-        const created = {};
         const saveItems = [];
         for (const item of items) {
-            saveItems.push(await toSaveItem(item, created));
+            saveItems.push(toSaveItem(item));
         }
         await songs.save(saveItems);
     } catch (error) {
@@ -597,22 +543,6 @@ function idsOf(rows) {
         ids.push(row.id);
     }
     return ids;
-}
-
-function referencesOf(rows) {
-    const references = [];
-    for (const row of rows) {
-        references.push(referenceOf(row));
-    }
-    return references;
-}
-
-//The id of a row the API has; a row typed for a new one has only its name
-function referenceOf(row) {
-    if (typeof row.id === 'number') {
-        return { id: row.id };
-    }
-    return { name: row.name };
 }
 
 </script>

@@ -12,6 +12,7 @@ import ProfileView from './views/ProfileView.vue';
 import SettingsView from './views/SettingsView.vue';
 import UserEditView from './views/UserEditView.vue';
 import UsersView from './views/UsersView.vue';
+import WorksView from './views/WorksView.vue';
 
 //The library pages, one route each; the old ?view= of the front page went to these
 const LIBRARY_VIEWS = ['songs', 'artists', 'albums', 'genres'];
@@ -193,6 +194,14 @@ const ROUTES = [
                 path: 'logs',
                 name: 'logs',
                 component: LogsView
+            },
+            {
+                path: 'works',
+                name: 'works',
+                component: WorksView,
+                meta: {
+                    permission: 'users.manage'
+                }
             }
         ]
     },

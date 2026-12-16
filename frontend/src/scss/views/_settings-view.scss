@@ -97,17 +97,10 @@
         }
     }
 
-    //What the module says about itself, and the state of its secrets
+    //What the module says about itself
     .module-info {
         display: flex;
         flex-direction: column;
         gap: 4px;
-    }
-
-    .secrets {
-        margin: 12px 0 0;
-        padding-left: 18px;
-        font-size: 15px;
-        color: var(--ov-muted);
     }
 }

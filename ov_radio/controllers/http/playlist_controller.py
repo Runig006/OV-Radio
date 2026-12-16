@@ -33,6 +33,16 @@ class PlaylistController(BasicCrudController):
         songs, next_cursor, total = await service.list_songs(playlist_id, cursor, limit)
         return {"items": self.serialize_models(songs), "next_cursor": next_cursor, "total": total}
 
+    async def save_models(
+        self,
+        items: list[dict[str, Any]] = Body(),
+        session: AsyncSession = Depends(get_session),
+    ) -> list[dict[str, Any]]:
+        # A source that is new gets its sync work at once
+        saved = await super().save_models(items, session)
+        await get_download_worker().seed_saved_playlists(saved)
+        return saved
+
     async def queue_playlist_sync(
         self,
         playlist_id: int = Body(alias="id", embed=True),

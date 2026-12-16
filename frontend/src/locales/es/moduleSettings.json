@@ -36,5 +36,56 @@
                 }
             }
         }
+    },
+    "youtube": {
+        "settings": {
+            "timeout_seconds": {
+                "label": "Tiempo máximo (segundos)",
+                "help": "Cuánto puede tardar yt-dlp en listar una fuente o descargar un vídeo antes de que se detenga."
+            },
+            "cookies": {
+                "label": "Cookies",
+                "help": "Opcional. El contenido de un cookies.txt en formato Netscape exportado de un navegador con la sesión de YouTube iniciada, pegado tal cual. Permite a yt-dlp descargar vídeos con restricción de edad y pasar la comprobación de bots."
+            },
+            "update_interval_hours": {
+                "label": "Horas entre actualizaciones",
+                "help": "Cada cuánto busca yt-dlp una versión más nueva de sí mismo, antes de una llamada."
+            },
+            "js_runtime_enabled": {
+                "label": "Entorno de JavaScript",
+                "help": "Descarga deno y se lo da a yt-dlp, que necesita un entorno de JavaScript para los desafíos de YouTube. Desactívalo solo si yt-dlp encuentra uno propio."
+            },
+            "pot_provider": {
+                "label": "Proveedor de tokens PO",
+                "help": "De dónde saca yt-dlp los tokens PO que YouTube pide cuando sospecha de un bot.",
+                "choices": {
+                    "none": "Ninguno",
+                    "local": "Local: el módulo ejecuta bgutil-ytdlp-pot-provider en esta máquina",
+                    "external": "Externo: un servidor que ejecutas tú, en su URL"
+                }
+            },
+            "pot_provider_url": {
+                "label": "URL del proveedor de tokens PO",
+                "help": "Solo para el proveedor externo. URL base de un servidor bgutil-ytdlp-pot-provider, p. ej. http://127.0.0.1:4416."
+            },
+            "pot_local_port": {
+                "label": "Puerto del servidor local de tokens PO",
+                "help": "Solo para el proveedor local. Puerto del servidor que ejecuta el módulo; solo escucha en 127.0.0.1."
+            }
+        },
+        "refs": {
+            "url": {
+                "label": "Enlace",
+                "help": "Un vídeo o una playlist de YouTube o YouTube Music, tal como sale en el navegador, p. ej. https://music.youtube.com/playlist?list=PL…"
+            }
+        }
+    },
+    "local": {
+        "refs": {
+            "files": {
+                "label": "Archivos",
+                "help": "Archivos de audio de tu equipo. El título, el artista y el álbum salen de sus etiquetas. Se guardan en Opus."
+            }
+        }
     }
 }

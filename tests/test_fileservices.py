@@ -283,8 +283,7 @@ class TestLayout(unittest.TestCase):
         song.title = "Nada"
         attributes.set_committed_value(song, "album_songs", [])
         attributes.set_committed_value(song, "artist_songs", [])
-        with self.assertRaises(ValueError):
-            PathBuilder.song_file(song)
+        self.assertEqual(PathBuilder.song_file(song), "_Unknown/music/files/Nada (1).opus")
 
     def test_folder_name(self) -> None:
         self.assertEqual(PathBuilder.folder_name("AC/DC", 7), "ACDC (7)")

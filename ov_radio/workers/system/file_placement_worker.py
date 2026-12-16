@@ -121,11 +121,7 @@ class FilePlacementWorker:
             current_ref = song.file
             _, current_key = self.file_service.split_ref(current_ref)
             extension = PurePosixPath(current_key).suffix.lower()
-            try:
-                target_key = PathBuilder.song_file(song, extension)
-            except ValueError:
-                logger.warning("Song %s has no primary album or artist, file not placed", song_id)
-                return
+            target_key = PathBuilder.song_file(song, extension)
             target_ref = self.file_service.make_ref(self.catalog_storage, target_key)
 
             # The target belongs to another file

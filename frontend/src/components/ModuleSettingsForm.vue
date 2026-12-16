@@ -1,5 +1,5 @@
 <template>
-    <FormPrinter class="module-settings-form" :schema="schema" :item="item" />
+    <FormPrinter class="module-settings-form" :schema="schema" :item="item" :registered-components="REGISTERED_COMPONENTS" />
 </template>
 
 <script setup>
@@ -7,17 +7,24 @@ import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import FormPrinter from '@doubledot/dmsc/components/form/formPrinter.vue';
 import { sameJSON } from '@doubledot/dmsc/js/utils.js';
+import SecretInput from './form/SecretInput.vue';
+import FilesInput from './form/FilesInput.vue';
 
 //The settings of a module (or the system ones) drawn by formPrinter:
-//  definitions: [{ key, type: 'string'|'int'|'float'|'bool'|'list', default, secret, minimum, maximum, choices }]
+//  definitions: [{ key, type: 'string'|'int'|'float'|'bool'|'list'|'files', default, secret, isSet, multiline, savedAt, minimum,
+//                 maximum, choices }]
 //  modelValue:  { [key]: value }, the full key as the definition has it
 //  moduleName:  the section, 'core' when it is not given; its texts are read from the locales of the front at
-//               moduleSettings.<moduleName>.settings.<key>.label, .help and .choices.<choice>, <key> being the key
+//               moduleSettings.<moduleName>.<group>.<key>.label, .help and .choices.<choice>, <key> being the key
 //               without the <moduleName>. prefix
+//  group:       'settings', or 'refs' for the fields of the ref of a source
+//  namePrefix:  goes before the names of the fields, so two forms inside one vee-validate form do not share them
 const props = defineProps({
     definitions: { type: Array, required: true },
     modelValue: { type: Object, default: () => ({}) },
     moduleName: { type: String, default: '' },
+    group: { type: String, default: 'settings' },
+    namePrefix: { type: String, default: '' },
 });
 const emit = defineEmits(['update:modelValue']);
 
@@ -25,6 +32,12 @@ const { t, te } = useI18n();
 
 //The decimals a float is edited with
 const FLOAT_DECIMALS = 2;
+
+//The fields formPrinter does not draw itself
+const REGISTERED_COMPONENTS = {
+    secret: SecretInput,
+    files: FilesInput,
+};
 
 const namespace = computed(function () {
     if (props.moduleName !== '') {
@@ -43,11 +56,11 @@ function localKey(definition) {
 
 //The form works on names without dots (formPrinter reads a dot as a path); the model keeps the full keys
 function fieldName(definition) {
-    return 'f_' + definition.key.replace(/[^a-zA-Z0-9_]/g, '_');
+    return props.namePrefix + 'f_' + definition.key.replace(/[^a-zA-Z0-9_]/g, '_');
 }
 
 function textKey(definition, suffix) {
-    return 'moduleSettings.' + namespace.value + '.settings.' + localKey(definition) + '.' + suffix;
+    return 'moduleSettings.' + namespace.value + '.' + props.group + '.' + localKey(definition) + '.' + suffix;
 }
 
 //The model of the form: a value per field, the default where the model has none
@@ -121,10 +134,11 @@ watch(
     { deep: true }
 );
 
-//The rules of vee-validate of a setting: a setting with a default cannot be left empty
+//The rules of vee-validate of a setting: a required one, or one with a default, cannot be left empty
 function rulesOf(definition) {
     const rules = [];
-    if (definition.default !== null && definition.default !== undefined && definition.type !== 'bool' && definition.type !== 'list' && !definition.secret) {
+    const hasDefault = definition.default !== null && definition.default !== undefined;
+    if ((definition.required === true || hasDefault) && definition.type !== 'bool' && definition.type !== 'list' && !definition.secret) {
         rules.push('required');
     }
     if (definition.type === 'int') {
@@ -200,7 +214,27 @@ function buildField(definition) {
         return { ...field, type: 'select', options: choiceOptions(definition) };
     }
     if (definition.secret) {
-        return { ...field, type: 'password' };
+        return {
+            name: field.name,
+            type: 'secret',
+            attrs: {
+                label: field.label,
+                hint: field.hint,
+                isSet: definition.isSet,
+                multiline: definition.multiline,
+                savedAt: definition.savedAt,
+            },
+        };
+    }
+    if (definition.type === 'files') {
+        return {
+            name: field.name,
+            type: 'files',
+            attrs: {
+                label: field.label,
+                hint: field.hint,
+            },
+        };
     }
     return { ...field, type: 'text' };
 }

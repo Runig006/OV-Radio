@@ -3,7 +3,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import begin_immediate
+from ov_radio.database import lock_for_save
 from ov_radio.models.base import Entity
 from ov_radio.repositories.basic_repository import BasicRepository
 from ov_radio.services.ws.ws_hub import get_ws_hub
@@ -42,9 +42,9 @@ class BasicCrudService:
 
     async def save(self, items: list[dict[str, Any]]) -> list[Entity]:
         # An item with an id updates that row, one without an id creates a new one; same order back. Items without id
-        # that share a unique key are one row, and a row that already has the key comes back as it is. The write lock is
-        # taken before looking, so two saves at once never both miss the row (SQLite only; elsewhere it does nothing)
-        await begin_immediate(self.session)
+        # that share a unique key are one row, and a row that already has the key comes back as it is. The lock of the
+        # table is taken before looking, so two saves at once never both miss the row
+        await lock_for_save(self.session, self.repository.model.__tablename__)
         unique_items, positions = self.merge_items_by_unique_key(items)
         await self.fill_existing_ids(unique_items)
         relations = self.split_relations(unique_items)

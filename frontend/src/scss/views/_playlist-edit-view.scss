@@ -61,6 +61,22 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 10px 14px;
+
+        //The selects keep room for their longest option and the arrow
+        > .dms-input-wrapper {
+            flex: 0 0 auto;
+            min-width: 12rem;
+        }
+    }
+
+    //The fields of the ref, drawn from what its module asks for: the rows lie flat inside the source
+    .source-ref {
+        min-width: 0;
+        --dms-grid-gutter-y: 0;
+
+        .field-row {
+            padding: 0;
+        }
     }
 
     .sync {

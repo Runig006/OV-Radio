@@ -25,13 +25,25 @@
                 v-if="canManage"
                 type="button"
                 class="btn btn-secondary"
-                :disabled="isBusy || editIds.length === 0"
+                :disabled="isBusy"
                 :title="t('app.selection.edit')"
                 :aria-label="t('app.selection.edit')"
                 @click="isEditorOpen = true"
             >
                 <i class="fa-solid fa-pen" aria-hidden="true"></i>
                 <span class="label">{{ t('app.selection.edit') }}</span>
+            </button>
+            <button
+                v-if="canManage"
+                type="button"
+                class="btn btn-secondary"
+                :disabled="isBusy"
+                :title="t('app.selection.scrape')"
+                :aria-label="t('app.selection.scrape')"
+                @click="scrape"
+            >
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <span class="label">{{ t('app.selection.scrape') }}</span>
             </button>
             <button
                 v-if="canAddToPlaylist"
@@ -162,9 +174,9 @@ import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { getApiErrorText } from '../errorTexts.js';
+import { scrapeSongs } from '../api/songs.js';
 
-//The statuses each action works on
-const EDIT_STATUSES = [SONG_STATUS.READY, SONG_STATUS.ALTERED];
+//The statuses a song can be deleted in
 const DELETE_STATUSES = [
     SONG_STATUS.READY,
     SONG_STATUS.ALTERED,
@@ -233,10 +245,6 @@ const rows = computed(function () {
     return found;
 });
 
-const editIds = computed(function () {
-    return idsWhere(isEditable);
-});
-
 const keepIds = computed(function () {
     return idsWhere(isTemporary);
 });
@@ -254,10 +262,6 @@ function idsWhere(test) {
         }
     }
     return ids;
-}
-
-function isEditable(row) {
-    return EDIT_STATUSES.includes(row.status);
 }
 
 function isTemporary(row) {
@@ -298,6 +302,14 @@ async function keep() {
     }
     await runRequest(async function () {
         await songs.save(items);
+    });
+}
+
+//The metadata modules look at the picked songs again; their cards change when the backend announces them
+async function scrape() {
+    const ids = [...selection.ids];
+    await runRequest(async function () {
+        await scrapeSongs(ids);
     });
 }
 

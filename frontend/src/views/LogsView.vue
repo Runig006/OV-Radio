@@ -60,6 +60,7 @@ import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import AppSheet from '../components/AppSheet.vue';
+import FoldedText from '../components/FoldedText.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import KeysInput from '../components/form/KeysInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
@@ -154,7 +155,7 @@ const columns = computed(function () {
         header: t('radio.logs.columns.message'),
         enableSorting: false,
         cell: function (info) {
-            return h('pre', { class: 'log-message' }, info.getValue());
+            return h(FoldedText, { class: 'log-message', text: info.getValue() });
         }
     }
     ];

@@ -138,7 +138,7 @@ const syncErrors = computed(function () {
     const list = [];
     for (const source of playlist.value.sources) {
         if (source.last_error) {
-            list.push({ source: JSON.stringify(source.ref), error: source.last_error });
+            list.push({ source: Object.values(source.ref).join(' '), error: source.last_error });
         }
     }
     return list;

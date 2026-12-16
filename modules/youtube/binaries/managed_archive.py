@@ -1,0 +1,46 @@
+import asyncio
+import logging
+import os
+import shutil
+import tarfile
+from pathlib import Path
+
+from .url_fetcher import UrlFetcher
+
+logger = logging.getLogger(__name__)
+
+
+class ManagedArchive:
+    # A folder of a .tar.gz the module unpacks into its bin/ the first time it is needed. The member is a folder under
+    # the top folder of the archive (name-version/server); it is unpacked aside and moved into place
+
+    def __init__(self, fetcher: UrlFetcher, path: Path, url: str, member: str) -> None:
+        self.fetcher = fetcher
+        self.path = path
+        self.url = url
+        self.member = member
+        self.lock = asyncio.Lock()
+
+    async def ensure(self) -> Path:
+        async with self.lock:
+            if not self.path.is_dir():
+                await self.download()
+        return self.path
+
+    async def download(self) -> None:
+        logger.info(f"Downloading {self.url}")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        archive_path = self.path.with_name(self.path.name + ".tar.gz")
+        await self.fetcher.fetch(self.url, archive_path)
+        await asyncio.to_thread(self.unpack, archive_path)
+        logger.info(f"Unpacked {self.path.name}")
+
+    def unpack(self, archive_path: Path) -> None:
+        unpack_dir = self.path.with_name(self.path.name + ".unpack")
+        shutil.rmtree(unpack_dir, ignore_errors=True)
+        with tarfile.open(archive_path) as archive:
+            archive.extractall(unpack_dir, filter="data")
+        top_folder = next(unpack_dir.iterdir())
+        os.replace(top_folder / self.member, self.path)
+        shutil.rmtree(unpack_dir)
+        archive_path.unlink()

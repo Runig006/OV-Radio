@@ -64,17 +64,21 @@
             color: var(--ov-danger);
         }
     }
-    //The table of the entries: the message may be a whole traceback
+    //The table of the entries: the message, which may be a whole traceback, is a FoldedText that takes the rest of the
+    //row; max-width 0 lets its cell shrink, so the line is cut instead of widening the table
     .log-table {
         font-family: var(--ov-font-lcd);
         font-size: 20px;
         color: var(--ov-lcd);
 
-        .log-message {
-            margin: 0;
-            white-space: pre-wrap;
-            word-break: break-word;
-            font: inherit;
+        td {
+            white-space: nowrap;
+            vertical-align: top;
+        }
+
+        td:last-child {
+            width: 100%;
+            max-width: 0;
         }
 
         .log-level.warning {

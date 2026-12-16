@@ -6,9 +6,6 @@
     "songCard": {
         "missing": "No file"
     },
-    "songEditor": {
-        "albumNeedsArtist": "A new album needs at least one artist on the song."
-    },
     "group": {
         "notFound": "It no longer exists."
     },
@@ -17,13 +14,10 @@
         "queued": "Nothing queued: already queued or no sources. | {count} source queued. | {count} sources queued."
     },
     "playlistEdit": {
-        "ref": "Reference (JSON)",
-        "refPlaceholder": "{'{'}\"playlist_id\": \"PL…\"{'}'}",
         "type": "Type",
         "syncedAt": "Synced: {date}",
         "attemptedAt": "Last attempt: {date}",
-        "never": "never",
-        "badRef": "The reference is not valid JSON: {ref}"
+        "never": "never"
     },
     "profile": {
         "needCurrent": "Type your current password to save."

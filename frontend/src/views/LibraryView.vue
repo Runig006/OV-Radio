@@ -6,8 +6,16 @@
                 <h1 class="title">{{ t('app.library.title') }}</h1>
                 <span v-if="listing.total !== null" class="total">{{ totalText }}</span>
                 <button
+                    v-if="canCreate"
                     type="button"
                     class="btn btn-primary"
+                    @click="isCreating = true"
+                >
+                    <i class="fa-solid fa-plus"></i> {{ t('groups.new.' + mode) }}
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-secondary"
                     :class="{ loading: listing.isLoading }"
                     :disabled="listing.isLoading"
                     @click="listings.refresh(key)"
@@ -70,18 +78,22 @@
                 @load-more="listings.loadMore(key)"
             />
         </section>
+        <GroupEditor v-if="isGroupMode" v-model="isCreating" :kind="mode" @saved="openGroup" />
     </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
+import GroupEditor from '../components/GroupEditor.vue';
 import SongFilters from '../components/SongFilters.vue';
 import GroupCard from '../components/GroupCard.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import SongCard from '../components/SongCard.vue';
+import { useAuthStore } from '../stores/auth.js';
 import { useArtistsStore } from '../stores/library.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
 import { useListingsStore } from '../stores/listings.js';
@@ -119,9 +131,22 @@ const SORT_LABELS = {
 const SEARCH_DELAY_MS = 300;
 
 const { t } = useI18n();
+const router = useRouter();
+const auth = useAuthStore();
 const artistsStore = useArtistsStore();
 const viewStore = useLibraryViewStore();
 const listings = useListingsStore();
+
+//Only artists and albums can be created by hand
+const isGroupMode = computed(function () {
+    return props.mode === 'artists' || props.mode === 'albums';
+});
+
+const canCreate = computed(function () {
+    return isGroupMode.value && auth.can('library.manage');
+});
+
+const isCreating = ref(false);
 
 const state = computed(function () {
     return viewStore.states[props.mode];
@@ -241,6 +266,11 @@ function setFilters(changes) {
 
 function toggleDirection() {
     state.value.direction = isAscending.value ? 'desc' : 'asc';
+}
+
+//Goes to the new group's page so it is seen at once, also when it was already there
+function openGroup(row) {
+    router.push({ name: ROUTE_NAMES[props.mode], params: { id: row.id } });
 }
 
 //An album says its artist; the rest how many songs they have

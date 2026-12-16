@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
@@ -18,11 +18,7 @@ class DownloadController(HttpController):
     PREFIX: str = "downloads"
 
     async def list_download_types(self) -> list[dict[str, Any]]:
-        types = []
-        for module in get_module_registry().list_download_modules():
-            for source_type in module.SOURCE_TYPES:
-                types.append({"type": source_type, "module": module.name})
-        return types
+        return get_module_registry().list_download_types()
 
     async def queue_download(
         self,
@@ -30,19 +26,24 @@ class DownloadController(HttpController):
         ref: dict[str, Any] = Body(embed=True),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
-        # Only a type that some download module lists is accepted
-        known_types = []
-        for module in get_module_registry().list_download_modules():
-            known_types.extend(module.SOURCE_TYPES)
-        if type not in known_types:
-            raise HTTPException(status_code=422, detail=f"No module downloads sources of type {type}")
+        # The module of the type checks the ref first: a wrong one is a 422 now, not a failed work later
+        get_module_registry().check_source_ref(type, ref)
+
+        # The same download waiting or running is not queued twice
+        payload = {
+            "type": type,
+            "ref": ref,
+        }
+        work_service = WorkService(session)
+        if await work_service.find_download_work(payload) is not None:
+            return {"queued": False}
 
         item = {
             "type": WorkType.DOWNLOAD,
-            "payload": {"type": type, "ref": ref},
+            "payload": payload,
             "run_at": utc_now(),
         }
-        await WorkService(session).save([item])
+        await work_service.save([item])
         get_download_worker().wake_worker()
         return {"queued": True}
 

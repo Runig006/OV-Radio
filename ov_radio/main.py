@@ -45,6 +45,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         download_worker = get_download_worker()
         meta_worker = get_meta_worker()
         registry.load_modules(Path(settings.modules_dir))
+        for loaded in registry.list_loaded_modules():
+            log_writer.add_module_log(loaded.name)
         async with session_factory() as session:
             setting_service = SettingService(session)
             await log_writer.register_settings(setting_service)

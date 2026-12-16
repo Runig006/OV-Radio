@@ -1,0 +1,62 @@
+//The files to upload: one row each, the name and its progress; the buttons drop under them on a phone
+.files-input {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+
+    .files-rows {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .files-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 6px 12px;
+        padding: 8px 10px;
+        border: 2px solid var(--ov-lcd);
+        border-radius: 4px;
+        background: var(--ov-ground-line);
+    }
+
+    .files-name {
+        grid-column: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .files-progress {
+        grid-column: 1;
+        width: 100%;
+        height: 8px;
+    }
+
+    .files-state {
+        grid-column: 1;
+        color: var(--ov-muted);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .files-actions {
+        grid-column: 2;
+        grid-row: 1 / span 3;
+        display: flex;
+        gap: 4px;
+    }
+
+    .files-error {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-size: 13px;
+        color: var(--ov-danger);
+        overflow-wrap: anywhere;
+    }
+}

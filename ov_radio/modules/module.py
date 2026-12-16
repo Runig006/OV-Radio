@@ -16,6 +16,9 @@ class Module:
     # Source types this module downloads, listed by /downloads/types; named by domain, e.g. ("youtube.com",)
     SOURCE_TYPES: tuple[str, ...] = ()
 
+    # The ones that are only single downloads: there is nothing to sync in them, so playlists do not offer them
+    SINGLE_SOURCE_TYPES: tuple[str, ...] = ()
+
     async def register_module_settings(self, setting_service: SettingService) -> None:
         pass
 
@@ -25,14 +28,25 @@ class Module:
     async def stop_module(self) -> None:
         pass
 
+    # The fields of the ref of a source type, drawn by the front like the settings: [{key, type, default, required,
+    # choices, minimum, maximum}], type being string, int, float, bool, list or files (a list of {id, name} of finished
+    # uploads, see /uploads). Their texts are in the locales of the
+    # front at moduleSettings.<module>.refs.<key>
+    def list_ref_fields(self, source_type: str) -> list[dict[str, Any]]:
+        return []
+
+    # Raises InvalidRefError when the ref of a source of its type cannot be downloaded, before anything is saved
+    def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
+        pass
+
     # Modules work only with the database, through the services and repositories built on the session. An unsure
     # downloader leaves what it believes (artists, album...) in info_hint; a trusted one saves them with their services.
-    # The source has type, ref and options: the ref is the JSON object the user gave, or {"url": <text>} when the text was
-    # not JSON. It answers False when the source is not its own, True when it is and has nothing new, or its songs, saved
+    # The source has type, ref and options: the ref holds the fields of list_ref_fields, already checked. It answers False when the source is not its own, True when it is and has nothing new, or its songs, saved
     # and in source order; all of them go to meta. The file_status is the module's: DOWNLOADING while it works on a song,
     # PENDING once the file is staged, FAILED when it could not, also before it raises. A song of its own it finds FAILED
     # it downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
-    # can hand back one that already had its external id, untouched: the module looks at its state before downloading
+    # can hand back one that already had its external id, untouched: the module looks at its state before downloading.
+    # An InvalidRefError ends the work at once, without the retries of other errors
     async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
                               settings: dict[str, Any]) -> bool | AsyncIterator[Song]:
         raise NotImplementedError

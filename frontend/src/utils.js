@@ -61,3 +61,21 @@ export function slugify(str) {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '')
 }
+
+//The values of the ref of a source as one text: a list of objects (files) gives their names, joined with ', '; any other
+//value goes as it is, and the parts are joined with a space
+export function refText(ref) {
+    const parts = [];
+    for (const value of Object.values(ref)) {
+        if (Array.isArray(value)) {
+            const names = [];
+            for (const item of value) {
+                names.push(item.name);
+            }
+            parts.push(names.join(', '));
+        } else {
+            parts.push(value);
+        }
+    }
+    return parts.join(' ');
+}

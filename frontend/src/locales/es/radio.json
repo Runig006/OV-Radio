@@ -18,8 +18,9 @@
             "download": "Descarga",
             "meta": "Metadatos"
         },
-        "secretSet": "Hay un valor guardado. Vacío lo conserva; escribe para cambiarlo.",
-        "secretUnset": "Sin valor guardado.",
+        "secretSet": "Valor asignado.",
+        "secretOverwrite": "Sobrescribir",
+        "secretKeep": "Dejar el guardado",
         "save": "Guardar",
         "saving": "Guardando…",
         "saved": "Guardado",
@@ -28,18 +29,27 @@
         "invalid": "Hay campos con errores",
         "loading": "Cargando…",
         "noModules": "No hay módulos.",
+        "works": "Workers",
         "logs": "Logs"
     },
     "add": {
         "title": "Añadir canciones",
         "sheet": "Descargar",
         "type": "Tipo",
-        "ref": "Enlace o referencia",
-        "refHint": "Un enlace del tipo elegido. También vale una referencia en JSON ({'{'}\"url\": \"…\"{'}'}).",
         "send": "Añadir",
         "queued": "En cola: {text}",
+        "alreadyQueued": "Ya estaba en la cola: {text}",
         "noTypes": "No hay ningún módulo de descarga cargado.",
         "typesLoading": "Cargando tipos…"
+    },
+    "upload": {
+        "pick": "Elegir archivos",
+        "waiting": "En espera",
+        "done": "Subido",
+        "failed": "Error",
+        "retry": "Reintentar",
+        "remove": "Quitar {name}",
+        "progress": "{percent} %"
     },
     "library": {
         "fileStatus": {
@@ -69,6 +79,34 @@
             "level": "Nivel",
             "logger": "Origen",
             "message": "Mensaje"
+        }
+    },
+    "works": {
+        "loading": "Cargando…",
+        "workers": {
+            "download": "Descargas",
+            "meta": "Metadatos"
+        },
+        "slots": "{running} de {parallel} en marcha",
+        "running": "En marcha",
+        "idle": "Parado.",
+        "waiting": "En cola ({total})",
+        "nothingWaiting": "Nada en cola.",
+        "since": "desde las {time}",
+        "attempt": "intento {attempt}",
+        "attempts": "{attempts} intentos fallidos",
+        "due": "esperando hueco",
+        "at": "programado {time}",
+        "retryIn": "reintento en {time}",
+        "hoursMinutes": "{hours} h {minutes} min",
+        "minutesSeconds": "{minutes} min {seconds} s",
+        "seconds": "{seconds} s",
+        "more": "y {count} más",
+        "songs": "ninguna canción | una canción | {count} canciones",
+        "types": {
+            "sync_source": "Sync",
+            "download": "Descarga",
+            "meta": "Meta"
         }
     }
 }

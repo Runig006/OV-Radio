@@ -29,8 +29,8 @@ export const useModulesStore = defineStore('modules', function () {
         rows.value = byKey;
     }
 
-    //A row as the settings form wants it: a select is a text with choices, a secret a hidden text, min and max its limits.
-    //No default: the backend creates every row with its default as the value
+    //A row as the settings form wants it: a select is a text with choices, a secret a hidden text that says whether it has
+    //a value, min and max its limits. No default: the backend creates every row with its default as the value
     function buildDefinition(row) {
         const options = row.options ?? {};
         let type = row.type;
@@ -42,6 +42,9 @@ export const useModulesStore = defineStore('modules', function () {
             type: type,
             default: null,
             secret: row.type === 'secret',
+            isSet: row.is_set === true,
+            multiline: options.multiline === true,
+            savedAt: row.updated_at ?? null,
             minimum: options.min ?? null,
             maximum: options.max ?? null,
             choices: options.choices ?? null
@@ -91,10 +94,6 @@ export const useModulesStore = defineStore('modules', function () {
         return values;
     }
 
-    function isSecretSet(key) {
-        return rows.value[key] !== undefined && rows.value[key].is_set === true;
-    }
-
     //values: {key: value}, only the ones that change; answers after the table is read again
     async function saveValues(values) {
         const items = [];
@@ -125,7 +124,6 @@ export const useModulesStore = defineStore('modules', function () {
         listModuleDefinitions,
         listCoreDefinitions,
         valuesOf,
-        isSecretSet,
         saveValues,
         reset
     };

@@ -43,14 +43,16 @@
                             class="source"
                         >
                             <span class="lcd-tag">{{ index + 1 }}</span>
-                            <GeneralInput
+                            <ModuleSettingsForm
+                                v-if="findType(source) !== null"
                                 v-model="source.ref"
-                                :name="'sources.' + index + '.ref'"
-                                rules="required"
-                                :placeholder="t('crud.playlistEdit.refPlaceholder')"
-                                :aria-label="t('crud.playlistEdit.ref') + ' ' + (index + 1)"
-                                :custom-validation-texts="{ fieldLabel: 'crud.playlistEdit.ref' }"
+                                class="source-ref"
+                                :definitions="findType(source).fields"
+                                :module-name="findType(source).module"
+                                group="refs"
+                                :name-prefix="'source_' + source.key + '_'"
                             />
+                            <span v-else class="lcd-tag dim source-ref">{{ Object.values(source.ref).join(' ') }}</span>
                             <button
                                 type="button"
                                 class="btn btn-danger btn-icon"
@@ -144,6 +146,7 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
 import AppSheet from '../components/AppSheet.vue';
+import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
 import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.vue';
 import FieldRow from '../components/form/FieldRow.vue';
@@ -172,10 +175,10 @@ const playlists = usePlaylistsStore();
 const form = ref(null);
 const name = ref('');
 const isPublic = ref(false);
-//{key, id, type, ref (as JSON text), sync_deletes, interval, options, synced_at, attempted_at, last_error}: key keeps each
+//{key, id, type, ref, sync_deletes, interval, options, synced_at, attempted_at, last_error}: key keeps each
 //row its inputs when one above is removed; id null for a new source
 const sources = ref([]);
-//The types of source the enabled downloaders handle, from QUERY /downloads/types
+//The types of source the enabled downloaders handle with the fields of their ref, from QUERY /downloads/types
 const types = ref([]);
 const isReady = ref(false);
 const isSubmitting = ref(false);
@@ -229,7 +232,15 @@ async function load() {
     isPublic.value = false;
     sources.value = [];
     try {
-        types.value = await getDownloadTypes();
+        const loaded = await getDownloadTypes();
+        const sourceTypes = [];
+        for (const item of loaded) {
+            //A single download has nothing to sync
+            if (item.is_single !== true) {
+                sourceTypes.push(item);
+            }
+        }
+        types.value = sourceTypes;
         if (props.id === null) {
             loadedData.value = '';
             isReady.value = true;
@@ -254,7 +265,7 @@ function fill(playlist) {
             key: nextKey++,
             id: source.id,
             type: source.type,
-            ref: JSON.stringify(source.ref),
+            ref: source.ref,
             sync_deletes: source.sync_deletes,
             interval: source.sync_interval_hours ?? MANUAL_SYNC,
             options: source.options,
@@ -272,7 +283,7 @@ function addSource() {
         key: nextKey++,
         id: null,
         type: types.value.length > 0 ? types.value[0].type : null,
-        ref: '',
+        ref: {},
         sync_deletes: false,
         interval: MANUAL_SYNC,
         options: {},
@@ -284,6 +295,16 @@ function addSource() {
 
 function removeSource(index) {
     sources.value.splice(index, 1);
+}
+
+//The type of a source with its module and the fields of its ref; null when no loaded module downloads it
+function findType(source) {
+    for (const item of types.value) {
+        if (item.type === source.type) {
+            return item;
+        }
+    }
+    return null;
 }
 
 //The types of the downloaders; the type of a saved source stays on the list even when its module is off
@@ -359,19 +380,13 @@ function getFormData() {
     return data;
 }
 
-//The sources in the shape of POST /playlists/save; a ref that is not JSON stops the save with its text
+//The sources in the shape of POST /playlists/save; the backend has the module check each new or changed ref
 function buildSources() {
     const built = [];
     for (const source of sources.value) {
-        let ref = null;
-        try {
-            ref = JSON.parse(source.ref);
-        } catch {
-            throw new Error(t('crud.playlistEdit.badRef', { ref: source.ref }));
-        }
         const item = {
             type: source.type,
-            ref: ref,
+            ref: source.ref,
             options: source.options,
             sync_deletes: source.sync_deletes,
             sync_interval_hours: source.interval === MANUAL_SYNC ? null : source.interval

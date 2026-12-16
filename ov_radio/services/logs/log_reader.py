@@ -2,7 +2,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from ov_radio.services.logs.log_writer import LEVELS, LOG_FILE_NAME, TIME_FORMAT
+from ov_radio.services.logs.log_writer import LEVELS, LOG_SUFFIX, TIME_FORMAT
 
 # Fields of a line: time, level, logger, message
 FIELD_COUNT = 4
@@ -15,11 +15,11 @@ class LogReader:
         self.logs_dir = logs_dir
 
     def files(self) -> list[dict[str, Any]]:
-        # Current file and the rotated ones, newest first
+        # The current files, the system one and one per module, and the rotated ones, newest first
         found: list[dict[str, Any]] = []
         if not self.logs_dir.is_dir():
             return found
-        for path in self.logs_dir.glob(f"{LOG_FILE_NAME}*"):
+        for path in self.logs_dir.glob(f"*{LOG_SUFFIX}*"):
             stat = path.stat()
             found.append({
                 "name": path.name,

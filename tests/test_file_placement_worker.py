@@ -355,17 +355,18 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.service.exists(ref))
         self.assertEqual(await list_keys(self.local, ""), [])
 
-    async def test_song_without_primary_is_untouched(self) -> None:
+    async def test_song_without_primary_goes_to_unknown(self) -> None:
         ref = await self.stage_file("one.tmp.opus", CONTENT)
         song_id = await self.create_song("Lonely", ref, FileStatus.PENDING, None, None)
 
-        with self.assertLogs(WORKER_LOGGER, level=logging.WARNING):
-            await self.worker.process(self.queue.drain())
+        await self.worker.process(self.queue.drain())
 
+        key = f"_Unknown/music/files/Lonely ({song_id}).opus"
         song = await self.load_song(song_id)
-        self.assertEqual(song.file, ref)
-        self.assertEqual(song.file_status, FileStatus.PENDING)
-        self.assertTrue(await self.service.exists(ref))
+        self.assertEqual(song.file, f"local://{key}")
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertTrue(await self.local.exists(key))
+        self.assertFalse(await self.service.exists(ref))
 
     async def test_occupied_target_is_untouched(self) -> None:
         ref = await self.stage_file("one.tmp.opus", CONTENT)

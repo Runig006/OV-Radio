@@ -1,7 +1,7 @@
 <template>
     <AppDialog
         :model-value="modelValue"
-        :title="t('groups.editTitle', { name: group.name })"
+        :title="titleText"
         class="group-dialog group-editor-dialog"
         @update:model-value="setOpen"
     >
@@ -64,7 +64,7 @@
                 :text="barText"
                 :is-lit="isChanged"
                 :is-saving="isSaving"
-                :save-text="t('groups.save')"
+                :save-text="saveText"
                 :cancel-text="t('groups.cancel')"
                 @cancel="setOpen(false)"
             />
@@ -94,10 +94,10 @@ const props = defineProps({
     modelValue: { type: Boolean, default: false },
     //artists, albums or genres
     kind: { type: String, required: true },
-    //The group as the store has it
-    group: { type: Object, required: true }
+    //The group as the store has it; null makes a new one
+    group: { type: Object, default: null }
 });
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'saved']);
 
 const { t } = useI18n();
 const artistsStore = useArtistsStore();
@@ -110,8 +110,35 @@ const aliasOptions = ref([]);
 const isSaving = ref(false);
 const errorMessage = ref(null);
 
+const isNew = computed(function () {
+    return props.group === null;
+});
+
+const titleText = computed(function () {
+    if (isNew.value) {
+        return t('groups.newTitle.' + props.kind);
+    }
+    return t('groups.editTitle', { name: props.group.name });
+});
+
+const saveText = computed(function () {
+    if (isNew.value) {
+        return t('groups.create');
+    }
+    return t('groups.save');
+});
+
 //Whether the form differs from the group: the bar is lit then
 const isChanged = computed(function () {
+    if (isNew.value) {
+        if (name.value.trim() === '') {
+            return false;
+        }
+        if (props.kind === 'albums') {
+            return artist.value !== null;
+        }
+        return true;
+    }
     return Object.keys(buildItem()).length > 1;
 });
 
@@ -130,6 +157,15 @@ watch(function () {
 
 //The fields of the group as the store has it
 function fill() {
+    if (isNew.value) {
+        name.value = '';
+        year.value = '';
+        artist.value = null;
+        aliases.value = [];
+        aliasOptions.value = [];
+        errorMessage.value = null;
+        return;
+    }
     const group = props.group;
     name.value = group.name;
     errorMessage.value = null;
@@ -146,6 +182,9 @@ function fill() {
 
 //The group's id and only the fields that differ from the group as the store has it
 function buildItem() {
+    if (isNew.value) {
+        return newItem();
+    }
     const group = props.group;
     const item = {
         id: group.id
@@ -170,13 +209,30 @@ function buildItem() {
     return item;
 }
 
+//The fields of a new item: no id, the name trimmed and the kind's own fields
+function newItem() {
+    const item = {
+        name: name.value.trim()
+    };
+    if (props.kind === 'albums') {
+        item.year = textToNumber(year.value);
+        item.artist_id = artist.value === null ? null : artist.value.id;
+    }
+    if (props.kind === 'genres') {
+        item.aliases = aliases.value;
+    }
+    return item;
+}
+
 //Saves what changed; the rows the API answers go to the store and the dialog closes
+//The name of an artist or album that already exists answers the one there is, untouched
 async function save() {
     const item = buildItem();
+    let rows = [];
     isSaving.value = true;
     errorMessage.value = null;
     try {
-        await useEntityStore(props.kind).save([item]);
+        rows = await useEntityStore(props.kind).save([item]);
     } catch (error) {
         errorMessage.value = getApiErrorText(error);
         return;
@@ -184,6 +240,7 @@ async function save() {
         isSaving.value = false;
     }
     setOpen(false);
+    emit('saved', rows[0]);
 }
 
 function setOpen(isOpen) {

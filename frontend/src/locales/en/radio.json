@@ -18,8 +18,9 @@
             "download": "Download",
             "meta": "Metadata"
         },
-        "secretSet": "A value is saved. Empty keeps it; type to replace it.",
-        "secretUnset": "No value saved.",
+        "secretSet": "A value is saved.",
+        "secretOverwrite": "Overwrite",
+        "secretKeep": "Keep the saved one",
         "save": "Save",
         "saving": "Saving…",
         "saved": "Saved",
@@ -28,18 +29,27 @@
         "invalid": "Some fields have errors",
         "loading": "Loading…",
         "noModules": "No modules.",
+        "works": "Workers",
         "logs": "Logs"
     },
     "add": {
         "title": "Add songs",
         "sheet": "Download",
         "type": "Type",
-        "ref": "Link or reference",
-        "refHint": "A link of the chosen type. A reference as JSON ({'{'}\"url\": \"…\"{'}'}) also works.",
         "send": "Add",
         "queued": "Queued: {text}",
+        "alreadyQueued": "Already in the queue: {text}",
         "noTypes": "No download module is loaded.",
         "typesLoading": "Loading types…"
+    },
+    "upload": {
+        "pick": "Choose files",
+        "waiting": "Waiting",
+        "done": "Uploaded",
+        "failed": "Failed",
+        "retry": "Retry",
+        "remove": "Remove {name}",
+        "progress": "{percent} %"
     },
     "library": {
         "fileStatus": {
@@ -69,6 +79,34 @@
             "level": "Level",
             "logger": "Logger",
             "message": "Message"
+        }
+    },
+    "works": {
+        "loading": "Loading…",
+        "workers": {
+            "download": "Downloads",
+            "meta": "Metadata"
+        },
+        "slots": "{running} of {parallel} running",
+        "running": "Running",
+        "idle": "Idle.",
+        "waiting": "Waiting ({total})",
+        "nothingWaiting": "Nothing waiting.",
+        "since": "since {time}",
+        "attempt": "attempt {attempt}",
+        "attempts": "{attempts} failed attempts",
+        "due": "waiting for a slot",
+        "at": "scheduled {time}",
+        "retryIn": "retry in {time}",
+        "hoursMinutes": "{hours} h {minutes} min",
+        "minutesSeconds": "{minutes} min {seconds} s",
+        "seconds": "{seconds} s",
+        "more": "and {count} more",
+        "songs": "no songs | one song | {count} songs",
+        "types": {
+            "sync_source": "Sync",
+            "download": "Download",
+            "meta": "Meta"
         }
     }
 }

@@ -29,6 +29,7 @@
 @import 'components/sheet';
 @import 'components/spine';
 @import 'components/inputs';
+@import 'components/files-input';
 @import 'components/save-bar';
 @import 'components/selection-bar';
 @import 'components/song-card';
@@ -40,6 +41,7 @@
 @import 'components/add-to-playlist-dialog';
 @import 'components/external-links';
 @import 'components/group-editor';
+@import 'components/folded-text';
 @import 'views/login-view';
 @import 'views/library-view';
 @import 'views/library-group-view';
@@ -50,5 +52,6 @@
 @import 'views/add-view';
 @import 'views/settings-view';
 @import 'views/logs-view';
+@import 'views/works-view';
 @import 'views/users-view';
 @import 'views/profile-view';

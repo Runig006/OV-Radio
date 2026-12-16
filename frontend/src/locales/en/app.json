@@ -3,6 +3,7 @@
     "logout": "Log out",
     "error": "Error {status}: {detail}",
     "retry": "Retry",
+    "showWhole": "Click to see it whole",
     "form": {
         "unchanged": "No changes",
         "changed": "Unsaved changes",
@@ -39,6 +40,7 @@
         "max": "(max. {max})",
         "selectAll": "Select all",
         "edit": "Edit",
+        "scrape": "Scraping",
         "keep": "Keep",
         "retry": "Retry",
         "delete": "Delete",
@@ -87,7 +89,6 @@
     },
     "songBatchEditor": {
         "title": "Edit 1 song | Edit {n} songs",
-        "unavailable": "1 of the selected songs cannot be edited now | {n} of the selected songs cannot be edited now",
         "summary": "No song will change | 1 song will change | {n} songs will change",
         "apply": "Change",
         "modes": {
@@ -194,7 +195,7 @@
     },
     "songStatus": {
         "downloading": "Downloading…",
-        "tagPending": "Identifying…",
+        "tagPending": "Waiting for identification",
         "failed": "Download failed",
         "tagFailed": "Identification failed"
     },
@@ -366,6 +367,9 @@
     "sourceTypes": {
         "youtube.com": {
             "label": "YouTube"
+        },
+        "local": {
+            "label": "Local file"
         }
     },
     "settings": {

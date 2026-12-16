@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.work import Work, WorkType
@@ -34,6 +34,28 @@ class WorkRepository(BasicRepository):
         statement = statement.where(Work.id.not_in(skip_ids))
         statement = statement.where(or_(Work.playlist_id.is_(None), Work.playlist_id.not_in(skip_playlist_ids)))
         return statement
+
+    async def find_waiting_works(self, types: list[int], skip_ids: list[int], limit: int) -> list[Work]:
+        # The works of the types that are not running, the next to run first
+        statement = select(Work)
+        statement = statement.where(Work.type.in_(types))
+        statement = statement.where(Work.id.not_in(skip_ids))
+        statement = statement.order_by(Work.run_at, Work.id)
+        statement = statement.limit(limit)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def count_waiting_works(self, types: list[int], skip_ids: list[int]) -> int:
+        statement = select(func.count(Work.id))
+        statement = statement.where(Work.type.in_(types))
+        statement = statement.where(Work.id.not_in(skip_ids))
+        return await self.session.scalar(statement)
+
+    async def find_works_by_type(self, work_type: int) -> list[Work]:
+        statement = select(Work)
+        statement = statement.where(Work.type == work_type)
+        result = await self.session.scalars(statement)
+        return list(result.all())
 
     async def find_source_work(self, playlist_id: int, source_id: str) -> Work | None:
         statement = select(Work)

@@ -27,6 +27,8 @@ export const useWsStore = defineStore('ws', function () {
     //The ids still to read of each kind: what arrives while a read runs goes in the next one
     const waitingIds = {};
     const readingKinds = new Set();
+    //The pages that follow a kind with no store (works): {[kind]: Set of callbacks}, each called with the change
+    const listeners = {};
     for (const kind of Object.keys(KIND_STORES)) {
         waitingIds[kind] = new Set();
     }
@@ -68,6 +70,10 @@ export const useWsStore = defineStore('ws', function () {
             waitingIds.playlists.add(Number(id));
         }
         readWaitingRows('playlists').catch(handleAppError);
+        //And the pages that follow a kind read theirs again
+        for (const kind of Object.keys(listeners)) {
+            callListeners({ kind: kind, saved: [], deleted: [] });
+        }
     }
 
     function onClose(event) {
@@ -83,9 +89,36 @@ export const useWsStore = defineStore('ws', function () {
         reconnectTimer = setTimeout(openSocket, RECONNECT_DELAY_MS);
     }
 
+    //A page that follows a kind with no store; it stops with unlisten when it goes
+    function listen(kind, callback) {
+        if (listeners[kind] === undefined) {
+            listeners[kind] = new Set();
+        }
+        listeners[kind].add(callback);
+    }
+
+    function unlisten(kind, callback) {
+        if (listeners[kind] !== undefined) {
+            listeners[kind].delete(callback);
+        }
+    }
+
+    function callListeners(change) {
+        if (listeners[change.kind] === undefined) {
+            return;
+        }
+        for (const callback of listeners[change.kind]) {
+            callback(change);
+        }
+    }
+
     function onMessage(message) {
         const change = JSON.parse(message.data);
         const kind = change.kind;
+        if (KIND_STORES[kind] === undefined) {
+            callListeners(change);
+            return;
+        }
         const store = KIND_STORES[kind]();
         for (const id of change.deleted) {
             store.forget(id);
@@ -139,5 +172,5 @@ export const useWsStore = defineStore('ws', function () {
         }
     }
 
-    return { connect, disconnect };
+    return { connect, disconnect, listen, unlisten };
 });

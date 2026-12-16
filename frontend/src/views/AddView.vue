@@ -11,15 +11,20 @@
                 <AppSheet :title="t('radio.add.sheet')" icon="plus">
                     <div class="body">
                         <SelectInput v-model="type" name="type" label="radio.add.type" :options="typeOptions" />
-                        <GeneralInput v-model="reference" name="reference" label="radio.add.ref" />
-                        <p class="help">{{ t('radio.add.refHint') }}</p>
+                        <ModuleSettingsForm
+                            v-if="selectedType !== null"
+                            v-model="reference"
+                            :definitions="selectedType.fields"
+                            :module-name="selectedType.module"
+                            group="refs"
+                        />
                     </div>
                     <template #foot>
                         <button
                             type="submit"
                             class="btn btn-primary"
                             :class="{ loading: isSending }"
-                            :disabled="isSending || type === null || reference.trim() === ''"
+                            :disabled="isSending || selectedType === null || !isComplete"
                         >
                             {{ t('radio.add.send') }}
                         </button>
@@ -42,29 +47,58 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import AppSheet from '../components/AppSheet.vue';
+import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import { addDownload, getDownloadTypes } from '../api/downloads.js';
+import { refText } from '../utils.js';
 
-//Adds one download: the type of the source and a link or id of it. The backend answers 202 {queued: true}; its errors
-//(422 and 409 among them) are shown with the text it sends
-const { t } = useI18n();
+//Adds one download: the type of the source and its ref, drawn from the fields its module asks for. The backend answers
+//202 {queued: true}, or {queued: false} when the same download is already in the queue; its errors (422 when the module
+//cannot read the ref) are shown with the text it sends
+const { t, te } = useI18n();
 const types = ref(null);
 const type = ref(null);
-const reference = ref('');
+const reference = ref({});
 const loadError = ref(null);
 const sendError = ref(null);
 const answer = ref(null);
 const isSending = ref(false);
 
+//The type chosen, with its module and the fields of its ref
+const selectedType = computed(function () {
+    for (const item of types.value ?? []) {
+        if (item.type === type.value) {
+            return item;
+        }
+    }
+    return null;
+});
+
+//Every required field has a value
+const isComplete = computed(function () {
+    for (const field of selectedType.value.fields) {
+        const value = reference.value[field.key];
+        if (field.required === true && (value === null || value === undefined || value === '')) {
+            return false;
+        }
+    }
+    return true;
+});
+
 const typeOptions = computed(function () {
     const options = [];
     for (const item of types.value ?? []) {
-        options.push({ value: item.type, label: item.type + ' (' + item.module + ')' });
+        options.push({ value: item.type, label: getTypeLabel(item.type) });
     }
     return options;
 });
+
+//The label of a type from app.sourceTypes; the type itself when none is written
+function getTypeLabel(type) {
+    const key = "app.sourceTypes['" + type + "'].label";
+    return te(key) ? t(key) : type;
+}
 
 onMounted(async function () {
     try {
@@ -83,28 +117,16 @@ function errorText(error) {
     return error.statusCode + ': ' + detail;
 }
 
-//A reference written as JSON is sent as the ref object; anything else is a link, sent as the url of the ref
-function buildBody() {
-    const text = reference.value.trim();
-    if (text.startsWith('{')) {
-        try {
-            return { type: type.value, ref: JSON.parse(text) };
-        } catch {
-            //Not JSON after all: it goes as a link and the backend says what it thinks
-        }
-    }
-    return { type: type.value, ref: { url: text } };
-}
-
 async function send() {
     sendError.value = null;
     answer.value = null;
     isSending.value = true;
-    const body = buildBody();
+    const body = { type: type.value, ref: reference.value };
     try {
-        await addDownload(body);
-        answer.value = t('radio.add.queued', { text: reference.value.trim() });
-        reference.value = '';
+        const result = await addDownload(body);
+        const key = result.queued ? 'radio.add.queued' : 'radio.add.alreadyQueued';
+        answer.value = t(key, { text: refText(body.ref) });
+        reference.value = {};
     } catch (error) {
         sendError.value = error;
     } finally {

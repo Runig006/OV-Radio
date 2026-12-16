@@ -84,3 +84,28 @@
     gap: 8px;
     width: 100%;
 }
+
+//A secret: saved, with its key to overwrite it, or the field with the key to keep the saved one under it
+.secret-input {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+
+    //Saved, it sits on the right like any narrow control
+    &.saved {
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+        width: auto;
+    }
+
+    .dms-input-wrapper {
+        width: 100%;
+    }
+
+    .state {
+        color: var(--ov-muted);
+    }
+}

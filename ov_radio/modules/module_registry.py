@@ -6,7 +6,9 @@ import tomllib
 import types
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
+from ov_radio.modules.invalid_ref_error import InvalidRefError
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
 from ov_radio.services.crud.setting_service import SettingService
@@ -88,6 +90,31 @@ class ModuleRegistry:
             if loaded.instance is not None and loaded.instance.has_download():
                 modules.append(loaded.instance)
         return modules
+
+    def list_download_types(self) -> list[dict[str, Any]]:
+        # Every source type with the module that downloads it and the fields of its ref
+        download_types = []
+        for module in self.list_download_modules():
+            for source_type in module.SOURCE_TYPES:
+                download_type = {
+                    "type": source_type,
+                    "module": module.name,
+                    "is_single": source_type in module.SINGLE_SOURCE_TYPES,
+                    "fields": module.list_ref_fields(source_type),
+                }
+                download_types.append(download_type)
+        return download_types
+
+    def find_source_module(self, source_type: str) -> Module:
+        # The first download module that lists the type
+        for module in self.list_download_modules():
+            if source_type in module.SOURCE_TYPES:
+                return module
+        raise InvalidRefError(f"No module downloads sources of type {source_type}")
+
+    def check_source_ref(self, source_type: str, ref: dict[str, Any]) -> None:
+        module = self.find_source_module(source_type)
+        module.check_ref(source_type, ref)
 
     def list_meta_modules(self) -> list[Module]:
         modules = []
