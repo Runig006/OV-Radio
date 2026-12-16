@@ -1,6 +1,7 @@
 //No answer at all from the API: no network, or the server is down
 export const NO_CONNECTION_STATUS = 0;
 export const UNAUTHORIZED_STATUS = 401;
+export const FORBIDDEN_STATUS = 403;
 export const INVALID_DATA_STATUS = 422;
 
 export class ApiError extends Error {
@@ -11,6 +12,16 @@ export class ApiError extends Error {
         //For a 422, an error code by field: {'sources.0.url': 'mix'}
         this.errors = errors ?? {};
     }
+}
+
+//What to do when a call is answered 401 outside the login itself: the session is gone, so the front goes to the login. It is
+//set by main.js, as the router cannot be imported from here
+let onUnauthorized = null;
+//Calls whose 401 is an answer of their own: wrong credentials, or nobody logged in yet
+const OPEN_PATHS = ['/api/auth/login', '/api/auth/me'];
+
+export function setUnauthorizedHandler(handler) {
+    onUnauthorized = handler;
 }
 
 export async function callApi(method, path, body) {
@@ -29,7 +40,11 @@ export async function callApi(method, path, body) {
         throw new ApiError(NO_CONNECTION_STATUS, error.message);
     }
     if (!response.ok) {
-        throw await readApiError(response);
+        const apiError = await readApiError(response);
+        if (apiError.statusCode === UNAUTHORIZED_STATUS && onUnauthorized !== null && !OPEN_PATHS.includes(path)) {
+            onUnauthorized();
+        }
+        throw apiError;
     }
     if (response.status === 204) {
         return null;

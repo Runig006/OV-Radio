@@ -63,10 +63,9 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
-import { INVALID_DATA_STATUS } from '../api/client.js';
 import { useAuthStore } from '../stores/auth.js';
-import { useUsersStore } from '../stores/users.js';
-import { getApiErrorText, translateErrors } from '../errorTexts.js';
+import { useUsersStore } from '../stores/library.js';
+import { getApiErrorText } from '../errorTexts.js';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -76,7 +75,7 @@ const deleteError = ref(null);
 
 //By name, the order of the list
 const sortedUsers = computed(function () {
-    return Object.values(users.usersById).sort(function (a, b) {
+    return users.rows.slice().sort(function (a, b) {
         return a.name.localeCompare(b.name);
     });
 });
@@ -85,28 +84,22 @@ onMounted(load);
 
 async function load() {
     try {
-        await users.loadUsers();
+        await users.load(false, false);
     } catch (loadError) {
         error.value = loadError;
-        throw loadError;
     }
 }
 
-//The API answers the codes of what blocks the delete: "self", "has_playlists"...
+//What blocks the delete (a user with playlists, for one) comes as the backend says it
 async function remove(user) {
     if (!window.confirm(t('app.users.deleteConfirm', { name: user.name }))) {
         return;
     }
     deleteError.value = null;
     try {
-        await users.deleteUser(user.id);
+        await users.remove([user.id]);
     } catch (deleteFailure) {
-        if (deleteFailure.statusCode !== INVALID_DATA_STATUS) {
-            deleteError.value = getApiErrorText(deleteFailure);
-            return;
-        }
-        const texts = translateErrors(deleteFailure.errors, 'app.validation');
-        deleteError.value = Object.values(texts).join(' ');
+        deleteError.value = getApiErrorText(deleteFailure);
     }
 }
 

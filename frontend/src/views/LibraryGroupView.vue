@@ -5,12 +5,13 @@
             {{ t('app.library.back') }}
         </router-link>
 
-        <div v-if="groupError !== null" class="message error">
-            <p>{{ getApiErrorText(groupError) }}</p>
+        <div v-if="error !== null" class="message error">
+            <p>{{ getApiErrorText(error) }}</p>
         </div>
+        <p v-else-if="group === null && isLoaded" class="message">{{ t('crud.group.notFound') }}</p>
 
         <header v-if="group !== null" class="panel">
-            <span v-if="group.image !== null && !hasPictureFailed" class="photo">
+            <span v-if="group.image && !hasPictureFailed" class="photo">
                 <img :class="{ contain: kind === 'albums' }" :src="group.image" alt="" @error="hasPictureFailed = true">
             </span>
             <div class="data">
@@ -21,94 +22,62 @@
                     </router-link>
                 </p>
                 <p class="line">{{ lineText }}</p>
-                <ExternalLinks class="links" :external-ids="group.external_ids" />
+                <ExternalLinks class="links" :external-ids="group.external_ids" :kind="kind" />
                 <div v-if="canManage" class="group-manage">
                     <button type="button" class="btn btn-secondary" @click="isEditing = true">
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                         {{ t('groups.edit') }}
                     </button>
-                    <button type="button" class="btn btn-secondary" @click="isMerging = true">
-                        <i class="fa-solid fa-object-group" aria-hidden="true"></i>
-                        {{ t('groups.mergeWith') }}
-                    </button>
                 </div>
-            </div>
-            <div v-if="description !== null" class="about">
-                <p class="description">{{ description.text }}</p>
-                <p class="source">
-                    <a :href="description.source_url" target="_blank" rel="noopener">
-                        {{ t('app.library.wikipedia') }}
-                    </a>
-                </p>
             </div>
         </header>
 
-        <template v-if="kind === 'artists' && albumList.total !== null && albumList.total > 0">
+        <template v-if="kind === 'artists' && artistAlbums.length > 0">
             <h2 class="heading">{{ t('app.nav.albums') }}</h2>
             <div class="card-grid">
-                <template v-for="albumId in albumList.ids" :key="albumId">
-                    <router-link
-                        v-if="albums.byId[albumId] !== undefined"
-                        class="card-link"
-                        :to="{ name: 'library-album', params: { id: albumId } }"
-                    >
-                        <GroupCard
-                            :title="albums.byId[albumId].name"
-                            :subtitle="albumSubtitle(albums.byId[albumId])"
-                            :image-url="albums.byId[albumId].image"
-                            fit="contain"
-                            :discs="albums.byId[albumId].song_count"
-                            :first-shell="albumId"
-                        />
-                    </router-link>
-                </template>
+                <router-link
+                    v-for="album in artistAlbums"
+                    :key="album.id"
+                    class="card-link"
+                    :to="{ name: 'library-album', params: { id: album.id } }"
+                >
+                    <GroupCard
+                        :title="album.name"
+                        :subtitle="albumSubtitle(album)"
+                        :image-url="album.image ?? null"
+                        fit="contain"
+                        :discs="counts.albums[album.id] ?? 0"
+                        :first-shell="album.id"
+                    />
+                </router-link>
             </div>
-            <InfiniteScroll
-                :disabled="!listings.hasMore(albumKey) || albumList.error !== null"
-                :loading="albumList.isLoading"
-                @load-more="loadMoreAlbums"
-            />
             <h2 class="heading">{{ t('app.nav.songs') }}</h2>
         </template>
-        <div v-if="albumList.error !== null" class="message error">
-            <p>{{ getApiErrorText(albumList.error) }}</p>
-            <button type="button" class="btn btn-primary" @click="loadMoreAlbums">{{ t('app.retry') }}</button>
-        </div>
 
         <div class="card-grid">
-            <template v-for="songId in songList.ids" :key="songId">
-                <SongCard v-if="songs.byId[songId] !== undefined" :song="songs.byId[songId]" :list-ids="songList.ids" />
-            </template>
+            <SongCard v-for="song in shownSongs" :key="song.id" :song="song" :list-ids="songIds" />
         </div>
 
-        <p v-if="songList.total === 0" class="message">{{ t('app.library.empty') }}</p>
-        <div v-if="songList.error !== null" class="message error">
-            <p>{{ getApiErrorText(songList.error) }}</p>
-            <button type="button" class="btn btn-primary" @click="loadMore">{{ t('app.retry') }}</button>
-        </div>
+        <p v-if="isLoaded && group !== null && groupSongs.length === 0" class="message">{{ t('app.library.empty') }}</p>
         <InfiniteScroll
-            :disabled="!listings.hasMore(songKey) || songList.error !== null"
-            :loading="songList.isLoading"
-            @load-more="loadMore"
+            :disabled="shownCount >= groupSongs.length"
+            :loading="isLoading && !isLoaded"
+            @load-more="shownCount += STRETCH_SIZE"
         />
         <GroupEditor v-if="group !== null" v-model="isEditing" :kind="kind" :group="group" />
-        <GroupMerger v-if="group !== null" v-model="isMerging" :kind="kind" :group="group" />
     </section>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { getDescription } from '../api/library.js';
 import ExternalLinks from '../components/ExternalLinks.vue';
 import GroupCard from '../components/GroupCard.vue';
 import GroupEditor from '../components/GroupEditor.vue';
-import GroupMerger from '../components/GroupMerger.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import SongCard from '../components/SongCard.vue';
 import { useAuthStore } from '../stores/auth.js';
-import { useAlbumsStore, useArtistsStore, useEntityStore, useSongsStore } from '../stores/entities.js';
-import { useListingsStore } from '../stores/listings.js';
+import { useAlbumsStore, useArtistsStore, useEntityStore, useGenresStore, useSongCounts, useSongsStore } from '../stores/library.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //One artist, album or genre of the library with its songs
@@ -118,33 +87,21 @@ const props = defineProps({
     groupId: { type: Number, required: true }
 });
 
-//The song filter of each kind; an album keeps its order by disc and track
-const SONG_QUERIES = {
-    artists: function (id) {
-        return { artist_ids: [id] };
-    },
-    albums: function (id) {
-        return { album_ids: [id], sort: 'disc_track', direction: 'asc' };
-    },
-    genres: function (id) {
-        return { genre_ids: [id] };
-    }
-};
+//Cards drawn at first and added each time the end of the list comes near
+const STRETCH_SIZE = 60;
 
 const { t } = useI18n();
-const listings = useListingsStore();
-const songs = useSongsStore();
-const albums = useAlbumsStore();
-const artists = useArtistsStore();
-const groupError = ref(null);
+const songsStore = useSongsStore();
+const albumsStore = useAlbumsStore();
+const artistsStore = useArtistsStore();
+const genresStore = useGenresStore();
+const counts = useSongCounts();
 //Its picture did not load: the panel goes without it
 const hasPictureFailed = ref(false);
-//The lead of its Wikipedia article: asked once it is known to have one
-const description = ref(null);
-//The dialogs of the group: edit it, and merge it with another one; only for who manages the library
+//The dialog that edits the group; only for who manages the library
 const auth = useAuthStore();
 const isEditing = ref(false);
-const isMerging = ref(false);
+const shownCount = ref(STRETCH_SIZE);
 const canManage = computed(function () {
     return auth.can('library.manage');
 });
@@ -153,43 +110,87 @@ const store = computed(function () {
     return useEntityStore(props.kind);
 });
 
-//From the store as soon as it has it: what the grid showed is drawn at once
+//The group and its songs come from the library read once; what the store has already is drawn at once
 const group = computed(function () {
     return store.value.byId[props.groupId] ?? null;
 });
 
-const songKey = computed(function () {
-    return props.kind + ':' + props.groupId;
+const isLoaded = computed(function () {
+    return songsStore.isLoaded && store.value.isLoaded;
 });
 
-const songList = computed(function () {
-    return listings.of(songKey.value);
+const isLoading = computed(function () {
+    return songsStore.isLoading || store.value.isLoading;
 });
 
-//The albums of an artist have a list of their own; the other kinds never open it
-const albumKey = computed(function () {
-    return 'artist-albums:' + props.groupId;
+const error = computed(function () {
+    return songsStore.error ?? store.value.error;
 });
 
-const albumList = computed(function () {
-    return listings.of(props.kind === 'artists' ? albumKey.value : null);
+//The songs of the group: an album in the order of its disc and track, the others by title
+const groupSongs = computed(function () {
+    const found = [];
+    for (const song of songsStore.rows) {
+        if (belongsToGroup(song)) {
+            found.push(song);
+        }
+    }
+    if (props.kind === 'albums') {
+        found.sort(function (a, b) {
+            return positionOf(a) - positionOf(b) || a.id - b.id;
+        });
+    } else {
+        found.sort(function (a, b) {
+            return a.title.localeCompare(b.title) || a.id - b.id;
+        });
+    }
+    return found;
+});
+
+const shownSongs = computed(function () {
+    return groupSongs.value.slice(0, shownCount.value);
+});
+
+const songIds = computed(function () {
+    const ids = [];
+    for (const song of groupSongs.value) {
+        ids.push(song.id);
+    }
+    return ids;
+});
+
+//The albums of an artist, the newest first
+const artistAlbums = computed(function () {
+    if (props.kind !== 'artists') {
+        return [];
+    }
+    const found = [];
+    for (const album of albumsStore.rows) {
+        if (album.artist_id === props.groupId) {
+            found.push(album);
+        }
+    }
+    found.sort(function (a, b) {
+        return (b.year ?? 0) - (a.year ?? 0) || a.id - b.id;
+    });
+    return found;
 });
 
 const albumArtist = computed(function () {
     if (props.kind !== 'albums' || group.value === null) {
         return null;
     }
-    return artists.byId[group.value.extras.artist_id] ?? null;
+    return artistsStore.byId[group.value.artist_id] ?? null;
 });
 
 const lineText = computed(function () {
-    const value = group.value;
-    const found = [countText(value.song_count)];
+    const found = [countText(counts.value[props.kind][props.groupId] ?? 0)];
     if (props.kind === 'artists') {
-        found.push(t('app.library.albumCount', { count: value.extras.album_count }, value.extras.album_count));
+        const albumCount = artistAlbums.value.length;
+        found.push(t('app.library.albumCount', { count: albumCount }, albumCount));
     }
-    if (props.kind === 'albums' && value.extras.year !== null) {
-        found.push(String(value.extras.year));
+    if (props.kind === 'albums' && group.value.year !== null) {
+        found.push(String(group.value.year));
     }
     return found.join(' · ');
 });
@@ -197,64 +198,47 @@ const lineText = computed(function () {
 watch(function () {
     return [props.kind, props.groupId];
 }, function () {
-    groupError.value = null;
     hasPictureFailed.value = false;
-    store.value.ensure([props.groupId]).catch(function (requestError) {
-        groupError.value = requestError;
-    });
-    listings.open(songKey.value, 'songs', SONG_QUERIES[props.kind](props.groupId)).catch(function () {});
-    if (props.kind === 'artists') {
-        listings.open(albumKey.value, 'albums', {
-            artist_id: props.groupId,
-            sort: 'year',
-            direction: 'desc'
-        }).catch(function () {});
+    shownCount.value = STRETCH_SIZE;
+    const loads = [songsStore.ensureLoaded(), albumsStore.ensureLoaded(), artistsStore.ensureLoaded()];
+    if (props.kind === 'genres') {
+        loads.push(genresStore.ensureLoaded());
     }
+    Promise.all(loads).catch(function () {});
 }, { immediate: true });
 
-const hasArticle = computed(function () {
-    if (group.value === null) {
-        return false;
+function belongsToGroup(song) {
+    if (props.kind === 'artists') {
+        return song.artist_ids.includes(props.groupId);
     }
-    for (const externalId of group.value.external_ids) {
-        if (externalId.provider === 'wikipedia') {
+    if (props.kind === 'genres') {
+        return song.genre_ids.includes(props.groupId);
+    }
+    for (const entry of song.album_songs ?? []) {
+        if (entry.album_id === props.groupId) {
             return true;
         }
     }
     return false;
-});
-
-watch(function () {
-    return [props.kind, props.groupId, hasArticle.value];
-}, function () {
-    description.value = null;
-    if (!hasArticle.value) {
-        return;
-    }
-    const asked = [props.kind, props.groupId];
-    getDescription(props.kind, props.groupId).then(function (found) {
-        //An answer for a group left meanwhile is dropped
-        if (asked[0] === props.kind && asked[1] === props.groupId) {
-            description.value = found;
-        }
-    }).catch(function () {});
-}, { immediate: true });
-
-function loadMore() {
-    listings.loadMore(songKey.value).catch(function () {});
 }
 
-function loadMoreAlbums() {
-    listings.loadMore(albumKey.value).catch(function () {});
+//Disc and track of the song on this album, as one number to sort by
+function positionOf(song) {
+    for (const entry of song.album_songs ?? []) {
+        if (entry.album_id === props.groupId) {
+            return (entry.disc ?? 1) * 10000 + (entry.track ?? 9999);
+        }
+    }
+    return 0;
 }
 
 //The year of an album and how many of its songs are here; the artist is already on the page
 function albumSubtitle(album) {
-    const count = countText(album.song_count);
-    if (album.extras.year === null) {
+    const count = countText(counts.value.albums[album.id] ?? 0);
+    if (album.year === null) {
         return count;
     }
-    return album.extras.year + ' · ' + count;
+    return album.year + ' · ' + count;
 }
 
 function countText(count) {

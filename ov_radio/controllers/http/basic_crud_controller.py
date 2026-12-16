@@ -3,17 +3,24 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.controllers.auth import require_permission
+from ov_radio.controllers.http.http_controller import HttpController
 from ov_radio.controllers.serializer import serialize_model
 from ov_radio.database import get_session
 from ov_radio.models.base import Entity
+from ov_radio.models.user import Permission
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 
 MAXIMUM_PAGE_SIZE = 500
 
 
-class BasicCrudController:
+class BasicCrudController(HttpController):
     PREFIX: str = ""
     SERVICE_CLASS: type[BasicCrudService]
+
+    # Permission of the QUERY routes (scroll, find) and of the ones that change data (save, delete)
+    VIEW_PERMISSION: Permission
+    MANAGE_PERMISSION: Permission
 
     # region Endpoints
 
@@ -87,10 +94,12 @@ class BasicCrudController:
 
     def build_router(self) -> APIRouter:
         router = APIRouter(prefix=f"/{self.PREFIX}", tags=[self.PREFIX])
-        router.add_api_route("/scroll", self.scroll_models, methods=["QUERY"], name="scroll")
-        router.add_api_route("/find", self.find_models, methods=["QUERY"], name="find")
-        router.add_api_route("/save", self.save_models, methods=["POST"], name="save")
-        router.add_api_route("/delete", self.delete_models, methods=["DELETE"], status_code=204, name="delete")
+        view = [Depends(require_permission(self.VIEW_PERMISSION))]
+        manage = [Depends(require_permission(self.MANAGE_PERMISSION))]
+        router.add_api_route("/scroll", self.scroll_models, methods=["QUERY"], name="scroll", dependencies=view)
+        router.add_api_route("/find", self.find_models, methods=["QUERY"], name="find", dependencies=view)
+        router.add_api_route("/save", self.save_models, methods=["POST"], name="save", dependencies=manage)
+        router.add_api_route("/delete", self.delete_models, methods=["DELETE"], status_code=204, name="delete", dependencies=manage)
         return router
 
     # endregion

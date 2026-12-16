@@ -1,5 +1,5 @@
-//The icon of each service, in the order its links are shown; the address of each comes from the API, in the url of
-//the external id
+//The icon of each service, in the order its links are shown; the backend keeps only the id of each service, the address
+//is built here
 const ICONS = {
     wikipedia: 'fa-brands fa-wikipedia-w',
     website: 'fa-solid fa-globe',
@@ -15,16 +15,33 @@ const ICONS = {
     discogs: 'fa-solid fa-record-vinyl',
     allmusic: 'fa-solid fa-compact-disc',
     lastfm: 'fa-brands fa-lastfm',
-    wikidata: 'fa-solid fa-barcode',
-    musicbrainz: 'fa-solid fa-brain'
+    wikidata: 'fa-solid fa-barcode'
 };
+
+//What kind of Spotify page each kind of entity has
+const SPOTIFY_PAGES = { songs: 'track', artists: 'artist', albums: 'album' };
+
+//The address of an external id: the id itself when it is a whole URL, else the pattern of the services known; null when
+//there is no address to give. kind is songs, artists, albums or genres
+function addressOf(externalId, kind) {
+    if (/^https?:\/\//.test(externalId.external_id)) {
+        return externalId.external_id;
+    }
+    if (externalId.provider === 'youtube' && kind === 'songs') {
+        return 'https://www.youtube.com/watch?v=' + externalId.external_id;
+    }
+    if (externalId.provider === 'spotify' && SPOTIFY_PAGES[kind] !== undefined) {
+        return 'https://open.spotify.com/' + SPOTIFY_PAGES[kind] + '/' + externalId.external_id;
+    }
+    return null;
+}
 
 //The links of an entity, in the order of ICONS and one per service; of its Wikipedia articles, the one in the
 //language, else the English one. An id without an icon or without an address is left out
-export function linksOf(externalIds, language) {
+export function linksOf(externalIds, language, kind) {
     const chosen = {};
     for (const externalId of externalIds) {
-        if (ICONS[externalId.provider] === undefined || !externalId.url) {
+        if (ICONS[externalId.provider] === undefined || addressOf(externalId, kind) === null) {
             continue;
         }
         const known = chosen[externalId.provider];
@@ -39,7 +56,7 @@ export function linksOf(externalIds, language) {
             links.push({
                 provider: provider,
                 icon: icon,
-                url: externalId.url
+                url: addressOf(externalId, kind)
             });
         }
     }

@@ -1,298 +1,114 @@
 <template>
     <section class="page add-view container-xxl">
         <div class="header">
-            <h1 class="title">{{ t('app.add.title') }}</h1>
+            <h1 class="title">{{ t('radio.add.title') }}</h1>
         </div>
-        <p v-if="loadError !== null" class="message error">
-            {{ getApiErrorText(loadError) }}
-        </p>
+        <p v-if="loadError !== null" class="message error">{{ errorText(loadError) }}</p>
+        <p v-else-if="types !== null && types.length === 0" class="message">{{ t('radio.add.noTypes') }}</p>
 
         <div class="panels">
-            <form class="panel" @submit.prevent="sendLinks">
-                <AppSheet :title="t('app.add.links')" icon="lines" :note="servicesNote">
+            <form class="panel" @submit.prevent="send">
+                <AppSheet :title="t('radio.add.sheet')" icon="plus">
                     <div class="body">
-                        <label class="help" for="add-view-lines">{{ t('app.add.linksHint', { max: MAX_LINES }) }}</label>
-                        <div class="dms-input-wrapper">
-                            <textarea
-                                id="add-view-lines"
-                                v-model="text"
-                                class="dms-input lines"
-                                rows="6"
-                                :aria-label="t('app.add.lines')"
-                                :placeholder="t('app.add.placeholder')"
-                            ></textarea>
-                        </div>
-                        <ul v-if="lineErrors.length > 0" class="line-errors">
-                            <li v-for="lineError in lineErrors" :key="lineError.key">{{ lineError.text }}</li>
-                        </ul>
+                        <SelectInput v-model="type" name="type" label="radio.add.type" :options="typeOptions" />
+                        <GeneralInput v-model="reference" name="reference" label="radio.add.ref" />
+                        <p class="help">{{ t('radio.add.refHint') }}</p>
                     </div>
                     <template #foot>
-                        <span class="lcd-tag" :class="{ bad: lines.length > MAX_LINES }">
-                            {{ t('app.add.lineTotal', { n: lines.length, max: MAX_LINES }) }}
-                        </span>
                         <button
                             type="submit"
                             class="btn btn-primary"
                             :class="{ loading: isSending }"
-                            :disabled="isSending || lines.length === 0 || lines.length > MAX_LINES"
+                            :disabled="isSending || type === null || reference.trim() === ''"
                         >
-                            {{ t('app.add.send') }}
-                        </button>
-                    </template>
-                </AppSheet>
-            </form>
-
-            <form class="panel" @submit.prevent="sendFiles">
-                <AppSheet :title="t('app.add.files')" icon="disc" :note="t('app.add.filesNote')">
-                    <div class="body">
-                        <label
-                            class="tray"
-                            :class="{ over: isOver }"
-                            @dragover.prevent="isOver = true"
-                            @dragleave="isOver = false"
-                            @drop.prevent="dropFiles"
-                        >
-                            <input ref="fileInput" class="file" type="file" multiple :accept="ACCEPTED" @change="pickFiles" />
-                            <span class="window" aria-hidden="true">
-                                <span class="disc">
-                                    <span class="ov-record"></span>
-                                    <span class="shutter"></span>
-                                    <span class="paper"></span>
-                                </span>
-                            </span>
-                            <span class="mouth" aria-hidden="true"></span>
-                            <span class="drop">{{ t('app.add.drop') }}</span>
-                            <span class="drop-hint">{{ t('app.add.filesHint') }}</span>
-                        </label>
-                        <ul v-if="files.length > 0" class="spines">
-                            <li
-                                v-for="(file, index) in files"
-                                :key="file.name + index"
-                                class="spine"
-                                :class="'ov-shell-' + (index % 8)"
-                            >
-                                <span class="label"><span class="title">{{ file.name }}</span></span>
-                                <button
-                                    type="button"
-                                    class="btn btn-danger btn-icon"
-                                    :title="t('app.add.removeFile')"
-                                    :aria-label="t('app.add.removeFile')"
-                                    @click="removeFile(index)"
-                                >
-                                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                                </button>
-                            </li>
-                        </ul>
-                    </div>
-                    <template #foot>
-                        <span class="lcd-tag">{{ t('app.add.fileTotal', files.length) }}</span>
-                        <button
-                            type="submit"
-                            class="btn btn-primary"
-                            :class="{ loading: isUploading }"
-                            :disabled="isUploading || files.length === 0"
-                        >
-                            {{ t('app.add.upload') }}
+                            {{ t('radio.add.send') }}
                         </button>
                     </template>
                 </AppSheet>
             </form>
         </div>
 
-        <p v-if="sendError !== null && lineErrors.length === 0" class="notice">
+        <p v-if="sendError !== null" class="notice">
             <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-            <span>{{ getApiErrorText(sendError) }}</span>
+            <span>{{ errorText(sendError) }}</span>
         </p>
-
-        <AppSheet v-if="additions.rows.length > 0" class="results" :title="t('app.add.results')" icon="list">
-            <div class="body">
-                <ul class="spines" aria-live="polite">
-                    <li
-                        v-for="(row, index) in additions.rows"
-                        :key="row.key"
-                        class="spine"
-                        :class="row.error !== null ? 'ov-shell-failed' : 'ov-shell-' + (index % 8)"
-                    >
-                        <span class="label">
-                            <span class="title">{{ row.source }}</span>
-                            <span v-if="row.error !== null" class="sub bad">
-                                {{ getErrorText(row.error) }}<template v-if="row.message !== null">: {{ row.message }}</template>
-                            </span>
-                            <span v-else-if="getSummaryRest(row) !== ''" class="sub">{{ getSummaryRest(row) }}</span>
-                        </span>
-                        <span v-if="row.error !== null" class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                        <span v-else-if="!row.isFile && row.listed_at === null" class="lcd-tag dim">
-                            <span class="ov-record spin" aria-hidden="true"></span>
-                            {{ t('app.add.waiting') }}
-                        </span>
-                        <span v-else class="lcd-tag" :class="{ dim: row.created_ids.length === 0 }">
-                            {{ getSummaryParts(row)[0] }}
-                        </span>
-                    </li>
-                </ul>
-            </div>
-        </AppSheet>
+        <p v-else-if="answer !== null" class="notice" aria-live="polite">
+            <span class="lcd-tag">{{ t('app.form.done') }}</span>
+            <span>{{ answer }}</span>
+        </p>
     </section>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
+import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import AppSheet from '../components/AppSheet.vue';
-import { INVALID_DATA_STATUS } from '../api/client.js';
-import { getSourceTypes } from '../api/sources.js';
-import { useAdditionsStore } from '../stores/additions.js';
-import { getApiErrorText, translateErrorCode } from '../errorTexts.js';
+import { addDownload, getDownloadTypes } from '../api/downloads.js';
 
-//What the API takes at once from the links box
-const MAX_LINES = 100;
-//What the file picker offers: the audio the importer reads and ZIPs with it
-const ACCEPTED = '.zip,.mp3,.flac,.m4a,.ogg,.opus,.webm,.wav,.aac';
-
-const { t, te } = useI18n();
-const additions = useAdditionsStore();
-
-const types = ref([]);
-const text = ref('');
-const files = ref([]);
-const fileInput = ref(null);
-const isOver = ref(false);
-const isSending = ref(false);
-const isUploading = ref(false);
+//Adds one download: the type of the source and a link or id of it. The backend answers 202 {queued: true}; its errors
+//(422 and 409 among them) are shown with the text it sends
+const { t } = useI18n();
+const types = ref(null);
+const type = ref(null);
+const reference = ref('');
 const loadError = ref(null);
 const sendError = ref(null);
+const answer = ref(null);
+const isSending = ref(false);
 
-//The services the links take, named in the note of the links sheet: "YouTube"
-const servicesNote = computed(function () {
-    const names = [];
-    for (const type of types.value) {
-        names.push(getTypeLabel(type));
+const typeOptions = computed(function () {
+    const options = [];
+    for (const item of types.value ?? []) {
+        options.push({ value: item.type, label: item.type + ' (' + item.module + ')' });
     }
-    if (names.length === 0) {
-        return null;
-    }
-    return t('app.add.services', { services: names.join(', ') });
-});
-
-//The lines with something on them, trimmed
-const lines = computed(function () {
-    const found = [];
-    for (const line of text.value.split('\n')) {
-        const trimmed = line.trim();
-        if (trimmed !== '') {
-            found.push(trimmed);
-        }
-    }
-    return found;
-});
-
-//A 422 of the links names the line: references.<index> of the lines sent, which are the ones in the box still
-const lineErrors = computed(function () {
-    if (sendError.value === null || sendError.value.statusCode !== INVALID_DATA_STATUS) {
-        return [];
-    }
-    const found = [];
-    for (const [field, code] of Object.entries(sendError.value.errors)) {
-        const index = Number(field.split('.')[1]);
-        const text = Number.isInteger(index)
-            ? t('app.add.lineError', { line: index + 1, reference: lines.value[index] ?? '', error: getErrorText(code) })
-            : getErrorText(code);
-        found.push({ key: field, text: text });
-    }
-    return found;
+    return options;
 });
 
 onMounted(async function () {
     try {
-        types.value = await getSourceTypes();
+        types.value = await getDownloadTypes();
+        if (types.value.length > 0) {
+            type.value = types.value[0].type;
+        }
     } catch (error) {
         loadError.value = error;
     }
 });
 
-async function sendLinks() {
-    isSending.value = true;
+//The status and the detail as the backend wrote them; a detail that is not text (a 422 of the validation) goes as JSON
+function errorText(error) {
+    const detail = typeof error.detail === 'string' ? error.detail : JSON.stringify(error.detail);
+    return error.statusCode + ': ' + detail;
+}
+
+//A reference written as JSON is sent as the ref object; anything else is a link or id, sent as text for the type to parse
+function buildBody() {
+    const text = reference.value.trim();
+    if (text.startsWith('{')) {
+        try {
+            return { type: type.value, ref: JSON.parse(text) };
+        } catch {
+            //Not JSON after all: it goes as text and the backend says what it thinks
+        }
+    }
+    return { type: type.value, text: text };
+}
+
+async function send() {
     sendError.value = null;
+    answer.value = null;
+    isSending.value = true;
+    const body = buildBody();
     try {
-        await additions.addLinks(lines.value);
-        text.value = '';
+        await addDownload(body);
+        answer.value = t('radio.add.queued', { text: reference.value.trim() });
+        reference.value = '';
     } catch (error) {
         sendError.value = error;
     } finally {
         isSending.value = false;
     }
-}
-
-async function sendFiles() {
-    isUploading.value = true;
-    sendError.value = null;
-    try {
-        await additions.addFiles(files.value);
-        files.value = [];
-    } catch (error) {
-        sendError.value = error;
-    } finally {
-        isUploading.value = false;
-    }
-}
-
-function pickFiles(event) {
-    addFiles(event.target.files);
-    //The same file can be picked again after removing it
-    fileInput.value.value = '';
-}
-
-function dropFiles(event) {
-    isOver.value = false;
-    addFiles(event.dataTransfer.files);
-}
-
-function addFiles(list) {
-    for (const file of list) {
-        files.value.push(file);
-    }
-}
-
-function removeFile(index) {
-    files.value.splice(index, 1);
-}
-
-function getTypeLabel(type) {
-    const key = 'app.sourceTypes.' + type + '.label';
-    return te(key) ? t(key) : type;
-}
-
-//The codes of this page first, then the ones a playlist source shows too: invalid, channel, mix
-function getErrorText(code) {
-    const key = 'app.add.errors.' + code;
-    if (te(key)) {
-        return t(key);
-    }
-    return translateErrorCode(code, 'app.validation');
-}
-
-//Only what there is: "3 nuevas", "1 ya estaba"; nothing when there is none
-function getSummaryParts(row) {
-    const parts = [];
-    if (row.created_ids.length > 0) {
-        parts.push(t('app.add.created', row.created_ids.length));
-    }
-    if (row.known_ids.length > 0) {
-        parts.push(t('app.add.known', row.known_ids.length));
-    }
-    if (row.skipped > 0) {
-        parts.push(t('app.add.skipped', row.skipped));
-    }
-    if (parts.length === 0) {
-        parts.push(t('app.add.nothing'));
-    }
-    return parts;
-}
-
-//The parts of the summary after the first one, joined: "1 ya estaba · 1 descartada"
-function getSummaryRest(row) {
-    const parts = getSummaryParts(row);
-    const rest = parts.slice(1);
-    return rest.join(' · ');
 }
 </script>

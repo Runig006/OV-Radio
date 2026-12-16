@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, SmallInteger, String
+from sqlalchemy import JSON, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ov_radio.models.base import Entity
@@ -15,10 +15,8 @@ class Playlist(Entity):
     name: Mapped[str] = mapped_column(String(255))
     public: Mapped[bool] = mapped_column(default=False)
 
-    # Sync, sources typed by their module; sync_interval_hours counts from synced_at, None syncs only when asked
+    # Sources, each {id, type, ref, options, sync_deletes, sync_interval_hours, synced_at, attempted_at, last_error}; the type picks the downloader
     sources: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
-    synced_at: Mapped[datetime | None] = mapped_column(DateTime)
-    sync_interval_hours: Mapped[int | None] = mapped_column(SmallInteger)
 
     # Expiry, UTC; None keeps it forever
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)

@@ -1,5 +1,4 @@
 import { createI18n } from 'vue-i18n'
-import { callApi } from './api/client.js';
 
 export const defaultLocale = import.meta.env.VITE_I18N_DEFAULT_LOCALE ?? 'es';
 //The locales the front ships; VITE_I18N_LOCALES can add to them but never leaves one out
@@ -35,27 +34,6 @@ export const i18n = createI18n({
   fallbackWarn: false,
 });
 
-//How long the first screen waits for the system language before it is drawn anyway
-const SYSTEM_LANGUAGE_TIMEOUT_MS = 3000;
-
-//The language of the system from GET /api/system; without an answer the browser and URL choice above stays
-export async function loadSystemLanguage() {
-  let timer = null;
-  const timeout = new Promise(function (resolve) {
-    timer = setTimeout(resolve, SYSTEM_LANGUAGE_TIMEOUT_MS, null);
-  });
-  try {
-    const system = await Promise.race([callApi('GET', '/api/system'), timeout]);
-    if (system !== null) {
-      applyLanguage(system.language);
-    }
-  } catch {
-    //No answer: keep the locale chosen above
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 //Switches the texts and the lang of <html>; a locale the front does not ship is ignored
 export function applyLanguage(locale) {
   if (availablesLocales.includes(locale) == false) {
@@ -66,7 +44,10 @@ export function applyLanguage(locale) {
 }
 
 export function loadLocaleMessages() {
-  const locales = import.meta.glob('@/locales/*/*.json', { eager: true });
+  //The vendored DMSc texts first, the app's own over them
+  const deFlocales = import.meta.glob('~doubledot/dmsc/locales/*/*.json', { eager: true });
+  const cuFlocales = import.meta.glob('@/locales/*/*.json', { eager: true });
+  const locales = { ...deFlocales, ...cuFlocales };
   const messages = {};
   Object.keys(locales).forEach(key => {
     const matched = key.match(/\/([a-z]+)\/([a-z]+).json/i);

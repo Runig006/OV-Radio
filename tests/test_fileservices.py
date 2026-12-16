@@ -11,12 +11,12 @@ from sqlalchemy.orm import attributes
 
 from ov_radio.casts.catalog_path import CatalogPath, validate_ref
 from ov_radio.config import Settings
-from ov_radio.fileservices.factory import make_file_service, make_storage_backend
-from ov_radio.fileservices.file_service import FileService
-from ov_radio.fileservices.layout import CatalogLayout
-from ov_radio.fileservices.local_backend import LocalBackend
-from ov_radio.fileservices.s3_backend import S3Backend
-from ov_radio.fileservices.staging_files_backend import StagingFilesBackend
+from ov_radio.services.files.backend_builder import make_file_service, make_storage_backend
+from ov_radio.services.files.file_service import FileService
+from ov_radio.services.files.path_builder import PathBuilder
+from ov_radio.services.files.backends.local_backend import LocalBackend
+from ov_radio.services.files.backends.s3_backend import S3Backend
+from ov_radio.services.files.backends.staging_files_backend import StagingFilesBackend
 from ov_radio.models.album import Album
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
@@ -250,7 +250,7 @@ class TestLayout(unittest.TestCase):
             "H\u00e9roes del Silencio (12)/Senderos de traici\u00f3n (34)"
             "/music/files/03 - Entre dos tierras (56).opus"
         )
-        self.assertEqual(CatalogLayout.song_file(song), expected)
+        self.assertEqual(PathBuilder.song_file(song), expected)
 
     def test_song_file_disc_2(self) -> None:
         song, album_song = self.make_album_song(2)
@@ -258,7 +258,7 @@ class TestLayout(unittest.TestCase):
             "H\u00e9roes del Silencio (12)/Senderos de traici\u00f3n (34)"
             "/music/files/2-03 - Entre dos tierras (56).opus"
         )
-        self.assertEqual(CatalogLayout.song_file(song), expected)
+        self.assertEqual(PathBuilder.song_file(song), expected)
 
     def test_song_file_artist_only(self) -> None:
         artist = self.make_artist()
@@ -275,7 +275,7 @@ class TestLayout(unittest.TestCase):
         attributes.set_committed_value(song, "artist_songs", [artist_song])
 
         expected = "H\u00e9roes del Silencio (12)/music/files/Maldito duende (78).opus"
-        self.assertEqual(CatalogLayout.song_file(song), expected)
+        self.assertEqual(PathBuilder.song_file(song), expected)
 
     def test_song_file_no_primary(self) -> None:
         song = Song()
@@ -284,16 +284,16 @@ class TestLayout(unittest.TestCase):
         attributes.set_committed_value(song, "album_songs", [])
         attributes.set_committed_value(song, "artist_songs", [])
         with self.assertRaises(ValueError):
-            CatalogLayout.song_file(song)
+            PathBuilder.song_file(song)
 
     def test_folder_name(self) -> None:
-        self.assertEqual(CatalogLayout.folder_name("AC/DC", 7), "ACDC (7)")
-        self.assertEqual(CatalogLayout.folder_name("", 1), "_ (1)")
-        self.assertEqual(CatalogLayout.folder_name("Test   Name", 2), "Test Name (2)")
-        self.assertEqual(CatalogLayout.folder_name("Test...", 3), "Test (3)")
+        self.assertEqual(PathBuilder.folder_name("AC/DC", 7), "ACDC (7)")
+        self.assertEqual(PathBuilder.folder_name("", 1), "_ (1)")
+        self.assertEqual(PathBuilder.folder_name("Test   Name", 2), "Test Name (2)")
+        self.assertEqual(PathBuilder.folder_name("Test...", 3), "Test (3)")
 
     def test_image_file(self) -> None:
-        result = CatalogLayout.image_file("Artist (1)/images", "abc123")
+        result = PathBuilder.image_file("Artist (1)/images", "abc123")
         self.assertEqual(result, "Artist (1)/images/abc123.webp")
 
 
@@ -412,12 +412,31 @@ class TestStaging(unittest.IsolatedAsyncioTestCase):
                 local = make_work_file(root, f"file{index}.tmp", b"abc")
                 await staging.put(local, key)
 
-            removed = await staging.cleanup(timedelta(hours=24), now)
+            removed = await staging.cleanup(timedelta(hours=24), set(), now)
 
             self.assertEqual(removed, 1)
             self.assertFalse(await staging.exists(old_key))
             self.assertTrue(await staging.exists(fresh_key))
             self.assertTrue(await staging.exists(other_key))
+
+    async def test_cleanup_keeps_the_refs_it_is_told_to_keep(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            root = Path(temp_name)
+            staging = make_staging(root, 1000)
+            now = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+
+            # Two old files, one of them waits for a song
+            kept_key = f"{make_old_uuid7(now - timedelta(hours=72))}.opus"
+            dropped_key = f"{make_old_uuid7(now - timedelta(hours=48))}.opus"
+            for index, key in enumerate([kept_key, dropped_key]):
+                local = make_work_file(root, f"file{index}.tmp", b"abc")
+                await staging.put(local, key)
+
+            removed = await staging.cleanup(timedelta(hours=24), {f"temp://{kept_key}"}, now)
+
+            self.assertEqual(removed, 1)
+            self.assertTrue(await staging.exists(kept_key))
+            self.assertFalse(await staging.exists(dropped_key))
 
 
 class TestFileService(unittest.IsolatedAsyncioTestCase):

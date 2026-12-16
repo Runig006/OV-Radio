@@ -27,15 +27,6 @@
                             :custom-validation-texts="{ fieldLabel: 'app.playlists.public' }"
                         />
                     </FieldRow>
-                    <FieldRow label="app.playlists.syncInterval" name="sync_interval_hours" wide>
-                        <SelectInput
-                            v-model="syncInterval"
-                            name="sync_interval_hours"
-                            :aria-label="t('app.playlists.syncInterval')"
-                            :custom-validation-texts="{ fieldLabel: 'app.playlists.syncInterval' }"
-                            :options="intervalOptions"
-                        />
-                    </FieldRow>
                 </AppSheet>
 
                 <AppSheet
@@ -53,12 +44,12 @@
                         >
                             <span class="lcd-tag">{{ index + 1 }}</span>
                             <GeneralInput
-                                v-model="source.reference"
-                                :name="'sources.' + index + '.reference'"
+                                v-model="source.ref"
+                                :name="'sources.' + index + '.ref'"
                                 rules="required"
-                                :placeholder="t('app.playlists.placeholder')"
-                                :aria-label="t('app.playlists.reference') + ' ' + (index + 1)"
-                                :custom-validation-texts="{ fieldLabel: 'app.playlists.reference' }"
+                                :placeholder="t('crud.playlistEdit.refPlaceholder')"
+                                :aria-label="t('crud.playlistEdit.ref') + ' ' + (index + 1)"
+                                :custom-validation-texts="{ fieldLabel: 'crud.playlistEdit.ref' }"
                             />
                             <button
                                 type="button"
@@ -70,17 +61,46 @@
                                 <i class="fa-solid fa-trash" aria-hidden="true"></i>
                             </button>
                             <div class="options">
-                                <span v-if="source.type" class="lcd-tag dim">{{ getTypeLabel(source.type) }}</span>
+                                <SelectInput
+                                    v-model="source.type"
+                                    :name="'sources.' + index + '.type'"
+                                    label="crud.playlistEdit.type"
+                                    :options="typeOptionsFor(source)"
+                                />
+                                <SelectInput
+                                    v-model="source.interval"
+                                    :name="'sources.' + index + '.sync_interval_hours'"
+                                    label="app.playlists.syncInterval"
+                                    :options="intervalOptionsFor(source)"
+                                />
                                 <div class="sync">
                                     <span class="sync-name">{{ t('app.playlists.syncRemovals') }}</span>
                                     <p class="sync-hint">{{ t('app.playlists.syncRemovalsHint') }}</p>
                                 </div>
                                 <CheckBoxInput
-                                    v-model="source.sync_removals"
-                                    :name="'sources.' + index + '.sync_removals'"
+                                    v-model="source.sync_deletes"
+                                    :name="'sources.' + index + '.sync_deletes'"
                                     switch
                                     :aria-label="t('app.playlists.syncRemovals')"
                                 />
+                            </div>
+                            <div v-if="source.id !== null" class="options">
+                                <span class="lcd-tag dim">
+                                    {{ t('crud.playlistEdit.syncedAt', { date: dateText(source.synced_at) }) }}
+                                </span>
+                                <span class="lcd-tag dim">
+                                    {{ t('crud.playlistEdit.attemptedAt', { date: dateText(source.attempted_at) }) }}
+                                </span>
+                                <span v-if="source.last_error" class="lcd-tag bad">{{ source.last_error }}</span>
+                                <button
+                                    v-if="id !== null"
+                                    type="button"
+                                    class="btn btn-secondary"
+                                    :disabled="syncingSourceId === source.id"
+                                    @click="syncSource(source)"
+                                >
+                                    <i class="fa-solid fa-rotate"></i> {{ t('app.playlists.sync') }}
+                                </button>
                             </div>
                         </li>
                     </ul>
@@ -98,6 +118,10 @@
                 </AppSheet>
             </div>
 
+            <p v-if="syncMessage !== null" class="notice">
+                <span class="lcd-tag">{{ t('app.form.done') }}</span>
+                <span>{{ syncMessage }}</span>
+            </p>
             <p v-if="errorMessage !== null" class="notice">
                 <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
                 <span>{{ errorMessage }}</span>
@@ -111,35 +135,6 @@
                 @cancel="router.push(backRoute)"
             />
         </Form>
-
-        <AppDialog v-model="isRemovalOpen" :title="t('app.playlists.removedTitle')">
-            <p class="hint">{{ t('app.playlists.removedHint') }}</p>
-            <fieldset v-for="source in removedSources" :key="source.id" class="removed">
-                <legend>{{ getSourceLine(source) }}</legend>
-                <label class="choice">
-                    <input v-model="removedChoices[source.id]" type="radio" :name="'removed-' + source.id" value="keep">
-                    {{ t('app.playlists.keepSongs') }}
-                </label>
-                <label class="choice">
-                    <input v-model="removedChoices[source.id]" type="radio" :name="'removed-' + source.id" value="remove">
-                    {{ t('app.playlists.removeSongs') }}
-                </label>
-            </fieldset>
-            <template #actions>
-                <button type="button" class="btn btn-secondary" @click="isRemovalOpen = false">
-                    {{ t('app.playlists.cancel') }}
-                </button>
-                <button
-                    type="button"
-                    class="btn btn-primary"
-                    :class="{ loading: isSubmitting }"
-                    :disabled="isSubmitting"
-                    @click="confirmRemoval"
-                >
-                    {{ t('app.playlists.save') }}
-                </button>
-            </template>
-        </AppDialog>
     </section>
 </template>
 
@@ -148,65 +143,49 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
-import AppDialog from '../components/AppDialog.vue';
 import AppSheet from '../components/AppSheet.vue';
 import SaveBar from '../components/SaveBar.vue';
-import CheckBoxInput from '../components/form/CheckBoxInput.vue';
+import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.vue';
 import FieldRow from '../components/form/FieldRow.vue';
-import GeneralInput from '../components/form/GeneralInput.vue';
-import SelectInput from '../components/form/SelectInput.vue';
-import { INVALID_DATA_STATUS } from '../api/client.js';
-import { usePlaylistsStore } from '../stores/playlists.js';
-import { getApiErrorText, translateErrors } from '../errorTexts.js';
+import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
+import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
+import { getDownloadTypes } from '../api/downloads.js';
+import { syncPlaylist } from '../api/playlists.js';
+import { useAuthStore } from '../stores/auth.js';
+import { usePlaylistsStore } from '../stores/library.js';
+import { getApiErrorText } from '../errorTexts.js';
 
 //Hours between automatic syncs; 0 stands for null, only by hand, because the select cannot hold null
 const MANUAL_SYNC = 0;
 const WEEK_HOURS = 168;
 const SYNC_INTERVALS = [MANUAL_SYNC, 1, 6, 12, 24, WEEK_HOURS];
-//Keeps the songs of a removed source: the default of the dialog
-const KEEP = 'keep';
-const REMOVED_SOURCES_FIELD = 'removed_sources.';
 
 const props = defineProps({
     //null creates a playlist
     id: { type: Number, default: null }
 });
 
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 const router = useRouter();
+const auth = useAuthStore();
 const playlists = usePlaylistsStore();
 const form = ref(null);
 const name = ref('');
 const isPublic = ref(false);
-const syncInterval = ref(MANUAL_SYNC);
-//{key, id, reference, sync_removals}, and the type of a saved one: key keeps each row its inputs when one above is removed; id null for a new source
+//{key, id, type, ref (as JSON text), sync_deletes, interval, options, synced_at, attempted_at, last_error}: key keeps each
+//row its inputs when one above is removed; id null for a new source
 const sources = ref([]);
-//The sources the playlist was saved with: {id, type, reference}, to know which ones the editor took out
-const originalSources = ref([]);
+//The types of source the enabled downloaders handle, from QUERY /downloads/types
+const types = ref([]);
 const isReady = ref(false);
 const isSubmitting = ref(false);
 const loadError = ref(null);
 const errorMessage = ref(null);
-//The dialog asking what happens to the songs of the sources taken out, and the answer of each: keep or remove
-const isRemovalOpen = ref(false);
-const removedSources = ref([]);
-const removedChoices = ref({});
+const syncMessage = ref(null);
+const syncingSourceId = ref(null);
 //The form as JSON when the playlist was loaded: the save bar lights up when the form differs from it
 const loadedData = ref('');
 let nextKey = 0;
-
-//One the API has that the list does not, set some other way, still shows
-const intervalOptions = computed(function () {
-    const hours = [...SYNC_INTERVALS];
-    if (!hours.includes(syncInterval.value)) {
-        hours.push(syncInterval.value);
-    }
-    const options = [];
-    for (const value of hours) {
-        options.push({ value, label: getIntervalLabel(value) });
-    }
-    return options;
-});
 
 const backRoute = computed(function () {
     if (props.id === null) {
@@ -245,56 +224,100 @@ watch(function () {
 async function load() {
     isReady.value = false;
     loadError.value = null;
+    syncMessage.value = null;
     name.value = '';
     isPublic.value = false;
-    syncInterval.value = MANUAL_SYNC;
     sources.value = [];
-    originalSources.value = [];
-    if (props.id === null) {
-        addSource();
-        isReady.value = true;
-        return;
-    }
     try {
-        await playlists.loadPlaylist(props.id);
+        types.value = await getDownloadTypes();
+        if (props.id === null) {
+            loadedData.value = '';
+            isReady.value = true;
+            return;
+        }
+        await playlists.fetch([props.id]);
     } catch (error) {
         loadError.value = error;
-        throw error;
+        return;
     }
-    const playlist = playlists.playlistsById[props.id];
+    fill(playlists.byId[props.id]);
+    isReady.value = true;
+}
+
+//The form from the playlist as the store has it
+function fill(playlist) {
     name.value = playlist.name;
     isPublic.value = playlist.public;
-    syncInterval.value = playlist.sync_interval_hours ?? MANUAL_SYNC;
+    sources.value = [];
     for (const source of playlist.sources) {
         sources.value.push({
             key: nextKey++,
             id: source.id,
             type: source.type,
-            reference: source.reference,
-            sync_removals: source.sync_removals
+            ref: JSON.stringify(source.ref),
+            sync_deletes: source.sync_deletes,
+            interval: source.sync_interval_hours ?? MANUAL_SYNC,
+            options: source.options,
+            synced_at: source.synced_at,
+            attempted_at: source.attempted_at,
+            last_error: source.last_error
         });
-        originalSources.value.push({ id: source.id, type: source.type, reference: source.reference });
     }
     loadedData.value = JSON.stringify(getFormData());
-    isReady.value = true;
 }
 
-//A new source has no type: the API finds its service from the reference
+//A new source starts with the first type there is
 function addSource() {
-    sources.value.push({ key: nextKey++, id: null, reference: '', sync_removals: true });
+    sources.value.push({
+        key: nextKey++,
+        id: null,
+        type: types.value.length > 0 ? types.value[0].type : null,
+        ref: '',
+        sync_deletes: false,
+        interval: MANUAL_SYNC,
+        options: {},
+        synced_at: null,
+        attempted_at: null,
+        last_error: null
+    });
 }
 
 function removeSource(index) {
     sources.value.splice(index, 1);
 }
 
+//The types of the downloaders; the type of a saved source stays on the list even when its module is off
+function typeOptionsFor(source) {
+    const options = [];
+    let hasOwn = false;
+    for (const item of types.value) {
+        options.push({ value: item.type, label: getTypeLabel(item.type) });
+        if (item.type === source.type) {
+            hasOwn = true;
+        }
+    }
+    if (!hasOwn && source.type !== null) {
+        options.push({ value: source.type, label: getTypeLabel(source.type) });
+    }
+    return options;
+}
+
+//The intervals of the list, and the one of the source when it is some other
+function intervalOptionsFor(source) {
+    const hours = [...SYNC_INTERVALS];
+    if (!hours.includes(source.interval)) {
+        hours.push(source.interval);
+    }
+    const options = [];
+    for (const value of hours) {
+        options.push({ value, label: getIntervalLabel(value) });
+    }
+    return options;
+}
+
 function getTypeLabel(type) {
     const key = 'app.sourceTypes.' + type + '.label';
     return te(key) ? t(key) : type;
-}
-
-function getSourceLine(source) {
-    return getTypeLabel(source.type) + ': ' + source.reference;
 }
 
 function getIntervalLabel(hours) {
@@ -307,89 +330,91 @@ function getIntervalLabel(hours) {
     return t('app.playlists.syncIntervals.hours', hours);
 }
 
-//What the form holds now: the playlist and its sources, without the ones taken out
+//The API sends UTC without a zone mark: without it the browser would read it as local time
+function dateText(value) {
+    if (value === null || value === undefined) {
+        return t('crud.playlistEdit.never');
+    }
+    const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
+    return new Date(zoned).toLocaleString(locale.value);
+}
+
+//What the form holds now, to compare it with what was loaded
 function getFormData() {
     const data = {
         name: name.value,
         public: isPublic.value,
-        sync_interval_hours: syncInterval.value === MANUAL_SYNC ? null : syncInterval.value,
         sources: []
     };
     for (const source of sources.value) {
         data.sources.push({
             id: source.id,
-            reference: source.reference,
-            sync_removals: source.sync_removals
+            type: source.type,
+            ref: source.ref,
+            sync_deletes: source.sync_deletes,
+            interval: source.interval
         });
     }
     return data;
 }
 
-//The sources the playlist had and the editor no longer shows
-function getRemovedSources() {
-    const kept = new Set();
+//The sources in the shape of POST /playlists/save; a ref that is not JSON stops the save with its text
+function buildSources() {
+    const built = [];
     for (const source of sources.value) {
-        kept.add(source.id);
-    }
-    const removed = [];
-    for (const source of originalSources.value) {
-        if (!kept.has(source.id)) {
-            removed.push(source);
+        let ref = null;
+        try {
+            ref = JSON.parse(source.ref);
+        } catch {
+            throw new Error(t('crud.playlistEdit.badRef', { ref: source.ref }));
         }
+        const item = {
+            type: source.type,
+            ref: ref,
+            options: source.options,
+            sync_deletes: source.sync_deletes,
+            sync_interval_hours: source.interval === MANUAL_SYNC ? null : source.interval
+        };
+        if (source.id !== null) {
+            item.id = source.id;
+        }
+        built.push(item);
     }
-    return removed;
+    return built;
 }
 
-//Only called once the rules pass; the API checks the URLs and answers by field
+//Only called once the rules pass
 async function submit() {
-    errorMessage.value = null;
-    const removed = getRemovedSources();
-    if (removed.length === 0) {
-        await save({});
-        return;
-    }
-    //Asked before saving: what happens to the songs of each source taken out, keeping them by default
-    removedSources.value = removed;
-    const choices = {};
-    for (const source of removed) {
-        choices[source.id] = KEEP;
-    }
-    removedChoices.value = choices;
-    isRemovalOpen.value = true;
-}
-
-async function confirmRemoval() {
-    isRemovalOpen.value = false;
-    await save(removedChoices.value);
-}
-
-//removed: source id -> 'keep' | 'remove' for the sources taken out
-async function save(removed) {
     isSubmitting.value = true;
     errorMessage.value = null;
-    const data = getFormData();
-    data.removed_sources = removed;
     try {
-        const playlist = await playlists.savePlaylist(props.id, data);
-        router.push({ name: 'playlist', params: { id: playlist.id } });
+        const item = { name: name.value, public: isPublic.value, sources: buildSources() };
+        if (props.id === null) {
+            item.user_id = auth.user.id;
+        } else {
+            item.id = props.id;
+        }
+        const saved = await playlists.save([item]);
+        router.push({ name: 'playlist', params: { id: saved[0].id } });
     } catch (error) {
-        if (error.statusCode !== INVALID_DATA_STATUS) {
-            errorMessage.value = getApiErrorText(error);
-            return;
-        }
-        const fields = Object.keys(error.errors);
-        //The removed sources are not fields of the form: their error is shown above the buttons
-        if (fields.some(isRemovedField)) {
-            errorMessage.value = t('app.playlists.removedInvalid');
-        }
-        form.value.setErrors(translateErrors(error.errors, 'app.validation'));
+        errorMessage.value = error.statusCode === undefined ? error.message : getApiErrorText(error);
     } finally {
         isSubmitting.value = false;
     }
 }
 
-function isRemovedField(field) {
-    return field.startsWith(REMOVED_SOURCES_FIELD);
+//Queues the sync of one source of the saved playlist
+async function syncSource(source) {
+    syncingSourceId.value = source.id;
+    syncMessage.value = null;
+    errorMessage.value = null;
+    try {
+        const answer = await syncPlaylist(props.id, source.id);
+        syncMessage.value = t('crud.playlist.queued', { count: answer.queued }, answer.queued);
+    } catch (error) {
+        errorMessage.value = getApiErrorText(error);
+    } finally {
+        syncingSourceId.value = null;
+    }
 }
-
 </script>

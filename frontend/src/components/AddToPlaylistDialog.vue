@@ -65,15 +65,10 @@
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
-import { listEntities } from '../api/library.js';
-import { addPlaylistSongs } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
-import { usePlaylistsStore } from '../stores/playlists.js';
+import { usePlaylistsStore } from '../stores/library.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { getApiErrorText } from '../errorTexts.js';
-
-//All of them in one request: a user has a handful
-const PLAYLISTS_LIMIT = 500;
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -97,7 +92,7 @@ const playlists = usePlaylistsStore();
 const selection = useSongSelectionStore();
 const isLoading = ref(false);
 const loadError = ref(null);
-//The playlists the user owns, in the order the API gives them
+//The playlists the user owns, in the order of the store
 const ownPlaylists = ref([]);
 const pickedId = ref(null);
 const pickedName = ref('');
@@ -136,8 +131,8 @@ async function load() {
     isLoading.value = true;
     loadError.value = null;
     try {
-        const answer = await listEntities('playlists', { offset: 0, limit: PLAYLISTS_LIMIT });
-        ownPlaylists.value = ownOf(answer.data);
+        await playlists.load(true, false);
+        ownPlaylists.value = ownOf(playlists.rows);
     } catch (error) {
         loadError.value = error;
     } finally {
@@ -161,19 +156,30 @@ function pick(playlist) {
     pickedName.value = playlist.name;
 }
 
-//The songs go to the picked playlist; the selection clears and the playlist in the store gets its new count
+//The songs go to the end of the picked playlist, the ones it has already are skipped; the selection clears
 async function send() {
     const playlistId = pickedId.value;
     const playlistName = pickedName.value;
     isSending.value = true;
     sendError.value = null;
     try {
-        const answer = await addPlaylistSongs(playlistId, props.songIds);
+        const playlist = playlists.byId[playlistId];
+        const entries = [];
+        for (const entry of playlist.entries) {
+            entries.push({ song_id: entry.song_id, source_id: entry.source_id });
+        }
+        let added = 0;
+        for (const songId of props.songIds) {
+            if (!playlist.song_ids.includes(songId)) {
+                entries.push({ song_id: songId, source_id: null });
+                added += 1;
+            }
+        }
+        await playlists.save([{ id: playlistId, songs: entries }]);
         selection.clear();
-        await playlists.loadPlaylist(playlistId);
         result.value = {
-            added: answer.added,
-            skipped: answer.skipped,
+            added: added,
+            skipped: props.songIds.length - added,
             name: playlistName
         };
     } catch (error) {

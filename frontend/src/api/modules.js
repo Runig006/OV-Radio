@@ -1,11 +1,13 @@
 import { callApi } from './client.js';
 
-//Every module with its state: [{name, kind, state, error, enabled}]; enabled is the saved switch, which a restart applies
+//Every module the backend found: [{name, version, state, error, enabled, capabilities: [{kind, name}], settings: [definition],
+//translations: {lang: {key: text}}, problems_24h: {warnings, errors}}]; a definition is {key, type, default, secret, minimum, maximum, choices}
+//with its full key (modules.<name>.<key>); state is loaded, error or unsupported
 export function getModules() {
-    return callApi('GET', '/api/modules');
+    return callApi('QUERY', '/api/modules/list', {});
 }
 
-//Saves the switch of a module; answers the module. It is not started or stopped now
-export function updateModule(name, enabled) {
-    return callApi('PUT', '/api/modules/' + encodeURIComponent(name), { enabled: enabled });
+//The settings of the system itself: {settings: [definition], translations: {lang: {key: text}}}
+export function getCoreSettings() {
+    return callApi('QUERY', '/api/modules/core', {});
 }

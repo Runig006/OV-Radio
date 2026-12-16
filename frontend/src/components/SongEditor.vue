@@ -48,6 +48,7 @@
             <FieldRow label="app.songEditor.fields.track" name="track">
                 <NumberInput
                     v-model="track"
+                    stepper
                     name="track"
                     :min="1"
                     :max="999"
@@ -58,21 +59,12 @@
             <FieldRow label="app.songEditor.fields.disc" name="disc">
                 <NumberInput
                     v-model="disc"
+                    stepper
                     name="disc"
                     :min="1"
                     :max="99"
                     :aria-label="t('app.songEditor.fields.disc')"
                     :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.disc' }"
-                />
-            </FieldRow>
-            <FieldRow label="app.songEditor.fields.year" name="year">
-                <NumberInput
-                    v-model="year"
-                    name="year"
-                    :min="1000"
-                    :max="9999"
-                    :aria-label="t('app.songEditor.fields.year')"
-                    :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.year' }"
                 />
             </FieldRow>
             <FieldRow label="app.songEditor.fields.genres" name="genres" wide>
@@ -122,22 +114,17 @@ import { Form } from 'vee-validate';
 import AppDialog from './AppDialog.vue';
 import SaveBar from './SaveBar.vue';
 import FieldRow from './form/FieldRow.vue';
-import GeneralInput from './form/GeneralInput.vue';
-import NumberInput from './form/NumberInput.vue';
-import SelectInput from './form/SelectInput.vue';
-import { INVALID_DATA_STATUS } from '../api/client.js';
-import { listEntities } from '../api/library.js';
-import { updateSongs } from '../api/songs.js';
-import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/entities.js';
-import { sameArray } from '../utils.js';
-import { getApiErrorText, translateErrorCode } from '../errorTexts.js';
+import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
+import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
+import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
+import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
+import { fold, sameArray } from '../utils.js';
+import { getApiErrorText } from '../errorTexts.js';
 
 //The variants in the order the select shows them; the original is 'original' here and null for the API
 const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
-//The names of the fields in the keys of the API errors: songs.0.<field>
-const FIELDS = ['title', 'artists', 'album', 'track', 'disc', 'year', 'genres', 'variant'];
-//The section of the locale where the texts of the codes are
-const ERROR_SECTION = 'app.songEditor.errors';
+//Suggestions of a select at most
+const MAX_SUGGESTIONS = 20;
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -158,16 +145,15 @@ const artists = ref([]);
 const album = ref(null);
 const track = ref('');
 const disc = ref('');
-const year = ref('');
 const genres = ref([]);
 const variant = ref('original');
 const isSaving = ref(false);
 const errorMessage = ref(null);
 
 //The suggestions of each select: the rows of the library that match the text typed
-const searchArtists = makeSearch('artists');
-const searchAlbums = makeSearch('albums');
-const searchGenres = makeSearch('genres');
+const searchArtists = makeSearch(artistsStore);
+const searchAlbums = makeSearch(albumsStore);
+const searchGenres = makeSearch(genresStore);
 
 const variantOptions = computed(function () {
     const options = [];
@@ -180,21 +166,43 @@ const variantOptions = computed(function () {
     return options;
 });
 
+const hasArtistsChanged = computed(function () {
+    return !sameArray(idsOf(artists.value), props.song.artist_ids);
+});
+
+const hasGenresChanged = computed(function () {
+    return !sameArray(idsOf(genres.value), props.song.genre_ids);
+});
+
+//The album, its track and its disc go together: they are the entry of the song on its album
+const hasAlbumChanged = computed(function () {
+    const albumId = album.value === null ? null : album.value.id;
+    return albumId !== props.song.album_id || textToNumber(track.value) !== props.song.track || textToNumber(disc.value) !== props.song.disc;
+});
+
 //Whether the form differs from the song: the bar is lit then
 const isChanged = computed(function () {
-    return Object.keys(buildItem()).length > 1;
+    const variantValue = variant.value === 'original' ? null : variant.value;
+    return (
+        title.value !== props.song.title ||
+        hasArtistsChanged.value ||
+        hasGenresChanged.value ||
+        hasAlbumChanged.value ||
+        variantValue !== props.song.variant
+    );
 });
 
 const barText = computed(function () {
     return isChanged.value ? t('app.form.changed') : t('app.form.unchanged');
 });
 
-//The form starts again from the song each time it opens
+//The form starts again from the song each time it opens, with the library it suggests from
 watch(function () {
     return props.modelValue;
 }, function (isOpen) {
     if (isOpen) {
         fill();
+        Promise.all([artistsStore.ensureLoaded(), albumsStore.ensureLoaded(), genresStore.ensureLoaded()]).catch(function () {});
     }
 });
 
@@ -206,14 +214,27 @@ function fill() {
     album.value = albumRows.length === 0 ? null : albumRows[0];
     track.value = numberToText(song.track);
     disc.value = numberToText(song.disc);
-    year.value = numberToText(song.year);
     genres.value = formRows(genresStore.byId, song.genre_ids);
     variant.value = song.variant === null ? 'original' : song.variant;
     errorMessage.value = null;
 }
 
-//The song's id and only the fields that differ from the song as the store has it
-function buildItem() {
+//The ids of the rows of a kind; the ones typed for a new row are created first, in order
+async function resolveIds(store, rows, extra) {
+    const ids = [];
+    for (const row of rows) {
+        if (typeof row.id === 'number') {
+            ids.push(row.id);
+        } else {
+            const created = await store.save([{ name: row.name, ...extra }]);
+            ids.push(created[0].id);
+        }
+    }
+    return ids;
+}
+
+//The id's of the song and only the fields that differ from the song as the store has it
+async function buildItem() {
     const song = props.song;
     const item = {
         id: song.id
@@ -221,27 +242,18 @@ function buildItem() {
     if (title.value !== song.title) {
         item.title = title.value;
     }
-    if (!sameArray(idsOf(artists.value), song.artist_ids)) {
-        item.artists = referencesOf(artists.value);
+    let artistIds = song.artist_ids;
+    if (hasArtistsChanged.value) {
+        artistIds = await resolveIds(artistsStore, artists.value, {});
+        item.artists = artistIds.map(function (artistId, index) {
+            return { artist_id: artistId, is_primary: index === 0 };
+        });
     }
-    const albumId = album.value === null ? null : album.value.id;
-    if (albumId !== song.album_id) {
-        item.album = album.value === null ? null : referenceOf(album.value);
+    if (hasGenresChanged.value) {
+        item.genre_ids = await resolveIds(genresStore, genres.value, {});
     }
-    const trackValue = textToNumber(track.value);
-    if (trackValue !== song.track) {
-        item.track = trackValue;
-    }
-    const discValue = textToNumber(disc.value);
-    if (discValue !== song.disc) {
-        item.disc = discValue;
-    }
-    const yearValue = textToNumber(year.value);
-    if (yearValue !== song.year) {
-        item.year = yearValue;
-    }
-    if (!sameArray(idsOf(genres.value), song.genre_ids)) {
-        item.genres = referencesOf(genres.value);
+    if (hasAlbumChanged.value) {
+        item.albums = await buildAlbums(artistIds);
     }
     const variantValue = variant.value === 'original' ? null : variant.value;
     if (variantValue !== song.variant) {
@@ -250,20 +262,48 @@ function buildItem() {
     return item;
 }
 
+//The entries of the song on its albums: the others stay as they are, the edited one is the primary. A new album takes
+//the first artist of the song
+async function buildAlbums(artistIds) {
+    const song = props.song;
+    let albumId = null;
+    if (album.value !== null) {
+        if (typeof album.value.id === 'number') {
+            albumId = album.value.id;
+        } else {
+            if (artistIds.length === 0) {
+                throw new Error(t('crud.songEditor.albumNeedsArtist'));
+            }
+            const created = await albumsStore.save([{ name: album.value.name, artist_id: artistIds[0] }]);
+            albumId = created[0].id;
+        }
+    }
+    const entries = [];
+    for (const entry of song.album_songs ?? []) {
+        if (entry.album_id !== song.album_id && entry.album_id !== albumId) {
+            entries.push({ album_id: entry.album_id, disc: entry.disc, track: entry.track, is_primary: false });
+        }
+    }
+    if (albumId !== null) {
+        entries.unshift({
+            album_id: albumId,
+            disc: textToNumber(disc.value),
+            track: textToNumber(track.value),
+            is_primary: true
+        });
+    }
+    return entries;
+}
+
 //Saves what changed; the row the API answers goes to the store and the dialog closes
 async function save() {
-    const item = buildItem();
     isSaving.value = true;
     errorMessage.value = null;
     try {
-        const rows = await updateSongs([item]);
-        songs.put(rows);
+        const item = await buildItem();
+        await songs.save([item]);
     } catch (error) {
-        if (error.statusCode === INVALID_DATA_STATUS) {
-            showErrors(error);
-        } else {
-            errorMessage.value = getApiErrorText(error);
-        }
+        errorMessage.value = error.statusCode === undefined ? error.message : getApiErrorText(error);
         return;
     } finally {
         isSaving.value = false;
@@ -271,43 +311,22 @@ async function save() {
     setOpen(false);
 }
 
-//The codes of a field go under the field; the rest go under the form, and no code at all is shown as an error
-function showErrors(error) {
-    const fieldTexts = {};
-    const messages = [];
-    for (const [key, code] of Object.entries(error.errors)) {
-        const field = key.split('.')[2];
-        if (FIELDS.includes(field)) {
-            fieldTexts[field] = translateErrorCode(code, ERROR_SECTION);
-        } else {
-            messages.push(translateErrorCode(code, ERROR_SECTION));
-        }
-    }
-    form.value.setErrors(fieldTexts);
-    if (messages.length > 0) {
-        errorMessage.value = messages.join(' ');
-    } else if (Object.keys(fieldTexts).length === 0) {
-        errorMessage.value = getApiErrorText(error);
-    }
-}
-
 function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
 }
 
-//A search of one kind of the library: the rows that match, as {id, name}
-function makeSearch(kind) {
+//A search of one kind of the library, on the rows loaded: the rows that match, as {id, name}
+function makeSearch(store) {
     return async function (query) {
-        const answer = await listEntities(kind, {
-            search: query,
-            limit: 20
-        });
+        const wanted = fold(query ?? '');
         const options = [];
-        for (const row of answer.data) {
-            options.push({
-                id: row.id,
-                name: row.name
-            });
+        for (const row of store.rows) {
+            if (fold(row.name).includes(wanted)) {
+                options.push({ id: row.id, name: row.name });
+                if (options.length >= MAX_SUGGESTIONS) {
+                    break;
+                }
+            }
         }
         return options;
     };
@@ -338,24 +357,8 @@ function idsOf(rows) {
     return ids;
 }
 
-function referencesOf(rows) {
-    const references = [];
-    for (const row of rows) {
-        references.push(referenceOf(row));
-    }
-    return references;
-}
-
-//The id of a row the API has; a row typed for a new one has only its name
-function referenceOf(row) {
-    if (typeof row.id === 'number') {
-        return { id: row.id };
-    }
-    return { name: row.name };
-}
-
 function numberToText(value) {
-    return value === null ? '' : String(value);
+    return value === null || value === undefined ? '' : String(value);
 }
 
 //An empty field is null; a text that is not a number goes as it is, so the API answers it

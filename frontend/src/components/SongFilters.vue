@@ -49,26 +49,33 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { listEntities } from '../api/library.js';
 import AppSheet from './AppSheet.vue';
-import GeneralInput from './form/GeneralInput.vue';
-import SelectInput from './form/SelectInput.vue';
+import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
+import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { SONG_STATUS } from '../songStatus.js';
-import { useEntityStore } from '../stores/entities.js';
+import { useEntityStore } from '../stores/library.js';
+import { fold } from '../utils.js';
 
-//How many rows a picker asks for when its text is typed
+//How many rows a picker shows when its text is typed
 const SUGGESTIONS = 20;
-//Wait for the typing to stop before asking the API
+//Wait for the typing to stop before filtering
 const YEAR_DELAY_MS = 300;
-//The rows of the library that match the text typed; they go to their store, where the picked ones are read from
+//The rows of the library that match the text typed, on the rows the store has loaded
 function makeSearch(kind) {
     return async function (query) {
-        const answer = await listEntities(kind, {
-            search: query,
-            limit: SUGGESTIONS
-        });
-        useEntityStore(kind).put(answer.data);
-        return answer.data;
+        const store = useEntityStore(kind);
+        await store.ensureLoaded();
+        const wanted = fold(query ?? '');
+        const rows = [];
+        for (const row of store.rows) {
+            if (fold(row.name).includes(wanted)) {
+                rows.push(row);
+                if (rows.length >= SUGGESTIONS) {
+                    break;
+                }
+            }
+        }
+        return rows;
     };
 }
 //What is searched and picked, several at once: each one keeps its picked ids under its name
@@ -92,11 +99,11 @@ const PICKS = [
         search: makeSearch('genres')
     }
 ];
-//SongOrigin of the API
+//SongOrigin of the backend (ov_radio/models/song.py)
 const SONG_ORIGIN = {
-    PLAYLIST: 1,
-    ADDITION: 2,
-    UPLOAD: 3
+    UPLOAD: 1,
+    PLAYLIST: 2,
+    ADDITION: 3
 };
 //The check boxes, each one a filter; an item with values adds them to the list of its filter
 const GROUPS = [
@@ -142,14 +149,6 @@ const GROUPS = [
                 name: 'without_cover',
                 label: 'browse.withoutCover'
             },
-            {
-                name: 'without_musicbrainz',
-                label: 'browse.withoutMusicbrainz'
-            },
-            {
-                name: 'orphan',
-                label: 'browse.orphan'
-            }
         ]
     },
     {
@@ -208,8 +207,6 @@ const FILTER_KEYS = [
     'without_genre',
     'without_year',
     'without_cover',
-    'without_musicbrainz',
-    'orphan',
     'origins',
     'statuses',
     'from_year',

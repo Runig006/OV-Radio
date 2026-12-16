@@ -71,7 +71,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Field } from 'vee-validate';
-import SelectInput from './SelectInput.vue';
+import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { fieldProps, getInputUtils } from './inputUtils.js'
 
 //A list in an order that is kept: each item moves up or down, is removed, and new ones are added at the end

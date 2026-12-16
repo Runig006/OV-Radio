@@ -1,10 +1,18 @@
 import { i18n } from './i18n.js';
 
-//What an ApiError says on the screen: its status and its detail
+//What an ApiError says on the screen: its status and its detail as the backend wrote them; a detail that is not text (the
+//validation of a 422 sends a list) goes as JSON. A 403 without a detail says it is not allowed
 export function getApiErrorText(error) {
+    let detail = error.detail;
+    if (typeof detail !== 'string') {
+        detail = detail === undefined || detail === null ? '' : JSON.stringify(detail);
+    }
+    if (error.statusCode === 403 && detail === '') {
+        return i18n.global.t('crud.forbidden');
+    }
     return i18n.global.t('app.error', {
         status: error.statusCode,
-        detail: error.detail
+        detail: detail
     });
 }
 

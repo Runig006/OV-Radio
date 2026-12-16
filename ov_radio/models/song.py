@@ -1,8 +1,9 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import IntEnum
+from typing import Any
 
-from sqlalchemy import CHAR, BigInteger, DateTime, Numeric, SmallInteger, String
+from sqlalchemy import CHAR, JSON, BigInteger, DateTime, Numeric, SmallInteger, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from ov_radio.casts.catalog_path import CatalogPath, validate_ref
@@ -58,7 +59,8 @@ class Song(Entity):
     file_status: Mapped[int] = mapped_column(SmallInteger)
 
     info_status: Mapped[int] = mapped_column(SmallInteger)
-    info_hint: Mapped[str | None] = mapped_column(String(255))
+    # What the source knew about the song, SongInfo.to_dict()
+    info_hint: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     info_retry_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     origin: Mapped[int] = mapped_column(SmallInteger)

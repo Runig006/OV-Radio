@@ -1,4 +1,13 @@
 .library-view {
+    .header .total {
+        margin-right: auto;
+    }
+
+    .help {
+        font-size: 15px;
+        color: var(--ov-muted);
+    }
+
     //The filters under the title, then the grid of cards
     .filters {
         display: flex;

@@ -64,6 +64,28 @@
             color: var(--ov-danger);
         }
     }
+    //The table of the entries: the message may be a whole traceback
+    .log-table {
+        font-family: var(--ov-font-lcd);
+        font-size: 20px;
+        color: var(--ov-lcd);
+
+        .log-message {
+            margin: 0;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font: inherit;
+        }
+
+        .log-level.warning {
+            color: #f6d562;
+        }
+
+        .log-level.error,
+        .log-level.critical {
+            color: var(--ov-danger);
+        }
+    }
 
     @media (max-width: 768px) {
         .entry {

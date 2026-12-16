@@ -7,20 +7,6 @@
             <div class="top">
                 <span class="logo">{{ t('app.title') }}</span>
 
-                <div class="status">
-                    <svg
-                        class="disc"
-                        :class="{ spin: events.isConnected }"
-                        viewBox="0 0 16 16"
-                        aria-hidden="true"
-                    >
-                        <path d="M8 0a8 8 0 1 0 .01 0zM8 5.5a2.5 2.5 0 1 1-.01 0z" fill="currentColor" fill-rule="evenodd"></path>
-                        <path class="disc-hub" d="M8 5L11 1.5M8 11L5 14.5" stroke-width="1.6"></path>
-                    </svg>
-                    <span>{{ t('app.header.live') }}</span>
-                    <span class="state" :title="connectionTitle">{{ connectionText }}</span>
-                </div>
-
                 <div class="account">
                     <RouterLink :to="{ name: 'profile' }" class="user" :title="t('app.profile.title')">
                         <i class="fa-solid fa-user"></i> {{ auth.user.name }}
@@ -59,17 +45,11 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { PIXEL_ICONS, toPixelPath } from '../pixelIcons.js';
-import { useAdditionsStore } from '../stores/additions.js';
 import { useAuthStore } from '../stores/auth.js';
-import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/entities.js';
-import { useEventsStore } from '../stores/events.js';
-import { useListingsStore } from '../stores/listings.js';
+import { resetLibrary } from '../stores/library.js';
+import { useLibraryViewStore } from '../stores/libraryView.js';
 import { useLogsStore } from '../stores/logs.js';
-import { usePlaylistsStore } from '../stores/playlists.js';
 import { useModulesStore } from '../stores/modules.js';
-import { useSettingsStore } from '../stores/settings.js';
-import { useUsersStore } from '../stores/users.js';
-import { useWorkersStore } from '../stores/workers.js';
 
 //The sections of the LCD in the order of the screen: the route each one opens, and the section its pages carry in meta
 const SECTIONS = [
@@ -86,19 +66,9 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
-const events = useEventsStore();
-const listings = useListingsStore();
-const playlists = usePlaylistsStore();
-const songs = useSongsStore();
-const artists = useArtistsStore();
-const albums = useAlbumsStore();
-const genres = useGenresStore();
-const settings = useSettingsStore();
+const libraryView = useLibraryViewStore();
 const modules = useModulesStore();
 const logs = useLogsStore();
-const users = useUsersStore();
-const additions = useAdditionsStore();
-const workers = useWorkersStore();
 
 //Each section with the pixel path of its icon
 const sections = SECTIONS.map(function (section) {
@@ -118,14 +88,6 @@ const cursorClass = computed(function () {
         return 'off';
     }
     return 'slot-' + activeIndex.value;
-});
-
-const connectionText = computed(function () {
-    return events.isConnected ? t('app.header.connected') : t('app.header.disconnected');
-});
-
-const connectionTitle = computed(function () {
-    return events.isConnected ? t('app.connection.on') : t('app.connection.off');
 });
 
 //The expanded height of the header: the spacer copies it, so it is stored only while the header is expanded and settled
@@ -193,18 +155,10 @@ onUnmounted(function () {
 
 async function logout() {
     await auth.logout();
-    listings.reset();
-    playlists.reset();
-    songs.reset();
-    artists.reset();
-    albums.reset();
-    genres.reset();
-    settings.reset();
+    resetLibrary();
+    libraryView.reset();
     modules.reset();
     logs.reset();
-    users.reset();
-    additions.reset();
-    workers.reset();
     router.push({ name: 'login' });
 }
 </script>

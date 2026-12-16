@@ -15,6 +15,7 @@
 @import 'classes/form/floating-labels';
 @import 'classes/form/feedback';
 @import 'classes/form/checkbox';
+@import 'classes/table/all';
 @import 'classes/container';
 @import 'classes/tabs';
 
@@ -37,7 +38,6 @@
 @import 'components/song-editor';
 @import 'components/song-batch-editor';
 @import 'components/add-to-playlist-dialog';
-@import 'components/musicbrainz-creator';
 @import 'components/external-links';
 @import 'components/group-editor';
 @import 'views/login-view';
@@ -50,7 +50,5 @@
 @import 'views/add-view';
 @import 'views/settings-view';
 @import 'views/logs-view';
-@import 'views/jobs-view';
 @import 'views/users-view';
-@import 'views/library-maintenance-view';
 @import 'views/profile-view';

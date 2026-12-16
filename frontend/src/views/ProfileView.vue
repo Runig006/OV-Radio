@@ -73,11 +73,10 @@ import AppSheet from '../components/AppSheet.vue';
 import ApiKeys from '../components/ApiKeys.vue';
 import SaveBar from '../components/SaveBar.vue';
 import FieldRow from '../components/form/FieldRow.vue';
-import GeneralInput from '../components/form/GeneralInput.vue';
-import PasswordInput from '../components/form/PasswordInput.vue';
-import { INVALID_DATA_STATUS } from '../api/client.js';
+import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
+import PasswordInput from '@doubledot/dmsc/components/form/inputs/passwordInput.vue';
 import { useAuthStore } from '../stores/auth.js';
-import { getApiErrorText, translateErrorCode, translateErrors } from '../errorTexts.js';
+import { getApiErrorText, translateErrorCode } from '../errorTexts.js';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -116,23 +115,24 @@ async function submit() {
         form.value.setErrors({ repeat_password: translateErrorCode('password_mismatch', 'app.validation') });
         return;
     }
+    //Any change of the profile asks for the current password
+    if (currentPassword.value === '') {
+        form.value.setErrors({ current_password: t('crud.profile.needCurrent') });
+        return;
+    }
     isSubmitting.value = true;
     try {
-        await auth.updateMe({
-            name: name.value,
-            password: newPassword.value,
-            current_password: currentPassword.value
-        });
+        const data = { name: name.value, current_password: currentPassword.value };
+        if (newPassword.value !== '') {
+            data.password = newPassword.value;
+        }
+        await auth.updateMe(data);
         currentPassword.value = '';
         newPassword.value = '';
         repeatPassword.value = '';
         isSaved.value = true;
     } catch (error) {
-        if (error.statusCode !== INVALID_DATA_STATUS) {
-            errorMessage.value = getApiErrorText(error);
-            return;
-        }
-        form.value.setErrors(translateErrors(error.errors, 'app.validation'));
+        errorMessage.value = getApiErrorText(error);
     } finally {
         isSubmitting.value = false;
     }

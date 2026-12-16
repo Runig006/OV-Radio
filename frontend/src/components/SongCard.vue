@@ -88,7 +88,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { SONG_STATUS } from '../songStatus.js';
-import { useAlbumsStore, useArtistsStore, useGenresStore } from '../stores/entities.js';
+import { useAlbumsStore, useArtistsStore, useGenresStore } from '../stores/library.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 
@@ -103,13 +103,15 @@ const TAGS = {
         text: 'app.songCard.tags.tagFailed',
         tone: 'failed',
         blink: false
-    }
+    },
+    [SONG_STATUS.MISSING]: { text: 'crud.songCard.missing', tone: 'failed', blink: false }
 };
 //What the label says instead of the artists while the song is not ready
 const STATUS_TEXTS = {
     [SONG_STATUS.DOWNLOADING]: 'app.songStatus.downloading',
     [SONG_STATUS.TAG_PENDING]: 'app.songStatus.tagPending',
-    [SONG_STATUS.FAILED]: 'app.songStatus.failed'
+    [SONG_STATUS.FAILED]: 'app.songStatus.failed',
+    [SONG_STATUS.MISSING]: 'crud.songStatus.missing'
 };
 
 //A touch held this long without moving this much starts the selection
@@ -148,7 +150,11 @@ const isSelected = computed(function () {
 //The shell of the card: a song takes the one of its id, a failed one (download or tagging) the grey
 const cardClasses = computed(function () {
     const classes = [];
-    if (props.song.status === SONG_STATUS.FAILED || props.song.status === SONG_STATUS.TAG_FAILED) {
+    if (
+        props.song.status === SONG_STATUS.FAILED ||
+        props.song.status === SONG_STATUS.TAG_FAILED ||
+        props.song.status === SONG_STATUS.MISSING
+    ) {
         classes.push('ov-shell-failed');
     } else {
         classes.push('ov-shell-' + (props.song.id % 8));
@@ -256,7 +262,7 @@ const backLines = computed(function () {
         lines.push(album.value.name);
     }
     const timing = [];
-    const year = song.year ?? album.value?.extras.year ?? null;
+    const year = album.value?.year ?? null;
     if (year !== null) {
         timing.push(String(year));
     }

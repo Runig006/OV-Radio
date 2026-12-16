@@ -7,9 +7,9 @@ from sqlalchemy.orm import selectinload
 
 from ov_radio.config import get_settings
 from ov_radio.database import begin_immediate, worker_session_factory
-from ov_radio.fileservices.factory import get_file_service
-from ov_radio.fileservices.file_service import FileService
-from ov_radio.fileservices.layout import CatalogLayout
+from ov_radio.services.files.backend_builder import get_file_service
+from ov_radio.services.files.file_service import FileService
+from ov_radio.services.files.path_builder import PathBuilder
 from ov_radio.models.album import Album
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
@@ -24,7 +24,7 @@ PLACEABLE_STATUSES = (FileStatus.PENDING, FileStatus.PLACED, FileStatus.ALTERED)
 
 
 class FilePlacementWorker:
-    # Puts every song file where CatalogLayout says, moving it between keys and storages when needed
+    # Puts every song file where PathBuilder says, moving it between keys and storages when needed
 
     def __init__(
         self,
@@ -105,6 +105,7 @@ class FilePlacementWorker:
                 .options(
                     selectinload(Song.album_songs).selectinload(AlbumSong.album).selectinload(Album.artist),
                     selectinload(Song.artist_songs).selectinload(ArtistSong.artist),
+                    selectinload(Song.external_ids),
                 )
             )
             song = await session.scalar(query)
@@ -120,23 +121,35 @@ class FilePlacementWorker:
             _, current_key = self.file_service.split_ref(current_ref)
             extension = PurePosixPath(current_key).suffix.lower()
             try:
-                target_key = CatalogLayout.song_file(song, extension)
+                target_key = PathBuilder.song_file(song, extension)
             except ValueError:
                 logger.warning("Song %s has no primary album or artist, file not placed", song_id)
                 return
             target_ref = self.file_service.make_ref(self.catalog_storage, target_key)
 
-            # Already in place
-            if current_ref == target_ref:
-                if song.file_status == FileStatus.PENDING:
+            # The target belongs to another file
+            in_place = current_ref == target_ref
+            if not in_place and await self.file_service.exists(target_ref):
+                logger.warning("Target %s of song %s is taken by another file", target_ref, song_id)
+                return
+
+            # Tags, written where the file is now (a pending one is still in staging); an altered file is not touched.
+            # A failure leaves the file as it was and the song for the next time.
+            tagged = False
+            if song.file_status != FileStatus.ALTERED:
+                try:
+                    await self.file_service.write_tags(current_ref, song)
+                except Exception:
+                    logger.exception("Writing the tags of song %s into %s failed", song_id, current_ref)
+                    return
+                tagged = True
+
+            # Already in place; the tags changed the file, so its checksum is taken again
+            if in_place:
+                if tagged or song.file_status == FileStatus.PENDING:
                     song.md5, song.size = await self.file_service.checksum(target_ref)
                     song.file_status = FileStatus.PLACED
                     await session.commit()
-                return
-
-            # The target belongs to another file
-            if await self.file_service.exists(target_ref):
-                logger.warning("Target %s of song %s is taken by another file", target_ref, song_id)
                 return
 
             # Transfer first, the database follows
@@ -150,7 +163,7 @@ class FilePlacementWorker:
             try:
                 was_pending = song.file_status == FileStatus.PENDING
                 song.file = target_ref
-                if was_pending or song.md5 is None:
+                if tagged or was_pending or song.md5 is None:
                     song.md5, song.size = await self.file_service.checksum(target_ref)
                 if was_pending:
                     song.file_status = FileStatus.PLACED

@@ -9,27 +9,24 @@
             </div>
         </div>
 
-        <p v-if="error !== null" class="message error">
-            {{ getApiErrorText(error) }}
+        <p v-if="playlists.error !== null" class="message error">
+            {{ getApiErrorText(playlists.error) }}
         </p>
-        <p v-else-if="playlists.playlistIds !== null && playlists.playlistIds.length === 0" class="message">
+        <p v-else-if="playlists.isLoaded && playlists.rows.length === 0" class="message">
             {{ t('app.playlists.empty') }}
         </p>
-        <div v-else-if="playlists.playlistIds !== null" class="card-grid">
+        <div v-else-if="playlists.isLoaded" class="card-grid">
             <RouterLink
-                v-for="playlistId in playlists.playlistIds"
-                :key="playlistId"
-                :to="{ name: 'playlist', params: { id: playlistId } }"
+                v-for="playlist in playlists.rows"
+                :key="playlist.id"
+                :to="{ name: 'playlist', params: { id: playlist.id } }"
                 class="card-link"
             >
-                <GroupCard
-                    :title="playlists.playlistsById[playlistId].name"
-                    :subtitle="getSubtitle(playlists.playlistsById[playlistId])"
-                >
+                <GroupCard :title="playlist.name" :subtitle="getSubtitle(playlist)">
                     <template #picture>
                         <span class="discs">
                             <span
-                                v-for="shell in getShells(playlistId)"
+                                v-for="shell in getShells(playlist.id)"
                                 :key="shell"
                                 class="pocket"
                                 :class="shell"
@@ -45,11 +42,11 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import GroupCard from '../components/GroupCard.vue';
 import { useAuthStore } from '../stores/auth.js';
-import { usePlaylistsStore } from '../stores/playlists.js';
+import { usePlaylistsStore } from '../stores/library.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //Discs in the picture of a playlist: it has no picture of its own
@@ -58,18 +55,11 @@ const DISCS = 4;
 const { t } = useI18n();
 const auth = useAuthStore();
 const playlists = usePlaylistsStore();
-const error = ref(null);
 
-onMounted(load);
-
-async function load() {
-    try {
-        await playlists.loadPlaylists();
-    } catch (loadError) {
-        error.value = loadError;
-        throw loadError;
-    }
-}
+//The error stays in the store, where the page shows it
+onMounted(function () {
+    playlists.load(false, false).catch(function () {});
+});
 
 //The shell classes of its discs, from the eight of the palette: the same ones for the same playlist
 function getShells(playlistId) {
@@ -81,9 +71,6 @@ function getShells(playlistId) {
 }
 
 function getSubtitle(playlist) {
-    if (playlist.synced_at === null) {
-        return t('app.playlists.syncing');
-    }
     return t('app.library.total', { total: playlist.song_count }, playlist.song_count);
 }
 </script>

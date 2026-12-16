@@ -70,28 +70,6 @@
 
                 <section class="batch-field">
                     <div class="batch-head">
-                        <span class="batch-name">{{ t('app.songEditor.fields.year') }}</span>
-                        <CheckBoxInput
-                            v-model="apply.year"
-                            name="apply_year"
-                            switch
-                            label="app.songBatchEditor.apply"
-                        />
-                    </div>
-                    <div v-if="apply.year" class="batch-body">
-                        <NumberInput
-                            v-model="year"
-                            name="year"
-                            :min="1000"
-                            :max="9999"
-                            :aria-label="t('app.songEditor.fields.year')"
-                            :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.year' }"
-                        />
-                    </div>
-                </section>
-
-                <section class="batch-field">
-                    <div class="batch-head">
                         <span class="batch-name">{{ t('app.songEditor.fields.genres') }}</span>
                         <CheckBoxInput
                             v-model="apply.genres"
@@ -179,17 +157,13 @@ import { useI18n } from 'vue-i18n';
 import { Form } from 'vee-validate';
 import AppDialog from './AppDialog.vue';
 import SaveBar from './SaveBar.vue';
-import CheckBoxInput from './form/CheckBoxInput.vue';
+import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.vue';
 import KeysInput from './form/KeysInput.vue';
-import NumberInput from './form/NumberInput.vue';
-import SelectInput from './form/SelectInput.vue';
-import { INVALID_DATA_STATUS } from '../api/client.js';
-import { listEntities } from '../api/library.js';
-import { updateSongs } from '../api/songs.js';
-import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/entities.js';
+import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
+import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { SONG_STATUS } from '../songStatus.js';
-import { sameArray } from '../utils.js';
-import { getApiErrorText, translateErrorCode } from '../errorTexts.js';
+import { fold, sameArray } from '../utils.js';
+import { getApiErrorText } from '../errorTexts.js';
 
 //The variants in the order the select shows them; the original is 'original' here and null for the API
 const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
@@ -197,10 +171,10 @@ const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
 const MODES = ['replace', 'add', 'remove'];
 //Only these songs can be saved now
 const EDITABLE_STATUSES = [SONG_STATUS.READY, SONG_STATUS.ALTERED];
+//Suggestions of a select at most
+const MAX_SUGGESTIONS = 20;
 //How many titles the message about songs left without artist names before "y N más"
 const LISTED_TITLES = 5;
-//The section of the locale where the texts of the codes are
-const ERROR_SECTION = 'app.songEditor.errors';
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -218,7 +192,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['update:modelValue']);
 
-const { t, te } = useI18n();
+const { t } = useI18n();
 const songs = useSongsStore();
 const albumsStore = useAlbumsStore();
 const artistsStore = useArtistsStore();
@@ -226,7 +200,6 @@ const genresStore = useGenresStore();
 const artistsMode = ref('replace');
 const artistsValue = ref([]);
 const album = ref(null);
-const year = ref('');
 const genresMode = ref('replace');
 const genresValue = ref([]);
 const variant = ref('original');
@@ -234,19 +207,18 @@ const variant = ref('original');
 const apply = ref({
     artists: false,
     album: false,
-    year: false,
     genres: false,
     variant: false
 });
 const isSaving = ref(false);
 const errorMessage = ref(null);
-//The lines of a 422: one per song and field
+//The lines of the songs that failed to save
 const saveErrors = ref([]);
 
 //The suggestions of each select: the rows of the library that match the text typed
-const searchArtists = makeSearch('artists');
-const searchAlbums = makeSearch('albums');
-const searchGenres = makeSearch('genres');
+const searchArtists = makeSearch(artistsStore);
+const searchAlbums = makeSearch(albumsStore);
+const searchGenres = makeSearch(genresStore);
 
 //The modes of the lists, with their labels
 const modeOptions = computed(function () {
@@ -325,13 +297,6 @@ const plan = computed(function () {
                 item.album = albumReference;
             }
         }
-        //Year: an empty field clears it
-        if (apply.value.year) {
-            const yearValue = textToNumber(year.value);
-            if (yearValue !== song.year) {
-                item.year = yearValue;
-            }
-        }
         //Genres: the same modes as the artists, and an empty list is fine
         if (apply.value.genres) {
             const references = listTarget(song.genre_ids, genresMode.value, genresValue.value);
@@ -384,6 +349,7 @@ watch(function () {
 }, function (isOpen) {
     if (isOpen) {
         fill();
+        Promise.all([artistsStore.ensureLoaded(), albumsStore.ensureLoaded(), genresStore.ensureLoaded()]).catch(function () {});
     }
 }, { immediate: true });
 
@@ -393,7 +359,6 @@ function fill() {
     apply.value = {
         artists: false,
         album: false,
-        year: false,
         genres: false,
         variant: false
     };
@@ -404,7 +369,6 @@ function fill() {
     if (rows.length === 0) {
         artistsValue.value = [];
         album.value = null;
-        year.value = '';
         genresValue.value = [];
         variant.value = 'original';
         return;
@@ -415,7 +379,6 @@ function fill() {
     const albumId = allSame(rows, 'album_id') ? first.album_id : null;
     const albumRows = formRows(albumsStore.byId, albumId === null ? [] : [albumId]);
     album.value = albumRows.length === 0 ? null : albumRows[0];
-    year.value = allSame(rows, 'year') ? numberToText(first.year) : '';
     const genreIds = allSame(rows, 'genre_ids') ? first.genre_ids : [];
     genresValue.value = formRows(genresStore.byId, genreIds);
     if (allSame(rows, 'variant')) {
@@ -499,6 +462,78 @@ function containsId(rows, id) {
     return false;
 }
 
+//The ids of the references of a list: the ones typed for a new row are created first, once for each name
+async function resolveIds(store, references, created) {
+    const ids = [];
+    for (const reference of references) {
+        if (typeof reference.id === 'number') {
+            ids.push(reference.id);
+            continue;
+        }
+        const name = store.$id + ':' + reference.name;
+        if (created[name] === undefined) {
+            const saved = await store.save([{ name: reference.name }]);
+            created[name] = saved[0].id;
+        }
+        ids.push(created[name]);
+    }
+    return ids;
+}
+
+//The item of the plan in the shape of POST /songs/save, with the typed names already created
+async function toSaveItem(item, created) {
+    const song = songs.byId[item.id];
+    const saveItem = { id: item.id };
+    let artistIds = song.artist_ids;
+    if (item.artists !== undefined) {
+        artistIds = await resolveIds(artistsStore, item.artists, created);
+        saveItem.artists = artistIds.map(function (artistId, index) {
+            return { artist_id: artistId, is_primary: index === 0 };
+        });
+    }
+    if (item.genres !== undefined) {
+        saveItem.genre_ids = await resolveIds(genresStore, item.genres, created);
+    }
+    if (item.album !== undefined) {
+        saveItem.albums = await buildAlbums(song, item.album, artistIds, created);
+    }
+    if (item.variant !== undefined) {
+        saveItem.variant = item.variant;
+    }
+    return saveItem;
+}
+
+//The entries of the song on its albums: the others stay, the chosen one is the primary, null is a single. A new album
+//takes the first artist of the song
+async function buildAlbums(song, reference, artistIds, created) {
+    let albumId = null;
+    if (reference !== null) {
+        if (typeof reference.id === 'number') {
+            albumId = reference.id;
+        } else {
+            const name = 'albums:' + reference.name + ':' + artistIds[0];
+            if (artistIds.length === 0) {
+                throw new Error(t('crud.songEditor.albumNeedsArtist'));
+            }
+            if (created[name] === undefined) {
+                const saved = await albumsStore.save([{ name: reference.name, artist_id: artistIds[0] }]);
+                created[name] = saved[0].id;
+            }
+            albumId = created[name];
+        }
+    }
+    const entries = [];
+    for (const entry of song.album_songs ?? []) {
+        if (entry.album_id !== song.album_id && entry.album_id !== albumId) {
+            entries.push({ album_id: entry.album_id, disc: entry.disc, track: entry.track, is_primary: false });
+        }
+    }
+    if (albumId !== null) {
+        entries.unshift({ album_id: albumId, disc: null, track: null, is_primary: true });
+    }
+    return entries;
+}
+
 //Saves the items; the rows the API answers go to the store and the dialog closes
 async function save() {
     if (!isLit.value || isSaving.value) {
@@ -509,14 +544,14 @@ async function save() {
     errorMessage.value = null;
     saveErrors.value = [];
     try {
-        const rows = await updateSongs(items);
-        songs.put(rows);
-    } catch (error) {
-        if (error.statusCode === INVALID_DATA_STATUS) {
-            showErrors(error, items);
-        } else {
-            errorMessage.value = getApiErrorText(error);
+        const created = {};
+        const saveItems = [];
+        for (const item of items) {
+            saveItems.push(await toSaveItem(item, created));
         }
+        await songs.save(saveItems);
+    } catch (error) {
+        errorMessage.value = error.statusCode === undefined ? error.message : getApiErrorText(error);
         return;
     } finally {
         isSaving.value = false;
@@ -524,57 +559,22 @@ async function save() {
     setOpen(false);
 }
 
-//Each code of the API is one line: the song, the field and the text; a code with no line is shown as the error
-function showErrors(error, items) {
-    const lines = [];
-    for (const [key, code] of Object.entries(error.errors)) {
-        //The key is songs.<i>.<field>, where <i> is the place of the item in the request
-        const parts = key.split('.');
-        const sent = items[Number(parts[1])];
-        const title = sent === undefined ? '' : titleOfId(sent.id);
-        lines.push(title + ' — ' + fieldLabel(parts[2]) + ': ' + translateErrorCode(code, ERROR_SECTION));
-    }
-    saveErrors.value = lines;
-    if (lines.length === 0) {
-        errorMessage.value = getApiErrorText(error);
-    }
-}
-
-//The title of a song as the store has it; the id when the store does not
-function titleOfId(id) {
-    const row = songs.byId[id];
-    if (row === undefined) {
-        return String(id);
-    }
-    return row.title;
-}
-
-//The text of a field of the API's error keys; the name itself when there is no text
-function fieldLabel(field) {
-    if (field === undefined) {
-        return '';
-    }
-    const key = 'app.songEditor.fields.' + field;
-    return te(key) ? t(key) : field;
-}
-
 function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
 }
 
-//A search of one kind of the library: the rows that match, as {id, name}
-function makeSearch(kind) {
+//A search of one kind of the library, on the rows loaded: the rows that match, as {id, name}
+function makeSearch(store) {
     return async function (query) {
-        const answer = await listEntities(kind, {
-            search: query,
-            limit: 20
-        });
+        const wanted = fold(query ?? '');
         const options = [];
-        for (const row of answer.data) {
-            options.push({
-                id: row.id,
-                name: row.name
-            });
+        for (const row of store.rows) {
+            if (fold(row.name).includes(wanted)) {
+                options.push({ id: row.id, name: row.name });
+                if (options.length >= MAX_SUGGESTIONS) {
+                    break;
+                }
+            }
         }
         return options;
     };
@@ -621,16 +621,4 @@ function referenceOf(row) {
     return { name: row.name };
 }
 
-function numberToText(value) {
-    return value === null ? '' : String(value);
-}
-
-//An empty field is null; a text that is not a number goes as it is, so the API answers it
-function textToNumber(text) {
-    if (text === '' || text === null) {
-        return null;
-    }
-    const number = Number(text);
-    return Number.isNaN(number) ? text : number;
-}
 </script>

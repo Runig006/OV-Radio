@@ -75,18 +75,16 @@ import { useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
 import AppSheet from '../components/AppSheet.vue';
 import SaveBar from '../components/SaveBar.vue';
-import CheckBoxInput from '../components/form/CheckBoxInput.vue';
+import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.vue';
 import FieldRow from '../components/form/FieldRow.vue';
-import GeneralInput from '../components/form/GeneralInput.vue';
-import PasswordInput from '../components/form/PasswordInput.vue';
-import { INVALID_DATA_STATUS } from '../api/client.js';
-import { useUsersStore } from '../stores/users.js';
-import { getApiErrorText, translateErrorCode } from '../errorTexts.js';
+import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
+import PasswordInput from '@doubledot/dmsc/components/form/inputs/passwordInput.vue';
+import { useAuthStore } from '../stores/auth.js';
+import { useUsersStore } from '../stores/library.js';
+import { getApiErrorText } from '../errorTexts.js';
 
 //Every Permission value, in the order the rows show them
 const PERMISSIONS = ['library.view', 'library.manage', 'downloads.manage', 'playlists.manage', 'users.manage'];
-//The errors of these go under their field; the rest, like last_admin, under the form
-const FORM_FIELDS = ['name', 'password'];
 
 const props = defineProps({
     //null creates a user
@@ -96,6 +94,7 @@ const props = defineProps({
 const { t } = useI18n();
 const router = useRouter();
 const users = useUsersStore();
+const auth = useAuthStore();
 const form = ref(null);
 const name = ref('');
 const password = ref('');
@@ -141,12 +140,12 @@ async function load() {
         return;
     }
     try {
-        await users.loadUser(props.id);
+        await users.fetch([props.id]);
     } catch (error) {
         loadError.value = error;
-        throw error;
+        return;
     }
-    const user = users.usersById[props.id];
+    const user = users.byId[props.id];
     name.value = user.name;
     permissions.value = user.permissions.slice();
     loadedText.value = getFormText();
@@ -189,31 +188,22 @@ async function submit() {
     isSubmitting.value = true;
     errorMessage.value = null;
     try {
-        await users.saveUser(props.id, { name: name.value, password: password.value, permissions: getGrantedPermissions() });
+        //An empty password is left out: the backend keeps the one it has
+        const item = { name: name.value, permissions: getGrantedPermissions() };
+        if (password.value !== '') {
+            item.password = password.value;
+        }
+        if (props.id !== null) {
+            item.id = props.id;
+        }
+        const saved = await users.save([item]);
+        auth.replaceUser(saved[0]);
         router.push({ name: 'users' });
     } catch (error) {
-        if (error.statusCode !== INVALID_DATA_STATUS) {
-            errorMessage.value = getApiErrorText(error);
-            return;
-        }
-        showErrors(error.errors);
+        errorMessage.value = getApiErrorText(error);
     } finally {
         isSubmitting.value = false;
     }
-}
-
-function showErrors(errors) {
-    const fieldTexts = {};
-    const messages = [];
-    for (const [field, code] of Object.entries(errors)) {
-        if (FORM_FIELDS.includes(field)) {
-            fieldTexts[field] = translateErrorCode(code, 'app.validation');
-        } else {
-            messages.push(translateErrorCode(code, 'app.validation'));
-        }
-    }
-    form.value.setErrors(fieldTexts);
-    errorMessage.value = messages.length > 0 ? messages.join(' ') : null;
 }
 
 //Cancel leaves the form for the list of users

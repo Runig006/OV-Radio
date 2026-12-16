@@ -6,3 +6,6 @@ aiosqlite==0.22.1
 asyncmy==0.2.18
 pydantic-settings==2.16.4
 argon2-cffi==25.1.0
+httpx==0.29.0
+mutagen==1.48.1
+av==19.1.0

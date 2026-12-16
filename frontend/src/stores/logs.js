@@ -4,11 +4,11 @@ import { getLogEntries, getLogFiles } from '../api/logs.js';
 
 //Lines asked for on every scroll stretch
 const STRETCH_SIZE = 200;
-//Today's file: the only one log.created adds to
+//The file the page opens on
 const CURRENT_FILE = 'ov-radio.log';
 const LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'];
 
-//The log files of the API, one at a time, newest line first; live lines come from the events socket
+//The log files of the API, one at a time, newest line first
 export const useLogsStore = defineStore('logs', function () {
     const files = ref([]);
     const entries = ref([]);
@@ -21,8 +21,6 @@ export const useLogsStore = defineStore('logs', function () {
         level: 'INFO',
         search: ''
     });
-    //False while nobody looks at the logs: live lines are not kept then
-    const isOpen = ref(false);
     let requestNumber = 0;
 
     const hasMore = computed(function () {
@@ -69,23 +67,6 @@ export const useLogsStore = defineStore('logs', function () {
         return loadMore();
     }
 
-    //log.created of the events socket: on top when it would show with the filters in use
-    function addLive(entry) {
-        if (!isOpen.value || total.value === null || filters.value.file !== CURRENT_FILE) {
-            return;
-        }
-        if (LEVELS.indexOf(entry.level) < LEVELS.indexOf(filters.value.level)) {
-            return;
-        }
-        const search = filters.value.search.trim().toLowerCase();
-        const text = (entry.message + ' ' + entry.logger).toLowerCase();
-        if (search !== '' && !text.includes(search)) {
-            return;
-        }
-        entries.value = [entry].concat(entries.value);
-        total.value += 1;
-    }
-
     function reset() {
         requestNumber += 1;
         entries.value = [];
@@ -101,13 +82,11 @@ export const useLogsStore = defineStore('logs', function () {
         isLoading,
         error,
         filters,
-        isOpen,
         hasMore,
         levels: LEVELS,
         loadFiles,
         loadMore,
         setFilters,
-        addLive,
         reset
     };
 });

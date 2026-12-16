@@ -3,21 +3,23 @@
         <p v-if="error !== null" class="message error">
             {{ getApiErrorText(error) }}
         </p>
-        <template v-else-if="playlist !== undefined && songIds !== undefined">
+        <p v-else-if="isReady && playlist === undefined" class="message">{{ t('crud.playlist.notFound') }}</p>
+        <template v-else-if="playlist !== undefined">
             <div class="header">
                 <h1 class="title">{{ playlist.name }}</h1>
                 <span class="total">
-                    {{ t('app.library.total', { total: songIds.length }, songIds.length) }}
+                    {{ t('app.library.total', { total: playlist.song_ids.length }, playlist.song_ids.length) }}
                 </span>
                 <span v-if="isSyncing" class="total">
                     <i class="fa-solid fa-rotate fa-spin"></i> {{ t('app.playlists.syncing') }}
                 </span>
                 <div v-if="canEdit" class="actions">
                     <button
+                        v-if="playlist.sources.length > 0"
                         type="button"
                         class="btn btn-secondary"
                         :disabled="isSyncing"
-                        @click="playlists.syncPlaylist(id)"
+                        @click="sync"
                     >
                         <i class="fa-solid fa-rotate"></i> {{ t('app.playlists.sync') }}
                     </button>
@@ -30,9 +32,10 @@
                 </div>
             </div>
 
+            <p v-if="syncMessage !== null" class="message">{{ syncMessage }}</p>
             <ul v-if="syncErrors.length > 0" class="sync-errors">
                 <li v-for="syncError in syncErrors" :key="syncError.source">
-                    {{ t(getSyncErrorKey(syncError), syncError) }}
+                    {{ t('app.playlists.syncFailed', syncError) }}
                 </li>
             </ul>
             <p v-if="songIds.length === 0 && !isSyncing" class="message">
@@ -46,10 +49,6 @@
         </template>
 
         <AppDialog v-model="isDeleteOpen" :title="t('app.playlists.deleteTitle', { name: deleteName })">
-            <label v-if="exclusiveCount > 0" class="choice">
-                <input v-model="deleteSongs" type="checkbox">
-                {{ t('app.playlists.deleteSongs', { count: exclusiveCount }, exclusiveCount) }}
-            </label>
             <p v-if="deleteError !== null" class="delete-error">
                 {{ getApiErrorText(deleteError) }}
             </p>
@@ -72,15 +71,19 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import AppDialog from '../components/AppDialog.vue';
 import SongCard from '../components/SongCard.vue';
+import { syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
-import { useSongsStore } from '../stores/entities.js';
-import { usePlaylistsStore } from '../stores/playlists.js';
+import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
 import { getApiErrorText } from '../errorTexts.js';
+
+//After a sync is queued the playlist is read again this often, up to this many times
+const POLL_MS = 3000;
+const POLL_TIMES = 20;
 
 const props = defineProps({
     id: { type: Number, required: true }
@@ -92,89 +95,124 @@ const auth = useAuthStore();
 const playlists = usePlaylistsStore();
 const songs = useSongsStore();
 const error = ref(null);
+const isReady = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const deleteName = ref('');
-//Songs only this playlist has, asked before the dialog opens; deleteSongs takes them along
-const exclusiveCount = ref(0);
-const deleteSongs = ref(false);
 const deleteError = ref(null);
+const syncMessage = ref(null);
+//Waiting for a sync that was queued: the attempts of its sources when it was asked, to see them change
+const waitingFrom = ref(null);
+let timer = null;
 
 const playlist = computed(function () {
-    return playlists.playlistsById[props.id];
+    return playlists.byId[props.id];
 });
 
-//Its entries in order; the songs come from the songs store, which asks for the ones it does not have
+//Its entries in order; the songs come from the songs store
 const songIds = computed(function () {
-    return playlist.value?.song_ids;
+    return playlist.value === undefined ? [] : playlist.value.song_ids;
 });
 
 const canEdit = computed(function () {
     return auth.can('playlists.manage') && playlist.value.user_id === auth.user.id;
 });
 
-//{source, error} of each source the last sync could not list; source '*' when the whole sync broke
+//{source, error} of each source whose last sync failed
 const syncErrors = computed(function () {
-    const errors = playlists.syncErrorsByPlaylist[props.id] ?? {};
     const list = [];
-    if (errors['*'] !== undefined) {
-        list.push({ source: '*', error: errors['*'] });
-    }
     for (const source of playlist.value.sources) {
-        if (errors[source.id] !== undefined) {
-            list.push({ source: source.reference, error: errors[source.id] });
+        if (source.last_error) {
+            list.push({ source: JSON.stringify(source.ref), error: source.last_error });
         }
     }
     return list;
 });
 
-function getSyncErrorKey(syncError) {
-    return syncError.source === '*' ? 'app.playlists.syncBroke' : 'app.playlists.syncFailed';
-}
-
-//Unsynced and not broken: a sync that broke stays unsynced but nothing is running any more
 const isSyncing = computed(function () {
-    const errors = playlists.syncErrorsByPlaylist[props.id] ?? {};
-    return playlist.value.synced_at === null && errors['*'] === undefined;
+    return waitingFrom.value !== null;
 });
 
-watch(() => props.id, load, { immediate: true });
-watch(songIds, function (ids) {
-    if (ids !== undefined) {
-        songs.ensure(ids).catch(function () {});
-    }
-}, { immediate: true });
+watch(function () {
+    return props.id;
+}, load, { immediate: true });
+
+onBeforeUnmount(stopWaiting);
 
 async function load() {
     error.value = null;
+    isReady.value = false;
+    stopWaiting();
     try {
-        await playlists.loadPlaylist(props.id);
+        await Promise.all([playlists.fetch([props.id]), songs.ensureLoaded()]);
     } catch (loadError) {
         error.value = loadError;
-        throw loadError;
+        return;
+    } finally {
+        isReady.value = true;
     }
 }
 
-//The dialog offers to take the songs only this playlist has; if the count fails, the error is shown in it
-async function openDelete() {
-    deleteName.value = playlist.value.name;
-    deleteSongs.value = false;
-    deleteError.value = null;
-    try {
-        exclusiveCount.value = await playlists.countExclusiveSongs(props.id);
-    } catch (countError) {
-        exclusiveCount.value = 0;
-        deleteError.value = countError;
+//The attempts of the sources as one text: it changes when any source was tried again
+function attemptsOf() {
+    const attempts = [];
+    for (const source of playlist.value.sources) {
+        attempts.push(source.attempted_at);
     }
+    return JSON.stringify(attempts);
+}
+
+async function sync() {
+    syncMessage.value = null;
+    try {
+        const answer = await syncPlaylist(props.id);
+        syncMessage.value = t('crud.playlist.queued', { count: answer.queued }, answer.queued);
+        if (answer.queued > 0) {
+            startWaiting();
+        }
+    } catch (requestError) {
+        error.value = requestError;
+    }
+}
+
+//Reads the playlist and the songs again until a source was tried again, or for a while
+function startWaiting() {
+    stopWaiting();
+    waitingFrom.value = attemptsOf();
+    let times = 0;
+    timer = setInterval(async function () {
+        times += 1;
+        try {
+            await Promise.all([playlists.fetch([props.id]), songs.load(false, true)]);
+        } catch (pollError) {
+            error.value = pollError;
+            stopWaiting();
+            return;
+        }
+        if (attemptsOf() !== waitingFrom.value || times >= POLL_TIMES) {
+            stopWaiting();
+        }
+    }, POLL_MS);
+}
+
+function stopWaiting() {
+    clearInterval(timer);
+    timer = null;
+    waitingFrom.value = null;
+}
+
+function openDelete() {
+    deleteName.value = playlist.value.name;
+    deleteError.value = null;
     isDeleteOpen.value = true;
 }
 
-//Leaves the page once it is gone; the store drops it at once
+//Leaves the page once it is gone
 async function confirmDelete() {
     isDeleting.value = true;
     deleteError.value = null;
     try {
-        await playlists.deletePlaylist(props.id, deleteSongs.value);
+        await playlists.remove([props.id]);
     } catch (requestError) {
         deleteError.value = requestError;
         return;

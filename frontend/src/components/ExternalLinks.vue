@@ -22,12 +22,14 @@ import { linksOf } from '../externalLinks.js';
 
 //A row of icons, one per service an entity is on; the address of each is in its external id
 const props = defineProps({
-    externalIds: { type: Array, required: true }
+    externalIds: { type: Array, required: true },
+    //songs, artists, albums or genres: the address of some services depends on it
+    kind: { type: String, default: null }
 });
 
 const { t, locale } = useI18n();
 
 const links = computed(function () {
-    return linksOf(props.externalIds, locale.value);
+    return linksOf(props.externalIds, locale.value, props.kind);
 });
 </script>

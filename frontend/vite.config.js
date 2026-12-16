@@ -17,15 +17,16 @@ export default defineConfig({
     },
     resolve: {
         alias: [
+            //DMSc is vendored in src/dmsc (the npm package is in a private registry)
+            { find: '~doubledot/dmsc', replacement: fileURLToPath(new URL('./src/dmsc', import.meta.url)) },
+            { find: '@doubledot/dmsc', replacement: fileURLToPath(new URL('./src/dmsc', import.meta.url)) },
             { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }
         ]
     },
     server: {
         proxy: {
-            //ws: the events socket at /api/events goes through the same proxy
-            '/api': { target: API_URL, ws: true },
-            //The covers and pictures, served by the API as static files
-            '/media': { target: API_URL }
+            //The front keeps /api in its own paths; the backend has no such prefix, so it is rewritten away
+            '/api': { target: API_URL, rewrite: (path) => path.replace(/^\/api/, '') }
         }
     }
 });

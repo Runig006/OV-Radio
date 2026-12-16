@@ -1,9 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { useAuthStore } from './stores/auth.js';
 import AddView from './views/AddView.vue';
-import JobsView from './views/JobsView.vue';
 import LibraryGroupView from './views/LibraryGroupView.vue';
-import LibraryMaintenanceView from './views/LibraryMaintenanceView.vue';
 import LibraryView from './views/LibraryView.vue';
 import LoginView from './views/LoginView.vue';
 import LogsView from './views/LogsView.vue';
@@ -188,24 +186,6 @@ const ROUTES = [
                 props: getIdProps,
                 meta: {
                     permission: 'users.manage'
-                }
-            },
-            //What the server is doing: the pipeline stages and their failed songs
-            {
-                path: 'jobs',
-                name: 'jobs',
-                component: JobsView,
-                meta: {
-                    permission: 'downloads.manage'
-                }
-            },
-            //The cleanup of the library: what has no song is no longer deleted on its own
-            {
-                path: 'library',
-                name: 'library-maintenance',
-                component: LibraryMaintenanceView,
-                meta: {
-                    permission: 'library.manage'
                 }
             },
             //The logs need no permission beyond the login, as they did at the top
