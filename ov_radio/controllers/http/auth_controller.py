@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.config import get_settings
@@ -8,66 +8,41 @@ from ov_radio.controllers.auth import current_user
 from ov_radio.controllers.http.http_controller import HttpController
 from ov_radio.database import get_session
 from ov_radio.models.user import User
-from ov_radio.services.auth.auth_service import AuthService
-from ov_radio.services.crud.setting_service import SettingService
-from ov_radio.services.auth.invalid_credentials_error import InvalidCredentialsError
-from ov_radio.services.auth.login_limiter import get_login_limiter
-from ov_radio.services.auth.session_cookie import SECONDS_PER_DAY, SESSION_COOKIE_NAME, encode_session
+from ov_radio.services.auth_service import SESSION_COOKIE_NAME, SESSION_SECONDS, AuthService
+from ov_radio.services.crud.user_service import UserService
 
 
 class AuthController(HttpController):
     PREFIX: str = "auth"
 
-    # Only the login is open; the other routes of the controller ask for the session themselves
+    # Only the login is open; the other routes ask for the session themselves
     PUBLIC: bool = True
-
-    # region Serialization
 
     def serialize_user(self, user: User) -> dict[str, Any]:
         # The password hash never leaves the server
         return {"id": user.id, "name": user.name, "permissions": user.permissions}
 
-    async def set_session_cookie(self, response: Response, user: User, session: AsyncSession) -> None:
-        max_age = await SettingService(session).get_value("auth.session_days") * SECONDS_PER_DAY
+    def set_session_cookie(self, response: Response, user: User, session: AsyncSession) -> None:
         response.set_cookie(
             SESSION_COOKIE_NAME,
-            encode_session(user.id, user.password, max_age),
-            max_age=max_age,
+            AuthService(session).make_cookie(user),
+            max_age=SESSION_SECONDS,
             httponly=True,
             samesite="lax",
             secure=get_settings().cookie_secure,
         )
 
-    # endregion
-
-    # region Endpoints
-
     async def login(
         self,
-        request: Request,
         response: Response,
         name: str = Body(),
         password: str = Body(),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
-        # Failures are counted per IP; unknown user and wrong password answer the same
-        limiter = get_login_limiter()
-        ip = request.client.host
-        retry_after = limiter.retry_after(ip)
-        if retry_after > 0:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many failed attempts, try again later",
-                headers={"Retry-After": str(retry_after)},
-            )
-        try:
-            user = await AuthService(session).login(name, password)
-        except InvalidCredentialsError as error:
-            limiter.record_failure(ip)
-            raise HTTPException(status_code=401, detail=str(error)) from error
-
-        limiter.reset(ip)
-        await self.set_session_cookie(response, user, session)
+        user = await AuthService(session).login(name, password)
+        if user is None:
+            raise HTTPException(status_code=401, detail="Wrong name or password")
+        self.set_session_cookie(response, user, session)
         return self.serialize_user(user)
 
     async def logout(self, response: Response, user: User = Depends(current_user)) -> None:
@@ -78,23 +53,22 @@ class AuthController(HttpController):
 
     async def update_me(
         self,
-        response: Response,
         name: str | None = Body(default=None),
         password: str | None = Body(default=None),
         current_password: str = Body(),
         user: User = Depends(current_user),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
-        # A wrong current password is a 403, not a 401: the session itself is fine. The new password invalidates the old
-        # cookies, so this answer brings a new one.
-        try:
-            updated = await AuthService(session).update_profile(user, name, password, current_password)
-        except InvalidCredentialsError as error:
-            raise HTTPException(status_code=403, detail="Wrong current password") from error
-        await self.set_session_cookie(response, updated, session)
-        return self.serialize_user(updated)
-
-    # endregion
+        # The profile page asks for the current password; a wrong one is a 403, the session itself is fine
+        if not AuthService(session).check_password(user, current_password):
+            raise HTTPException(status_code=403, detail="Wrong current password")
+        item: dict[str, Any] = {"id": user.id}
+        if name is not None:
+            item["name"] = name
+        if password is not None:
+            item["password"] = password
+        saved = await UserService(session).save([item])
+        return self.serialize_user(saved[0])
 
     def build_router(self) -> APIRouter:
         router = APIRouter(prefix=f"/{self.PREFIX}", tags=[self.PREFIX])

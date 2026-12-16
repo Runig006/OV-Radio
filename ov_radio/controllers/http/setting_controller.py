@@ -2,7 +2,6 @@ from typing import Any
 
 from ov_radio.controllers.http.basic_crud_controller import BasicCrudController
 from ov_radio.models.base import Entity
-from ov_radio.modules.base.settings_definitions import get_setting_definitions
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.setting_service import SettingService
@@ -19,7 +18,6 @@ class SettingController(BasicCrudController):
         # Every setting says whether it has a value; a secret never sends it
         values = super().serialize_model(model)
         values["is_set"] = model.value is not None and model.value != ""
-        definition = get_setting_definitions().get(model.key)
-        if definition is not None and definition.secret:
+        if model.type == "secret":
             values["value"] = None
         return values

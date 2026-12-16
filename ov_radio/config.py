@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     plugins_dir: str = "plugins"
     logs_dir: str = "logs"
 
-    # Session cookie, the key is generated into <work_dir>/secret_key when missing
-    secret_key: str | None = None
+    # Session cookie, the key signs it
+    secret_key: str
     cookie_secure: bool = False
 
     # S3

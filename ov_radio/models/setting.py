@@ -9,8 +9,10 @@ from ov_radio.models.base import Entity
 class Setting(Entity):
     __tablename__ = "settings"
 
-    # Setting key, e.g. root.group.name
+    # Registered by the code that uses it, key like root.group.name; type and options tell how to show and edit it
     key: Mapped[str] = mapped_column(String(255), unique=True)
+    type: Mapped[str] = mapped_column(String(50))
+    options: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
-    # Value, any JSON-serializable type
+    # Value, any JSON-serializable type; starts as the default given at register
     value: Mapped[Any] = mapped_column(JSON)
