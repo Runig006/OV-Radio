@@ -1,5 +1,5 @@
 from sqlalchemy import JSON, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from ov_radio.models.base import Entity
 from ov_radio.models.genre_external_id import GenreExternalId
@@ -15,6 +15,9 @@ class Genre(SearchableName, Entity):
 
     # Other spellings that mean this genre, e.g. Rock has ["Roca", "rock"]
     aliases: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+    # Songs it has, deleted ones out; only filled by the queries of its repository
+    song_count: Mapped[int | None] = query_expression()
 
     # Relationships
     external_ids: Mapped[list[GenreExternalId]] = relationship(

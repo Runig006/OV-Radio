@@ -162,7 +162,7 @@ import KeysInput from './form/KeysInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { SONG_STATUS } from '../songStatus.js';
-import { fold, sameArray } from '../utils.js';
+import { sameArray } from '../utils.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //The variants in the order the select shows them; the original is 'original' here and null for the API
@@ -349,7 +349,6 @@ watch(function () {
 }, function (isOpen) {
     if (isOpen) {
         fill();
-        Promise.all([artistsStore.ensureLoaded(), albumsStore.ensureLoaded(), genresStore.ensureLoaded()]).catch(function () {});
     }
 }, { immediate: true });
 
@@ -563,18 +562,13 @@ function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
 }
 
-//A search of one kind of the library, on the rows loaded: the rows that match, as {id, name}
+//A search of one kind of the library: the rows that match, as {id, name}
 function makeSearch(store) {
     return async function (query) {
-        const wanted = fold(query ?? '');
+        const rows = await store.search(query ?? '', MAX_SUGGESTIONS);
         const options = [];
-        for (const row of store.rows) {
-            if (fold(row.name).includes(wanted)) {
-                options.push({ id: row.id, name: row.name });
-                if (options.length >= MAX_SUGGESTIONS) {
-                    break;
-                }
-            }
+        for (const row of rows) {
+            options.push({ id: row.id, name: row.name });
         }
         return options;
     };

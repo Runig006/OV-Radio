@@ -8,7 +8,7 @@
             <div class="header">
                 <h1 class="title">{{ playlist.name }}</h1>
                 <span class="total">
-                    {{ t('app.library.total', { total: playlist.song_ids.length }, playlist.song_ids.length) }}
+                    {{ t('app.library.total', { total: listing.total ?? 0 }, listing.total ?? 0) }}
                 </span>
                 <span v-if="isSyncing" class="total">
                     <i class="fa-solid fa-rotate fa-spin"></i> {{ t('app.playlists.syncing') }}
@@ -38,14 +38,22 @@
                     {{ t('app.playlists.syncFailed', syncError) }}
                 </li>
             </ul>
-            <p v-if="songIds.length === 0 && !isSyncing" class="message">
+            <p v-if="listing.total === 0 && !isSyncing" class="message">
                 {{ t('app.library.empty') }}
             </p>
+            <p v-if="listing.error !== null" class="message error">
+                {{ getApiErrorText(listing.error) }}
+            </p>
             <div class="card-grid">
-                <template v-for="(songId, index) in songIds" :key="index + '-' + songId">
-                    <SongCard v-if="songs.byId[songId] !== undefined" :song="songs.byId[songId]" :list-ids="songIds" />
+                <template v-for="(songId, index) in listing.ids" :key="index + '-' + songId">
+                    <SongCard v-if="songs.byId[songId] !== undefined" :song="songs.byId[songId]" :list-ids="listing.ids" />
                 </template>
             </div>
+            <InfiniteScroll
+                :disabled="!listings.hasMore(listingKey) || listing.error !== null"
+                :loading="listing.isLoading"
+                @load-more="listings.loadMore(listingKey)"
+            />
         </template>
 
         <AppDialog v-model="isDeleteOpen" :title="t('app.playlists.deleteTitle', { name: deleteName })">
@@ -71,25 +79,31 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import AppDialog from '../components/AppDialog.vue';
+import InfiniteScroll from '../components/InfiniteScroll.vue';
 import SongCard from '../components/SongCard.vue';
 import { syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
+import { useListingsStore } from '../stores/listings.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 const props = defineProps({
     id: { type: Number, required: true }
 });
 
+//The backend answers 404 for a playlist it does not have
+const NOT_FOUND_STATUS = 404;
+
 const { t } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
 const playlists = usePlaylistsStore();
 const songs = useSongsStore();
+const listings = useListingsStore();
 const error = ref(null);
 const isReady = ref(false);
 const isDeleteOpen = ref(false);
@@ -99,14 +113,20 @@ const deleteError = ref(null);
 const syncMessage = ref(null);
 //Waiting for a sync that was queued: the attempts of its sources when it was asked, to see them change
 const waitingFrom = ref(null);
+//The list of the songs this page holds open
+let openedKey = null;
 
 const playlist = computed(function () {
     return playlists.byId[props.id];
 });
 
-//Its entries in order; the songs come from the songs store
-const songIds = computed(function () {
-    return playlist.value === undefined ? [] : playlist.value.song_ids;
+//The songs of the playlist, in its order
+const listingKey = computed(function () {
+    return 'playlist:' + props.id;
+});
+
+const listing = computed(function () {
+    return listings.of(listingKey.value);
 });
 
 const canEdit = computed(function () {
@@ -128,9 +148,21 @@ const isSyncing = computed(function () {
     return waitingFrom.value !== null;
 });
 
+//The list of the playlist opens for its id, and the one of the old id closes
 watch(function () {
     return props.id;
-}, load, { immediate: true });
+}, function () {
+    if (openedKey !== null) {
+        listings.close(openedKey);
+    }
+    openedKey = listingKey.value;
+    listings.open(listingKey.value, 'playlist-songs', { id: props.id });
+    load();
+}, { immediate: true });
+
+onBeforeUnmount(function () {
+    listings.close(listingKey.value);
+});
 
 //The WS brings the playlist again: the sync ended once a source was tried again
 watch(playlist, function () {
@@ -139,15 +171,17 @@ watch(playlist, function () {
     }
 });
 
+//The playlist is asked for; a 404 shows the not found text
 async function load() {
     error.value = null;
     isReady.value = false;
     waitingFrom.value = null;
     try {
-        await Promise.all([playlists.fetch([props.id]), songs.ensureLoaded()]);
+        await playlists.fetch([props.id]);
     } catch (loadError) {
-        error.value = loadError;
-        return;
+        if (loadError.statusCode !== NOT_FOUND_STATUS) {
+            error.value = loadError;
+        }
     } finally {
         isReady.value = true;
     }

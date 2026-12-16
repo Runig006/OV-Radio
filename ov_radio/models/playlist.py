@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import JSON, DateTime, ForeignKey, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from ov_radio.models.base import Entity
 from ov_radio.models.playlist_song import PlaylistSong
@@ -20,6 +20,9 @@ class Playlist(Entity):
 
     # Expiry, UTC; None keeps it forever
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    # Songs it has, deleted ones out; only filled by the queries of its repository
+    song_count: Mapped[int | None] = query_expression()
 
     # Relationships
     playlist_songs: Mapped[list[PlaylistSong]] = relationship(

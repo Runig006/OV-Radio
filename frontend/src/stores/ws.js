@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { handleAppError } from '../errors.js';
 import { useAlbumsStore, useArtistsStore, useGenresStore, usePlaylistsStore, useSongsStore } from './library.js';
+import { useListingsStore } from './listings.js';
 
 //After the socket drops, try again this long after; not a poll, only a reconnection
 const RECONNECT_DELAY_MS = 3000;
@@ -18,6 +19,7 @@ const KIND_STORES = {
 
 //The WS of the backend: it says which rows changed, and the ones the stores hold are read again
 export const useWsStore = defineStore('ws', function () {
+    const listings = useListingsStore();
     let socket = null;
     let reconnectTimer = null;
     //False after disconnect(): a close then is wanted, not a drop
@@ -58,18 +60,14 @@ export const useWsStore = defineStore('ws', function () {
     }
 
     function onOpen() {
-        //What changed while there was no socket was missed, so each kind is read again
-        for (const kind of Object.keys(KIND_STORES)) {
-            const store = KIND_STORES[kind]();
-            if (store.isLoaded) {
-                store.load(false, true).catch(handleAppError);
-            } else {
-                for (const id of Object.keys(store.byId)) {
-                    waitingIds[kind].add(Number(id));
-                }
-                readWaitingRows(kind).catch(handleAppError);
-            }
+        //What changed while there was no socket was missed, so the open lists are asked again
+        listings.refreshOpenSoon();
+        //The page of a playlist waits for the end of its sync there
+        const playlists = KIND_STORES.playlists();
+        for (const id of Object.keys(playlists.byId)) {
+            waitingIds.playlists.add(Number(id));
         }
+        readWaitingRows('playlists').catch(handleAppError);
     }
 
     function onClose(event) {
@@ -93,12 +91,14 @@ export const useWsStore = defineStore('ws', function () {
             store.forget(id);
         }
         for (const id of change.saved) {
-            //A row nobody has read is not asked for
-            if (store.isLoaded || store.byId[id] !== undefined) {
+            //A row nobody has read is not asked for; the rows of the open lists come with their refresh
+            if (store.byId[id] !== undefined && !listings.isShown(kind, id)) {
                 waitingIds[kind].add(id);
             }
         }
         readWaitingRows(kind).catch(handleAppError);
+        //The order, the filters and the counts are of the backend: the open lists are asked again
+        listings.refreshOpenSoon();
     }
 
     async function readWaitingRows(kind) {

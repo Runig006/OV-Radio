@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,17 +26,17 @@ class BasicCrudController(HttpController):
 
     async def scroll_models(
         self,
-        after_id: int | None = Body(default=None, embed=True),
+        search: str = Body(default="", embed=True),
+        filters: dict[str, Any] = Body(default_factory=dict, embed=True),
+        sort: str | None = Body(default=None, embed=True),
+        direction: Literal["asc", "desc"] = Body(default="asc", embed=True),
+        cursor: str | None = Body(default=None, embed=True),
         limit: int = Body(default=50, ge=1, le=MAXIMUM_PAGE_SIZE, embed=True),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
         service = self.SERVICE_CLASS(session)
-        models = await service.scroll(after_id, limit)
-        if len(models) == limit:
-            next_after_id = models[-1].id
-        else:
-            next_after_id = None
-        return {"items": self.serialize_models(models), "next_after_id": next_after_id}
+        models, next_cursor, total = await service.list_models(search, filters, sort, direction, cursor, limit)
+        return {"items": self.serialize_models(models), "next_cursor": next_cursor, "total": total}
 
     async def find_models(
         self,

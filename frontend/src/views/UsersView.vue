@@ -3,7 +3,7 @@
         <AppSheet
             :title="t('app.users.title')"
             icon="person"
-            :note="users.isLoaded ? t('app.users.total', { total: sortedUsers.length }, sortedUsers.length) : null"
+            :note="isLoaded ? t('app.users.total', { total: listing.total }, listing.total) : null"
         >
             <div class="body">
                 <p v-if="error !== null" class="notice">
@@ -14,13 +14,13 @@
                     <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
                     <span>{{ deleteError }}</span>
                 </p>
-                <p v-else-if="users.isLoaded && sortedUsers.length === 0" class="notice">
+                <p v-else-if="isLoaded && userRows.length === 0" class="notice">
                     <span class="lcd-tag dim">{{ t('app.form.nothing') }}</span>
                     <span>{{ t('app.users.empty') }}</span>
                 </p>
-                <ul v-else-if="users.isLoaded" class="spines">
+                <ul v-else-if="isLoaded" class="spines">
                     <li
-                        v-for="user in sortedUsers"
+                        v-for="user in userRows"
                         :key="user.id"
                         class="spine"
                         :class="'ov-shell-' + (user.id % 8)"
@@ -49,6 +49,11 @@
                         </button>
                     </li>
                 </ul>
+                <InfiniteScroll
+                    :disabled="!listings.hasMore(USERS_KEY) || listing.error !== null"
+                    :loading="listing.isLoading"
+                    @load-more="listings.loadMore(USERS_KEY)"
+                />
             </div>
             <template #foot>
                 <RouterLink :to="{ name: 'user-new' }" class="btn btn-primary">
@@ -60,35 +65,46 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
+import InfiniteScroll from '../components/InfiniteScroll.vue';
 import { useAuthStore } from '../stores/auth.js';
+import { useListingsStore } from '../stores/listings.js';
 import { useUsersStore } from '../stores/library.js';
 import { getApiErrorText } from '../errorTexts.js';
 
+//The listing of the users, by name
+const USERS_KEY = 'users';
+
 const { t } = useI18n();
 const auth = useAuthStore();
-const users = useUsersStore();
-const error = ref(null);
+const listings = useListingsStore();
+const usersStore = useUsersStore();
 const deleteError = ref(null);
 
-//By name, the order of the list
-const sortedUsers = computed(function () {
-    return users.rows.slice().sort(function (a, b) {
-        return a.name.localeCompare(b.name);
+const listing = computed(function () {
+    return listings.of(USERS_KEY);
+});
+const error = computed(function () {
+    return listing.value.error;
+});
+const isLoaded = computed(function () {
+    return listing.value.total !== null;
+});
+const userRows = computed(function () {
+    return listings.rowsOf(USERS_KEY);
+});
+
+onMounted(function () {
+    listings.open(USERS_KEY, 'users', {
+        sort: 'name'
     });
 });
 
-onMounted(load);
-
-async function load() {
-    try {
-        await users.load(false, false);
-    } catch (loadError) {
-        error.value = loadError;
-    }
-}
+onBeforeUnmount(function () {
+    listings.close(USERS_KEY);
+});
 
 //What blocks the delete (a user with playlists, for one) comes as the backend says it
 async function remove(user) {
@@ -97,7 +113,8 @@ async function remove(user) {
     }
     deleteError.value = null;
     try {
-        await users.remove([user.id]);
+        await usersStore.remove([user.id]);
+        await listings.refresh(USERS_KEY);
     } catch (deleteFailure) {
         deleteError.value = getApiErrorText(deleteFailure);
     }

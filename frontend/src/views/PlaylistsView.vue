@@ -9,15 +9,15 @@
             </div>
         </div>
 
-        <p v-if="playlists.error !== null" class="message error">
-            {{ getApiErrorText(playlists.error) }}
+        <p v-if="listing.error !== null" class="message error">
+            {{ getApiErrorText(listing.error) }}
         </p>
-        <p v-else-if="playlists.isLoaded && playlists.rows.length === 0" class="message">
+        <p v-else-if="listing.total === 0" class="message">
             {{ t('app.playlists.empty') }}
         </p>
-        <div v-else-if="playlists.isLoaded" class="card-grid">
+        <div v-else-if="listing.total !== null" class="card-grid">
             <RouterLink
-                v-for="playlist in playlists.rows"
+                v-for="playlist in rows"
                 :key="playlist.id"
                 :to="{ name: 'playlist', params: { id: playlist.id } }"
                 class="card-link"
@@ -38,15 +38,21 @@
                 </GroupCard>
             </RouterLink>
         </div>
+        <InfiniteScroll
+            :disabled="!listings.hasMore(key) || listing.error !== null"
+            :loading="listing.isLoading"
+            @load-more="listings.loadMore(key)"
+        />
     </section>
 </template>
 
 <script setup>
-import { onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import GroupCard from '../components/GroupCard.vue';
+import InfiniteScroll from '../components/InfiniteScroll.vue';
 import { useAuthStore } from '../stores/auth.js';
-import { usePlaylistsStore } from '../stores/library.js';
+import { useListingsStore } from '../stores/listings.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //Discs in the picture of a playlist: it has no picture of its own
@@ -54,11 +60,25 @@ const DISCS = 4;
 
 const { t } = useI18n();
 const auth = useAuthStore();
-const playlists = usePlaylistsStore();
+const listings = useListingsStore();
 
-//The error stays in the store, where the page shows it
+//The one list of the playlists
+const key = 'playlists';
+
+const listing = computed(function () {
+    return listings.of(key);
+});
+
+const rows = computed(function () {
+    return listings.rowsOf(key);
+});
+
 onMounted(function () {
-    playlists.load(false, false).catch(function () {});
+    listings.open(key, 'playlists', {});
+});
+
+onBeforeUnmount(function () {
+    listings.close(key);
 });
 
 //The shell classes of its discs, from the eight of the palette: the same ones for the same playlist
@@ -71,6 +91,7 @@ function getShells(playlistId) {
 }
 
 function getSubtitle(playlist) {
-    return t('app.library.total', { total: playlist.song_count }, playlist.song_count);
+    const count = playlist.song_count ?? 0;
+    return t('app.library.total', { total: count }, count);
 }
 </script>

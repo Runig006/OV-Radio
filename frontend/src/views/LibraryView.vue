@@ -1,16 +1,16 @@
 <template>
     <div class="library-view container-xxl">
         <SongFilters v-if="mode === 'songs'" :query="state.filters" @change="setFilters" />
-        <section ref="page" class="page">
+        <section class="page">
             <div class="header">
                 <h1 class="title">{{ t('app.library.title') }}</h1>
-                <span v-if="isLoaded" class="total">{{ totalText }}</span>
+                <span v-if="listing.total !== null" class="total">{{ totalText }}</span>
                 <button
                     type="button"
                     class="btn btn-primary"
-                    :class="{ loading: isLoading }"
-                    :disabled="isLoading"
-                    @click="refresh"
+                    :class="{ loading: listing.isLoading }"
+                    :disabled="listing.isLoading"
+                    @click="listings.refresh(key)"
                 >
                     <i class="fa-solid fa-rotate"></i> {{ t('radio.library.refresh') }}
                 </button>
@@ -19,7 +19,7 @@
 
             <div class="filters">
                 <GeneralInput
-                    v-model="search"
+                    v-model="searchText"
                     name="search"
                     label="app.library.search"
                     :style="{ classes: 'search' }"
@@ -37,11 +37,11 @@
             </div>
 
             <div v-if="mode === 'songs'" class="card-grid">
-                <SongCard v-for="song in shownRows" :key="song.id" :song="song" :list-ids="listIds" />
+                <SongCard v-for="song in rows" :key="song.id" :song="song" :list-ids="listing.ids" />
             </div>
             <div v-else class="card-grid">
                 <router-link
-                    v-for="row in shownRows"
+                    v-for="row in rows"
                     :key="row.id"
                     class="card-link"
                     :to="{ name: ROUTE_NAMES[mode], params: { id: row.id } }"
@@ -51,30 +51,30 @@
                         :subtitle="subtitleOf(row)"
                         :image-url="row.image ?? null"
                         :fit="mode === 'albums' ? 'contain' : 'cover'"
-                        :discs="counts[mode][row.id] ?? 0"
+                        :discs="row.song_count ?? 0"
                         :first-shell="row.id"
                     />
                 </router-link>
             </div>
 
-            <p v-if="isLoaded && filteredRows.length === 0" class="message">
+            <p v-if="listing.total === 0" class="message">
                 {{ mode === 'songs' ? t('app.library.empty') : t('app.library.groupEmpty') }}
             </p>
-            <div v-if="error !== null" class="message error">
-                <p>{{ getApiErrorText(error) }}</p>
-                <button type="button" class="btn btn-primary" @click="refresh">{{ t('app.retry') }}</button>
+            <div v-if="listing.error !== null" class="message error">
+                <p>{{ getApiErrorText(listing.error) }}</p>
+                <button type="button" class="btn btn-primary" @click="listings.refresh(key)">{{ t('app.retry') }}</button>
             </div>
             <InfiniteScroll
-                :disabled="shownCount >= filteredRows.length"
-                :loading="isLoading && !isLoaded"
-                @load-more="shownCount += STRETCH_SIZE"
+                :disabled="!listings.hasMore(key) || listing.error !== null"
+                :loading="listing.isLoading"
+                @load-more="listings.loadMore(key)"
             />
         </section>
     </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
@@ -82,10 +82,9 @@ import SongFilters from '../components/SongFilters.vue';
 import GroupCard from '../components/GroupCard.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import SongCard from '../components/SongCard.vue';
-import { songPasses } from '../songFilters.js';
-import { useAlbumsStore, useArtistsStore, useEntityStore, useSongCounts, useSongsStore } from '../stores/library.js';
+import { useArtistsStore } from '../stores/library.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
-import { fold } from '../utils.js';
+import { useListingsStore } from '../stores/listings.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //One page per kind of the library: songs, artists, albums or genres; the route says which
@@ -116,46 +115,48 @@ const SORT_LABELS = {
     name: 'app.library.groupSorts.name',
     song_count: 'app.library.groupSorts.songCount'
 };
-//Cards drawn at first and added each time the end of the list comes near
-const STRETCH_SIZE = 60;
+//The wait after the last key typed before the search is asked for
+const SEARCH_DELAY_MS = 300;
 
 const { t } = useI18n();
-const songsStore = useSongsStore();
 const artistsStore = useArtistsStore();
-const albumsStore = useAlbumsStore();
 const viewStore = useLibraryViewStore();
-const counts = useSongCounts();
-const page = ref(null);
-const shownCount = ref(STRETCH_SIZE);
+const listings = useListingsStore();
 
 const state = computed(function () {
     return viewStore.states[props.mode];
 });
 
-const store = computed(function () {
-    return useEntityStore(props.mode);
+//The list of this page, and its rows
+const key = computed(function () {
+    return 'library:' + props.mode;
 });
 
-const isLoaded = computed(function () {
-    return songsStore.isLoaded && store.value.isLoaded;
+const listing = computed(function () {
+    return listings.of(key.value);
 });
 
-const isLoading = computed(function () {
-    return songsStore.isLoading || store.value.isLoading;
+const rows = computed(function () {
+    return listings.rowsOf(key.value);
 });
 
-const error = computed(function () {
-    return songsStore.error ?? store.value.error;
-});
-
-const search = computed({
-    get: function () {
-        return state.value.search;
-    },
-    set: function (value) {
-        state.value.search = value;
+//What the backend searches, filters and sorts by
+const query = computed(function () {
+    const found = {
+        search: state.value.search,
+        sort: state.value.sort,
+        direction: state.value.direction
+    };
+    if (props.mode === 'songs') {
+        found.filters = state.value.filters;
     }
+    return found;
 });
+
+//The box is typed in at once; the search goes to the page after a pause
+const searchText = ref(state.value.search);
+let searchTimer = null;
+let openedKey = null;
 
 const sort = computed({
     get: function () {
@@ -181,118 +182,42 @@ const sortOptions = computed(function () {
     return options;
 });
 
-//What the search of a row looks at, folded: a song its title, artists and album; the others their name
-function searchTextOf(row) {
-    if (props.mode !== 'songs') {
-        return fold(row.name);
-    }
-    const parts = [row.title];
-    for (const artistId of row.artist_ids) {
-        parts.push(artistsStore.byId[artistId]?.name ?? '');
-    }
-    parts.push(albumsStore.byId[row.album_id]?.name ?? '');
-    return fold(parts.join(' '));
-}
-
-//The value a sort compares, per row
-function sortValueOf(row, name) {
-    switch (name) {
-        case 'title':
-        case 'name':
-            return fold(props.mode === 'songs' ? row.title : row.name);
-        case 'artist':
-            return fold(artistNameOf(row));
-        case 'album':
-            return fold(albumsStore.byId[row.album_id]?.name ?? '');
-        case 'year':
-            return (props.mode === 'songs' ? albumsStore.byId[row.album_id]?.year : row.year) ?? 0;
-        case 'created_at':
-            return row.created_at;
-        case 'song_count':
-            return counts.value[props.mode][row.id] ?? 0;
-        default:
-            return row.id;
-    }
-}
-
-//The artist a row is sorted by: the first of a song, the artist of an album
-function artistNameOf(row) {
-    if (props.mode === 'albums') {
-        return artistsStore.byId[row.artist_id]?.name ?? '';
-    }
-    return artistsStore.byId[row.artist_ids[0]]?.name ?? '';
-}
-
-//The rows that pass the search and the filters, in the order chosen
-const filteredRows = computed(function () {
-    const text = fold(state.value.search.trim());
-    const rows = [];
-    for (const row of store.value.rows) {
-        if (text !== '' && !searchTextOf(row).includes(text)) {
-            continue;
-        }
-        if (props.mode === 'songs' && !songPasses(row, state.value.filters, albumsStore.byId)) {
-            continue;
-        }
-        rows.push(row);
-    }
-    const factor = isAscending.value ? 1 : -1;
-    const name = state.value.sort;
-    rows.sort(function (a, b) {
-        const first = sortValueOf(a, name);
-        const second = sortValueOf(b, name);
-        if (first < second) {
-            return -factor;
-        }
-        if (first > second) {
-            return factor;
-        }
-        return a.id - b.id;
-    });
-    return rows;
-});
-
-const shownRows = computed(function () {
-    return filteredRows.value.slice(0, shownCount.value);
-});
-
-//The ids of the whole list in screen order: what a selection of songs belongs to
-const listIds = computed(function () {
-    if (props.mode !== 'songs') {
-        return [];
-    }
-    const ids = [];
-    for (const row of filteredRows.value) {
-        ids.push(row.id);
-    }
-    return ids;
-});
-
 const totalText = computed(function () {
-    const total = filteredRows.value.length;
+    const total = listing.value.total;
     if (props.mode === 'songs') {
         return t('app.library.total', { total: total }, total);
     }
     return t('app.library.groupTotal.' + props.mode, { total: total }, total);
 });
 
-//A new page, search, sort or filter starts the list from its top
-watch(function () {
-    return [props.mode, state.value.search, state.value.sort, state.value.direction, state.value.filters];
-}, function () {
-    shownCount.value = STRETCH_SIZE;
+watch(searchText, function (value) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+        state.value.search = value.trim();
+    }, SEARCH_DELAY_MS);
 });
 
-//Everything the page needs is read once; the songs always, for the counts and the cards
+//Another page shows its own search
 watch(function () {
     return props.mode;
 }, function () {
-    const loads = [songsStore.ensureLoaded(), artistsStore.ensureLoaded(), albumsStore.ensureLoaded()];
-    if (props.mode === 'genres') {
-        loads.push(store.value.ensureLoaded());
+    clearTimeout(searchTimer);
+    searchText.value = state.value.search;
+});
+
+//A new page, search, sort or filter asks the backend for its list again
+watch([key, query], function () {
+    if (openedKey !== null && openedKey !== key.value) {
+        listings.close(openedKey);
     }
-    Promise.all(loads).catch(function () {});
+    openedKey = key.value;
+    listings.open(key.value, props.mode, query.value);
 }, { immediate: true });
+
+onBeforeUnmount(function () {
+    clearTimeout(searchTimer);
+    listings.close(key.value);
+});
 
 //The albums' creation date reads differently from the songs'
 function labelKeyOf(value) {
@@ -318,21 +243,12 @@ function toggleDirection() {
     state.value.direction = isAscending.value ? 'desc' : 'asc';
 }
 
-//Reads again what changed: the rows whose last update is new, and the ones that are gone
-function refresh() {
-    const loads = [songsStore.load(false, false)];
-    if (props.mode !== 'songs') {
-        loads.push(store.value.load(false, false));
-    }
-    Promise.all(loads).catch(function () {});
-}
-
 //An album says its artist; the rest how many songs they have
 function subtitleOf(row) {
     if (props.mode === 'albums') {
         return artistsStore.byId[row.artist_id]?.name ?? '';
     }
-    const count = counts.value[props.mode][row.id] ?? 0;
+    const count = row.song_count ?? 0;
     return t('app.library.songCount', { count: count }, count);
 }
 </script>

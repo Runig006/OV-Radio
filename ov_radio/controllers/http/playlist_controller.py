@@ -4,7 +4,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
-from ov_radio.controllers.http.basic_crud_controller import BasicCrudController
+from ov_radio.controllers.http.basic_crud_controller import MAXIMUM_PAGE_SIZE, BasicCrudController
 from ov_radio.database import get_session
 from ov_radio.models.base import utc_now
 from ov_radio.models.user import Permission
@@ -21,6 +21,17 @@ class PlaylistController(BasicCrudController):
 
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
     MANAGE_PERMISSION: Permission = Permission.PLAYLISTS_MANAGE
+
+    async def scroll_songs(
+        self,
+        playlist_id: int = Body(alias="id", embed=True),
+        cursor: str | None = Body(default=None, embed=True),
+        limit: int = Body(default=50, ge=1, le=MAXIMUM_PAGE_SIZE, embed=True),
+        session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        service = PlaylistService(session)
+        songs, next_cursor, total = await service.list_songs(playlist_id, cursor, limit)
+        return {"items": self.serialize_models(songs), "next_cursor": next_cursor, "total": total}
 
     async def queue_playlist_sync(
         self,
@@ -63,6 +74,8 @@ class PlaylistController(BasicCrudController):
 
     def build_router(self) -> APIRouter:
         router = super().build_router()
+        view = [Depends(require_permission(self.VIEW_PERMISSION))]
         manage = [Depends(require_permission(self.MANAGE_PERMISSION))]
+        router.add_api_route("/songs", self.scroll_songs, methods=["QUERY"], name="songs", dependencies=view)
         router.add_api_route("/sync", self.queue_playlist_sync, methods=["POST"], status_code=202, name="sync", dependencies=manage)
         return router

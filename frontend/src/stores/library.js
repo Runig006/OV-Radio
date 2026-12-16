@@ -1,14 +1,12 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { deleteRows, findRows, saveRows, scrollRows } from '../api/crud.js';
 import { FILE_STATUS } from '../fileStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
+import { useListingsStore } from './listings.js';
 
-//Rows asked for in one scroll stretch, and ids asked for in one find
-const SCROLL_SIZE = 500;
+//Ids asked for in one find
 const FIND_SIZE = 100;
-//No library is bigger than this for now: a guard against a loop
-const MAX_PAGES = 400;
 //InfoStatus of the backend
 const INFO_STATUS_PENDING = 1;
 const INFO_STATUS_FAILED = 3;
@@ -96,46 +94,32 @@ function normalizeGenre(row) {
 }
 
 function normalizePlaylist(row) {
-    const entries = row.playlist_songs ?? [];
-    const songIds = [];
-    for (const entry of entries) {
-        songIds.push(entry.song_id);
+    const normalized = {
+        ...row,
+        sources: row.sources ?? [],
+        song_count: row.song_count
+    };
+    //A row of a list has no entries; the row of one playlist has them
+    if (row.playlist_songs) {
+        const songIds = [];
+        for (const entry of row.playlist_songs) {
+            songIds.push(entry.song_id);
+        }
+        normalized.entries = row.playlist_songs;
+        normalized.song_ids = songIds;
     }
-    return { ...row, sources: row.sources ?? [], entries: entries, song_ids: songIds, song_count: songIds.length };
+    return normalized;
 }
 
 function keep(row) {
     return row;
 }
 
-//What a row changed for: the scroll rows carry no relations, so a row is asked again only when this changes
-function signatureOf(row) {
-    return [row.updated_at, row.file_status, row.info_status].join('|');
-}
-
-//Every row of a kind, by id. The whole kind is read once (scroll for the ids and columns, find for the relations) and
-//read again by load(); the views filter, sort and group what is here, as the backend has no filters yet.
+//The rows the front has seen, by id; the lists are in stores/listings.js
 //onPut(row) lets a kind hand the rows it carries inside to the store of their own kind
 function createKindStore(kind, normalize, onPut) {
     return defineStore(kind, function () {
         const byId = ref({});
-        //The ids of the kind in id order, as the last load saw them
-        const ids = ref([]);
-        const isLoaded = ref(false);
-        const isLoading = ref(false);
-        const error = ref(null);
-        const signatures = new Map();
-        let running = null;
-
-        const rows = computed(function () {
-            const list = [];
-            for (const id of ids.value) {
-                if (byId.value[id] !== undefined) {
-                    list.push(byId.value[id]);
-                }
-            }
-            return list;
-        });
 
         function put(row) {
             const normalized = normalize(row);
@@ -155,98 +139,9 @@ function createKindStore(kind, normalize, onPut) {
 
         function forget(id) {
             delete byId.value[id];
-            signatures.delete(id);
-            const index = ids.value.indexOf(id);
-            if (index !== -1) {
-                const rest = ids.value.slice();
-                rest.splice(index, 1);
-                ids.value = rest;
-            }
         }
 
-        async function readAll() {
-            const all = [];
-            let afterId = null;
-            for (let page = 0; page < MAX_PAGES; page++) {
-                const stretch = await scrollRows(kind, afterId, SCROLL_SIZE);
-                all.push(...stretch.items);
-                afterId = stretch.next_after_id;
-                if (afterId === null) {
-                    break;
-                }
-            }
-            return all;
-        }
-
-        async function readDetails(wanted) {
-            for (let start = 0; start < wanted.length; start += FIND_SIZE) {
-                const found = await findRows(kind, wanted.slice(start, start + FIND_SIZE));
-                for (const row of found) {
-                    put(row);
-                }
-            }
-        }
-
-        //force asks for the relations of every row again, silent keeps isLoading off (a refresh nobody asked for)
-        function load(force, silent) {
-            if (running !== null) {
-                return running;
-            }
-            running = doLoad(force === true, silent === true).finally(function () {
-                running = null;
-            });
-            return running;
-        }
-
-        async function doLoad(force, silent) {
-            if (!silent) {
-                isLoading.value = true;
-            }
-            try {
-                const all = await readAll();
-                const wanted = [];
-                const present = new Set();
-                const newSignatures = new Map();
-                for (const row of all) {
-                    present.add(row.id);
-                    newSignatures.set(row.id, signatureOf(row));
-                    if (force || signatures.get(row.id) !== signatureOf(row) || byId.value[row.id] === undefined) {
-                        wanted.push(row.id);
-                    }
-                }
-                await readDetails(wanted);
-                for (const id of Object.keys(byId.value)) {
-                    if (!present.has(Number(id))) {
-                        delete byId.value[id];
-                    }
-                }
-                signatures.clear();
-                for (const [id, signature] of newSignatures) {
-                    signatures.set(id, signature);
-                }
-                const newIds = [];
-                for (const row of all) {
-                    newIds.push(row.id);
-                }
-                ids.value = newIds;
-                error.value = null;
-                isLoaded.value = true;
-            } catch (requestError) {
-                error.value = requestError;
-                throw requestError;
-            } finally {
-                isLoading.value = false;
-            }
-        }
-
-        //Loads the kind once; the views that need it all call this
-        async function ensureLoaded() {
-            if (!isLoaded.value) {
-                await load(false, false);
-            }
-        }
-
-        //Rows by id from the backend, with their relations, into the store; a row of the list that was not there is added
+        //The rows by id with their relations, into the store; a deleted row is forgotten and not answered
         async function fetch(wantedIds) {
             const fetched = [];
             for (let start = 0; start < wantedIds.length; start += FIND_SIZE) {
@@ -258,9 +153,6 @@ function createKindStore(kind, normalize, onPut) {
                         continue;
                     }
                     fetched.push(put(row));
-                    if (!ids.value.includes(row.id)) {
-                        ids.value = ids.value.concat([row.id]);
-                    }
                 }
             }
             return fetched;
@@ -292,30 +184,29 @@ function createKindStore(kind, normalize, onPut) {
             }
         }
 
+        //The rows whose name matches the text, in name order: the suggestions of the selects
+        async function search(text, limit) {
+            const page = await scrollRows(kind, { search: text, sort: 'name', limit: limit });
+            const found = [];
+            for (const row of page.items) {
+                found.push(put(row));
+            }
+            return found;
+        }
+
         function reset() {
             byId.value = {};
-            ids.value = [];
-            signatures.clear();
-            isLoaded.value = false;
-            isLoading.value = false;
-            error.value = null;
         }
 
         return {
             byId,
-            ids,
-            rows,
-            isLoaded,
-            isLoading,
-            error,
             put,
             putNested,
             forget,
-            load,
-            ensureLoaded,
             fetch,
             save,
             remove,
+            search,
             reset
         };
     });
@@ -352,36 +243,18 @@ export const useUsersStore = createKindStore('users', keep);
 
 export const useApiKeysStore = createKindStore('api-keys', keep);
 
-//The store of each kind of the library
+//The store of each kind of row the lists show
 export function useEntityStore(kind) {
     const stores = {
         songs: useSongsStore,
         artists: useArtistsStore,
         albums: useAlbumsStore,
-        genres: useGenresStore
+        genres: useGenresStore,
+        playlists: usePlaylistsStore,
+        users: useUsersStore,
+        'api-keys': useApiKeysStore
     };
     return stores[kind]();
-}
-
-//How many songs each artist, album and genre has: {artists: {id: count}, albums: {...}, genres: {...}}, from the songs
-//loaded; the backend has no count
-export function useSongCounts() {
-    const songs = useSongsStore();
-    return computed(function () {
-        const counts = { artists: {}, albums: {}, genres: {} };
-        for (const song of songs.rows) {
-            for (const artistId of song.artist_ids) {
-                counts.artists[artistId] = (counts.artists[artistId] ?? 0) + 1;
-            }
-            if (song.album_id !== null) {
-                counts.albums[song.album_id] = (counts.albums[song.album_id] ?? 0) + 1;
-            }
-            for (const genreId of song.genre_ids) {
-                counts.genres[genreId] = (counts.genres[genreId] ?? 0) + 1;
-            }
-        }
-        return counts;
-    });
 }
 
 //Every store of the library, to empty them when the session ends
@@ -393,4 +266,5 @@ export function resetLibrary() {
     usePlaylistsStore().reset();
     useUsersStore().reset();
     useApiKeysStore().reset();
+    useListingsStore().reset();
 }

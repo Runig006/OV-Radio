@@ -1,5 +1,5 @@
 from sqlalchemy import ForeignKey, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship, validates
 
 from ov_radio.casts.catalog_path import CatalogPath, validate_ref
 from ov_radio.config import get_settings
@@ -20,6 +20,9 @@ class Album(SearchableName, Entity):
 
     # Cover image, a storage ref '<storage>://<key>'
     cover: Mapped[str | None] = mapped_column(CatalogPath())
+
+    # Songs it has, deleted ones out; only filled by the queries of its repository
+    song_count: Mapped[int | None] = query_expression()
 
     # Relationships
     artist: Mapped[Artist] = relationship(lazy="raise", viewonly=True)

@@ -1,17 +1,41 @@
-from sqlalchemy import Select, select
+from typing import Any
+
+from sqlalchemy import Select, and_, false, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
+from ov_radio.models.album import Album
 from ov_radio.models.album_song import AlbumSong
+from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
-from ov_radio.models.song import Song
+from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.basic_repository import BasicRepository
 
 
+def check_list_filter(name: str, value: Any) -> list[Any]:
+    if not isinstance(value, list):
+        raise ValueError(f"Filter '{name}' needs a list")
+    return value
+
+
+def check_true_filter(name: str, value: Any) -> None:
+    if value is not True:
+        raise ValueError(f"Filter '{name}' only takes true")
+
+
+def check_year_filter(name: str, value: Any) -> int:
+    if type(value) is not int:
+        raise ValueError(f"Filter '{name}' needs a year")
+    return value
+
+
 class SongRepository(BasicRepository):
+    DEFAULT_SORT: str = "title"
+
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Song)
 
@@ -51,11 +75,9 @@ class SongRepository(BasicRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
-    def build_list_query(self) -> Select:
+    def build_visible_conditions(self) -> list[ColumnElement[bool]]:
         # Deleted songs leave the lists
-        statement = super().build_list_query()
-        statement = statement.where(Song.deleted_at.is_(None))
-        return statement
+        return [Song.deleted_at.is_(None)]
 
     def build_detail_query(self) -> Select:
         statement = select(Song)
@@ -64,3 +86,196 @@ class SongRepository(BasicRepository):
         statement = statement.options(selectinload(Song.genre_songs).selectinload(GenreSong.genre))
         statement = statement.options(selectinload(Song.external_ids))
         return statement
+
+    # region Search
+
+    def build_word_condition(self, word: str) -> ColumnElement[bool]:
+        title_condition = Song.title_searchable.contains(word, autoescape=True)
+
+        artist_statement = select(ArtistSong.id)
+        artist_statement = artist_statement.join(Artist, Artist.id == ArtistSong.artist_id)
+        artist_statement = artist_statement.where(
+            ArtistSong.song_id == Song.id,
+            Artist.name_searchable.contains(word, autoescape=True),
+        )
+        artist_statement = artist_statement.correlate(Song)
+
+        album_statement = select(AlbumSong.id)
+        album_statement = album_statement.join(Album, Album.id == AlbumSong.album_id)
+        album_statement = album_statement.where(
+            AlbumSong.song_id == Song.id,
+            Album.name_searchable.contains(word, autoescape=True),
+        )
+        album_statement = album_statement.correlate(Song)
+
+        return or_(title_condition, artist_statement.exists(), album_statement.exists())
+
+    # endregion
+
+    # region Filters
+
+    def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
+        match name:
+            case "artist_ids":
+                return self.build_artist_ids_condition(check_list_filter(name, value))
+            case "album_ids":
+                return self.build_album_ids_condition(check_list_filter(name, value))
+            case "genre_ids":
+                return self.build_genre_ids_condition(check_list_filter(name, value))
+            case "origins":
+                return Song.origin.in_(check_list_filter(name, value))
+            case "statuses":
+                return self.build_statuses_condition(check_list_filter(name, value))
+            case "from_year":
+                return self.build_primary_album_exists(Album.year >= check_year_filter(name, value))
+            case "to_year":
+                return self.build_primary_album_exists(Album.year <= check_year_filter(name, value))
+            case "single" | "with_variant" | "temporary" | "edited" | "without_artist" | "without_genre" | "without_year" | "without_cover":
+                check_true_filter(name, value)
+                return self.build_true_filter_condition(name)
+        return super().build_filter_condition(name, value)
+
+    def build_true_filter_condition(self, name: str) -> ColumnElement[bool]:
+        match name:
+            case "single":
+                return not_(self.build_has_album_condition())
+            case "with_variant":
+                return Song.variant.is_not(None)
+            case "temporary":
+                return Song.expires_at.is_not(None)
+            case "edited":
+                return Song.manual_edited_at.is_not(None)
+            case "without_artist":
+                return not_(self.build_has_artist_condition())
+            case "without_genre":
+                return not_(self.build_has_genre_condition())
+            case "without_year":
+                return not_(self.build_primary_album_exists(Album.year.is_not(None)))
+            case "without_cover":
+                return and_(Song.cover.is_(None), not_(self.build_primary_album_exists(Album.cover.is_not(None))))
+        raise ValueError(f"Filter '{name}' has no condition")
+
+    def build_artist_ids_condition(self, artist_ids: list[Any]) -> ColumnElement[bool]:
+        statement = select(ArtistSong.id)
+        statement = statement.where(ArtistSong.song_id == Song.id, ArtistSong.artist_id.in_(artist_ids))
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    def build_album_ids_condition(self, album_ids: list[Any]) -> ColumnElement[bool]:
+        statement = select(AlbumSong.id)
+        statement = statement.where(AlbumSong.song_id == Song.id, AlbumSong.album_id.in_(album_ids))
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    def build_genre_ids_condition(self, genre_ids: list[Any]) -> ColumnElement[bool]:
+        statement = select(GenreSong.id)
+        statement = statement.where(GenreSong.song_id == Song.id, GenreSong.genre_id.in_(genre_ids))
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    def build_statuses_condition(self, statuses: list[Any]) -> ColumnElement[bool]:
+        # Any of the given statuses; an empty list matches nothing, like an empty id list
+        if not statuses:
+            return false()
+        conditions = []
+        for status in statuses:
+            conditions.append(self.build_status_condition(status))
+        return or_(*conditions)
+
+    def build_status_condition(self, status: Any) -> ColumnElement[bool]:
+        if status == "ready":
+            return or_(
+                Song.file_status == FileStatus.ALTERED,
+                and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.TAGGED),
+            )
+        if status == "busy":
+            return or_(
+                Song.file_status.in_([FileStatus.PENDING, FileStatus.DOWNLOADING]),
+                and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.PENDING),
+            )
+        if status == "failed":
+            return or_(
+                Song.file_status == FileStatus.FAILED,
+                and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.FAILED),
+            )
+        raise ValueError(f"Unknown status '{status}'")
+
+    def build_has_album_condition(self) -> ColumnElement[bool]:
+        statement = select(AlbumSong.id)
+        statement = statement.where(AlbumSong.song_id == Song.id)
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    def build_has_artist_condition(self) -> ColumnElement[bool]:
+        statement = select(ArtistSong.id)
+        statement = statement.where(ArtistSong.song_id == Song.id)
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    def build_has_genre_condition(self) -> ColumnElement[bool]:
+        statement = select(GenreSong.id)
+        statement = statement.where(GenreSong.song_id == Song.id)
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    def build_primary_album_exists(self, *conditions: ColumnElement[bool]) -> ColumnElement[bool]:
+        # A primary album of the song that also meets the conditions
+        statement = select(AlbumSong.id)
+        statement = statement.join(Album, Album.id == AlbumSong.album_id)
+        statement = statement.where(AlbumSong.song_id == Song.id, AlbumSong.is_primary.is_(True))
+        statement = statement.where(*conditions)
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    # endregion
+
+    # region Sorts
+
+    def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
+        if name == "title":
+            return Song.title_searchable
+        if name == "artist":
+            return func.coalesce(self.build_first_artist_name(), "")
+        if name == "album":
+            return func.coalesce(self.build_primary_album_field(Album.name_searchable), "")
+        if name == "year":
+            return func.coalesce(self.build_primary_album_field(Album.year), 0)
+        if name == "created_at":
+            return Song.created_at
+        if name == "track":
+            return func.coalesce(self.build_track_position(self.get_single_album_id(filters)), 0)
+        return super().build_sort(name, filters)
+
+    def build_first_artist_name(self) -> ColumnElement[Any]:
+        # The name of the first credited artist, by the sort of the artist links
+        statement = select(Artist.name_searchable)
+        statement = statement.join(ArtistSong, ArtistSong.artist_id == Artist.id)
+        statement = statement.where(ArtistSong.song_id == Song.id)
+        statement = statement.order_by(ArtistSong.sort, ArtistSong.id)
+        statement = statement.limit(1)
+        statement = statement.correlate(Song)
+        return statement.scalar_subquery()
+
+    def build_primary_album_field(self, field: ColumnElement[Any]) -> ColumnElement[Any]:
+        statement = select(field)
+        statement = statement.join(AlbumSong, AlbumSong.album_id == Album.id)
+        statement = statement.where(AlbumSong.song_id == Song.id, AlbumSong.is_primary.is_(True))
+        statement = statement.limit(1)
+        statement = statement.correlate(Song)
+        return statement.scalar_subquery()
+
+    def get_single_album_id(self, filters: dict[str, Any]) -> int:
+        album_ids = filters.get("album_ids")
+        if not isinstance(album_ids, list) or len(album_ids) != 1:
+            raise ValueError("Sort 'track' needs one album in album_ids")
+        return album_ids[0]
+
+    def build_track_position(self, album_id: int) -> ColumnElement[Any]:
+        # Disc first, then track; a song without them goes after the numbered ones of its disc
+        position = func.coalesce(AlbumSong.disc, 1) * 10000 + func.coalesce(AlbumSong.track, 9999)
+        statement = select(position)
+        statement = statement.where(AlbumSong.song_id == Song.id, AlbumSong.album_id == album_id)
+        statement = statement.correlate(Song)
+        return statement.scalar_subquery()
+
+    # endregion

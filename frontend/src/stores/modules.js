@@ -20,14 +20,14 @@ export const useModulesStore = defineStore('modules', function () {
 
     async function loadRows() {
         const byKey = {};
-        let afterId = null;
+        let cursor = null;
         do {
-            const page = await scrollSettings(afterId);
+            const page = await scrollSettings(cursor);
             for (const row of page.items) {
                 byKey[row.key] = row;
             }
-            afterId = page.next_after_id;
-        } while (afterId !== null);
+            cursor = page.next_cursor;
+        } while (cursor !== null);
         rows.value = byKey;
     }
 

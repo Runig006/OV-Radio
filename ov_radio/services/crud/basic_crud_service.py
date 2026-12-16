@@ -27,6 +27,17 @@ class BasicCrudService:
     async def scroll(self, after_id: int | None, limit: int) -> list[Entity]:
         return await self.repository.get_scroll(after_id, limit)
 
+    async def list_models(
+        self,
+        search: str,
+        filters: dict[str, Any],
+        sort: str | None,
+        direction: str,
+        cursor: str | None,
+        limit: int,
+    ) -> tuple[list[Entity], str | None, int]:
+        return await self.repository.scroll_models(search, filters, sort, direction, cursor, limit)
+
     async def save(self, items: list[dict[str, Any]]) -> list[Entity]:
         # An item with an id updates that row, one without an id creates a new one; same order back
         relations = self.split_relations(items)

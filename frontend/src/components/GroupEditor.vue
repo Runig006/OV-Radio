@@ -83,7 +83,7 @@ import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vu
 import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useArtistsStore, useEntityStore } from '../stores/library.js';
-import { fold, sameArray } from '../utils.js';
+import { sameArray } from '../utils.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //Suggestions of the artist select at most
@@ -125,9 +125,6 @@ watch(function () {
 }, function (isOpen) {
     if (isOpen) {
         fill();
-        if (props.kind === 'albums') {
-            artistsStore.ensureLoaded().catch(function () {});
-        }
     }
 });
 
@@ -193,17 +190,12 @@ function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
 }
 
-//The artists of the library that match the text typed, on the rows loaded
+//The artists of the library that match the text typed
 async function searchArtists(query) {
-    const wanted = fold(query ?? '');
+    const rows = await artistsStore.search(query ?? '', MAX_SUGGESTIONS);
     const options = [];
-    for (const row of artistsStore.rows) {
-        if (fold(row.name).includes(wanted)) {
-            options.push({ id: row.id, name: row.name });
-            if (options.length >= MAX_SUGGESTIONS) {
-                break;
-            }
-        }
+    for (const row of rows) {
+        options.push({ id: row.id, name: row.name });
     }
     return options;
 }

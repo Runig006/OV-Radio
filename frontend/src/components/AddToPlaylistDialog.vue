@@ -38,6 +38,11 @@
                     <template v-if="playlist.expires_at !== null">· {{ t('playlistsongs.temporary') }}</template>
                 </span>
             </button>
+            <InfiniteScroll
+                :disabled="!listings.hasMore(OWN_PLAYLISTS_KEY) || listing.error !== null"
+                :loading="listing.isLoading"
+                @load-more="listings.loadMore(OWN_PLAYLISTS_KEY)"
+            />
         </div>
         <p v-if="sendError !== null" class="problem">
             {{ getApiErrorText(sendError) }}
@@ -62,13 +67,18 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
+import InfiniteScroll from './InfiniteScroll.vue';
 import { useAuthStore } from '../stores/auth.js';
+import { useListingsStore } from '../stores/listings.js';
 import { usePlaylistsStore } from '../stores/library.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { getApiErrorText } from '../errorTexts.js';
+
+//The listing of the playlists the user owns
+const OWN_PLAYLISTS_KEY = 'own-playlists';
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -88,12 +98,22 @@ const emit = defineEmits(['update:modelValue']);
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const listings = useListingsStore();
 const playlists = usePlaylistsStore();
 const selection = useSongSelectionStore();
-const isLoading = ref(false);
-const loadError = ref(null);
-//The playlists the user owns, in the order of the store
-const ownPlaylists = ref([]);
+const listing = computed(function () {
+    return listings.of(OWN_PLAYLISTS_KEY);
+});
+const isLoading = computed(function () {
+    return listing.value.total === null && listing.value.error === null;
+});
+const loadError = computed(function () {
+    return listing.value.error;
+});
+//The playlists the user owns, in the order of the listing
+const ownPlaylists = computed(function () {
+    return listings.rowsOf(OWN_PLAYLISTS_KEY);
+});
 const pickedId = ref(null);
 const pickedName = ref('');
 const isSending = ref(false);
@@ -111,6 +131,8 @@ watch(function () {
         //Keeps the count the dialog opened with
         openedCount.value = props.songIds.length;
         start();
+    } else {
+        listings.close(OWN_PLAYLISTS_KEY);
     }
 });
 
@@ -119,36 +141,21 @@ function setOpen(value) {
 }
 
 //Clears the form and loads the playlists
-async function start() {
+function start() {
     pickedId.value = null;
     pickedName.value = '';
     sendError.value = null;
     result.value = null;
-    await load();
-}
-
-async function load() {
-    isLoading.value = true;
-    loadError.value = null;
-    try {
-        await playlists.load(true, false);
-        ownPlaylists.value = ownOf(playlists.rows);
-    } catch (error) {
-        loadError.value = error;
-    } finally {
-        isLoading.value = false;
-    }
+    load();
 }
 
 //Only the playlists the user made: the others are read only
-function ownOf(rows) {
-    const own = [];
-    for (const playlist of rows) {
-        if (playlist.user_id === auth.user.id) {
-            own.push(playlist);
+function load() {
+    listings.open(OWN_PLAYLISTS_KEY, 'playlists', {
+        filters: {
+            user_id: auth.user.id
         }
-    }
-    return own;
+    });
 }
 
 function pick(playlist) {
@@ -163,7 +170,8 @@ async function send() {
     isSending.value = true;
     sendError.value = null;
     try {
-        const playlist = playlists.byId[playlistId];
+        const found = await playlists.fetch([playlistId]);
+        const playlist = found[0];
         const entries = [];
         for (const entry of playlist.entries) {
             entries.push({ song_id: entry.song_id, source_id: entry.source_id });

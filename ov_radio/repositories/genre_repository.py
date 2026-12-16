@@ -1,16 +1,41 @@
-from sqlalchemy import Select, select
+from typing import Any
+
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, with_expression
+from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.models.genre import Genre
+from ov_radio.models.genre_song import GenreSong
+from ov_radio.models.song import Song
 from ov_radio.repositories.basic_repository import BasicRepository
 
 
 class GenreRepository(BasicRepository):
+    DEFAULT_SORT: str = "name"
+
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Genre)
+
+    def build_song_count(self) -> ColumnElement[int]:
+        statement = select(func.count(GenreSong.id))
+        statement = statement.join(Song, Song.id == GenreSong.song_id)
+        statement = statement.where(GenreSong.genre_id == Genre.id, Song.deleted_at.is_(None))
+        statement = statement.correlate(Genre)
+        return statement.scalar_subquery()
 
     def build_detail_query(self) -> Select:
         statement = select(Genre)
         statement = statement.options(selectinload(Genre.external_ids))
+        statement = statement.options(with_expression(Genre.song_count, self.build_song_count()))
         return statement
+
+    def build_word_condition(self, word: str) -> ColumnElement[bool]:
+        return Genre.name_searchable.contains(word, autoescape=True)
+
+    def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
+        if name == "name":
+            return Genre.name_searchable
+        if name == "song_count":
+            return self.build_song_count()
+        return super().build_sort(name, filters)

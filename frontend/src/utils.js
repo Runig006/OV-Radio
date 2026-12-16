@@ -61,10 +61,3 @@ export function slugify(str) {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '')
 }
-//The text as the backend searches it: no accents, no capitals
-export function fold(text) {
-    return String(text || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase();
-}

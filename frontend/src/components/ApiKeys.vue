@@ -1,9 +1,9 @@
 <template>
     <AppSheet class="api-keys" :title="t('app.profile.keys.title')" icon="note" :intro="t('app.profile.keys.hint')">
         <div class="body">
-            <p v-if="errorMessage !== null" class="notice">
+            <p v-if="errorText !== null" class="notice">
                 <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                <span>{{ errorMessage }}</span>
+                <span>{{ errorText }}</span>
             </p>
             <div v-if="created !== null" class="new-key">
                 <label class="text" for="api-keys-new">
@@ -52,6 +52,11 @@
                     </button>
                 </li>
             </ul>
+            <InfiniteScroll
+                :disabled="!listings.hasMore(OWN_API_KEYS_KEY) || listing.error !== null"
+                :loading="listing.isLoading"
+                @load-more="listings.loadMore(OWN_API_KEYS_KEY)"
+            />
         </div>
         <template #foot>
             <form class="key-form" @submit.prevent="createKey">
@@ -79,20 +84,24 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from './AppSheet.vue';
+import InfiniteScroll from './InfiniteScroll.vue';
 import { useAuthStore } from '../stores/auth.js';
 import { useApiKeysStore } from '../stores/library.js';
+import { useListingsStore } from '../stores/listings.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //Bytes of the random part of a key: it is shown as hexadecimal text
 const KEY_BYTES = 24;
+//The listing of the keys of the logged in user
+const OWN_API_KEYS_KEY = 'own-api-keys';
 
 const { t, locale } = useI18n();
 const auth = useAuthStore();
+const listings = useListingsStore();
 const keysStore = useApiKeysStore();
-const isLoaded = ref(false);
 const created = ref(null);
 const newName = ref('');
 const isCopied = ref(false);
@@ -100,29 +109,39 @@ const isCreating = ref(false);
 const errorMessage = ref(null);
 const keyInput = ref(null);
 
-//The keys of the logged in user, by name
+const listing = computed(function () {
+    return listings.of(OWN_API_KEYS_KEY);
+});
+const isLoaded = computed(function () {
+    return listing.value.total !== null;
+});
+//The keys of the listing, by name
 const keys = computed(function () {
-    const own = [];
-    for (const apiKey of keysStore.rows) {
-        if (apiKey.user_id === auth.user.id) {
-            own.push(apiKey);
-        }
+    return listings.rowsOf(OWN_API_KEYS_KEY);
+});
+//What failed: a key that was not saved or deleted, or the listing that did not load
+const errorText = computed(function () {
+    if (errorMessage.value !== null) {
+        return errorMessage.value;
     }
-    return own.sort(function (a, b) {
-        return a.name.localeCompare(b.name);
+    if (listing.value.error !== null) {
+        return getApiErrorText(listing.value.error);
+    }
+    return null;
+});
+
+onMounted(function () {
+    listings.open(OWN_API_KEYS_KEY, 'api-keys', {
+        filters: {
+            user_id: auth.user.id
+        },
+        sort: 'name'
     });
 });
 
-onMounted(loadKeys);
-
-async function loadKeys() {
-    try {
-        await keysStore.load(false, false);
-        isLoaded.value = true;
-    } catch (error) {
-        errorMessage.value = getApiErrorText(error);
-    }
-}
+onBeforeUnmount(function () {
+    listings.close(OWN_API_KEYS_KEY);
+});
 
 //The backend keeps only the hash of what it is sent, so the key is made here and shown once
 function makeKey() {
@@ -149,6 +168,7 @@ async function createKey() {
         created.value = { api_key: saved[0], key: key };
         isCopied.value = false;
         newName.value = '';
+        await listings.refresh(OWN_API_KEYS_KEY);
     } catch (error) {
         errorMessage.value = getApiErrorText(error);
     } finally {
@@ -163,6 +183,7 @@ async function deleteKey(apiKey) {
     errorMessage.value = null;
     try {
         await keysStore.remove([apiKey.id]);
+        await listings.refresh(OWN_API_KEYS_KEY);
     } catch (error) {
         errorMessage.value = getApiErrorText(error);
         return;

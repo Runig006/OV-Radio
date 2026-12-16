@@ -1,11 +1,18 @@
 import { callApi } from './client.js';
 
-//Every model of the backend answers the same four routes under /api/<kind>: songs, artists, albums, genres,
+//Every model of the backend answers the same routes under /api/<kind>: songs, artists, albums, genres,
 //playlists, users, settings and api-keys
 
-//A stretch of the rows by id, columns only: {items: [row], next_after_id}; next_after_id is null at the end
-export function scrollRows(kind, afterId, limit) {
-    return callApi('QUERY', '/api/' + kind + '/scroll', { after_id: afterId ?? null, limit: limit });
+//A stretch of the rows of a kind, searched, filtered, sorted and paginated by the backend. parameters: {search, filters,
+//sort, direction, cursor, limit}, all optional, limit at most 500. Answers {items: [row with its relations], next_cursor,
+//total}; next_cursor is null at the end
+export function scrollRows(kind, parameters) {
+    return callApi('QUERY', '/api/' + kind + '/scroll', parameters);
+}
+
+//The songs of a playlist in its order, a song can come twice. parameters: {id, cursor, limit}; answers like scrollRows
+export function scrollPlaylistSongs(parameters) {
+    return callApi('QUERY', '/api/playlists/songs', parameters);
 }
 
 //The rows by id with their relations; a 404 when an id does not exist

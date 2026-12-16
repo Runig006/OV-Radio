@@ -16,7 +16,7 @@
                 :disabled="isBusy"
                 :title="t('app.selection.selectAll')"
                 :aria-label="t('app.selection.selectAll')"
-                @click="selection.selectAll(selection.listIds)"
+                @click="selectAll"
             >
                 <i class="fa-solid fa-list-check" aria-hidden="true"></i>
                 <span class="label">{{ t('app.selection.selectAll') }}</span>
@@ -157,6 +157,7 @@ import SongBatchEditor from './SongBatchEditor.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import { SONG_STATUS } from '../songStatus.js';
 import { useAuthStore } from '../stores/auth.js';
+import { useListingsStore } from '../stores/listings.js';
 import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
@@ -179,6 +180,7 @@ const selection = useSongSelectionStore();
 const songWindow = useSongWindowStore();
 const songs = useSongsStore();
 const playlists = usePlaylistsStore();
+const listings = useListingsStore();
 const isPlaylistOpen = ref(false);
 const isRemoveOpen = ref(false);
 const isRemoving = ref(false);
@@ -279,6 +281,15 @@ async function runRequest(request) {
     }
 }
 
+//The list has only the songs seen so far: the rest up to the limit are asked first
+async function selectAll() {
+    const key = listings.findOpenSongsKey();
+    await runRequest(async function () {
+        const ids = await listings.loadUpTo(key, selection.MAX_SELECTED);
+        selection.selectAll(ids);
+    });
+}
+
 //A temporary song kept for good has no expiry any more
 async function keep() {
     const items = [];
@@ -321,11 +332,12 @@ function openRemove() {
 
 //The songs leave the playlist of the page and stay in the library: the playlist is saved with the songs it keeps
 async function confirmRemove() {
-    const playlist = currentPlaylist.value;
     const ids = [...selection.ids];
     isRemoving.value = true;
     removeError.value = null;
     try {
+        const found = await playlists.fetch([currentPlaylist.value.id]);
+        const playlist = found[0];
         const kept = [];
         for (const entry of playlist.entries) {
             if (!ids.includes(entry.song_id)) {

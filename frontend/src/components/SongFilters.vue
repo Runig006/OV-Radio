@@ -52,30 +52,16 @@ import { useI18n } from 'vue-i18n';
 import AppSheet from './AppSheet.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
-import { SONG_STATUS } from '../songStatus.js';
 import { useEntityStore } from '../stores/library.js';
-import { fold } from '../utils.js';
 
 //How many rows a picker shows when its text is typed
 const SUGGESTIONS = 20;
 //Wait for the typing to stop before filtering
 const YEAR_DELAY_MS = 300;
-//The rows of the library that match the text typed, on the rows the store has loaded
+//The rows of the library that match the text typed, searched by the backend
 function makeSearch(kind) {
-    return async function (query) {
-        const store = useEntityStore(kind);
-        await store.ensureLoaded();
-        const wanted = fold(query ?? '');
-        const rows = [];
-        for (const row of store.rows) {
-            if (fold(row.name).includes(wanted)) {
-                rows.push(row);
-                if (rows.length >= SUGGESTIONS) {
-                    break;
-                }
-            }
-        }
-        return rows;
+    return function (query) {
+        return useEntityStore(kind).search(query ?? '', SUGGESTIONS);
     };
 }
 //What is searched and picked, several at once: each one keeps its picked ids under its name
@@ -178,17 +164,17 @@ const GROUPS = [
         items: [
             {
                 name: 'statuses',
-                values: [SONG_STATUS.READY, SONG_STATUS.ALTERED],
+                values: ['ready'],
                 label: 'browse.statuses.ready'
             },
             {
                 name: 'statuses',
-                values: [SONG_STATUS.TAG_PENDING, SONG_STATUS.DOWNLOADING, SONG_STATUS.PLACE_PENDING],
+                values: ['busy'],
                 label: 'browse.statuses.busy'
             },
             {
                 name: 'statuses',
-                values: [SONG_STATUS.FAILED, SONG_STATUS.TAG_FAILED],
+                values: ['failed'],
                 label: 'browse.statuses.failed'
             }
         ]
