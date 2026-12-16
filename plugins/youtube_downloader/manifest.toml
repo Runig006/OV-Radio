@@ -1,0 +1,42 @@
+name = "youtube_downloader"
+version = "0.2.0"
+entry = "youtube_module:YouTubeModule"
+
+[[settings]]
+key = "timeout_seconds"
+type = "int"
+default = 900
+minimum = 30
+
+[[settings]]
+key = "cookies"
+type = "string"
+secret = true
+
+[[settings]]
+key = "update_interval_hours"
+type = "int"
+default = 24
+minimum = 1
+
+[[settings]]
+key = "js_runtime_enabled"
+type = "bool"
+default = true
+
+[[settings]]
+key = "pot_provider"
+type = "string"
+default = "none"
+choices = ["none", "local", "external"]
+
+[[settings]]
+key = "pot_provider_url"
+type = "string"
+
+[[settings]]
+key = "pot_local_port"
+type = "int"
+default = 4416
+minimum = 1024
+maximum = 65535
