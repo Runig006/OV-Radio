@@ -41,6 +41,8 @@
         "selectAll": "Select all",
         "edit": "Edit",
         "scrape": "Scraping",
+        "sent": "No songs sent | {count} song sent to look up | {count} songs sent to look up",
+        "markTagged": "Mark as ready",
         "keep": "Keep",
         "retry": "Retry",
         "delete": "Delete",
@@ -56,7 +58,8 @@
             "downloading": "REC",
             "tagging": "TAG EDIT",
             "failed": "DISC ERROR",
-            "tagFailed": "TOC ERR"
+            "tagFailed": "TOC ERR",
+            "unsure": "TO REVIEW"
         },
         "bitrate": "{rate} kbps"
     },
@@ -105,6 +108,7 @@
         "unselect": "Unselect",
         "close": "Close",
         "edit": "Edit",
+        "markTagged": "Mark as ready",
         "delete": "Delete",
         "deleteTitle": "Delete «{title}»",
         "deleteText": "The file goes to the trash.",
@@ -197,7 +201,8 @@
         "downloading": "Downloading…",
         "tagPending": "Waiting for identification",
         "failed": "Download failed",
-        "tagFailed": "Identification failed"
+        "tagFailed": "Identification failed",
+        "tagUnsure": "To review: it is not clear which song it is"
     },
     "playlists": {
         "title": "Playlists",

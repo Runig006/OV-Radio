@@ -41,6 +41,8 @@
         "selectAll": "Seleccionar todo",
         "edit": "Editar",
         "scrape": "Scraping",
+        "sent": "Ninguna canción enviada | {count} canción enviada a buscar | {count} canciones enviadas a buscar",
+        "markTagged": "Marcar como lista",
         "keep": "Conservar",
         "retry": "Reintentar",
         "delete": "Borrar",
@@ -56,7 +58,8 @@
             "downloading": "REC",
             "tagging": "TOC EDIT",
             "failed": "DISC ERROR",
-            "tagFailed": "TOC ERR"
+            "tagFailed": "TOC ERR",
+            "unsure": "POR REVISAR"
         },
         "bitrate": "{rate} kbps"
     },
@@ -105,6 +108,7 @@
         "unselect": "Quitar de la selección",
         "close": "Cerrar",
         "edit": "Editar",
+        "markTagged": "Marcar como lista",
         "delete": "Borrar",
         "deleteTitle": "Borrar «{title}»",
         "deleteText": "El fichero va a la papelera.",
@@ -197,7 +201,8 @@
         "downloading": "Descargando…",
         "tagPending": "Pendiente de identificación",
         "failed": "No se pudo descargar",
-        "tagFailed": "No se pudo identificar"
+        "tagFailed": "No se pudo identificar",
+        "tagUnsure": "Por revisar: no está claro qué canción es"
     },
     "playlists": {
         "title": "Playlists",

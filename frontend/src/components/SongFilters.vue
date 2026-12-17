@@ -174,6 +174,11 @@ const GROUPS = [
             },
             {
                 name: 'statuses',
+                values: ['unsure'],
+                label: 'browse.statuses.unsure'
+            },
+            {
+                name: 'statuses',
                 values: ['failed'],
                 label: 'browse.statuses.failed'
             }

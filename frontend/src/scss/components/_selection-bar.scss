@@ -5,11 +5,12 @@
     bottom: 14px;
     z-index: 7;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 8px;
     box-sizing: border-box;
-    width: min(1200px, calc(100% - 28px));
+    width: max-content;
+    max-width: calc(100% - 28px);
     margin: 0;
     padding: 8px;
     border-radius: 6px;
@@ -19,11 +20,12 @@
 
     //The count on the green screen
     .count {
-        flex: 1 1 200px;
+        flex: 0 0 auto;
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         gap: 0 12px;
+        white-space: nowrap;
         min-height: 48px;
         margin: 0;
         padding: 0 14px;
@@ -36,21 +38,53 @@
         line-height: 1;
     }
 
+    //One row: the keys stay in line with the count
     .actions {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         gap: 8px;
     }
 
-    //Narrow screens: the icons alone, the labels come from 600px. The keys share the line in equal parts
+    //With an error the bar may wrap, so the error takes a line of its own
+    &.has-problem {
+        flex-wrap: wrap;
+    }
+
+    //From 600px the three labelled keys show their label; from 1100px up everything is wide enough
+    .label {
+        white-space: nowrap;
+    }
+
+    //Between 600px and 1100px the labelled keys are squares like the others, the labels hidden
+    @media (min-width: 600px) and (max-width: 1099.98px) {
+        .labelled {
+            flex: none;
+            width: 48px;
+            padding: 0;
+        }
+
+        .label {
+            display: none;
+        }
+    }
+
+    //Narrow screens: the icons alone, the labels hidden. The count takes its line, the keys share the next one in equal parts
     @media (max-width: 599.98px) {
+        width: calc(100% - 28px);
+        flex-wrap: wrap;
+
+        .count {
+            flex: 1 1 100%;
+        }
+
         .label {
             display: none;
         }
 
         .actions {
             flex: 1 1 100%;
+            flex-wrap: wrap;
 
             .btn {
                 flex: 1 1 44px;
@@ -78,5 +112,9 @@
 
 //While songs are picked the page keeps room under its last row for the bar
 .app.has-selection .main {
-    padding-bottom: 130px;
+    padding-bottom: 96px;
+
+    @media (max-width: 599.98px) {
+        padding-bottom: 130px;
+    }
 }

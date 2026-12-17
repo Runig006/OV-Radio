@@ -94,9 +94,24 @@
                     <dt>{{ t('app.songWindow.edited') }}</dt>
                     <dd>{{ formatDate(song.edited_at) }}</dd>
                 </div>
+                <div v-for="(comment, moduleName) in song.module_comments" :key="moduleName" class="fact wide">
+                    <dt>{{ moduleName }}</dt>
+                    <dd>{{ comment }}</dd>
+                </div>
             </dl>
             <ExternalLinks class="links" :external-ids="song.external_ids" kind="songs" />
+            <p v-if="markErrorText !== null" class="retry-error">{{ markErrorText }}</p>
             <div v-if="hasActions" class="actions">
+                <button
+                    v-if="canMarkTagged"
+                    type="button"
+                    class="btn btn-secondary wide"
+                    :class="{ loading: isMarking }"
+                    :disabled="isMarking"
+                    @click="markTagged"
+                >
+                    <i class="fa-solid fa-check" aria-hidden="true"></i> {{ t('app.songWindow.markTagged') }}
+                </button>
                 <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isEditorOpen = true">
                     <i class="fa-solid fa-pen" aria-hidden="true"></i> {{ t('app.songWindow.edit') }}
                 </button>
@@ -136,6 +151,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import ExternalLinks from './ExternalLinks.vue';
 import AppDialog from './AppDialog.vue';
@@ -159,6 +175,7 @@ const STATUS_TEXTS = {
     [SONG_STATUS.DOWNLOADING]: 'app.songStatus.downloading',
     [SONG_STATUS.FAILED]: 'app.songStatus.failed',
     [SONG_STATUS.TAG_FAILED]: 'app.songStatus.tagFailed',
+    [SONG_STATUS.TAG_UNSURE]: 'app.songStatus.tagUnsure',
     [SONG_STATUS.MISSING]: 'crud.songStatus.missing'
 };
 //Statuses the delete button shows on
@@ -167,6 +184,7 @@ const DELETE_STATUSES = [
     SONG_STATUS.ALTERED,
     SONG_STATUS.FAILED,
     SONG_STATUS.TAG_FAILED,
+    SONG_STATUS.TAG_UNSURE,
     SONG_STATUS.MISSING
 ];
 
@@ -185,6 +203,8 @@ const isEditorOpen = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const deleteError = ref(null);
+const isMarking = ref(false);
+const markError = ref(null);
 const isCoverLoaded = ref(false);
 
 const song = computed(function () {
@@ -260,6 +280,11 @@ const canDelete = computed(function () {
     return DELETE_STATUSES.includes(song.value.status) && auth.can('library.manage');
 });
 
+//A person marks a song as ready when it is not tagged yet, e.g. one the module did not know
+const canMarkTagged = computed(function () {
+    return auth.can('library.manage') && song.value.info_status !== INFO_STATUS.TAGGED;
+});
+
 //A window of a list can pick its song
 const canSelect = computed(function () {
     return windowStore.listIds !== null;
@@ -271,7 +296,7 @@ const isPicked = computed(function () {
 });
 
 const hasActions = computed(function () {
-    return canEdit.value || canDelete.value;
+    return canEdit.value || canMarkTagged.value || canDelete.value;
 });
 
 //What the delete failed with: the detail of the backend, as it comes
@@ -280,6 +305,14 @@ const deleteErrorText = computed(function () {
         return null;
     }
     return getApiErrorText(deleteError.value);
+});
+
+//What marking the song as ready failed with, in the window
+const markErrorText = computed(function () {
+    if (markError.value === null) {
+        return null;
+    }
+    return getApiErrorText(markError.value);
 });
 
 //Beside the card, on the side with room, inside the screen; a sheet on a narrow one
@@ -300,6 +333,7 @@ const position = computed(function () {
 //Its height is known once it is drawn: then it moves up if it would leave the screen
 watch(song, function () {
     deleteError.value = null;
+    markError.value = null;
     requestAnimationFrame(function () {
         panelHeight.value = panel.value === null ? 0 : panel.value.offsetHeight;
     });
@@ -355,6 +389,19 @@ async function confirmDelete() {
     }
     isDeleteOpen.value = false;
     windowStore.close();
+}
+
+//The song is saved as tagged by hand; a failure stays in the window
+async function markTagged() {
+    isMarking.value = true;
+    markError.value = null;
+    try {
+        await songs.save([{ id: song.value.id, info_status: INFO_STATUS.TAGGED }]);
+    } catch (error) {
+        markError.value = error;
+    } finally {
+        isMarking.value = false;
+    }
 }
 
 //Picks or unpicks the song, then the window closes

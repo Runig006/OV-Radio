@@ -2,14 +2,12 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { deleteRows, findRows, saveRows, scrollRows } from '../api/crud.js';
 import { FILE_STATUS } from '../fileStatus.js';
+import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import { useListingsStore } from './listings.js';
 
 //Ids asked for in one find
 const FIND_SIZE = 100;
-//InfoStatus of the backend
-const INFO_STATUS_PENDING = 1;
-const INFO_STATUS_FAILED = 3;
 
 //The backend keeps files as '<storage>://<key>'; the file name changes with the picture, so the browser can keep it forever
 export function coverUrl(kind, id, reference) {
@@ -37,10 +35,13 @@ function toCardStatus(row) {
         default:
             break;
     }
-    if (row.info_status === INFO_STATUS_FAILED) {
+    if (row.info_status === INFO_STATUS.FAILED) {
         return SONG_STATUS.TAG_FAILED;
     }
-    if (row.info_status === INFO_STATUS_PENDING) {
+    if (row.info_status === INFO_STATUS.UNSURE) {
+        return SONG_STATUS.TAG_UNSURE;
+    }
+    if (row.info_status === INFO_STATUS.PENDING) {
         return SONG_STATUS.TAG_PENDING;
     }
     return SONG_STATUS.READY;

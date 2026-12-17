@@ -7,5 +7,6 @@ export const SONG_STATUS = {
     ALTERED: 5,
     PLACE_PENDING: 6,
     TAG_FAILED: 7,
-    MISSING: 8
+    MISSING: 8,
+    TAG_UNSURE: 9
 };

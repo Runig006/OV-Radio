@@ -1,30 +1,23 @@
 <template>
     <div
-        v-if="selection.isActive"
+        v-if="isShown"
         class="selection-bar"
+        :class="{ 'has-problem': actionError !== null }"
         role="region"
         :aria-label="t('app.selection.label')"
     >
         <p class="count" aria-live="polite">
-            <span>{{ t('app.selection.count', { count: selection.count }, selection.count) }}</span>
-            <span v-if="selection.isCapped">{{ t('app.selection.max', { max: selection.MAX_SELECTED }) }}</span>
+            <template v-if="selection.isActive">
+                <span>{{ t('app.selection.count', { count: selection.count }, selection.count) }}</span>
+                <span v-if="selection.isCapped">{{ t('app.selection.max', { max: selection.MAX_SELECTED }) }}</span>
+            </template>
+            <span v-else>{{ t('app.selection.sent', { count: sentCount }, sentCount) }}</span>
         </p>
-        <div class="actions">
-            <button
-                type="button"
-                class="btn btn-secondary"
-                :disabled="isBusy"
-                :title="t('app.selection.selectAll')"
-                :aria-label="t('app.selection.selectAll')"
-                @click="selectAll"
-            >
-                <i class="fa-solid fa-list-check" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.selectAll') }}</span>
-            </button>
+        <div v-if="selection.isActive" class="actions">
             <button
                 v-if="canManage"
                 type="button"
-                class="btn btn-secondary"
+                class="btn btn-secondary labelled"
                 :disabled="isBusy"
                 :title="t('app.selection.edit')"
                 :aria-label="t('app.selection.edit')"
@@ -36,7 +29,7 @@
             <button
                 v-if="canManage"
                 type="button"
-                class="btn btn-secondary"
+                class="btn btn-secondary labelled"
                 :disabled="isBusy"
                 :title="t('app.selection.scrape')"
                 :aria-label="t('app.selection.scrape')"
@@ -46,62 +39,79 @@
                 <span class="label">{{ t('app.selection.scrape') }}</span>
             </button>
             <button
+                v-if="canManage && markIds.length > 0"
+                type="button"
+                class="btn btn-secondary labelled"
+                :disabled="isBusy"
+                :title="t('app.selection.markTagged')"
+                :aria-label="t('app.selection.markTagged')"
+                @click="markTagged"
+            >
+                <i class="fa-solid fa-check" aria-hidden="true"></i>
+                <span class="label">{{ t('app.selection.markTagged') }}</span>
+            </button>
+            <button
+                type="button"
+                class="btn btn-secondary btn-icon"
+                :disabled="isBusy"
+                :title="t('app.selection.selectAll')"
+                :aria-label="t('app.selection.selectAll')"
+                @click="selectAll"
+            >
+                <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+            </button>
+            <button
                 v-if="canAddToPlaylist"
                 type="button"
-                class="btn btn-secondary"
+                class="btn btn-secondary btn-icon"
                 :disabled="isBusy"
                 :title="t('playlistsongs.addButton')"
                 :aria-label="t('playlistsongs.addButton')"
                 @click="isPlaylistOpen = true"
             >
                 <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
-                <span class="label">{{ t('playlistsongs.addButton') }}</span>
             </button>
             <button
                 v-if="canManage && keepIds.length > 0"
                 type="button"
-                class="btn btn-secondary"
+                class="btn btn-secondary btn-icon"
                 :disabled="isBusy"
                 :title="t('app.selection.keep')"
                 :aria-label="t('app.selection.keep')"
                 @click="keep"
             >
                 <i class="fa-solid fa-thumbtack" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.keep') }}</span>
             </button>
             <button
                 v-if="canRemoveFromPlaylist"
                 type="button"
-                class="btn btn-danger"
+                class="btn btn-danger btn-icon"
                 :disabled="isBusy"
                 :title="t('playlistsongs.removeButton')"
                 :aria-label="t('playlistsongs.removeButton')"
                 @click="openRemove"
             >
                 <i class="fa-solid fa-minus" aria-hidden="true"></i>
-                <span class="label">{{ t('playlistsongs.removeButton') }}</span>
             </button>
             <button
                 v-if="canManage && deleteIds.length > 0"
                 type="button"
-                class="btn btn-danger"
+                class="btn btn-danger btn-icon"
                 :disabled="isBusy"
                 :title="t('app.selection.delete')"
                 :aria-label="t('app.selection.delete')"
                 @click="openDelete"
             >
                 <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.delete') }}</span>
             </button>
             <button
                 type="button"
-                class="btn btn-secondary"
+                class="btn btn-secondary btn-icon"
                 :title="t('app.selection.clear')"
                 :aria-label="t('app.selection.clear')"
                 @click="selection.clear()"
             >
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.clear') }}</span>
             </button>
         </div>
         <p v-if="actionError !== null" class="problem">
@@ -167,6 +177,7 @@ import { useRoute } from 'vue-router';
 import AppDialog from './AppDialog.vue';
 import SongBatchEditor from './SongBatchEditor.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
+import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useListingsStore } from '../stores/listings.js';
@@ -176,12 +187,16 @@ import { useSongWindowStore } from '../stores/songWindow.js';
 import { getApiErrorText } from '../errorTexts.js';
 import { scrapeSongs } from '../api/songs.js';
 
+//How long the bar says which songs a scrape sent
+const SENT_MESSAGE_MS = 4000;
+
 //The statuses a song can be deleted in
 const DELETE_STATUSES = [
     SONG_STATUS.READY,
     SONG_STATUS.ALTERED,
     SONG_STATUS.FAILED,
     SONG_STATUS.TAG_FAILED,
+    SONG_STATUS.TAG_UNSURE,
     SONG_STATUS.MISSING
 ];
 
@@ -203,6 +218,14 @@ const isEditorOpen = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const deleteError = ref(null);
+//How many songs the last scrape sent; the bar says so for a while, then goes
+const sentCount = ref(null);
+let sentTimer = null;
+
+//The bar is on screen while songs are picked, and for a while after a scrape sent them
+const isShown = computed(function () {
+    return selection.isActive || sentCount.value !== null;
+});
 
 const canManage = computed(function () {
     return auth.can('library.manage');
@@ -253,6 +276,10 @@ const deleteIds = computed(function () {
     return idsWhere(isDeletable);
 });
 
+const markIds = computed(function () {
+    return idsWhere(isNotTagged);
+});
+
 //The picked songs of a kind that the batch action takes
 function idsWhere(test) {
     const ids = [];
@@ -270,6 +297,10 @@ function isTemporary(row) {
 
 function isDeletable(row) {
     return DELETE_STATUSES.includes(row.status);
+}
+
+function isNotTagged(row) {
+    return row.info_status !== INFO_STATUS.TAGGED;
 }
 
 //One request at a time: the buttons wait for it, and what it fails with shows in the bar
@@ -305,12 +336,38 @@ async function keep() {
     });
 }
 
-//The metadata modules look at the picked songs again; their cards change when the backend announces them
+//A person marks the picked songs as ready; the ones already tagged are left out by the button
+async function markTagged() {
+    const items = [];
+    for (const id of markIds.value) {
+        items.push({ id: id, info_status: INFO_STATUS.TAGGED });
+    }
+    await runRequest(async function () {
+        await songs.save(items);
+    });
+}
+
+//The metadata modules look at the picked songs again: the selection goes and the bar says how many were sent
 async function scrape() {
     const ids = [...selection.ids];
     await runRequest(async function () {
         await scrapeSongs(ids);
+        showSent(ids.length);
+        selection.clear();
     });
+}
+
+//The sent message stays for SENT_MESSAGE_MS, then the bar goes
+function showSent(count) {
+    clearTimeout(sentTimer);
+    sentCount.value = count;
+    sentTimer = setTimeout(hideSent, SENT_MESSAGE_MS);
+}
+
+function hideSent() {
+    clearTimeout(sentTimer);
+    sentTimer = null;
+    sentCount.value = null;
 }
 
 //Asks first; the songs go when the dialog is confirmed
@@ -387,6 +444,16 @@ watch(function () {
     return route.fullPath;
 }, function () {
     selection.clear();
+    hideSent();
+});
+
+//Picking again takes the sent message away at once
+watch(function () {
+    return selection.isActive;
+}, function (active) {
+    if (active) {
+        hideSent();
+    }
 });
 
 //A song that leaves the store (deleted elsewhere) leaves the selection too
@@ -411,5 +478,6 @@ onMounted(function () {
 
 onBeforeUnmount(function () {
     document.removeEventListener('keydown', onKeydown, true);
+    clearTimeout(sentTimer);
 });
 </script>

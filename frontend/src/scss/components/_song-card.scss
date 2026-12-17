@@ -201,6 +201,17 @@
         &.tagging {
             color: var(--ov-lcd-hi);
         }
+
+        //Steady, no blink: it is not a failure, it waits for a person
+        &.unsure {
+            color: var(--dms-warning);
+        }
+    }
+
+    //While the checkbox is on screen, the tag moves to its right so both are read whole
+    &.picking .tag,
+    &.selected .tag {
+        left: 40px;
     }
 
     .blink {

@@ -31,6 +31,7 @@
     "statuses": {
         "ready": "Listas",
         "busy": "En proceso",
+        "unsure": "Por revisar",
         "failed": "Con error"
     },
     "albumCreatedAt": "Añadido"
