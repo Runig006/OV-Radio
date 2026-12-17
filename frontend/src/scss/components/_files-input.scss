@@ -1,8 +1,8 @@
-//The files to upload: one row each, the name and its progress; the buttons drop under them on a phone
+//The files to upload: the tray takes them, then one row each, the name and its progress; the buttons drop under them on a phone
 .files-input {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
     gap: 8px;
     width: 100%;
 
@@ -52,8 +52,10 @@
         gap: 4px;
     }
 
+    //Under a row, or under the tray when the picked files are not audio
     .files-error {
         grid-column: 1 / -1;
+        width: 100%;
         margin: 0;
         font-size: 13px;
         color: var(--ov-danger);

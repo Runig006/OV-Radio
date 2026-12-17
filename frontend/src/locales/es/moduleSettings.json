@@ -84,7 +84,7 @@
         "refs": {
             "files": {
                 "label": "Archivos",
-                "help": "Archivos de audio de tu equipo. El título, el artista y el álbum salen de sus etiquetas. Se guardan en Opus."
+                "help": "Archivos de audio de tu equipo. El título, el artista y el álbum salen de las etiquetas de cada fichero. Se guardan en Opus."
             }
         }
     }

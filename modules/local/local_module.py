@@ -13,6 +13,9 @@ from ov_radio.services.uploads.upload_store import get_upload_store
 
 from .local_songs import LocalSongs
 
+# The first bytes of ZIP, RAR and 7z files: FFmpeg finds the audio inside an uncompressed ZIP, so they are refused here
+ARCHIVE_SIGNATURES = (b"PK\x03\x04", b"Rar!\x1a\x07", b"7z\xbc\xaf\x27\x1c")
+
 
 # Audio files of the user, uploaded with /uploads
 class LocalModule(Module):
@@ -35,7 +38,10 @@ class LocalModule(Module):
                 upload = store.find_finished_upload(upload_id)
             except (LookupError, ValueError) as error:
                 raise InvalidRefError(str(error)) from error
-            if not self.has_audio(store.get_path(upload_id)):
+            path = store.get_path(upload_id)
+            if self.is_archive(path):
+                raise InvalidRefError(f"{upload['file_name']} is an archive: extract it and upload its songs")
+            if not self.has_audio(path):
                 raise InvalidRefError(f"{upload['file_name']} has no audio")
 
     async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
@@ -57,6 +63,14 @@ class LocalModule(Module):
                 raise InvalidRefError("No files to add")
             upload_ids.append(entry["id"])
         return upload_ids
+
+    def is_archive(self, path: Path) -> bool:
+        with open(path, "rb") as file:
+            head = file.read(8)
+        for signature in ARCHIVE_SIGNATURES:
+            if head.startswith(signature):
+                return True
+        return False
 
     def has_audio(self, path: Path) -> bool:
         try:

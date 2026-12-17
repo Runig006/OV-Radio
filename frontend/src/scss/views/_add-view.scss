@@ -1,5 +1,5 @@
 .add-view {
-    //Two sheets side by side when there is room: the links and the files; the results under them
+    //One sheet for now: the type of the source, then its fields; the panels grid takes a second sheet when there is room
     .panels {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
@@ -16,32 +16,37 @@
         }
     }
 
-    .notice + .results {
-        margin-top: 24px;
+    //The select and the fields share the left and right edges of the body, 18px apart
+    .sheet > .body {
+        gap: 18px;
+    }
+
+    //A field inside the add sheet: the label and its hint, then the input at the full width, no side padding
+    .field-row {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 6px;
+        padding: 0;
+
+        & + .field-row {
+            border-top: 0;
+        }
+
+        > .text {
+            flex: none;
+        }
     }
 
     .foot .lcd-tag {
         margin-right: auto;
     }
 
-    //The hint over the links box, the label of its textarea
+    //The hint over a field, the label of its input
     .help {
         max-width: 62ch;
         font-size: 15px;
         color: var(--ov-muted);
-    }
-
-    //The textarea of the links: only its height, the rest is the input of the theme
-    .dms-input-wrapper .lines {
-        min-height: 236px;
-        line-height: 1.3;
-        resize: vertical;
-    }
-
-    .line-errors {
-        margin: 0;
-        padding-left: 18px;
-        color: var(--ov-danger);
     }
 
     //The tray: the mouth of the player, drawn in LCD lines. A disc waits over it and goes in when something is dropped

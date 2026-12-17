@@ -43,7 +43,9 @@
         "typesLoading": "Cargando tipos…"
     },
     "upload": {
-        "pick": "Elegir archivos",
+        "drop": "Suelta aquí los ficheros o pulsa para elegirlos",
+        "formats": "MP3, FLAC, WAV, M4A, AAC, OGG, Opus, WMA, AIFF, APE o WavPack. ZIP y RAR no: descomprímelos antes.",
+        "refused": "No son ficheros de audio: {names}",
         "waiting": "En espera",
         "done": "Subido",
         "failed": "Error",

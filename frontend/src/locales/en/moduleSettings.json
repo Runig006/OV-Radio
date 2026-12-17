@@ -84,7 +84,7 @@
         "refs": {
             "files": {
                 "label": "Files",
-                "help": "Audio files from your computer. The title, the artist and the album come from their tags. They are saved as Opus."
+                "help": "Audio files from your computer. The title, the artist and the album come from the tags of each file. They are saved as Opus."
             }
         }
     }

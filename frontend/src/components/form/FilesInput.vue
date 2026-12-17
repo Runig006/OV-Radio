@@ -1,60 +1,79 @@
 <template>
-    <FieldRow :label="label" :hint="hint" wide>
-        <div class="files-input">
+    <div class="files-input">
+        <label
+            class="tray"
+            :class="{ over: isOver }"
+            @dragover.prevent="isOver = true"
+            @dragleave="isOver = false"
+            @drop.prevent="dropFiles"
+        >
             <input
-                ref="picker"
+                class="file"
                 type="file"
                 multiple
-                hidden
-                accept="audio/*,.opus,.flac,.m4a,.ogg"
                 :name="name"
-                @change="onPick"
+                :accept="ACCEPT"
+                :aria-label="t(label)"
+                @change="pickFiles"
             />
-            <button type="button" class="btn btn-secondary" @click="openPicker">
-                <i class="fa-solid fa-folder-open" aria-hidden="true"></i> {{ t('radio.upload.pick') }}
-            </button>
-            <ul v-if="rows.length > 0" class="files-rows">
-                <li v-for="row in rows" :key="row.key" class="files-row">
-                    <span class="files-name">{{ row.name }}</span>
-                    <progress class="files-progress" :max="row.size" :value="row.sent"></progress>
-                    <span class="files-state" aria-live="polite">{{ stateText(row) }}</span>
-                    <div class="files-actions">
-                        <button
-                            v-if="row.state === FAILED"
-                            type="button"
-                            class="btn btn-icon btn-secondary"
-                            :aria-label="t('radio.upload.retry')"
-                            :title="t('radio.upload.retry')"
-                            @click="retryRow(row.key)"
-                        >
-                            <i class="fa-solid fa-rotate" aria-hidden="true"></i>
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-icon btn-danger"
-                            :aria-label="t('radio.upload.remove', { name: row.name })"
-                            :title="t('radio.upload.remove', { name: row.name })"
-                            @click="removeRow(row.key)"
-                        >
-                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                        </button>
-                    </div>
-                    <p v-if="row.state === FAILED" class="files-error">{{ row.errorText }}</p>
-                </li>
-            </ul>
-        </div>
-    </FieldRow>
+            <span class="window" aria-hidden="true">
+                <span class="disc">
+                    <span class="ov-record"></span>
+                    <span class="shutter"></span>
+                    <span class="paper"></span>
+                </span>
+            </span>
+            <span class="mouth" aria-hidden="true"></span>
+            <span class="drop">{{ t('radio.upload.drop') }}</span>
+            <span v-if="hint !== null" class="drop-hint">{{ t(hint) }}</span>
+            <span class="drop-hint">{{ t('radio.upload.formats') }}</span>
+        </label>
+        <p v-if="refusedNames.length > 0" class="files-error" aria-live="polite">
+            {{ t('radio.upload.refused', { names: refusedNames.join(', ') }) }}
+        </p>
+        <ul v-if="rows.length > 0" class="files-rows">
+            <li v-for="row in rows" :key="row.key" class="files-row">
+                <span class="files-name">{{ row.name }}</span>
+                <progress class="files-progress" :max="row.size" :value="row.sent"></progress>
+                <span class="files-state" aria-live="polite">{{ stateText(row) }}</span>
+                <div class="files-actions">
+                    <button
+                        v-if="row.state === FAILED"
+                        type="button"
+                        class="btn btn-icon btn-secondary"
+                        :aria-label="t('radio.upload.retry')"
+                        :title="t('radio.upload.retry')"
+                        @click="retryRow(row.key)"
+                    >
+                        <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-icon btn-danger"
+                        :aria-label="t('radio.upload.remove', { name: row.name })"
+                        :title="t('radio.upload.remove', { name: row.name })"
+                        @click="removeRow(row.key)"
+                    >
+                        <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <p v-if="row.state === FAILED" class="files-error">{{ row.errorText }}</p>
+            </li>
+        </ul>
+    </div>
 </template>
 
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Upload } from 'tus-js-client';
-import FieldRow from './FieldRow.vue';
 
 //Files that go to the backend as soon as they are picked, with TUS: a cut upload goes on where it was. The value is the list of {id, name} once all of them are there, and null meanwhile
 defineOptions({ inheritAttrs: false });
 
+//The audio the importer reads; the picker offers them by name too, since many systems send no type for them
+const ACCEPTED_EXTENSIONS = ['.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.wma', '.aif', '.aiff', '.ape', '.wv', '.mka', '.webm'];
+const ACCEPT = 'audio/*,' + ACCEPTED_EXTENSIONS.join(',');
 const UPLOAD_ENDPOINT = '/api/uploads';
 const CHUNK_SIZE = 8 * 1024 * 1024;
 const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000, 20000, 30000];
@@ -78,9 +97,11 @@ const props = defineProps({
 });
 
 const { t } = useI18n();
-const picker = ref(null);
 //{key, name, size, sent, state, errorText, id}
 const rows = ref([]);
+//The names of the files of the last pick or drop that are not audio; the list starts over with each one
+const refusedNames = ref([]);
+const isOver = ref(false);
 //The tus uploads and the picked files by row key: outside the reactive state
 const uploads = new Map();
 const pickedFiles = new Map();
@@ -113,19 +134,45 @@ onBeforeUnmount(function () {
     }
 });
 
-function openPicker() {
-    picker.value.click();
-}
-
-function onPick(event) {
+function pickFiles(event) {
     const input = event.target;
-    for (const file of input.files) {
-        addRow(file);
-    }
+    takeFiles(input.files);
     //Emptied, so the same file can be picked again
     input.value = '';
+}
+
+function dropFiles(event) {
+    isOver.value = false;
+    takeFiles(event.dataTransfer.files);
+}
+
+//The files of a pick or a drop: the audio goes to the rows, the rest is named under the tray
+function takeFiles(list) {
+    refusedNames.value = [];
+    const refused = [];
+    for (const file of list) {
+        if (isAudio(file)) {
+            addRow(file);
+        } else {
+            refused.push(file.name);
+        }
+    }
+    refusedNames.value = refused;
     emitValue();
     sendNext();
+}
+
+function isAudio(file) {
+    if (file.type.startsWith('audio/')) {
+        return true;
+    }
+    const name = file.name.toLowerCase();
+    for (const extension of ACCEPTED_EXTENSIONS) {
+        if (name.endsWith(extension)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function addRow(file) {
