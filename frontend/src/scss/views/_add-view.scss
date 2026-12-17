@@ -33,7 +33,9 @@
             border-top: 0;
         }
 
-        > .text {
+        //In a column the flex-basis of the sheet would be a height: the text and the control take only their own
+        > .text,
+        > .control {
             flex: none;
         }
     }
