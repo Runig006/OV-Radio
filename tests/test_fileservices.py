@@ -18,6 +18,7 @@ from ov_radio.services.files.backends.local_backend import LocalBackend
 from ov_radio.services.files.backends.s3_backend import S3Backend
 from ov_radio.services.files.backends.staging_files_backend import StagingFilesBackend
 from ov_radio.models.album import Album
+from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
@@ -225,10 +226,14 @@ class TestLayout(unittest.TestCase):
     def make_album_song(self, disc: int) -> tuple[Song, AlbumSong]:
         artist = self.make_artist()
 
+        album_artist = AlbumArtist()
+        album_artist.sort = 0
+        attributes.set_committed_value(album_artist, "artist", artist)
+
         album = Album()
         album.id = 34
         album.name = "Senderos de traici\u00f3n"
-        attributes.set_committed_value(album, "artist", artist)
+        attributes.set_committed_value(album, "album_artists", [album_artist])
 
         song = Song()
         song.id = 56

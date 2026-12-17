@@ -12,6 +12,7 @@ from ov_radio.services.files.file_service import FileService
 from ov_radio.services.files.path_builder import PathBuilder
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.models.album import Album
+from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
@@ -77,7 +78,7 @@ class FilePlacementWorker:
             result = await session.scalars(query)
             song_ids.update(result.all())
 
-        # Artists: songs without album folder, plus songs on primary albums that hang from the artist folder
+        # Artists: songs without album folder, plus songs on primary albums the artist is credited on: their tags name it
         for batch in self.split_batches(ids_by_model.get("Artist", [])):
             direct_query = select(ArtistSong.song_id).where(
                 ArtistSong.artist_id.in_(batch),
@@ -88,8 +89,8 @@ class FilePlacementWorker:
 
             album_query = (
                 select(AlbumSong.song_id)
-                .join(Album, Album.id == AlbumSong.album_id)
-                .where(Album.artist_id.in_(batch), AlbumSong.is_primary.is_(True))
+                .join(AlbumArtist, AlbumArtist.album_id == AlbumSong.album_id)
+                .where(AlbumArtist.artist_id.in_(batch), AlbumSong.is_primary.is_(True))
             )
             album_result = await session.scalars(album_query)
             song_ids.update(album_result.all())
@@ -115,9 +116,13 @@ class FilePlacementWorker:
             result = await session.scalars(query)
             artist_ids.update(result.all())
 
-        # Albums with a cover of the changed artists: their folder hangs from the artist one
+        # Albums with a cover of the changed artists: their folder hangs from the first artist, the one of sort 0
         for batch in self.split_batches(ids_by_model.get("Artist", [])):
-            query = select(Album.id).where(Album.artist_id.in_(batch), Album.cover.is_not(None))
+            query = (
+                select(Album.id)
+                .join(AlbumArtist, AlbumArtist.album_id == Album.id)
+                .where(AlbumArtist.artist_id.in_(batch), AlbumArtist.sort == 0, Album.cover.is_not(None))
+            )
             result = await session.scalars(query)
             album_ids.update(result.all())
 
@@ -136,7 +141,7 @@ class FilePlacementWorker:
                 .where(Song.id == song_id)
                 .with_for_update()
                 .options(
-                    selectinload(Song.album_songs).selectinload(AlbumSong.album).selectinload(Album.artist),
+                    selectinload(Song.album_songs).selectinload(AlbumSong.album).selectinload(Album.album_artists).selectinload(AlbumArtist.artist),
                     selectinload(Song.artist_songs).selectinload(ArtistSong.artist),
                     selectinload(Song.external_ids),
                 )
@@ -208,10 +213,10 @@ class FilePlacementWorker:
                 get_ws_hub().publish_change("songs", [song_id], [])
 
     def build_picture_query(self, model: type[Album] | type[Artist], row_id: int) -> Select:
-        # The row locked; an album comes with its artist, the folder of its picture hangs from it
+        # The row locked; an album comes with its artists, the folder of its picture hangs from the first one
         query = select(model).where(model.id == row_id).with_for_update()
         if model is Album:
-            query = query.options(selectinload(Album.artist))
+            query = query.options(selectinload(Album.album_artists).selectinload(AlbumArtist.artist))
         return query
 
     def get_picture_ref(self, row: Album | Artist) -> str | None:

@@ -7,6 +7,9 @@ from ov_radio.models.song import Song
 # Folder of the songs without primary album or artist; entity folders always end in " (<id>)", so it never collides
 UNKNOWN_DIR = "_Unknown"
 
+# Folder of the albums without artists (various artists), in place of the one of the first artist
+VARIOUS_DIR = "_Various"
+
 
 class PathBuilder:
     # Pure catalog layout functions - no I/O, no queries
@@ -57,8 +60,11 @@ class PathBuilder:
 
     @staticmethod
     def album_dir(album: Album) -> str:
-        # Return album directory name
-        artist_dir = PathBuilder.artist_dir(album.artist)
+        # Return album directory name, under the folder of its first artist; the album_artists must be loaded
+        artist_dir = VARIOUS_DIR
+        artist = album.get_first_artist()
+        if artist is not None:
+            artist_dir = PathBuilder.artist_dir(artist)
         album_folder = PathBuilder.folder_name(album.name, album.id)
         return f"{artist_dir}/{album_folder}"
 

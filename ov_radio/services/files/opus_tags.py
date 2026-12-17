@@ -14,6 +14,9 @@ INVALID_NAME_CHARS = re.compile(r"[^A-Z0-9_]")
 # Folder beside the file where the copy is written; the backends skip it
 WORK_FOLDER = ".tmp"
 
+# Album artist of the albums without artists
+VARIOUS_ARTISTS = "Various Artists"
+
 
 class OpusTags:
     # The Vorbis comments of an Ogg Opus file, written from the database: the file reflects the song, so every comment
@@ -26,7 +29,8 @@ class OpusTags:
         comments.append((name, str(value)))
 
     def build_comments(self, song: Song) -> list[tuple[str, str]]:
-        # The song needs album_songs (with album and its artist), artist_songs (with artist) and external_ids loaded.
+        # The song needs album_songs (with album and its album_artists, with artist), artist_songs (with artist) and
+        # external_ids loaded.
         # info_hint is the JSON of SongInfo; it gives what has no column.
         info_hint = song.info_hint or {}
         comments: list[tuple[str, str]] = []
@@ -42,7 +46,11 @@ class OpusTags:
         if album_song is not None:
             album = album_song.album
             year = album.year
-            self.add_comment(comments, "ALBUMARTIST", album.artist.name)
+            # One album artist per artist of the album, in order; no artist is various artists
+            if len(album.album_artists) == 0:
+                self.add_comment(comments, "ALBUMARTIST", VARIOUS_ARTISTS)
+            for album_artist in album.album_artists:
+                self.add_comment(comments, "ALBUMARTIST", album_artist.artist.name)
             self.add_comment(comments, "ALBUM", album.name)
             self.add_comment(comments, "TRACKNUMBER", album_song.track)
             self.add_comment(comments, "DISCNUMBER", album_song.disc)

@@ -2,6 +2,7 @@ from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session, SessionTransaction
 
 from ov_radio.models.album import Album
+from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
@@ -15,7 +16,7 @@ CHANGES_KEY = "ov_radio_changes"
 TRASH_KEY = "ov_radio_trash_refs"
 
 # Entities whose changes can move a song file
-TRACKED_MODELS = (Song, Artist, Album, AlbumSong, ArtistSong)
+TRACKED_MODELS = (Song, Artist, Album, AlbumSong, ArtistSong, AlbumArtist)
 
 # Columns holding a file ref, by model
 FILE_COLUMNS = {
@@ -31,7 +32,7 @@ class TrackedSession(Session):
 
 
 def record_change(changes: set[tuple[str, int]], entity: object) -> None:
-    # Tracked entities only; AlbumSong and ArtistSong also record their song directly,
+    # Tracked entities only; AlbumSong and ArtistSong also record their song, and AlbumArtist its album, directly,
     # because a deleted link row cannot be looked up afterwards
     if not isinstance(entity, TRACKED_MODELS):
         return
@@ -39,6 +40,8 @@ def record_change(changes: set[tuple[str, int]], entity: object) -> None:
     changes.add((type(entity).__name__, entity.id))
     if isinstance(entity, (AlbumSong, ArtistSong)):
         changes.add(("Song", entity.song_id))
+    if isinstance(entity, AlbumArtist):
+        changes.add(("Album", entity.album_id))
 
 
 def record_old_refs(trash_refs: set[str], entity: object, deleted: bool) -> None:

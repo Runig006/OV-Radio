@@ -15,13 +15,15 @@
         "albums": "New album"
     },
     "songs": "No songs | {count} song | {count} songs",
+    "variousArtists": "Various artists",
     "fields": {
         "name": "Name",
         "mbid": "MusicBrainz ID",
         "mbidHint": "Optional: this artist's MusicBrainz ID.",
         "year": "Year",
         "yearHint": "Empty: no year.",
-        "artist": "Artist",
+        "artists": "Artists",
+        "artistsHint": "Without artists, the album is by various artists",
         "aliases": "Aliases",
         "aliasesHint": "Other names it appears under in the tags. Type one and press Enter."
     },

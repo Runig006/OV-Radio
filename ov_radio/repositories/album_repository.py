@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.models.album import Album
+from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.song import Song
@@ -20,6 +21,7 @@ class AlbumRepository(BasicRepository):
 
     async def find_albums_by_searchable_names(self, names: list[str]) -> list[Album]:
         statement = select(Album)
+        statement = statement.options(selectinload(Album.album_artists))
         statement = statement.where(Album.name_searchable.in_(names))
         statement = statement.order_by(Album.id)
         result = await self.session.scalars(statement)
@@ -32,15 +34,25 @@ class AlbumRepository(BasicRepository):
         statement = statement.correlate(Album)
         return statement.scalar_subquery()
 
-    def build_artist_name(self) -> ColumnElement[str]:
+    def build_first_artist_name(self) -> ColumnElement[Any]:
+        # The name of the first artist of the album, by the sort of the artist links
         statement = select(Artist.name_searchable)
-        statement = statement.where(Artist.id == Album.artist_id)
+        statement = statement.join(AlbumArtist, AlbumArtist.artist_id == Artist.id)
+        statement = statement.where(AlbumArtist.album_id == Album.id)
+        statement = statement.order_by(AlbumArtist.sort, AlbumArtist.id)
+        statement = statement.limit(1)
         statement = statement.correlate(Album)
         return statement.scalar_subquery()
 
+    def build_artist_id_condition(self, artist_id: Any) -> ColumnElement[bool]:
+        statement = select(AlbumArtist.id)
+        statement = statement.where(AlbumArtist.album_id == Album.id, AlbumArtist.artist_id == artist_id)
+        statement = statement.correlate(Album)
+        return statement.exists()
+
     def build_detail_query(self) -> Select:
         statement = select(Album)
-        statement = statement.options(selectinload(Album.artist))
+        statement = statement.options(selectinload(Album.album_artists).selectinload(AlbumArtist.artist))
         statement = statement.options(selectinload(Album.external_ids))
         statement = statement.options(with_expression(Album.song_count, self.build_song_count()))
         return statement
@@ -50,7 +62,7 @@ class AlbumRepository(BasicRepository):
 
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
         if name == "artist_id":
-            return Album.artist_id == value
+            return self.build_artist_id_condition(value)
         return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
@@ -59,7 +71,8 @@ class AlbumRepository(BasicRepository):
         if name == "song_count":
             return self.build_song_count()
         if name == "artist":
-            return self.build_artist_name()
+            # Albums without artists sort as ""; the cursor cannot take nulls
+            return func.coalesce(self.build_first_artist_name(), "")
         if name == "year":
             return func.coalesce(Album.year, 0)
         if name == "created_at":

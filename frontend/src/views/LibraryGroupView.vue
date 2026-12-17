@@ -16,10 +16,16 @@
             </span>
             <div class="data">
                 <h1 class="name">{{ group.name }}</h1>
-                <p v-if="albumArtist !== null" class="artist">
-                    <router-link :to="{ name: 'library-artist', params: { id: albumArtist.id } }">
-                        {{ albumArtist.name }}
-                    </router-link>
+                <p v-if="kind === 'albums'" class="artist">
+                    <template v-if="albumArtists.length > 0">
+                        <template v-for="(albumArtist, index) in albumArtists" :key="albumArtist.id">
+                            <span v-if="index > 0">, </span>
+                            <router-link :to="{ name: 'library-artist', params: { id: albumArtist.id } }">
+                                {{ albumArtist.name }}
+                            </router-link>
+                        </template>
+                    </template>
+                    <span v-else>{{ t('groups.variousArtists') }}</span>
                 </p>
                 <p class="line">{{ lineText }}</p>
                 <ExternalLinks class="links" :external-ids="group.external_ids" :kind="kind" />
@@ -160,11 +166,17 @@ const error = computed(function () {
     return loadError.value ?? songsListing.value.error ?? albumsListing.value.error;
 });
 
-const albumArtist = computed(function () {
+//The artists of an album in their order; none is various artists
+const albumArtists = computed(function () {
+    const rows = [];
     if (props.kind !== 'albums' || group.value === null) {
-        return null;
+        return rows;
     }
-    return artistsStore.byId[group.value.artist_id] ?? null;
+    for (const artistId of group.value.artist_ids) {
+        const row = artistsStore.byId[artistId];
+        rows.push(row === undefined ? { id: artistId, name: '' } : row);
+    }
+    return rows;
 });
 
 const lineText = computed(function () {

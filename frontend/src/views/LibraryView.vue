@@ -276,7 +276,15 @@ function openGroup(row) {
 //An album says its artist; the rest how many songs they have
 function subtitleOf(row) {
     if (props.mode === 'albums') {
-        return artistsStore.byId[row.artist_id]?.name ?? '';
+        if (row.artist_ids.length === 0) {
+            return t('groups.variousArtists');
+        }
+        const names = [];
+        for (const artistId of row.artist_ids) {
+            const artist = artistsStore.byId[artistId];
+            names.push(artist === undefined ? '' : artist.name);
+        }
+        return names.join(', ');
     }
     const count = row.song_count ?? 0;
     return t('app.library.songCount', { count: count }, count);

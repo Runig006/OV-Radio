@@ -28,17 +28,18 @@
                 />
             </FieldRow>
 
-            <FieldRow v-if="kind === 'albums'" label="groups.fields.artist" name="artist" wide>
+            <FieldRow v-if="kind === 'albums'" label="groups.fields.artists" hint="groups.fields.artistsHint" name="artists" wide>
                 <SelectInput
-                    v-model="artist"
-                    name="artist"
+                    v-model="artists"
+                    name="artists"
+                    multiple
+                    allow-empty
                     :simple-value="false"
                     value-by="id"
                     text-by="name"
                     :options="searchArtists"
-                    :aria-label="t('groups.fields.artist')"
-                    :custom-validation-texts="{ fieldLabel: 'groups.fields.artist' }"
-                    rules="required"
+                    :aria-label="t('groups.fields.artists')"
+                    :custom-validation-texts="{ fieldLabel: 'groups.fields.artists' }"
                 />
             </FieldRow>
 
@@ -103,8 +104,8 @@ const { t } = useI18n();
 const artistsStore = useArtistsStore();
 const name = ref('');
 const year = ref('');
-//The artist of an album, as the row {id, name} the select shows
-const artist = ref(null);
+//The artists of an album in their order, as the rows {id, name} the select shows; none is various artists
+const artists = ref([]);
 const aliases = ref([]);
 const aliasOptions = ref([]);
 const isSaving = ref(false);
@@ -131,13 +132,7 @@ const saveText = computed(function () {
 //Whether the form differs from the group: the bar is lit then
 const isChanged = computed(function () {
     if (isNew.value) {
-        if (name.value.trim() === '') {
-            return false;
-        }
-        if (props.kind === 'albums') {
-            return artist.value !== null;
-        }
-        return true;
+        return name.value.trim() !== '';
     }
     return Object.keys(buildItem()).length > 1;
 });
@@ -160,7 +155,7 @@ function fill() {
     if (isNew.value) {
         name.value = '';
         year.value = '';
-        artist.value = null;
+        artists.value = [];
         aliases.value = [];
         aliasOptions.value = [];
         errorMessage.value = null;
@@ -171,8 +166,7 @@ function fill() {
     errorMessage.value = null;
     if (props.kind === 'albums') {
         year.value = numberToText(group.year);
-        const row = artistsStore.byId[group.artist_id];
-        artist.value = row === undefined ? { id: group.artist_id, name: '' } : row;
+        artists.value = formRows(artistsStore.byId, group.artist_ids);
     }
     if (props.kind === 'genres') {
         aliases.value = [...group.aliases];
@@ -197,8 +191,8 @@ function buildItem() {
         if (yearValue !== group.year) {
             item.year = yearValue;
         }
-        if (artist.value !== null && artist.value.id !== group.artist_id) {
-            item.artist_id = artist.value.id;
+        if (!sameArray(idsOf(artists.value), group.artist_ids)) {
+            item.artist_ids = idsOf(artists.value);
         }
     }
     if (props.kind === 'genres') {
@@ -216,7 +210,7 @@ function newItem() {
     };
     if (props.kind === 'albums') {
         item.year = textToNumber(year.value);
-        item.artist_id = artist.value === null ? null : artist.value.id;
+        item.artist_ids = idsOf(artists.value);
     }
     if (props.kind === 'genres') {
         item.aliases = aliases.value;
@@ -255,6 +249,31 @@ async function searchArtists(query) {
         options.push({ id: row.id, name: row.name });
     }
     return options;
+}
+
+//The form's rows of some ids, in their order; an id the store does not have yet is kept as its id alone, so a save never drops it
+function formRows(byId, ids) {
+    const rows = [];
+    for (const id of ids) {
+        const row = byId[id];
+        if (row === undefined) {
+            rows.push({
+                id: id,
+                name: ''
+            });
+        } else {
+            rows.push(row);
+        }
+    }
+    return rows;
+}
+
+function idsOf(rows) {
+    const ids = [];
+    for (const row of rows) {
+        ids.push(row.id);
+    }
+    return ids;
 }
 
 //The aliases as the select shows them: the value is the text itself
