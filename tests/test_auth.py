@@ -52,7 +52,7 @@ ROUTES: list[tuple[str, str, Any, Permission]] = [
     ("QUERY", "/users/scroll", {}, Permission.USERS_MANAGE),
     ("POST", "/users/save", [], Permission.USERS_MANAGE),
     ("QUERY", "/api-keys/scroll", {}, Permission.USERS_MANAGE),
-    ("QUERY", "/settings/scroll", {}, Permission.USERS_MANAGE),
+    ("QUERY", "/settings/list", {}, Permission.USERS_MANAGE),
     ("QUERY", "/modules/list", None, Permission.USERS_MANAGE),
     ("QUERY", "/modules/core", None, Permission.USERS_MANAGE),
     ("QUERY", "/logs/files", None, Permission.USERS_MANAGE),

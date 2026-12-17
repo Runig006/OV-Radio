@@ -45,8 +45,9 @@ export function applyLanguage(locale) {
 
 export function loadLocaleMessages() {
   //The vendored DMSc texts first, the app's own over them
-  const deFlocales = import.meta.glob('~doubledot/dmsc/locales/*/*.json', { eager: true });
-  const cuFlocales = import.meta.glob('@/locales/*/*.json', { eager: true });
+  //The default export: a key like "new" or "delete" has no export of its own
+  const deFlocales = import.meta.glob('~doubledot/dmsc/locales/*/*.json', { eager: true, import: 'default' });
+  const cuFlocales = import.meta.glob('@/locales/*/*.json', { eager: true, import: 'default' });
   const locales = { ...deFlocales, ...cuFlocales };
   const messages = {};
   Object.keys(locales).forEach(key => {

@@ -217,8 +217,8 @@ class TestSettingValidation(HttpCase):
             [{"key": "modules.demo.loud", "value": True}, {"key": "modules.demo.timeout_seconds", "value": 1}],
             "at least 10",
         )
-        response = await self.query("/settings/scroll", {})
-        self.assertEqual(response.json()["items"], [])
+        response = await self.query("/settings/list", {})
+        self.assertEqual(response.json(), [])
 
     async def test_value_without_default_can_be_emptied(self) -> None:
         response = await self.save([{"key": "modules.demo.api_key", "value": None}])
@@ -265,9 +265,9 @@ class TestSecretMasking(HttpCase):
         self.assertIs(found.json()[0]["is_set"], True)
         self.assertEqual(found.json()[1]["value"], 45)
 
-        # Scroll
-        scrolled = await self.query("/settings/scroll", {})
-        for item in scrolled.json()["items"]:
+        # List
+        scrolled = await self.query("/settings/list", {})
+        for item in scrolled.json():
             if item["key"] == "modules.demo.api_key":
                 self.assertIsNone(item["value"])
                 self.assertIs(item["is_set"], True)
