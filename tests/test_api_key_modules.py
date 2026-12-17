@@ -1,0 +1,109 @@
+from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
+
+import hashlib
+import unittest
+
+from ov_radio.database import session_factory
+from ov_radio.models.user import Permission
+from ov_radio.modules.module import Module
+from ov_radio.services.crud.api_key_service import ApiKeyService
+from ov_radio.testing.http_test_case import HttpTestCase
+
+
+class KeyModule(Module):
+    ACCEPTS_API_KEYS = True
+
+
+class PlainModule(Module):
+    pass
+
+
+def make_token(key: str, salt: str) -> str:
+    return hashlib.md5((key + salt).encode("utf-8")).hexdigest()
+
+
+class TestApiKeyModules(HttpTestCase):
+    # A key opens only the modules its user switched on for it, and only modules that take keys
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.subsonic = self.add_module("subsonic", KeyModule())
+        self.mcp = self.add_module("mcp", KeyModule())
+        self.add_module("youtube", PlainModule())
+        self.admin_id = await self.log_in_with("admin", [Permission.USERS_MANAGE, Permission.LIBRARY_VIEW])
+
+    async def create_key(self, modules: list[str]) -> str:
+        body = {
+            "user_id": self.admin_id,
+            "name": "Symfonium",
+            "modules": modules,
+        }
+        response = await self.client.post("/api-keys/create", json=body)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["api_key"]["modules"], modules)
+        return response.json()["key"]
+
+    async def find_user_id(self, module: Module, key: str) -> int | None:
+        async with session_factory() as session:
+            user = await module.api_keys.find_user(session, key)
+        if user is None:
+            return None
+        return user.id
+
+    async def test_a_key_opens_only_its_modules(self) -> None:
+        key = await self.create_key(["subsonic"])
+        self.assertEqual(await self.find_user_id(self.subsonic.instance, key), self.admin_id)
+        self.assertIsNone(await self.find_user_id(self.mcp.instance, key))
+
+    async def test_a_new_key_opens_nothing(self) -> None:
+        key = await self.create_key([])
+        self.assertIsNone(await self.find_user_id(self.subsonic.instance, key))
+
+    async def test_the_token_is_checked_by_the_core(self) -> None:
+        key = await self.create_key(["subsonic"])
+        async with session_factory() as session:
+            found = await self.subsonic.instance.api_keys.find_user_by_token(session, "admin", make_token(key, "s4lt"),
+                                                                             "s4lt")
+            wrong = await self.subsonic.instance.api_keys.find_user_by_token(session, "admin", make_token(key, "x"),
+                                                                             "s4lt")
+            other_module = await self.mcp.instance.api_keys.find_user_by_token(session, "admin",
+                                                                               make_token(key, "s4lt"), "s4lt")
+        self.assertEqual(found.id, self.admin_id)
+        self.assertIsNone(wrong)
+        self.assertIsNone(other_module)
+
+    async def test_switching_a_module_on_later(self) -> None:
+        key = await self.create_key([])
+        async with session_factory() as session:
+            api_key = await ApiKeyService(session).find_by_key(key)
+        item = {
+            "id": api_key.id,
+            "modules": ["mcp"],
+        }
+        response = await self.client.post("/api-keys/save", json=[item])
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(await self.find_user_id(self.mcp.instance, key), self.admin_id)
+
+    async def test_a_module_without_keys_cannot_be_switched_on(self) -> None:
+        body = {
+            "user_id": self.admin_id,
+            "name": "x",
+            "modules": ["youtube"],
+        }
+        response = await self.client.post("/api-keys/create", json=body)
+        self.assertEqual(response.status_code, 422)
+        body["modules"] = ["nope"]
+        response = await self.client.post("/api-keys/create", json=body)
+        self.assertEqual(response.status_code, 422)
+
+    async def test_the_module_list_says_which_take_keys(self) -> None:
+        response = await self.client.request("QUERY", "/modules/list", json={})
+        accepts_by_name = {}
+        for module in response.json():
+            accepts_by_name[module["name"]] = module["accepts_api_keys"]
+        self.assertTrue(accepts_by_name["subsonic"])
+        self.assertFalse(accepts_by_name["youtube"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -44,9 +44,11 @@ html {
         line-height: 1;
     }
 
+    //The logo in one ink, the one of the LCD; the width follows the drawing
     .logo {
-        font-size: 34px;
-        white-space: nowrap;
+        flex: none;
+        width: auto;
+        height: 54px;
     }
 
     //The disc, "En directo" and the connection; it takes the room left after the logo

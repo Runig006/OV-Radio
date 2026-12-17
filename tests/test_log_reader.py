@@ -1,18 +1,10 @@
-import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-# The settings are read once, on the first import of the app: they point at a folder of this run
-TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-TEMP_DIR = Path(TEMP.name)
-os.environ["OV_RADIO_DATABASE_URL"] = "sqlite+aiosqlite:///" + (TEMP_DIR / "test.db").as_posix()
-os.environ["OV_RADIO_WORK_DIR"] = (TEMP_DIR / "work").as_posix()
-os.environ["OV_RADIO_STORAGE_URLS"] = json.dumps({"local": "file:///" + (TEMP_DIR / "storage").as_posix()})
-os.environ["OV_RADIO_SECRET_KEY"] = "test"
+import ov_radio.testing.test_environment  # noqa: F401
 
 from ov_radio.services.logs import log_reader  # noqa: E402
 from ov_radio.services.logs.log_reader import LogReader  # noqa: E402

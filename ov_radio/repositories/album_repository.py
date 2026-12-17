@@ -9,8 +9,14 @@ from ov_radio.models.album import Album
 from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
-from ov_radio.models.song import Song
-from ov_radio.repositories.basic_repository import BasicRepository
+from ov_radio.models.genre_song import GenreSong
+from ov_radio.models.song import FileStatus, Song
+from ov_radio.repositories.basic_repository import (
+    BasicRepository,
+    check_list_filter,
+    check_true_filter,
+    check_year_filter,
+)
 
 
 class AlbumRepository(BasicRepository):
@@ -50,6 +56,23 @@ class AlbumRepository(BasicRepository):
         statement = statement.correlate(Album)
         return statement.exists()
 
+    def build_genre_ids_condition(self, genre_ids: list[Any]) -> ColumnElement[bool]:
+        # The album has a song of one of the genres
+        statement = select(AlbumSong.id)
+        statement = statement.join(GenreSong, GenreSong.song_id == AlbumSong.song_id)
+        statement = statement.where(AlbumSong.album_id == Album.id, GenreSong.genre_id.in_(genre_ids))
+        statement = statement.correlate(Album)
+        return statement.exists()
+
+    def build_playable_condition(self) -> ColumnElement[bool]:
+        # The album has a song whose file is in place and that the user did not delete
+        statement = select(AlbumSong.id)
+        statement = statement.join(Song, Song.id == AlbumSong.song_id)
+        statement = statement.where(AlbumSong.album_id == Album.id, Song.file_status == FileStatus.PLACED)
+        statement = statement.where(Song.deleted_at.is_(None))
+        statement = statement.correlate(Album)
+        return statement.exists()
+
     def build_detail_query(self) -> Select:
         statement = select(Album)
         statement = statement.options(selectinload(Album.album_artists).selectinload(AlbumArtist.artist))
@@ -63,6 +86,15 @@ class AlbumRepository(BasicRepository):
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
         if name == "artist_id":
             return self.build_artist_id_condition(value)
+        if name == "genre_ids":
+            return self.build_genre_ids_condition(check_list_filter(name, value))
+        if name == "from_year":
+            return Album.year >= check_year_filter(name, value)
+        if name == "to_year":
+            return Album.year <= check_year_filter(name, value)
+        if name == "playable":
+            check_true_filter(name, value)
+            return self.build_playable_condition()
         return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:

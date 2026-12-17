@@ -8,8 +8,9 @@ from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.crud.song_service import SongService
 
-from ..protocol.subsonic_call import BATCH_SIZE, SubsonicCall
+from ..protocol.subsonic_call import SubsonicCall
 from ..protocol.subsonic_id import ALBUM_KIND, ARTIST_KIND, parse_id_of_kind
+from ..resources.subsonic_lists import list_all_models
 from ..resources.subsonic_resource import (
     get_album_resource,
     get_artist_resource,
@@ -24,19 +25,20 @@ NON_LETTER_INDEX = "#"
 
 
 async def handle_get_artists(call: SubsonicCall) -> dict[str, Any]:
-    # All the artists in name order, read in batches, grouped by the first letter of their folded name
-    artist_service = ArtistService(call.session)
+    # The artists with a song a player can play, in name order, grouped by the first letter of their folded name
+    list_filter = {
+        "filters": {
+            "playable": True,
+        },
+        "sort": "name",
+    }
+    artists = await list_all_models(ArtistService(call.session), list_filter)
     artists_by_letter: dict[str, list[dict[str, Any]]] = {}
-    cursor = None
-    while True:
-        artists, cursor, _ = await artist_service.list_models("", {}, "name", "asc", cursor, BATCH_SIZE)
-        for artist in artists:
-            letter = get_index_letter(artist.name_searchable)
-            if letter not in artists_by_letter:
-                artists_by_letter[letter] = []
-            artists_by_letter[letter].append(get_artist_resource(artist))
-        if cursor is None:
-            break
+    for artist in artists:
+        letter = get_index_letter(artist.name_searchable)
+        if letter not in artists_by_letter:
+            artists_by_letter[letter] = []
+        artists_by_letter[letter].append(get_artist_resource(artist))
     indexes: list[dict[str, Any]] = []
     for letter in artists_by_letter:
         index: dict[str, Any] = {
@@ -91,31 +93,24 @@ def get_index_letter(folded_name: str) -> str:
 
 
 async def list_artist_albums(session: AsyncSession, artist_id: int) -> list[Album]:
-    album_service = AlbumService(session)
-    albums: list[Album] = []
-    cursor = None
-    while True:
-        page, cursor, _ = await album_service.list_models(
-            "", {"artist_id": artist_id}, "name", "asc", cursor, BATCH_SIZE
-        )
-        albums.extend(page)
-        if cursor is None:
-            break
-    return albums
+    # The albums of the artist with a song a player can play
+    list_filter = {
+        "filters": {
+            "artist_id": artist_id,
+            "playable": True,
+        },
+        "sort": "name",
+    }
+    return await list_all_models(AlbumService(session), list_filter)
 
 
 async def list_album_songs(session: AsyncSession, album_id: int) -> list[Song]:
     # The placed songs of the album by track; the list already leaves the deleted ones out
-    song_service = SongService(session)
-    filters = {
-        "album_ids": [album_id],
-        "file_statuses": [FileStatus.PLACED],
+    list_filter = {
+        "filters": {
+            "album_ids": [album_id],
+            "file_statuses": [FileStatus.PLACED],
+        },
+        "sort": "track",
     }
-    songs: list[Song] = []
-    cursor = None
-    while True:
-        page, cursor, _ = await song_service.list_models("", filters, "track", "asc", cursor, BATCH_SIZE)
-        songs.extend(page)
-        if cursor is None:
-            break
-    return songs
+    return await list_all_models(SongService(session), list_filter)

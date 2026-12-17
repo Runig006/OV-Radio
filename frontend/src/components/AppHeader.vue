@@ -5,7 +5,7 @@
     <header ref="headerEl" class="app-header" :class="{ compact: isCompact }">
         <div class="lcd">
             <div class="top">
-                <span class="logo">{{ t('app.title') }}</span>
+                <img class="logo" src="../assets/brand/ov-radio-lcd.svg" :alt="t('app.title')">
 
                 <div class="account">
                     <RouterLink :to="{ name: 'profile' }" class="user" :title="t('app.profile.title')">

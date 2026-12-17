@@ -5,20 +5,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # The layers under the controllers: what they import must never come from the controllers
 LOWER_FOLDERS: list[str] = [
+    "casts",
+    "modules",
     "services",
     "workers",
-    "ingest",
-    "enrichment",
-    "audio",
-    "clients",
-    "subsonic",
-    "logs",
-    "utils",
     "repositories",
     "models",
-    "entities",
 ]
 CONTROLLERS: str = "ov_radio.controllers"
+BINARIES_FOLDER: str = "bin"
 
 
 def imports_of(path: Path) -> list[tuple[int, str]]:
@@ -46,11 +41,28 @@ def imports_of(path: Path) -> list[tuple[int, str]]:
     return found
 
 
+def list_module_files() -> list[Path]:
+    # The code of the modules, without the bin/ folder where a module keeps the binaries it downloads
+    files: list[Path] = []
+    for module_folder in sorted((ROOT / "modules").iterdir()):
+        if not module_folder.is_dir():
+            continue
+        for child in sorted(module_folder.iterdir()):
+            if child.name == BINARIES_FOLDER:
+                continue
+            if child.is_dir():
+                files.extend(sorted(child.rglob("*.py")))
+            elif child.suffix == ".py":
+                files.append(child)
+    return files
+
+
 class LayersTest(unittest.TestCase):
 
     def test_the_layers_under_the_controllers_never_import_them(self) -> None:
         files: list[Path] = []
         for folder in LOWER_FOLDERS:
+            self.assertTrue((ROOT / "ov_radio" / folder).is_dir(), msg=folder)
             files.extend(sorted((ROOT / "ov_radio" / folder).rglob("*.py")))
         # The scan must have found the files, or the test would pass for nothing
         self.assertTrue(files)
@@ -63,7 +75,7 @@ class LayersTest(unittest.TestCase):
 
     def test_a_module_package_is_imported_only_by_its_own_folder(self) -> None:
         # Modules are reached through the registry, which imports each folder of modules/ as a package under
-        # ov_radio_loaded_modules: no other file names one
+        # ov_radio_loaded_modules: no other file names one, neither the core nor its tests nor another module
         packages: dict[str, Path] = {}
         for module_folder in sorted((ROOT / "modules").iterdir()):
             if (module_folder / "manifest.toml").is_file():
@@ -71,34 +83,17 @@ class LayersTest(unittest.TestCase):
                 packages[name] = module_folder
         # The scan must have found the modules, or the test would pass for nothing
         self.assertIn("ov_radio_loaded_modules.youtube", packages)
+        files: list[Path] = sorted((ROOT / "ov_radio").rglob("*.py"))
+        files.extend(sorted((ROOT / "tests").rglob("*.py")))
+        files.extend(list_module_files())
         violations: list[str] = []
-        for path in sorted((ROOT / "ov_radio").rglob("*.py")):
+        for path in files:
             for line, module in imports_of(path):
                 for name in packages:
                     if path.is_relative_to(packages[name]):
                         continue
                     if module == name or module.startswith(name + "."):
                         violations.append("{}:{} imports {}".format(path.relative_to(ROOT).as_posix(), line, module))
-        self.assertEqual(violations, [])
-
-    def test_the_clients_of_the_metadata_modules_are_used_only_by_them(self) -> None:
-        # Nobody else asks AcoustID, Deezer, Wikidata or Wikipedia: they go through the modules; MusicBrainz stays open
-        clients: list[str] = [
-            "ov_radio.modules.metadata.{0}.{0}_client".format(name) for name in ("acoustid", "deezer", "wikidata", "wikipedia")
-        ]
-        modules_folder: Path = ROOT / "ov_radio" / "modules"
-        violations: list[str] = []
-        scanned: int = 0
-        for path in sorted((ROOT / "ov_radio").rglob("*.py")):
-            if path.is_relative_to(modules_folder):
-                continue
-            scanned += 1
-            for line, module in imports_of(path):
-                for client in clients:
-                    if module == client or module.startswith(client + "."):
-                        violations.append("{}:{} imports {}".format(path.relative_to(ROOT).as_posix(), line, module))
-        # The scan must have found the files, or the test would pass for nothing
-        self.assertGreater(scanned, 10)
         self.assertEqual(violations, [])
 
 

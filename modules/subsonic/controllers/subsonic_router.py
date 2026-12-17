@@ -1,16 +1,25 @@
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.database import get_session
+from ov_radio.modules.module_key_access import ModuleKeyAccess
 
 from ..protocol.subsonic_auth import authenticate_subsonic_call
 from ..protocol.subsonic_call import DEFAULT_RESPONSE_FORMAT, SubsonicCall, pick_response_format, read_request_params
 from ..protocol.subsonic_error import ERROR_GENERIC, SubsonicError
 from ..protocol.subsonic_response import render_failed_response, render_ok_response
 from .browsing_controller import handle_get_album, handle_get_artist, handle_get_artists, handle_get_song
+from .list_controller import (
+    handle_get_album_list2,
+    handle_get_genres,
+    handle_get_random_songs,
+    handle_get_songs_by_genre,
+    handle_search2,
+    handle_search3,
+)
 from .media_controller import handle_download, handle_get_cover_art, handle_stream
 from .playlist_controller import handle_get_playlist, handle_get_playlists
 from .system_controller import (
@@ -19,9 +28,6 @@ from .system_controller import (
     handle_get_open_subsonic_extensions,
     handle_ping,
 )
-
-if TYPE_CHECKING:
-    from ov_radio.modules.module_key_access import ModuleKeyAccess
 
 VIEW_SUFFIX = ".view"
 NOT_IMPLEMENTED_PREFIX = "Not implemented yet: "
@@ -37,6 +43,12 @@ SUBSONIC_HANDLERS: dict[str, SubsonicHandler] = {
     "getArtist": handle_get_artist,
     "getAlbum": handle_get_album,
     "getSong": handle_get_song,
+    "getAlbumList2": handle_get_album_list2,
+    "getRandomSongs": handle_get_random_songs,
+    "getSongsByGenre": handle_get_songs_by_genre,
+    "getGenres": handle_get_genres,
+    "search2": handle_search2,
+    "search3": handle_search3,
     "getPlaylists": handle_get_playlists,
     "getPlaylist": handle_get_playlist,
     "stream": handle_stream,
@@ -62,7 +74,8 @@ class SubsonicRouter:
 
     def build_router(self) -> APIRouter:
         router = APIRouter()
-        router.add_api_route("/rest/{endpoint}", self.handle_request, methods=["GET", "POST"], name="subsonic")
+        router.add_api_route("/rest/{endpoint}", self.handle_request, methods=["GET", "POST"], name="subsonic",
+                             include_in_schema=False)
         return router
 
     async def handle_request(

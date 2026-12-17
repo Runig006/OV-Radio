@@ -1,31 +1,19 @@
-import json
-import os
-import tempfile
 import unittest
 from datetime import timedelta
-from pathlib import Path
 from typing import Any
 
-# The settings are read once, on the first import of the app: they point at a folder of this run
-TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-TEMP_DIR = Path(TEMP.name)
-os.environ["OV_RADIO_DATABASE_URL"] = "sqlite+aiosqlite:///" + (TEMP_DIR / "test.db").as_posix()
-os.environ["OV_RADIO_WORK_DIR"] = (TEMP_DIR / "work").as_posix()
-os.environ["OV_RADIO_STORAGE_URLS"] = json.dumps({"local": "file:///" + (TEMP_DIR / "storage").as_posix()})
-os.environ["OV_RADIO_SECRET_KEY"] = "test"
+from ov_radio.testing.database_test_case import DatabaseTestCase
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.song_controller import SongController
-from ov_radio.database import engine, session_factory
-from ov_radio.models.base import Base, utc_now
+from ov_radio.database import session_factory
+from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.work import Work, WorkType
-from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.works.worker_status_service import WorkerStatusService
@@ -77,29 +65,16 @@ class FakeMetaModule(Module):
         return answer
 
 
-class TestMetaWorker(unittest.IsolatedAsyncioTestCase):
+class TestMetaWorker(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
-        await engine.dispose()
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.drop_all)
-            await connection.run_sync(Base.metadata.create_all)
+        await super().asyncSetUp()
         self.events: list[str] = []
         self.first = FakeMetaModule(FIRST_NAME, self.events)
         self.second = FakeMetaModule(SECOND_NAME, self.events)
-        registry = get_module_registry()
-        registry.modules_by_name[FIRST_NAME] = LoadedModule(FIRST_NAME, "1", FIRST_PRIORITY, "loaded", None, self.first)
-        registry.modules_by_name[SECOND_NAME] = LoadedModule(SECOND_NAME, "1", SECOND_PRIORITY, "loaded", None,
-                                                             self.second)
-        self.addCleanup(registry.modules_by_name.pop, FIRST_NAME)
-        self.addCleanup(registry.modules_by_name.pop, SECOND_NAME)
-        async with session_factory() as session:
-            setting_service = SettingService(session)
-            await get_download_worker().register_download_settings(setting_service)
-            await get_meta_worker().register_meta_settings(setting_service)
-
-    async def asyncTearDown(self) -> None:
-        await engine.dispose()
+        self.add_module(FIRST_NAME, self.first, FIRST_PRIORITY)
+        self.add_module(SECOND_NAME, self.second, SECOND_PRIORITY)
+        await self.register_settings()
 
     async def save_songs(self, count: int) -> list[int]:
         items = []

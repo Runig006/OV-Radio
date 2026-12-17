@@ -27,8 +27,16 @@ async def search_songs(
     limit: PageLimit = DEFAULT_LIMIT,
 ) -> dict[str, Any]:
     service = SongService(get_caller_session())
-    songs, next_cursor, total = await service.list_models(search, {}, None, "asc", cursor, limit)
-    return build_page("songs", get_resources(songs, get_song_resource), next_cursor, total)
+    list_filter = {
+        "search": search,
+    }
+    page = {
+        "cursor": cursor,
+        "limit": limit,
+    }
+    result = await service.list_models(list_filter, page)
+    resources = get_resources(result["items"], get_song_resource)
+    return build_page("songs", resources, result["next_cursor"], result["total"])
 
 
 async def get_songs(ids: list[int]) -> dict[str, Any]:

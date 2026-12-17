@@ -1,29 +1,19 @@
-import json
-import os
-import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
-# The settings are read once, on the first import of the app: they point at a folder of this run
-TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-TEMP_DIR = Path(TEMP.name)
-os.environ["OV_RADIO_DATABASE_URL"] = "sqlite+aiosqlite:///" + (TEMP_DIR / "test.db").as_posix()
-os.environ["OV_RADIO_WORK_DIR"] = (TEMP_DIR / "work").as_posix()
-os.environ["OV_RADIO_STORAGE_URLS"] = json.dumps({"local": "file:///" + (TEMP_DIR / "storage").as_posix()})
-os.environ["OV_RADIO_SECRET_KEY"] = "test"
+from ov_radio.testing.database_test_case import DatabaseTestCase
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.module_controller import ModuleController
-from ov_radio.database import engine, session_factory
-from ov_radio.models.base import Base, utc_now
+from ov_radio.database import session_factory
+from ov_radio.models.base import utc_now
 from ov_radio.models.module_state import ModuleState
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
-from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.module_state_service import ModuleStateService
@@ -42,8 +32,11 @@ class FakeSwitchModule(Module):
 
     def __init__(self) -> None:
         self.events = []
+        self.start_errors = []
 
     async def start_module(self) -> None:
+        if self.start_errors:
+            raise RuntimeError(self.start_errors.pop())
         self.events.append("start")
 
     async def stop_module(self) -> None:
@@ -61,28 +54,13 @@ class FakeSwitchModule(Module):
         return {}
 
 
-class TestModuleSwitch(unittest.IsolatedAsyncioTestCase):
+class TestModuleSwitch(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
-        await engine.dispose()
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.drop_all)
-            await connection.run_sync(Base.metadata.create_all)
+        await super().asyncSetUp()
         self.module = FakeSwitchModule()
-        self.module.name = FAKE_NAME
-        self.module.version = "1"
-        self.loaded = LoadedModule(FAKE_NAME, "1", 100, "loaded", None, self.module)
-        registry = get_module_registry()
-        registry.modules_by_name[FAKE_NAME] = self.loaded
-        self.addCleanup(registry.modules_by_name.pop, FAKE_NAME)
-        async with session_factory() as session:
-            setting_service = SettingService(session)
-            await get_download_worker().register_download_settings(setting_service)
-            await get_meta_worker().register_meta_settings(setting_service)
-            await registry.register_modules_settings(setting_service)
-
-    async def asyncTearDown(self) -> None:
-        await engine.dispose()
+        self.loaded = self.add_module(FAKE_NAME, self.module)
+        await self.register_settings()
 
     async def switch(self, is_enabled: bool) -> dict[str, Any]:
         async with session_factory() as session:
@@ -147,6 +125,20 @@ class TestModuleSwitch(unittest.IsolatedAsyncioTestCase):
         await self.switch(False)
         self.assertFalse(self.loaded.is_running)
         self.assertEqual(self.module.events, ["start", "stop"])
+
+    async def test_a_start_that_works_clears_the_error_of_an_earlier_one(self) -> None:
+        self.module.start_errors.append("Port in use")
+        answer = await self.switch(True)
+        self.assertEqual(answer["state"], "error")
+        self.assertEqual(answer["error"], "Port in use")
+        self.assertFalse(self.loaded.is_running)
+
+        await self.switch(False)
+        answer = await self.switch(True)
+        self.assertEqual(answer["state"], "loaded")
+        self.assertIsNone(answer["error"])
+        self.assertTrue(self.loaded.is_running)
+        await self.switch(False)
 
     async def test_work_of_a_module_off_waits_without_spending_attempts(self) -> None:
         await self.switch(False)

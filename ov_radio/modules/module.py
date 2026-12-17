@@ -2,9 +2,11 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import Song
+from ov_radio.modules.module_key_access import ModuleKeyAccess
 from ov_radio.services.crud.setting_service import SettingService
 
 
@@ -18,6 +20,20 @@ class Module:
 
     # The ones that are only single downloads: there is nothing to sync in them, so playlists do not offer them
     SINGLE_SOURCE_TYPES: tuple[str, ...] = ()
+
+    # A module that takes API keys: each key gets a switch for it, and self.api_keys finds the user of a key only when
+    # the key has it switched on
+    ACCEPTS_API_KEYS: bool = False
+
+    @property
+    def api_keys(self) -> ModuleKeyAccess:
+        # Bound to the name the registry gave the module from its manifest
+        return ModuleKeyAccess(self.name)
+
+    # Routes of the module, mounted by the app at its root when it starts. While the module is off they answer 404,
+    # and a route that clashes with one of the core or of another module stops the start
+    def build_routers(self) -> list[APIRouter]:
+        return []
 
     async def register_module_settings(self, setting_service: SettingService) -> None:
         pass

@@ -1,32 +1,18 @@
-import json
-import os
-import tempfile
 import unittest
-from pathlib import Path
 
-# The settings are read once, on the first import of the app: they point at a folder of this run
-TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-TEMP_DIR = Path(TEMP.name)
-os.environ["OV_RADIO_DATABASE_URL"] = "sqlite+aiosqlite:///" + (TEMP_DIR / "test.db").as_posix()
-os.environ["OV_RADIO_WORK_DIR"] = (TEMP_DIR / "work").as_posix()
-os.environ["OV_RADIO_STORAGE_URLS"] = json.dumps({"local": "file:///" + (TEMP_DIR / "storage").as_posix()})
-os.environ["OV_RADIO_SECRET_KEY"] = "test"
+from ov_radio.testing.database_test_case import DatabaseTestCase
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.song_controller import SongController
-from ov_radio.database import engine, session_factory
-from ov_radio.models.base import Base
+from ov_radio.database import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.services.crud.song_service import SongService
 
 
-class TestSongStatus(unittest.IsolatedAsyncioTestCase):
+class TestSongStatus(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
-        await engine.dispose()
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.drop_all)
-            await connection.run_sync(Base.metadata.create_all)
+        await super().asyncSetUp()
         # One song for each pair of statuses, in the order of the list below
         self.song_ids = await self.save_songs(
             [
@@ -38,9 +24,6 @@ class TestSongStatus(unittest.IsolatedAsyncioTestCase):
                 (FileStatus.FAILED, InfoStatus.PENDING),
             ],
         )
-
-    async def asyncTearDown(self) -> None:
-        await engine.dispose()
 
     async def save_songs(self, statuses: list[tuple[int, int]]) -> list[int]:
         items = []
@@ -60,10 +43,13 @@ class TestSongStatus(unittest.IsolatedAsyncioTestCase):
         return song_ids
 
     async def list_ids(self, filters: dict) -> list[int]:
+        list_filter = {
+            "filters": filters,
+        }
         async with session_factory() as session:
-            models, next_cursor, total = await SongService(session).list_models("", filters, None, "asc", None, 50)
+            result = await SongService(session).list_models(list_filter, {})
         found_ids = []
-        for model in models:
+        for model in result["items"]:
             found_ids.append(model.id)
         return found_ids
 

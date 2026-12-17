@@ -1,30 +1,17 @@
 import asyncio
-import json
-import os
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any
 
-# The settings are read once, on the first import of the app: they point at a folder of this run
-TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-TEMP_DIR = Path(TEMP.name)
-os.environ["OV_RADIO_DATABASE_URL"] = "sqlite+aiosqlite:///" + (TEMP_DIR / "test.db").as_posix()
-os.environ["OV_RADIO_WORK_DIR"] = (TEMP_DIR / "work").as_posix()
-os.environ["OV_RADIO_STORAGE_URLS"] = json.dumps({"local": "file:///" + (TEMP_DIR / "storage").as_posix()})
-os.environ["OV_RADIO_SECRET_KEY"] = "test"
+from ov_radio.testing.database_test_case import DatabaseTestCase
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.work_controller import WorkController
-from ov_radio.database import engine, session_factory
-from ov_radio.models.base import Base
+from ov_radio.database import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.work import Work, WorkType
-from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -66,25 +53,17 @@ class FakeMetaModule(Module):
         return {}
 
 
-class TestWorkerPause(unittest.IsolatedAsyncioTestCase):
+class TestWorkerPause(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
-        await engine.dispose()
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.drop_all)
-            await connection.run_sync(Base.metadata.create_all)
+        await super().asyncSetUp()
         self.module = FakeMetaModule(FAKE_NAME)
-        registry = get_module_registry()
-        registry.modules_by_name[FAKE_NAME] = LoadedModule(FAKE_NAME, "1", FAKE_PRIORITY, "loaded", None, self.module)
-        self.addCleanup(registry.modules_by_name.pop, FAKE_NAME)
+        self.add_module(FAKE_NAME, self.module, FAKE_PRIORITY)
         async with session_factory() as session:
             setting_service = SettingService(session)
             await DownloadWorker().register_download_settings(setting_service)
             await MetaWorker().register_meta_settings(setting_service)
         self.loop_task: asyncio.Task | None = None
-
-    async def asyncTearDown(self) -> None:
-        await engine.dispose()
 
     async def stop_loop(self) -> None:
         if self.loop_task is None:

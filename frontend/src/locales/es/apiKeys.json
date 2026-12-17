@@ -1,0 +1,8 @@
+{
+    "opens": "Abre {module}",
+    "moduleOff": "El módulo está apagado: la clave lo abrirá cuando se encienda",
+    "modules": {
+        "subsonic": "Subsonic",
+        "mcp": "MCP"
+    }
+}

@@ -37,6 +37,24 @@
         }
     }
 
+    //One switch per module that takes keys; a module that is off is greyed, its switch still works
+    .key-modules {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        margin-top: 6px;
+    }
+
+    .key-module {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+
+        &.is-off {
+            opacity: 0.5;
+        }
+    }
+
     .key-form {
         display: flex;
         flex-wrap: wrap;

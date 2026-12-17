@@ -1,0 +1,215 @@
+from ov_radio.testing.test_environment import TEMP_DIR
+
+import shutil
+import unittest
+
+from ov_radio.database import session_factory
+from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.services.crud.module_state_service import ModuleStateService
+from ov_radio.services.crud.setting_service import SettingService
+from ov_radio.testing.database_test_case import DatabaseTestCase
+
+# Fake modules written as folders, loaded by the registry as it loads the ones of modules/
+MODULES_DIR = TEMP_DIR / "registry-modules"
+
+DOWNLOADER_CODE = """from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.module import Module
+
+from .helpers.texts import LABEL
+
+
+class FakeDownloader(Module):
+    SOURCE_TYPES = ("fake.example", "shared.example")
+    SINGLE_SOURCE_TYPES = ("fake.example",)
+    events = []
+
+    async def register_module_settings(self, setting_service):
+        await setting_service.register(self.name + ".label", "string", LABEL, {})
+
+    async def start_module(self):
+        self.events.append("start " + self.name)
+
+    async def stop_module(self):
+        self.events.append("stop " + self.name)
+
+    def list_ref_fields(self, source_type):
+        return [{"key": "url", "type": "string"}]
+
+    def check_ref(self, source_type, ref):
+        if "url" not in ref:
+            raise InvalidRefError("No url")
+
+    async def download_source(self, source, origin, session, cache_dir, settings):
+        return False
+"""
+
+META_CODE = """from ov_radio.modules.module import Module
+
+
+class FakeMeta(Module):
+    SOURCE_TYPES = ()
+
+    async def register_module_settings(self, setting_service):
+        raise RuntimeError("Settings are broken")
+
+    async def start_module(self):
+        raise RuntimeError("Port in use")
+
+    async def process_songs(self, song_ids, session, settings):
+        return {}
+"""
+
+SHARED_CODE = """from ov_radio.modules.module import Module
+
+
+class FakeShared(Module):
+    SOURCE_TYPES = ("shared.example",)
+
+    async def download_source(self, source, origin, session, cache_dir, settings):
+        return False
+"""
+
+NOT_A_MODULE_CODE = """class NotAModule:
+    pass
+"""
+
+BROKEN_IMPORT_CODE = """import a_package_that_is_not_there
+"""
+
+
+def write_module(name: str, manifest: str, files: dict[str, str]) -> None:
+    folder = MODULES_DIR / name
+    folder.mkdir(parents=True)
+    (folder / "__init__.py").write_text("", encoding="utf-8")
+    (folder / "manifest.toml").write_text(manifest, encoding="utf-8")
+    for relative, code in files.items():
+        path = folder / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(code, encoding="utf-8")
+
+
+def write_modules() -> None:
+    shutil.rmtree(MODULES_DIR, ignore_errors=True)
+    write_module("regdownloader", 'name = "regdownloader"\nversion = "2.1.0"\nentry = "fake_downloader:FakeDownloader"\npriority = 20\n', {
+        "fake_downloader.py": DOWNLOADER_CODE,
+        "helpers/__init__.py": "",
+        "helpers/texts.py": 'LABEL = "From a subpackage"\n',
+    })
+    write_module("regmeta", 'name = "regmeta"\nversion = "1.0.0"\nentry = "fake_meta:FakeMeta"\npriority = 10\n', {
+        "fake_meta.py": META_CODE,
+    })
+    write_module("regshared", 'name = "regshared"\nversion = "1.0.0"\nentry = "fake_shared:FakeShared"\npriority = 30\n', {
+        "fake_shared.py": SHARED_CODE,
+    })
+    write_module("regnoentry", 'name = "regnoentry"\nversion = "1.0.0"\n', {})
+    write_module("regnotmodule", 'name = "regnotmodule"\nversion = "1.0.0"\nentry = "not_module:NotAModule"\n', {
+        "not_module.py": NOT_A_MODULE_CODE,
+    })
+    write_module("regbroken", 'name = "regbroken"\nversion = "1.0.0"\nentry = "broken:Broken"\n', {
+        "broken.py": BROKEN_IMPORT_CODE,
+    })
+    # A folder without a manifest is not a module
+    (MODULES_DIR / "notes").mkdir()
+
+
+class TestModuleRegistry(DatabaseTestCase):
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        write_modules()
+        self.registry = get_module_registry()
+        with self.assertLogs("ov_radio.modules", level="ERROR"):
+            self.registry.load_modules(MODULES_DIR)
+        self.downloader = self.registry.modules_by_name["regdownloader"].instance
+        self.downloader.events.clear()
+
+    def test_a_good_module_is_loaded_with_its_manifest(self) -> None:
+        loaded = self.registry.modules_by_name["regdownloader"]
+        self.assertEqual(loaded.state, "loaded")
+        self.assertIsNone(loaded.error)
+        self.assertEqual(loaded.version, "2.1.0")
+        self.assertEqual(loaded.priority, 20)
+        self.assertEqual(loaded.instance.name, "regdownloader")
+        self.assertEqual(loaded.instance.version, "2.1.0")
+
+    def test_a_folder_without_manifest_is_not_listed(self) -> None:
+        self.assertNotIn("notes", self.registry.modules_by_name)
+
+    def test_a_module_that_cannot_load_stays_listed_with_its_error(self) -> None:
+        errors = {}
+        for name in ("regnoentry", "regnotmodule", "regbroken"):
+            loaded = self.registry.modules_by_name[name]
+            self.assertEqual(loaded.state, "error")
+            self.assertIsNone(loaded.instance)
+            errors[name] = loaded.error
+        self.assertEqual(errors["regnoentry"], "manifest.toml of regnoentry has no entry")
+        self.assertEqual(errors["regnotmodule"], "not_module:NotAModule is not a subclass of Module")
+        self.assertIn("a_package_that_is_not_there", errors["regbroken"])
+
+    def test_modules_are_listed_by_priority_then_name(self) -> None:
+        names = []
+        for loaded in self.registry.list_loaded_modules():
+            names.append(loaded.name)
+        self.assertEqual(names, ["regmeta", "regdownloader", "regshared", "regbroken", "regnoentry", "regnotmodule"])
+
+    def test_the_capabilities_come_from_what_the_class_overrides(self) -> None:
+        downloads = []
+        for module in self.registry.list_download_modules():
+            downloads.append(module.name)
+        metas = []
+        for module in self.registry.list_meta_modules():
+            metas.append(module.name)
+        self.assertEqual(downloads, ["regdownloader", "regshared"])
+        self.assertEqual(metas, ["regmeta"])
+
+    def test_download_types_list_each_type_with_its_module(self) -> None:
+        types = self.registry.list_download_types()
+        self.assertEqual(types[0], {
+            "type": "fake.example",
+            "module": "regdownloader",
+            "is_single": True,
+            "fields": [{"key": "url", "type": "string"}],
+        })
+        self.assertEqual(len(types), 3)
+
+    def test_a_type_goes_to_the_first_module_that_lists_it(self) -> None:
+        self.assertEqual(self.registry.find_source_module("shared.example").name, "regdownloader")
+        with self.assertRaisesRegex(InvalidRefError, "No module downloads sources of type nope.example"):
+            self.registry.find_source_module("nope.example")
+
+    def test_a_ref_is_checked_by_its_module(self) -> None:
+        self.registry.check_source_ref("fake.example", {"url": "x"})
+        with self.assertRaisesRegex(InvalidRefError, "No url"):
+            self.registry.check_source_ref("fake.example", {})
+
+    async def test_a_module_whose_settings_fail_is_marked_and_the_rest_register(self) -> None:
+        with self.assertLogs("ov_radio.modules", level="ERROR"):
+            async with session_factory() as session:
+                await self.registry.register_modules_settings(SettingService(session))
+        meta = self.registry.modules_by_name["regmeta"]
+        self.assertEqual(meta.state, "error")
+        self.assertEqual(meta.error, "Settings are broken")
+        # The setting of the other one comes from a subpackage of its folder
+        async with session_factory() as session:
+            self.assertEqual(await SettingService(session).get_value("regdownloader.label"), "From a subpackage")
+
+    async def test_a_module_that_fails_to_start_is_marked_and_the_rest_start(self) -> None:
+        with self.assertLogs("ov_radio.modules", level="ERROR"):
+            async with session_factory() as session:
+                await self.registry.start_modules(ModuleStateService(session))
+        meta = self.registry.modules_by_name["regmeta"]
+        self.assertEqual(meta.state, "error")
+        self.assertEqual(meta.error, "Port in use")
+        self.assertFalse(meta.is_running)
+        self.assertTrue(self.registry.modules_by_name["regdownloader"].is_running)
+        self.assertEqual(self.downloader.events, ["start regdownloader"])
+
+        # Only the modules that run are stopped
+        await self.registry.stop_modules()
+        self.assertEqual(self.downloader.events, ["start regdownloader", "stop regdownloader"])
+        self.assertFalse(self.registry.modules_by_name["regdownloader"].is_running)
+
+
+if __name__ == "__main__":
+    unittest.main()

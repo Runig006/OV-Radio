@@ -25,8 +25,16 @@ async def search_albums(
     limit: PageLimit = DEFAULT_LIMIT,
 ) -> dict[str, Any]:
     service = AlbumService(get_caller_session())
-    albums, next_cursor, total = await service.list_models(search, {}, None, "asc", cursor, limit)
-    return build_page("albums", get_resources(albums, get_album_resource), next_cursor, total)
+    list_filter = {
+        "search": search,
+    }
+    page = {
+        "cursor": cursor,
+        "limit": limit,
+    }
+    result = await service.list_models(list_filter, page)
+    resources = get_resources(result["items"], get_album_resource)
+    return build_page("albums", resources, result["next_cursor"], result["total"])
 
 
 async def update_albums(albums: list[dict[str, Any]]) -> dict[str, Any]:

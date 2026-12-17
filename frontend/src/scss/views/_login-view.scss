@@ -1,10 +1,12 @@
-//A silver panel in the middle of the page, with a small LCD on top that says the name of the app
+//A silver panel in the middle of the page, with a small LCD on top that shows the logo of the app, and who made it under the panel
 .login-view {
     min-height: calc(100vh - 48px);
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 0 16px;
+    gap: 24px;
+    padding: 24px 16px;
 
     .panel {
         width: 100%;
@@ -34,16 +36,30 @@
 
     .screen {
         margin: 0;
-        padding: 10px 12px 12px;
+        padding: 14px 16px;
         border-radius: 5px;
         background: var(--ov-lcd);
         color: var(--ov-lcd-ink);
-        font-family: var(--ov-font-lcd);
-        font-size: 46px;
-        font-weight: 400;
-        line-height: 1;
-        text-align: center;
         box-shadow: inset 0 0 26px var(--ov-lcd-glow);
+    }
+
+    .logo {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+
+    .made-by {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0;
+        color: var(--ov-muted);
+    }
+
+    .made-by-logo {
+        width: auto;
+        height: 44px;
     }
 
     .error {

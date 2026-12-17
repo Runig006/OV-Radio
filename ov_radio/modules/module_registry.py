@@ -25,11 +25,7 @@ class ModuleRegistry:
         self.modules_by_name: dict[str, LoadedModule] = {}
 
     def load_modules(self, modules_dir: Path) -> None:
-        # Parent package of every module, created once without touching sys.path
-        if PARENT_PACKAGE not in sys.modules:
-            parent_package = types.ModuleType(PARENT_PACKAGE)
-            parent_package.__path__ = []
-            sys.modules[PARENT_PACKAGE] = parent_package
+        self.make_parent_package()
 
         # A module that fails stays listed with its error; the others go on
         for module_folder in sorted(modules_dir.iterdir()):
@@ -42,6 +38,13 @@ class ModuleRegistry:
                 logger.exception(f"Module {module_folder.name} failed to load")
                 loaded = LoadedModule(module_folder.name, "", DEFAULT_PRIORITY, "error", str(error), None)
             self.modules_by_name[loaded.name] = loaded
+
+    def make_parent_package(self) -> None:
+        # Parent package of every module, created once without touching sys.path
+        if PARENT_PACKAGE not in sys.modules:
+            parent_package = types.ModuleType(PARENT_PACKAGE)
+            parent_package.__path__ = []
+            sys.modules[PARENT_PACKAGE] = parent_package
 
     def load_module(self, module_folder: Path, manifest_path: Path) -> LoadedModule:
         with manifest_path.open("rb") as manifest_file:
@@ -166,6 +169,9 @@ class ModuleRegistry:
         except Exception as error:
             self.mark_module_failed(loaded, "start", error)
             return
+        # A start that works clears the error of an earlier one
+        loaded.state = "loaded"
+        loaded.error = None
         loaded.is_running = True
         logger.info(f"Module {loaded.name} started")
 

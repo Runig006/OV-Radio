@@ -14,24 +14,12 @@ from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
-from ov_radio.repositories.basic_repository import BasicRepository
-
-
-def check_list_filter(name: str, value: Any) -> list[Any]:
-    if not isinstance(value, list):
-        raise ValueError(f"Filter '{name}' needs a list")
-    return value
-
-
-def check_true_filter(name: str, value: Any) -> None:
-    if value is not True:
-        raise ValueError(f"Filter '{name}' only takes true")
-
-
-def check_year_filter(name: str, value: Any) -> int:
-    if type(value) is not int:
-        raise ValueError(f"Filter '{name}' needs a year")
-    return value
+from ov_radio.repositories.basic_repository import (
+    BasicRepository,
+    check_list_filter,
+    check_true_filter,
+    check_year_filter,
+)
 
 
 class SongRepository(BasicRepository):

@@ -1,6 +1,5 @@
-from typing import TYPE_CHECKING
-
 from ov_radio.models.user import Permission, User
+from ov_radio.modules.module_key_access import ModuleKeyAccess
 
 from .subsonic_call import SubsonicCall
 from .subsonic_error import (
@@ -11,9 +10,6 @@ from .subsonic_error import (
     ERROR_WRONG_CREDENTIALS,
     SubsonicError,
 )
-
-if TYPE_CHECKING:
-    from ov_radio.modules.module_key_access import ModuleKeyAccess
 
 # A password sent as hexadecimal of its UTF-8 bytes, the way some clients send it
 ENCODED_PASSWORD_PREFIX = "enc:"

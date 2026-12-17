@@ -1,5 +1,3 @@
-from typing import TYPE_CHECKING
-
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,12 +5,10 @@ from starlette.types import Receive, Scope, Send
 
 from ov_radio.database import get_session
 from ov_radio.models.user import Permission, User
+from ov_radio.modules.module_key_access import ModuleKeyAccess
 
 from ..server.mcp_caller import set_caller
 from ..server.server_runner import McpServerRunner
-
-if TYPE_CHECKING:
-    from ov_radio.modules.module_key_access import ModuleKeyAccess
 
 MCP_PATH = "/mcp"
 BEARER_PREFIX = "Bearer "
@@ -66,7 +62,8 @@ class McpRouter:
 
     def build_router(self) -> APIRouter:
         router = APIRouter()
-        router.add_api_route(MCP_PATH, self.handle_request, methods=["GET", "POST", "DELETE"], name="mcp")
+        router.add_api_route(MCP_PATH, self.handle_request, methods=["GET", "POST", "DELETE"], name="mcp",
+                             include_in_schema=False)
         return router
 
     async def handle_request(self, request: Request, session: AsyncSession = Depends(get_session)) -> Response:

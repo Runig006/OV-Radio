@@ -1,32 +1,20 @@
 import asyncio
-import json
-import os
-import tempfile
-import unittest
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-# The settings are read once, on the first import of the app: they point at a folder of this run
-TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-TEMP_DIR = Path(TEMP.name)
-os.environ["OV_RADIO_DATABASE_URL"] = "sqlite+aiosqlite:///" + (TEMP_DIR / "test.db").as_posix()
-os.environ["OV_RADIO_WORK_DIR"] = (TEMP_DIR / "work").as_posix()
-os.environ["OV_RADIO_STORAGE_URLS"] = json.dumps({"local": "file:///" + (TEMP_DIR / "storage").as_posix()})
-os.environ["OV_RADIO_SECRET_KEY"] = "test"
+from ov_radio.testing.database_test_case import DatabaseTestCase
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.playlist_controller import PlaylistController
-from ov_radio.database import engine, session_factory
-from ov_radio.models.base import Base, utc_now
+from ov_radio.database import session_factory
+from ov_radio.models.base import utc_now
 from ov_radio.models.user import User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
-from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
@@ -83,17 +71,12 @@ def playlist_item(sources: list[dict[str, Any]], user_id: int) -> dict[str, Any]
     }
 
 
-class TestSyncSchedule(unittest.IsolatedAsyncioTestCase):
+class TestSyncSchedule(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
-        await engine.dispose()
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.drop_all)
-            await connection.run_sync(Base.metadata.create_all)
+        await super().asyncSetUp()
         self.module = FakeSyncModule(FAKE_NAME)
-        registry = get_module_registry()
-        registry.modules_by_name[FAKE_NAME] = LoadedModule(FAKE_NAME, "1", FAKE_PRIORITY, "loaded", None, self.module)
-        self.addCleanup(registry.modules_by_name.pop, FAKE_NAME)
+        self.add_module(FAKE_NAME, self.module, FAKE_PRIORITY)
         self.worker = DownloadWorker()
         async with session_factory() as session:
             user = User(name="owner", password="test")
@@ -102,9 +85,6 @@ class TestSyncSchedule(unittest.IsolatedAsyncioTestCase):
             self.user_id = user.id
             await session.commit()
             await self.worker.register_download_settings(SettingService(session))
-
-    async def asyncTearDown(self) -> None:
-        await engine.dispose()
 
     async def cancel_task(self, task: asyncio.Task) -> None:
         task.cancel()

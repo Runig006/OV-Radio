@@ -7,8 +7,8 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.models.genre import Genre
 from ov_radio.models.genre_song import GenreSong
-from ov_radio.models.song import Song
-from ov_radio.repositories.basic_repository import BasicRepository
+from ov_radio.models.song import FileStatus, Song
+from ov_radio.repositories.basic_repository import BasicRepository, check_true_filter
 
 
 class GenreRepository(BasicRepository):
@@ -31,6 +31,15 @@ class GenreRepository(BasicRepository):
         statement = statement.correlate(Genre)
         return statement.scalar_subquery()
 
+    def build_playable_condition(self) -> ColumnElement[bool]:
+        # The genre has a song whose file is in place and that the user did not delete
+        statement = select(GenreSong.id)
+        statement = statement.join(Song, Song.id == GenreSong.song_id)
+        statement = statement.where(GenreSong.genre_id == Genre.id, Song.file_status == FileStatus.PLACED)
+        statement = statement.where(Song.deleted_at.is_(None))
+        statement = statement.correlate(Genre)
+        return statement.exists()
+
     def build_detail_query(self) -> Select:
         statement = select(Genre)
         statement = statement.options(selectinload(Genre.external_ids))
@@ -39,6 +48,12 @@ class GenreRepository(BasicRepository):
 
     def build_word_condition(self, word: str) -> ColumnElement[bool]:
         return Genre.name_searchable.contains(word, autoescape=True)
+
+    def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
+        if name == "playable":
+            check_true_filter(name, value)
+            return self.build_playable_condition()
+        return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
         if name == "name":

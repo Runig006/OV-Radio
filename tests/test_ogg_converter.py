@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from ov_radio.services.files.converters.ogg_converter import OggConverter
-from tests.audio_samples import (
+from ov_radio.testing.audio_samples import (
     FFMPEG,
     NO_FFMPEG_REASON,
     SCRATCH_DIR,

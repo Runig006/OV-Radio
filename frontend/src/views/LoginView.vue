@@ -2,7 +2,9 @@
     <section class="login-view">
         <Form class="panel" @submit="submit">
             <div class="bezel">
-                <h1 class="screen">{{ t('app.title') }}</h1>
+                <h1 class="screen">
+                    <img class="logo" src="../assets/brand/ov-radio-lcd.svg" :alt="t('app.title')">
+                </h1>
             </div>
             <GeneralInput v-model="name" name="name" label="app.login.name" rules="required" />
             <PasswordInput v-model="password" name="password" label="app.login.password" rules="required" />
@@ -11,6 +13,10 @@
                 {{ t('app.login.submit') }}
             </button>
         </Form>
+        <p class="made-by">
+            {{ t('app.login.madeBy') }}
+            <img class="made-by-logo" src="../assets/brand/ov6-dark.svg" alt="OV6">
+        </p>
     </section>
 </template>
 

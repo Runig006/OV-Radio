@@ -169,7 +169,8 @@
         "name": "User name",
         "password": "Password",
         "submit": "Log in",
-        "wrong": "Wrong user name or password"
+        "wrong": "Wrong user name or password",
+        "madeBy": "Made by"
     },
     "library": {
         "title": "Library",

@@ -28,22 +28,10 @@ class BasicCrudService:
         await lock_for_save(self.session, self.repository.model.__tablename__)
         return await self.repository.find_locked_detailed_models_by_ids(ids)
 
-    async def get_page(self, page: int, page_size: int) -> list[Entity]:
-        return await self.repository.get_page(page, page_size)
-
-    async def scroll(self, after_id: int | None, limit: int) -> list[Entity]:
-        return await self.repository.get_scroll(after_id, limit)
-
-    async def list_models(
-        self,
-        search: str,
-        filters: dict[str, Any],
-        sort: str | None,
-        direction: str,
-        cursor: str | None,
-        limit: int,
-    ) -> tuple[list[Entity], str | None, int]:
-        return await self.repository.scroll_models(search, filters, sort, direction, cursor, limit)
+    async def list_models(self, list_filter: dict[str, Any], page: dict[str, Any]) -> dict[str, Any]:
+        # list_filter is {search, filters, sort, direction}; page is {cursor, limit}, {offset, limit} or {page,
+        # per_page}. See BasicRepository.list_models
+        return await self.repository.list_models(list_filter, page)
 
     async def save(self, items: list[dict[str, Any]]) -> list[Entity]:
         # An item with an id updates that row, one without an id creates a new one; same order back. Items without id

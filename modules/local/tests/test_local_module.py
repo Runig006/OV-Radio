@@ -1,0 +1,153 @@
+from ov_radio.testing.test_environment import TEMP_DIR
+
+import hashlib
+import shutil
+import unittest
+import zipfile
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+from ov_radio.database import session_factory
+from ov_radio.models.base import utc_now
+from ov_radio.models.song import FileStatus, InfoStatus, Song
+from ov_radio.models.work import Work, WorkType
+from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.services.crud.song_service import SongService
+from ov_radio.services.crud.work_service import WorkService
+from ov_radio.services.uploads.upload_store import get_upload_store
+from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio
+from ov_radio.testing.module_test_case import ModuleTestCase
+from ov_radio.workers.pipelines.download_worker import get_download_worker
+
+from ..local_songs import PROVIDER
+
+MODULE_DIR = Path(__file__).resolve().parents[1]
+FILES_DIR = TEMP_DIR / "local-files"
+
+
+async def stream_bytes(content: bytes) -> AsyncIterator[bytes]:
+    yield content
+
+
+async def upload_file(file_name: str, content: bytes) -> str:
+    # A finished upload, as /uploads leaves it
+    store = get_upload_store()
+    upload_id = await store.create_upload(file_name, len(content))
+    await store.append_stream(upload_id, 0, stream_bytes(content))
+    return upload_id
+
+
+@unittest.skipIf(FFMPEG is None, NO_FFMPEG_REASON)
+class TestLocalModule(ModuleTestCase):
+    MODULE_DIR = MODULE_DIR
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        await self.register_settings()
+        shutil.rmtree(FILES_DIR, ignore_errors=True)
+        FILES_DIR.mkdir(parents=True)
+
+    def make_tagged_audio(self, name: str, title: str, artist: str, album: str) -> bytes:
+        args = ["-c:a", "libmp3lame", "-metadata", "title=" + title, "-metadata", "artist=" + artist,
+                "-metadata", "album=" + album, "-metadata", "track=3"]
+        return make_audio(FILES_DIR / name, args).read_bytes()
+
+    async def run_download(self, upload_ids: list[str]) -> int:
+        files = []
+        for upload_id in upload_ids:
+            files.append({"id": upload_id})
+        item = {
+            "type": WorkType.DOWNLOAD,
+            "payload": {"type": "local", "ref": {"files": files}},
+            "run_at": utc_now(),
+        }
+        async with session_factory() as session:
+            works = await WorkService(session).save([item])
+        await get_download_worker().run_work(works[0].id)
+        return works[0].id
+
+    async def find_songs(self) -> list[Song]:
+        list_filter = {
+            "sort": "created_at",
+        }
+        async with session_factory() as session:
+            result = await SongService(session).list_models(list_filter, {})
+        return result["items"]
+
+    async def count_meta_works(self) -> int:
+        async with session_factory() as session:
+            return len(await WorkService(session).find_waiting_works([WorkType.META], [], 50))
+
+    def test_a_ref_without_uploads_that_are_finished_audio_is_refused(self) -> None:
+        with self.assertRaisesRegex(InvalidRefError, "No files to add"):
+            self.module.check_ref("local", {})
+        with self.assertRaisesRegex(InvalidRefError, "No files to add"):
+            self.module.check_ref("local", {"files": [{"name": "x"}]})
+        with self.assertRaisesRegex(InvalidRefError, "does not exist"):
+            self.module.check_ref("local", {"files": [{"id": "0" * 32}]})
+
+    async def test_an_unfinished_upload_or_one_without_audio_is_refused(self) -> None:
+        store = get_upload_store()
+        unfinished_id = await store.create_upload("half.mp3", 100)
+        with self.assertRaisesRegex(InvalidRefError, "is not finished"):
+            self.module.check_ref("local", {"files": [{"id": unfinished_id}]})
+        text_id = await upload_file("notes.txt", b"just some words")
+        with self.assertRaisesRegex(InvalidRefError, "notes.txt has no audio"):
+            self.module.check_ref("local", {"files": [{"id": text_id}]})
+
+    async def test_a_tagged_file_becomes_a_staged_song_with_its_catalog(self) -> None:
+        content = self.make_tagged_audio("song.mp3", "Entre dos tierras", "Héroes del Silencio", "Senderos de traición")
+        upload_id = await upload_file("song.mp3", content)
+
+        work_id = await self.run_download([upload_id])
+
+        async with session_factory() as session:
+            self.assertIsNone(await session.get(Work, work_id))
+        songs = await self.find_songs()
+        self.assertEqual(len(songs), 1)
+        song = songs[0]
+        self.assertEqual(song.title, "Entre dos tierras")
+        self.assertEqual(song.file_status, FileStatus.PENDING)
+        self.assertEqual(song.info_status, InfoStatus.PENDING)
+        self.assertTrue(song.file.startswith("temp://"))
+        self.assertEqual(song.artist_songs[0].artist.name, "Héroes del Silencio")
+        self.assertEqual(song.get_primary_album_song().album.name, "Senderos de traición")
+        self.assertEqual(song.get_primary_album_song().track, 3)
+        external_ids = []
+        for external_id in song.external_ids:
+            external_ids.append((external_id.provider, external_id.external_id))
+        self.assertEqual(external_ids, [(PROVIDER, hashlib.md5(content).hexdigest())])
+
+        # The upload is done with, and the new song waits for meta
+        with self.assertRaises(LookupError):
+            get_upload_store().read_upload(upload_id)
+        self.assertEqual(await self.count_meta_works(), 1)
+
+    async def test_the_same_file_twice_is_the_same_song(self) -> None:
+        content = self.make_tagged_audio("song.mp3", "Twice", "Artist", "Album")
+        await self.run_download([await upload_file("song.mp3", content)])
+        await self.run_download([await upload_file("copy.mp3", content)])
+
+        self.assertEqual(len(await self.find_songs()), 1)
+        self.assertEqual(await self.count_meta_works(), 1)
+
+    async def test_an_archive_gives_a_song_per_audio_file_in_natural_order(self) -> None:
+        first = self.make_tagged_audio("first.mp3", "Second track", "Artist", "Album")
+        second = self.make_tagged_audio("second.mp3", "Tenth track", "Artist", "Album")
+        archive_path = FILES_DIR / "album.zip"
+        with zipfile.ZipFile(archive_path, "w") as archive:
+            archive.writestr("Album/10 - tenth.mp3", second)
+            archive.writestr("Album/2 - second.mp3", first)
+            archive.writestr("Album/cover.txt", b"not audio")
+        upload_id = await upload_file("album.zip", archive_path.read_bytes())
+
+        await self.run_download([upload_id])
+
+        titles = []
+        for song in await self.find_songs():
+            titles.append(song.title)
+        self.assertEqual(titles, ["Second track", "Tenth track"])
+
+
+if __name__ == "__main__":
+    unittest.main()

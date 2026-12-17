@@ -10,6 +10,7 @@ from ov_radio.services.crud.user_service import UserService
 from ..protocol.subsonic_call import BATCH_SIZE, SubsonicCall
 from ..protocol.subsonic_error import ERROR_NOT_FOUND, SubsonicError
 from ..protocol.subsonic_id import PLAYLIST_KIND, parse_id_of_kind
+from ..resources.subsonic_lists import list_all_models
 from ..resources.subsonic_resource import (
     get_playlist_resource,
     get_song_resource,
@@ -20,18 +21,14 @@ from ..resources.subsonic_resource import (
 
 
 async def handle_get_playlists(call: SubsonicCall) -> dict[str, Any]:
-    # The playlists of the user and the public ones of the others, read in batches from the whole list
-    user = call.get_user()
-    playlist_service = PlaylistService(call.session)
-    visible_playlists: list[Playlist] = []
-    cursor = None
-    while True:
-        page, cursor, _ = await playlist_service.list_models("", {}, "name", "asc", cursor, BATCH_SIZE)
-        for playlist in page:
-            if playlist.user_id == user.id or playlist.public:
-                visible_playlists.append(playlist)
-        if cursor is None:
-            break
+    # The playlists of the user and the public ones of the others
+    list_filter = {
+        "filters": {
+            "visible_to_user_id": call.get_user().id,
+        },
+        "sort": "name",
+    }
+    visible_playlists = await list_all_models(PlaylistService(call.session), list_filter)
     owner_names = await read_owner_names(call.session, visible_playlists)
     playlists: list[dict[str, Any]] = []
     for playlist in visible_playlists:

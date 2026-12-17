@@ -1,24 +1,13 @@
-import json
-import os
-import tempfile
 import unittest
-from pathlib import Path
 
-# The settings are read once, on the first import of the app: they point at a folder of this run
-TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-TEMP_DIR = Path(TEMP.name)
-os.environ["OV_RADIO_DATABASE_URL"] = "sqlite+aiosqlite:///" + (TEMP_DIR / "test.db").as_posix()
-os.environ["OV_RADIO_WORK_DIR"] = (TEMP_DIR / "work").as_posix()
-os.environ["OV_RADIO_STORAGE_URLS"] = json.dumps({"local": "file:///" + (TEMP_DIR / "storage").as_posix()})
-os.environ["OV_RADIO_SECRET_KEY"] = "test"
+from ov_radio.testing.database_test_case import DatabaseTestCase
 
 from sqlalchemy import select
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.api_key_controller import ApiKeyController
-from ov_radio.database import engine, session_factory
+from ov_radio.database import session_factory
 from ov_radio.models.api_key import ApiKey
-from ov_radio.models.base import Base
 from ov_radio.models.setting import Setting
 from ov_radio.models.user import User
 from ov_radio.services.crud.api_key_service import ApiKeyService
@@ -53,12 +42,10 @@ class TestSecretCipher(unittest.TestCase):
         self.assertEqual(len(one.make_lookup_hash("abc")), 64)
 
 
-class TestStoredSecrets(unittest.IsolatedAsyncioTestCase):
+class TestStoredSecrets(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.drop_all)
-            await connection.run_sync(Base.metadata.create_all)
+        await super().asyncSetUp()
         async with session_factory() as session:
             session.add(User(name="u", password="x", permissions=[]))
             await session.commit()
@@ -111,21 +98,21 @@ class TestStoredSecrets(unittest.IsolatedAsyncioTestCase):
 
     async def test_api_key_is_made_by_the_server(self) -> None:
         async with session_factory() as session:
-            api_key, key = await ApiKeyService(session).create_key(1, "Symfonium")
+            api_key, key = await ApiKeyService(session).create_key(1, "Symfonium", [])
         self.assertEqual(len(key), 64)
         async with session_factory() as session:
             row = await session.get(ApiKey, api_key.id)
         self.assertNotIn(key, row.key_hash)
         self.assertNotIn(key, row.key_encrypted)
+        self.assertEqual(get_secret_cipher().decrypt(row.key_encrypted), key)
         async with session_factory() as session:
             service = ApiKeyService(session)
             self.assertEqual((await service.find_by_key(key)).id, api_key.id)
             self.assertIsNone(await service.find_by_key(key[:-1] + "0" if key[-1] != "0" else key[:-1] + "1"))
-            self.assertEqual(await service.list_plain_keys(1), [key])
 
     async def test_saving_a_key_changes_only_its_name(self) -> None:
         async with session_factory() as session:
-            api_key, key = await ApiKeyService(session).create_key(1, "a")
+            api_key, key = await ApiKeyService(session).create_key(1, "a", [])
         async with session_factory() as session:
             await ApiKeyService(session).save([{"id": api_key.id, "name": "b", "key_hash": "0" * 64, "key_encrypted": "x"}])
         async with session_factory() as session:
@@ -138,7 +125,7 @@ class TestStoredSecrets(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "POST /api-keys/create"):
                 await controller.save_models([{"user_id": 1, "name": "x", "key_hash": "0" * 64}], session)
         async with session_factory() as session:
-            answer = await controller.create_key(1, "x", session)
+            answer = await controller.create_key(1, "x", [], session)
         self.assertEqual(set(answer), {"api_key", "key"})
         self.assertNotIn("key_hash", answer["api_key"])
         self.assertNotIn("key_encrypted", answer["api_key"])

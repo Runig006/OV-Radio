@@ -40,6 +40,28 @@
                     <span class="label">
                         <span class="title">{{ apiKey.name }}</span>
                         <span class="sub">{{ t('app.profile.keys.createdAt', { date: formatDate(apiKey.created_at) }) }}</span>
+                        <span v-if="keyModules.length > 0" class="key-modules">
+                            <span
+                                v-for="module in keyModules"
+                                :key="module.name"
+                                class="key-module dms-input-wrapper-toggle inline"
+                                :class="{ 'is-off': module.state !== 'loaded' }"
+                                :title="module.state !== 'loaded' ? t('apiKeys.moduleOff') : null"
+                            >
+                                <input
+                                    type="checkbox"
+                                    class="dms-input switch"
+                                    role="switch"
+                                    :aria-label="t('apiKeys.opens', { module: moduleLabel(module.name) })"
+                                    :checked="opensModule(apiKey, module.name)"
+                                    :aria-checked="String(opensModule(apiKey, module.name))"
+                                    :data-text="opensModule(apiKey, module.name) ? t('actions.yes') : t('actions.no')"
+                                    :disabled="savingKeyId === apiKey.id"
+                                    @change="switchKeyModule(apiKey, module.name, $event.target.checked)"
+                                >
+                                <span class="key-module-name">{{ moduleLabel(module.name) }}</span>
+                            </span>
+                        </span>
                     </span>
                     <button
                         type="button"
@@ -92,11 +114,12 @@ import { useAuthStore } from '../stores/auth.js';
 import { useApiKeysStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
 import { createApiKey } from '../api/apiKeys.js';
+import { getModules } from '../api/modules.js';
 import { getApiErrorText } from '../errorTexts.js';
 //The listing of the keys of the logged in user
 const OWN_API_KEYS_KEY = 'own-api-keys';
 
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const auth = useAuthStore();
 const listings = useListingsStore();
 const keysStore = useApiKeysStore();
@@ -106,6 +129,10 @@ const isCopied = ref(false);
 const isCreating = ref(false);
 const errorMessage = ref(null);
 const keyInput = ref(null);
+//The modules that take API keys: each key has a switch for each one
+const keyModules = ref([]);
+//The key whose modules are being saved
+const savingKeyId = ref(null);
 
 const listing = computed(function () {
     return listings.of(OWN_API_KEYS_KEY);
@@ -129,6 +156,7 @@ const errorText = computed(function () {
 });
 
 onMounted(function () {
+    loadKeyModules();
     listings.open(OWN_API_KEYS_KEY, 'api-keys', {
         filters: {
             user_id: auth.user.id
@@ -177,6 +205,52 @@ async function deleteKey(apiKey) {
     }
     if (created.value !== null && created.value.api_key.id === apiKey.id) {
         created.value = null;
+    }
+}
+
+async function loadKeyModules() {
+    try {
+        const modules = await getModules();
+        const found = [];
+        for (const module of modules) {
+            if (module.accepts_api_keys) {
+                found.push(module);
+            }
+        }
+        keyModules.value = found;
+    } catch (error) {
+        errorMessage.value = getApiErrorText(error);
+    }
+}
+
+function opensModule(apiKey, moduleName) {
+    return (apiKey.modules ?? []).includes(moduleName);
+}
+
+//The name the texts give the module, or the module name itself
+function moduleLabel(moduleName) {
+    return te('apiKeys.modules.' + moduleName) ? t('apiKeys.modules.' + moduleName) : moduleName;
+}
+
+//A key opens a module only once its switch is on, also a module that is off now: it opens it when it starts
+async function switchKeyModule(apiKey, moduleName, isOn) {
+    const modules = [];
+    for (const name of apiKey.modules ?? []) {
+        if (name !== moduleName) {
+            modules.push(name);
+        }
+    }
+    if (isOn) {
+        modules.push(moduleName);
+    }
+    errorMessage.value = null;
+    savingKeyId.value = apiKey.id;
+    try {
+        await keysStore.save([{ id: apiKey.id, modules: modules }]);
+    } catch (error) {
+        errorMessage.value = getApiErrorText(error);
+    } finally {
+        savingKeyId.value = null;
     }
 }
 

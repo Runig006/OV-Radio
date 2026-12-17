@@ -1,7 +1,6 @@
 from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
 import json
-import unittest
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.database import session_factory
 from ov_radio.models.user import Permission, User
+from ov_radio.services.crud.api_key_service import ApiKeyService
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.testing.catalog_samples import create_album, create_artist, create_song
 from ov_radio.testing.module_test_case import ModuleTestCase
@@ -21,9 +21,10 @@ from ..server.mcp_caller import set_caller
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
 
-VIEWER_KEY = "viewer-key"
-EDITOR_KEY = "editor-key"
-BLIND_KEY = "blind-key"
+VIEWER = "viewer"
+EDITOR = "editor"
+BLIND = "blind"
+OUTSIDER = "outsider"
 PASSWORD = "test password"
 
 TOOL_NAMES = {
@@ -36,18 +37,6 @@ TOOL_NAMES = {
     "search_albums",
     "update_albums",
 }
-
-
-class FakeKeyAccess:
-    # The key access of the core, bound to the module: here three fixed keys, one per user
-    def __init__(self, user_id_by_key: dict[str, int]) -> None:
-        self.user_id_by_key = user_id_by_key
-
-    async def find_user(self, session: AsyncSession, key: str) -> User | None:
-        if key not in self.user_id_by_key:
-            return None
-        users = await UserService(session).find_by_ids([self.user_id_by_key[key]])
-        return users[0]
 
 
 async def create_user(name: str, permissions: list[Permission]) -> int:
@@ -72,18 +61,28 @@ class McpModuleTestCase(ModuleTestCase):
         await self.module.start_module()
         self.addAsyncCleanup(self.module.stop_module)
         self.user_ids = {
-            VIEWER_KEY: await create_user("viewer", [Permission.LIBRARY_VIEW]),
-            EDITOR_KEY: await create_user("editor", [Permission.LIBRARY_VIEW, Permission.LIBRARY_MANAGE]),
-            BLIND_KEY: await create_user("blind", []),
+            VIEWER: await create_user(VIEWER, [Permission.LIBRARY_VIEW]),
+            EDITOR: await create_user(EDITOR, [Permission.LIBRARY_VIEW, Permission.LIBRARY_MANAGE]),
+            BLIND: await create_user(BLIND, []),
+            OUTSIDER: await create_user(OUTSIDER, [Permission.LIBRARY_VIEW]),
         }
+        # Every user has a key that opens this module, but the outsider, whose key opens only Subsonic
+        self.keys = {}
+        for name in self.user_ids:
+            modules = [self.module.name]
+            if name == OUTSIDER:
+                modules = ["subsonic"]
+            async with session_factory() as session:
+                _, key = await ApiKeyService(session).create_key(self.user_ids[name], name, modules)
+            self.keys[name] = key
         self.artist_id = await create_artist("Mägo de Oz")
         self.album_id = await create_album("Finisterra", self.artist_id, [])
         self.song_id = await create_song("Hasta que el cuerpo aguante", self.artist_id, self.album_id)
 
-    async def call_tool(self, key: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        # The tool run straight on the server of the module, as the user of the key
+    async def call_tool(self, user_name: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        # The tool run straight on the server of the module, as the user
         async with session_factory() as session:
-            users = await UserService(session).find_by_ids([self.user_ids[key]])
+            users = await UserService(session).find_by_ids([self.user_ids[user_name]])
             set_caller(users[0], session)
             result = await self.module.server_runner.server.call_tool(name, arguments)
         self.assertFalse(result.is_error, result.content)
@@ -93,7 +92,7 @@ class McpModuleTestCase(ModuleTestCase):
 class TestMcpTools(McpModuleTestCase):
 
     async def test_search_songs_shows_artist_and_album(self) -> None:
-        page = await self.call_tool(VIEWER_KEY, "search_songs", {"search": "cuerpo"})
+        page = await self.call_tool(VIEWER, "search_songs", {"search": "cuerpo"})
         self.assertEqual(page["total"], 1)
         song = page["songs"][0]
         self.assertEqual(song["title"], "Hasta que el cuerpo aguante")
@@ -102,18 +101,18 @@ class TestMcpTools(McpModuleTestCase):
 
     async def test_get_songs_of_a_missing_id_is_a_tool_error(self) -> None:
         with self.assertRaises(ToolError) as context:
-            await self.call_tool(VIEWER_KEY, "get_songs", {"ids": [self.song_id, 999]})
+            await self.call_tool(VIEWER, "get_songs", {"ids": [self.song_id, 999]})
         self.assertIn("999", str(context.exception))
 
     async def test_search_artists_and_albums(self) -> None:
-        artists = await self.call_tool(VIEWER_KEY, "search_artists", {"search": "mago"})
+        artists = await self.call_tool(VIEWER, "search_artists", {"search": "mago"})
         self.assertEqual(artists["artists"][0]["id"], self.artist_id)
-        albums = await self.call_tool(VIEWER_KEY, "search_albums", {"search": "finis"})
+        albums = await self.call_tool(VIEWER, "search_albums", {"search": "finis"})
         self.assertEqual(albums["albums"][0]["artists"][0]["name"], "Mägo de Oz")
 
     async def test_limit_over_the_maximum_is_a_tool_error(self) -> None:
         with self.assertRaises(ToolError):
-            await self.call_tool(VIEWER_KEY, "search_songs", {"limit": 1000})
+            await self.call_tool(VIEWER, "search_songs", {"limit": 1000})
 
     async def test_viewer_cannot_edit(self) -> None:
         item = {
@@ -121,7 +120,7 @@ class TestMcpTools(McpModuleTestCase):
             "name": "Nope",
         }
         with self.assertRaises(ToolError) as context:
-            await self.call_tool(VIEWER_KEY, "update_artists", {"artists": [item]})
+            await self.call_tool(VIEWER, "update_artists", {"artists": [item]})
         self.assertIn("cannot edit", str(context.exception))
 
     async def test_editor_renames_an_artist(self) -> None:
@@ -129,7 +128,7 @@ class TestMcpTools(McpModuleTestCase):
             "id": self.artist_id,
             "name": "Mägo de Oz (band)",
         }
-        result = await self.call_tool(EDITOR_KEY, "update_artists", {"artists": [item]})
+        result = await self.call_tool(EDITOR, "update_artists", {"artists": [item]})
         self.assertEqual(result["artists"][0]["name"], "Mägo de Oz (band)")
 
     async def test_editor_sets_the_album_year(self) -> None:
@@ -137,9 +136,9 @@ class TestMcpTools(McpModuleTestCase):
             "id": self.album_id,
             "year": 2000,
         }
-        result = await self.call_tool(EDITOR_KEY, "update_albums", {"albums": [item]})
+        result = await self.call_tool(EDITOR, "update_albums", {"albums": [item]})
         self.assertEqual(result["albums"][0]["year"], 2000)
-        song = (await self.call_tool(VIEWER_KEY, "get_songs", {"ids": [self.song_id]}))["songs"][0]
+        song = (await self.call_tool(VIEWER, "get_songs", {"ids": [self.song_id]}))["songs"][0]
         self.assertEqual(song["albums"][0]["year"], 2000)
 
     async def test_editor_renames_a_song(self) -> None:
@@ -147,9 +146,34 @@ class TestMcpTools(McpModuleTestCase):
             "id": self.song_id,
             "title": "Hasta que el cuerpo aguante (live)",
         }
-        result = await self.call_tool(EDITOR_KEY, "update_songs", {"songs": [item]})
+        result = await self.call_tool(EDITOR, "update_songs", {"songs": [item]})
         self.assertEqual(result["songs"][0]["title"], "Hasta que el cuerpo aguante (live)")
         self.assertEqual(result["songs"][0]["artists"][0]["artist_id"], self.artist_id)
+
+    async def test_editor_changes_the_artist_of_a_song(self) -> None:
+        other_artist_id = await create_artist("WALK THE MOON")
+        artist_entry = {
+            "artist_id": other_artist_id,
+            "is_primary": True,
+        }
+        item = {
+            "id": self.song_id,
+            "artists": [artist_entry],
+        }
+        await self.call_tool(EDITOR, "update_songs", {"songs": [item]})
+        song = (await self.call_tool(VIEWER, "get_songs", {"ids": [self.song_id]}))["songs"][0]
+        names = []
+        for artist in song["artists"]:
+            names.append(artist["name"])
+        self.assertEqual(names, ["WALK THE MOON"])
+
+    async def test_null_album_name_is_a_tool_error(self) -> None:
+        item = {
+            "id": self.album_id,
+            "name": None,
+        }
+        with self.assertRaises(ToolError):
+            await self.call_tool(EDITOR, "update_albums", {"albums": [item]})
 
     async def test_field_out_of_the_tool_is_a_tool_error(self) -> None:
         item = {
@@ -157,7 +181,7 @@ class TestMcpTools(McpModuleTestCase):
             "file": "local://elsewhere.opus",
         }
         with self.assertRaises(ToolError) as context:
-            await self.call_tool(EDITOR_KEY, "update_songs", {"songs": [item]})
+            await self.call_tool(EDITOR, "update_songs", {"songs": [item]})
         self.assertIn("'file' cannot be edited", str(context.exception))
 
     async def test_item_without_id_is_a_tool_error(self) -> None:
@@ -165,7 +189,7 @@ class TestMcpTools(McpModuleTestCase):
             "name": "New",
         }
         with self.assertRaises(ToolError):
-            await self.call_tool(EDITOR_KEY, "update_artists", {"artists": [item]})
+            await self.call_tool(EDITOR, "update_artists", {"artists": [item]})
 
     async def test_song_with_two_primary_artists_is_a_tool_error(self) -> None:
         other_artist_id = await create_artist("Leo Jiménez")
@@ -182,7 +206,7 @@ class TestMcpTools(McpModuleTestCase):
             "artists": [first_entry, second_entry],
         }
         with self.assertRaises(ToolError):
-            await self.call_tool(EDITOR_KEY, "update_songs", {"songs": [item]})
+            await self.call_tool(EDITOR, "update_songs", {"songs": [item]})
 
     async def test_merge_into_itself_is_a_tool_error(self) -> None:
         with self.assertRaises(ToolError):
@@ -190,39 +214,38 @@ class TestMcpTools(McpModuleTestCase):
                 "into": self.artist_id,
                 "ids": [self.artist_id],
             }
-            await self.call_tool(EDITOR_KEY, "merge_artists", arguments)
+            await self.call_tool(EDITOR, "merge_artists", arguments)
 
-    @unittest.skip("ArtistService.merge_artists comes with the core step")
     async def test_editor_merges_artists(self) -> None:
-        duplicate_id = await create_artist("Mago de Oz")
+        duplicate_id = await create_artist("Mägo de Oz Band")
         await create_song("Fiesta pagana", duplicate_id, None)
         arguments = {
             "into": self.artist_id,
             "ids": [duplicate_id],
         }
-        result = await self.call_tool(EDITOR_KEY, "merge_artists", arguments)
+        result = await self.call_tool(EDITOR, "merge_artists", arguments)
         self.assertEqual(result["artist"]["id"], self.artist_id)
-        page = await self.call_tool(VIEWER_KEY, "search_songs", {"search": "pagana"})
+        page = await self.call_tool(VIEWER, "search_songs", {"search": "pagana"})
         self.assertEqual(page["songs"][0]["artists"][0]["artist_id"], self.artist_id)
 
 
 class TestMcpRoute(McpModuleTestCase):
-    # The route of the module over HTTP, with the key access of the core faked: this is what a client sees
+    # The route of the module over HTTP with the keys of the core: this is what a client sees
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        router = McpRouter(FakeKeyAccess(self.user_ids), self.module.server_runner)
+        router = McpRouter(self.module.api_keys, self.module.server_runner)
         app = FastAPI()
         app.include_router(router.build_router())
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
 
-    async def post_rpc(self, key: str | None, method: str, params: dict[str, Any]) -> httpx.Response:
+    async def post_rpc(self, user_name: str | None, method: str, params: dict[str, Any]) -> httpx.Response:
         headers = {
             "Accept": "application/json, text/event-stream",
         }
-        if key is not None:
-            headers["Authorization"] = "Bearer " + key
+        if user_name is not None:
+            headers["Authorization"] = "Bearer " + self.keys[user_name]
         body = {
             "jsonrpc": "2.0",
             "id": 1,
@@ -231,12 +254,12 @@ class TestMcpRoute(McpModuleTestCase):
         }
         return await self.client.post("/mcp", json=body, headers=headers)
 
-    async def call_tool_over_http(self, key: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    async def call_tool_over_http(self, user_name: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         params = {
             "name": name,
             "arguments": arguments,
         }
-        response = await self.post_rpc(key, "tools/call", params)
+        response = await self.post_rpc(user_name, "tools/call", params)
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["result"]
 
@@ -245,15 +268,23 @@ class TestMcpRoute(McpModuleTestCase):
         self.assertEqual(response.status_code, 401)
 
     async def test_wrong_key_is_401(self) -> None:
-        response = await self.post_rpc("not-a-key", "tools/list", {})
+        headers = {
+            "Accept": "application/json, text/event-stream",
+            "Authorization": "Bearer not-a-key",
+        }
+        response = await self.client.post("/mcp", json={}, headers=headers)
+        self.assertEqual(response.status_code, 401)
+
+    async def test_key_of_another_module_is_401(self) -> None:
+        response = await self.post_rpc(OUTSIDER, "tools/list", {})
         self.assertEqual(response.status_code, 401)
 
     async def test_user_that_cannot_view_is_403(self) -> None:
-        response = await self.post_rpc(BLIND_KEY, "tools/list", {})
+        response = await self.post_rpc(BLIND, "tools/list", {})
         self.assertEqual(response.status_code, 403)
 
     async def test_lists_the_tools(self) -> None:
-        response = await self.post_rpc(VIEWER_KEY, "tools/list", {})
+        response = await self.post_rpc(VIEWER, "tools/list", {})
         self.assertEqual(response.status_code, 200, response.text)
         names = set()
         for tool in response.json()["result"]["tools"]:
@@ -261,7 +292,7 @@ class TestMcpRoute(McpModuleTestCase):
         self.assertEqual(names, TOOL_NAMES)
 
     async def test_search_runs_as_the_user_of_the_key(self) -> None:
-        result = await self.call_tool_over_http(VIEWER_KEY, "search_songs", {"search": "cuerpo"})
+        result = await self.call_tool_over_http(VIEWER, "search_songs", {"search": "cuerpo"})
         page = json.loads(result["content"][0]["text"])
         self.assertEqual(page["songs"][0]["title"], "Hasta que el cuerpo aguante")
 
@@ -270,7 +301,7 @@ class TestMcpRoute(McpModuleTestCase):
             "id": self.artist_id,
             "name": "Nope",
         }
-        result = await self.call_tool_over_http(VIEWER_KEY, "update_artists", {"artists": [item]})
+        result = await self.call_tool_over_http(VIEWER, "update_artists", {"artists": [item]})
         self.assertIs(result["isError"], True)
 
     async def test_editor_edit_over_http(self) -> None:
@@ -278,7 +309,7 @@ class TestMcpRoute(McpModuleTestCase):
             "id": self.album_id,
             "name": "Finisterra (remastered)",
         }
-        result = await self.call_tool_over_http(EDITOR_KEY, "update_albums", {"albums": [item]})
+        result = await self.call_tool_over_http(EDITOR, "update_albums", {"albums": [item]})
         self.assertIs(result["isError"], False)
         page = json.loads(result["content"][0]["text"])
         self.assertEqual(page["albums"][0]["name"], "Finisterra (remastered)")

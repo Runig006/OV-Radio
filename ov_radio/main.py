@@ -13,6 +13,7 @@ from ov_radio.controllers.http import find_http_controllers
 from ov_radio.controllers.ws.ws_controller import WsController
 from ov_radio.database import session_factory
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.module_routes import mount_module_routes
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
@@ -41,11 +42,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     log_writer = LogWriter(Path(settings.logs_dir))
     log_writer.start()
     try:
-        # Modules are loaded before their settings are registered, then they start
+        # The modules were loaded with the app, for their routes; their settings are registered, then they start
         registry = get_module_registry()
         download_worker = get_download_worker()
         meta_worker = get_meta_worker()
-        registry.load_modules(Path(settings.modules_dir))
         for loaded in registry.list_loaded_modules():
             log_writer.add_module_log(loaded.name)
         async with session_factory() as session:
@@ -86,15 +86,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="OV-Radio", lifespan=lifespan)
+    core_routers = []
     for controller_class in find_http_controllers():
         controller = controller_class()
+        router = controller.build_router()
+        core_routers.append(router)
         # Every route needs a session, but the ones of a public controller
         if controller.PUBLIC:
-            app.include_router(controller.build_router())
+            app.include_router(router)
         else:
-            app.include_router(controller.build_router(), dependencies=[Depends(current_user)])
+            app.include_router(router, dependencies=[Depends(current_user)])
     # The socket checks the session itself: the guard of the routes needs a Request
-    app.include_router(WsController().build_router())
+    ws_router = WsController().build_router()
+    core_routers.append(ws_router)
+    app.include_router(ws_router)
+    # The modules are loaded here and not when the app starts, because their routes have to be in the app before it
+    # starts serving
+    get_module_registry().load_modules(Path(get_settings().modules_dir))
+    mount_module_routes(app, core_routers)
     app.add_exception_handler(LookupError, handle_missing_model)
     app.add_exception_handler(ValueError, handle_invalid_field)
     app.add_exception_handler(IntegrityError, handle_integrity_error)

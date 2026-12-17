@@ -1,3 +1,0 @@
-name = "fake_source"
-version = "1.0.0"
-entry = "fake_source:FakeSource"

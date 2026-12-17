@@ -169,7 +169,8 @@
         "name": "Usuario",
         "password": "Contraseña",
         "submit": "Entrar",
-        "wrong": "Usuario o contraseña incorrectos"
+        "wrong": "Usuario o contraseña incorrectos",
+        "madeBy": "Hecho por"
     },
     "library": {
         "title": "Biblioteca",

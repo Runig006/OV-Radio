@@ -38,7 +38,9 @@ class ModuleController(HttpController):
     def serialize_module(self, loaded: LoadedModule) -> dict[str, Any]:
         capabilities = []
         source_types = []
+        accepts_api_keys = False
         if loaded.instance is not None:
+            accepts_api_keys = loaded.instance.ACCEPTS_API_KEYS
             if loaded.instance.has_download():
                 capabilities.append("download")
                 source_types = list(loaded.instance.SOURCE_TYPES)
@@ -56,6 +58,7 @@ class ModuleController(HttpController):
             "error": loaded.error,
             "capabilities": capabilities,
             "source_types": source_types,
+            "accepts_api_keys": accepts_api_keys,
         }
         return module
 

@@ -3,11 +3,23 @@ import { callApi } from './client.js';
 //Every model of the backend answers the same routes under /api/<kind>: songs, artists, albums, genres,
 //playlists, users, settings and api-keys
 
-//A stretch of the rows of a kind, searched, filtered, sorted and paginated by the backend. parameters: {search, filters,
-//sort, direction, cursor, limit}, all optional, limit at most 500. Answers {items: [row with its relations], next_cursor,
-//total}; next_cursor is null at the end
+//A stretch of the rows of a kind, searched, filtered, sorted and cut by cursor by the backend. parameters: {search,
+//filters, sort, direction, cursor, limit}, all optional, limit at most 500. Answers {items: [row with its relations],
+//next_cursor, total}; next_cursor is null at the end
 export function scrollRows(kind, parameters) {
-    return callApi('QUERY', '/api/' + kind + '/scroll', parameters);
+    const body = {
+        filter: {
+            search: parameters.search,
+            filters: parameters.filters,
+            sort: parameters.sort,
+            direction: parameters.direction
+        },
+        page: {
+            cursor: parameters.cursor,
+            limit: parameters.limit
+        }
+    };
+    return callApi('QUERY', '/api/' + kind + '/list', body);
 }
 
 //The songs of a playlist in its order, a song can come twice. parameters: {id, cursor, limit}; answers like scrollRows

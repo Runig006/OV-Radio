@@ -87,14 +87,21 @@ class DownloadWorker(BasicPipelineWorker):
             playlist_service = PlaylistService(session)
             work_service = WorkService(session)
 
-            after_id = None
+            list_filter = {
+                "sort": "id",
+            }
+            cursor = None
             while True:
-                playlists = await playlist_service.scroll(after_id, SEED_PAGE_SIZE)
-                for playlist in playlists:
+                page = {
+                    "cursor": cursor,
+                    "limit": SEED_PAGE_SIZE,
+                }
+                result = await playlist_service.list_models(list_filter, page)
+                for playlist in result["items"]:
                     await self.seed_playlist_works(work_service, playlist.id, playlist.sources)
-                if len(playlists) < SEED_PAGE_SIZE:
+                cursor = result["next_cursor"]
+                if cursor is None:
                     break
-                after_id = playlists[-1].id
 
     async def seed_saved_playlists(self, playlists: list[dict[str, Any]]) -> None:
         # The playlists as the save gave them back: their sources get the work their schedule asks for

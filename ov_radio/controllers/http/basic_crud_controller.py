@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,15 @@ from ov_radio.services.crud.basic_crud_service import BasicCrudService
 
 MAXIMUM_PAGE_SIZE = 500
 
+# The keys of a page that say how many rows it has
+PAGE_SIZE_KEYS = ("limit", "per_page")
+
+
+def check_page_size(page: dict[str, Any]) -> None:
+    for key in PAGE_SIZE_KEYS:
+        if key in page and isinstance(page[key], int) and page[key] > MAXIMUM_PAGE_SIZE:
+            raise ValueError(f"Page '{key}' is at most {MAXIMUM_PAGE_SIZE}")
+
 
 class BasicCrudController(HttpController):
     PREFIX: str = ""
@@ -24,19 +33,19 @@ class BasicCrudController(HttpController):
 
     # region Endpoints
 
-    async def scroll_models(
+    async def list_models(
         self,
-        search: str = Body(default="", embed=True),
-        filters: dict[str, Any] = Body(default_factory=dict, embed=True),
-        sort: str | None = Body(default=None, embed=True),
-        direction: Literal["asc", "desc"] = Body(default="asc", embed=True),
-        cursor: str | None = Body(default=None, embed=True),
-        limit: int = Body(default=50, ge=1, le=MAXIMUM_PAGE_SIZE, embed=True),
+        list_filter: dict[str, Any] = Body(default_factory=dict, alias="filter", embed=True),
+        page: dict[str, Any] = Body(default_factory=dict, embed=True),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
+        # {filter: {search, filters, sort, direction}, page: {cursor, limit} | {offset, limit} | {page, per_page}}, both
+        # optional; the answer has items and total, plus next_cursor, or page and last_page
+        check_page_size(page)
         service = self.SERVICE_CLASS(session)
-        models, next_cursor, total = await service.list_models(search, filters, sort, direction, cursor, limit)
-        return {"items": self.serialize_models(models), "next_cursor": next_cursor, "total": total}
+        result = await service.list_models(list_filter, page)
+        result["items"] = self.serialize_models(result["items"])
+        return result
 
     async def find_models(
         self,
@@ -96,7 +105,7 @@ class BasicCrudController(HttpController):
         router = APIRouter(prefix=f"/{self.PREFIX}", tags=[self.PREFIX])
         view = [Depends(require_permission(self.VIEW_PERMISSION))]
         manage = [Depends(require_permission(self.MANAGE_PERMISSION))]
-        router.add_api_route("/scroll", self.scroll_models, methods=["QUERY"], name="scroll", dependencies=view)
+        router.add_api_route("/list", self.list_models, methods=["QUERY"], name="list", dependencies=view)
         router.add_api_route("/find", self.find_models, methods=["QUERY"], name="find", dependencies=view)
         router.add_api_route("/save", self.save_models, methods=["POST"], name="save", dependencies=manage)
         router.add_api_route("/delete", self.delete_models, methods=["DELETE"], status_code=204, name="delete", dependencies=manage)

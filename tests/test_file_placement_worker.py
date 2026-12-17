@@ -1,7 +1,8 @@
+import ov_radio.testing.test_environment  # noqa: F401
+
 import asyncio
 import hashlib
 import logging
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,13 +12,12 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import ov_radio.models  # noqa: F401  (imports every model so the metadata is complete)
-from ov_radio.config import get_settings
 from ov_radio.database import enable_sqlite_foreign_keys
 from ov_radio.services.files.file_service import FileService
 from ov_radio.services.files.backends.local_backend import LocalBackend
 from ov_radio.services.files.backends.staging_files_backend import StagingFilesBackend
-from ov_radio.memory_models.song_info import SongInfo
 from ov_radio.models.album import Album
+from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
@@ -35,27 +35,6 @@ CONTENT = b"0123456789" * 100
 # Seconds a lock test may wait before it fails instead of hanging, and how long it lets a blocked save try
 LOCK_TIMEOUT = 20
 BLOCKED_WAIT = 0.5
-
-# Environment kept to restore it after the module
-saved_storage_urls: str | None = None
-
-
-def setUpModule() -> None:
-    # Model validation reads the storage names from the settings: "local" and "temp" are known here
-    global saved_storage_urls
-    saved_storage_urls = os.environ.get("OV_RADIO_STORAGE_URLS")
-    os.environ["OV_RADIO_STORAGE_URLS"] = '{"local": "file:///unused"}'
-    get_settings.cache_clear()
-
-
-def tearDownModule() -> None:
-    # Restore the environment and the settings cache
-    if saved_storage_urls is None:
-        os.environ.pop("OV_RADIO_STORAGE_URLS", None)
-    else:
-        os.environ["OV_RADIO_STORAGE_URLS"] = saved_storage_urls
-    get_settings.cache_clear()
-
 
 async def list_keys(backend: LocalBackend | StagingFilesBackend, prefix: str) -> list[str]:
     # Keys listed under prefix
@@ -144,7 +123,8 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
 
         # The fake tags leave the content alone here, the tests of the tags use their own worker
         self.fake_tags = FakeOpusTags(mark=False)
-        self.worker = FilePlacementWorker(self.plain, self.service, "local", self.queue, self.fake_tags)
+        self.service.tags = self.fake_tags
+        self.worker = FilePlacementWorker(self.plain, self.service, "local", self.queue)
 
     async def asyncTearDown(self) -> None:
         # The database file must be free before the folder goes away
@@ -167,8 +147,10 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
     async def create_album(self, name: str, artist_id: int) -> int:
         # Album through a tracked session
         async with self.tracked() as session:
-            album = Album(name=name, artist_id=artist_id)
+            album = Album(name=name)
             session.add(album)
+            await session.flush()
+            session.add(AlbumArtist(album_id=album.id, artist_id=artist_id, sort=0))
             await session.commit()
             return album.id
 
@@ -253,13 +235,17 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         ref = await self.stage_file("hinted.tmp.opus", CONTENT)
         artist_id = await self.create_artist("Artist")
         album_id = await self.create_album("Album", artist_id)
-        info = SongInfo(title="Hinted", raw="Artist - Hinted (Official Video)", duration=215, trust="raw")
+        info = {
+            "title": "Hinted",
+            "raw": "Artist - Hinted (Official Video)",
+            "duration": 215,
+        }
         item = {
             "title": "Hinted",
             "file": ref,
             "file_status": int(FileStatus.PENDING),
             "info_status": 1,
-            "info_hint": info.to_dict(),
+            "info_hint": info,
             "origin": 2,
         }
         async with self.tracked() as session:
@@ -272,7 +258,7 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         song = await self.load_song(song_id)
         self.assertEqual(song.file_status, FileStatus.PLACED)
         self.assertTrue(song.file.startswith("local://"))
-        self.assertEqual(SongInfo.from_dict(song.info_hint), info)
+        self.assertEqual(song.info_hint, info)
 
     async def test_pending_song_is_placed(self) -> None:
         ref = await self.stage_file("one.tmp.opus", CONTENT)
@@ -447,9 +433,12 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         api_task = asyncio.create_task(self.delete_song(song_id))
         await self.finish_blocked_api(worker_task, release, api_task)
 
+        # A deleted song keeps its row, without file; the placed file goes to the trash
         key = "Artist (1)/Album (1)/music/files/01 - Song (1).opus"
         async with self.plain() as session:
-            self.assertIsNone(await session.get(Song, song_id))
+            song = await session.get(Song, song_id)
+        self.assertIsNotNone(song.deleted_at)
+        self.assertIsNone(song.file)
         self.assertEqual(self.queue.drain_trash(), {f"local://{key}"})
         await self.worker.trash_refs({f"local://{key}"})
         self.assertFalse(await self.local.exists(key))
@@ -487,7 +476,8 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
 
     def make_tagging_worker(self, tags: FakeOpusTags) -> FilePlacementWorker:
         # A worker whose tags change the content of the file, so the tests can see them
-        return FilePlacementWorker(self.plain, self.service, "local", self.queue, tags)
+        self.service.tags = tags
+        return FilePlacementWorker(self.plain, self.service, "local", self.queue)
 
     async def test_first_placement_writes_the_tags_in_staging_before_the_move(self) -> None:
         tags = FakeOpusTags()
@@ -536,9 +526,9 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(song.size, len(expected))
 
     async def test_a_change_of_the_album_rewrites_the_tags_in_place(self) -> None:
+        song_id, placed_ref = await self.create_placed_song()
         tags = FakeOpusTags()
         worker = self.make_tagging_worker(tags)
-        song_id, placed_ref = await self.create_placed_song()
         self.queue.add("Song", song_id)
 
         await worker.process(self.queue.drain())
@@ -584,9 +574,9 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.root / "catalog" / key).read_bytes(), CONTENT)
 
     async def test_an_altered_file_is_not_tagged(self) -> None:
+        song_id, placed_ref = await self.create_placed_song()
         tags = FakeOpusTags()
         worker = self.make_tagging_worker(tags)
-        song_id, placed_ref = await self.create_placed_song()
         async with self.plain() as session:
             song = await session.get(Song, song_id)
             song.file_status = int(FileStatus.ALTERED)

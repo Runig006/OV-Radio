@@ -8,8 +8,18 @@ from ov_radio.controllers.http.basic_crud_controller import BasicCrudController
 from ov_radio.database import get_session
 from ov_radio.models.base import Entity
 from ov_radio.models.user import Permission
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.api_key_service import SECRET_COLUMNS, ApiKeyService
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
+
+
+def check_key_modules(modules: list[str]) -> None:
+    # A key can only open modules that are installed and take API keys
+    registry = get_module_registry()
+    for name in modules:
+        loaded = registry.modules_by_name.get(name)
+        if loaded is None or loaded.instance is None or not loaded.instance.ACCEPTS_API_KEYS:
+            raise ValueError(f"{name} is not a module that takes API keys")
 
 
 class ApiKeyController(BasicCrudController):
@@ -23,10 +33,12 @@ class ApiKeyController(BasicCrudController):
         self,
         user_id: int = Body(embed=True),
         name: str = Body(embed=True),
+        modules: list[str] = Body(default_factory=list, embed=True),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
         # {api_key, key}: the only time the key leaves the server
-        api_key, key = await ApiKeyService(session).create_key(user_id, name)
+        check_key_modules(modules)
+        api_key, key = await ApiKeyService(session).create_key(user_id, name, modules)
         return {
             "api_key": self.serialize_model(api_key),
             "key": key,
@@ -37,10 +49,13 @@ class ApiKeyController(BasicCrudController):
         items: list[dict[str, Any]] = Body(),
         session: AsyncSession = Depends(get_session),
     ) -> list[dict[str, Any]]:
-        # Here only names change: a new key is made by POST /api-keys/create, so its secret is always the server's
+        # Here only names and modules change: a new key is made by POST /api-keys/create, so its secret is always the
+        # server's
         for item in items:
             if "id" not in item:
                 raise ValueError("New API keys are made by POST /api-keys/create")
+            if "modules" in item:
+                check_key_modules(item["modules"])
         return await super().save_models(items, session)
 
     def serialize_model(self, model: Entity) -> dict[str, Any]:

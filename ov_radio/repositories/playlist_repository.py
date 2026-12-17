@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
@@ -65,6 +65,9 @@ class PlaylistRepository(BasicRepository):
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
         if name == "user_id":
             return Playlist.user_id == value
+        if name == "visible_to_user_id":
+            # The playlists of the user and the public ones of everybody
+            return or_(Playlist.user_id == value, Playlist.public.is_(True))
         return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
