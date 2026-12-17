@@ -1,6 +1,4 @@
-import logging
-
-logger = logging.getLogger(__name__)
+from ov_radio.modules.module_log import LogSeverity, log
 
 # How yt-dlp starts the lines of its problems; the rest of what it says on stderr is debug output
 ERROR_PREFIX = "ERROR:"
@@ -16,8 +14,8 @@ class YtdlpOutputLog:
             if not text:
                 continue
             if text.startswith(ERROR_PREFIX):
-                logger.error(f"{what}: {text}")
+                log(LogSeverity.ERROR, f"{what}: {text}")
             elif text.startswith(WARNING_PREFIX):
-                logger.warning(f"{what}: {text}")
+                log(LogSeverity.WARNING, f"{what}: {text}")
             else:
-                logger.debug(f"{what}: {text}")
+                log(LogSeverity.DEBUG, f"{what}: {text}")

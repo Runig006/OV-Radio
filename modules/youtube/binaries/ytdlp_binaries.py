@@ -1,16 +1,15 @@
 import asyncio
-import logging
 import platform
 import sys
 import time
 from pathlib import Path
 
+from ov_radio.modules.module_log import LogSeverity, log
+
 from .binary_runner import BinaryRunner
 from .managed_archive import ManagedArchive
 from .managed_binary import ManagedBinary
 from .url_fetcher import UrlFetcher
-
-logger = logging.getLogger(__name__)
 
 # The official builds of yt-dlp by platform; every mac takes the same one
 YTDLP_RELEASE_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
@@ -96,11 +95,11 @@ class YtdlpBinaries:
             try:
                 result = await self.runner.run(ytdlp, ["-U"], UPDATE_TIMEOUT_SECONDS, None)
                 if result.returncode == 0:
-                    logger.info(f"yt-dlp -U: {result.stdout.strip()[-STDERR_TAIL_CHARS:]}")
+                    log(LogSeverity.INFO, f"yt-dlp -U: {result.stdout.strip()[-STDERR_TAIL_CHARS:]}")
                 else:
-                    logger.warning(f"yt-dlp -U exited with {result.returncode}: {result.stderr.strip()[-STDERR_TAIL_CHARS:]}")
+                    log(LogSeverity.WARNING, f"yt-dlp -U exited with {result.returncode}: {result.stderr.strip()[-STDERR_TAIL_CHARS:]}")
             except (OSError, TimeoutError) as error:
-                logger.warning(f"yt-dlp -U failed: {error}")
+                log(LogSeverity.WARNING, f"yt-dlp -U failed: {error}")
             self.write_last_update()
 
     def is_update_due(self, update_interval_hours: int) -> bool:

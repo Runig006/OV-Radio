@@ -1,10 +1,9 @@
 import asyncio
 import hashlib
-import logging
 import os
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
+from ov_radio.modules.module_log import LogSeverity, log
 
 COOKIES_FILE = "cookies.txt"
 HASH_FILE = "cookies.txt.sha256"
@@ -30,7 +29,7 @@ class YtdlpCookies:
             if self.path.exists():
                 self.path.unlink()
                 self.hash_path.unlink(missing_ok=True)
-                logger.info("Cookies removed")
+                log(LogSeverity.INFO, "Cookies removed")
             return None
 
         # Unchanged: the file is already there
@@ -49,5 +48,5 @@ class YtdlpCookies:
             temporary_path.chmod(0o600)
         os.replace(temporary_path, self.path)
         self.hash_path.write_text(digest, encoding="utf-8")
-        logger.info("Cookies written")
+        log(LogSeverity.INFO, "Cookies written")
         return self.path

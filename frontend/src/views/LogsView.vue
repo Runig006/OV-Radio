@@ -1,10 +1,6 @@
 <template>
     <section class="logs-view">
-        <AppSheet
-            :title="t('app.logs.title')"
-            icon="lines"
-            :note="total !== null ? t('app.logs.total', { total: total }, total) : null"
-        >
+        <AppSheet :title="t('app.logs.title')" icon="lines">
             <div class="body">
                 <div class="filters">
                     <SelectInput
@@ -29,27 +25,30 @@
                     />
                 </div>
 
-                <div v-if="error !== null" class="notice">
+                <div v-if="logs.error !== null" class="notice">
                     <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                    <span>{{ errorText(error) }}</span>
-                    <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
+                    <span>{{ errorText(logs.error) }}</span>
+                    <button type="button" class="btn btn-primary" @click="logs.loadMore()">{{ t('app.retry') }}</button>
                 </div>
 
                 <DmsTable
-                    ref="table"
                     class="log-table"
-                    :data="rows"
+                    :data="logs.entries"
                     :columns="columns"
                     row-id-key="rowId"
                     ajax
-                    :loading="isLoading"
-                    :total="total ?? 0"
-                    :page-size-options="PAGE_SIZES"
-                    pagination-mode="window"
-                    @update:pagination="onPagination"
+                    :loading="logs.isLoading && logs.entries.length === 0"
+                    :total="logs.entries.length"
                 >
                     <template #topper><span></span></template>
+                    <template #footer><span></span></template>
                 </DmsTable>
+
+                <InfiniteScroll
+                    :disabled="!logs.hasMore || logs.error !== null"
+                    :loading="logs.isLoading"
+                    @load-more="logs.loadMore()"
+                />
             </div>
         </AppSheet>
     </section>
@@ -61,34 +60,22 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import AppSheet from '../components/AppSheet.vue';
 import FoldedText from '../components/FoldedText.vue';
+import InfiniteScroll from '../components/InfiniteScroll.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import KeysInput from '../components/form/KeysInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import DmsTable from '@doubledot/dmsc/components/table/table.vue';
-import { getLogEntries } from '../api/logs.js';
 import { useLogsStore } from '../stores/logs.js';
 
-//The log files of the backend on the vendored table: a file, a minimum level and a search, paged by the backend
-//(QUERY /logs/scroll answers a stretch of entries, newest first, and the total)
-const PAGE_SIZES = [50, 100, 200];
 //Wait for the typing to stop before asking the backend
 const SEARCH_DELAY_MS = 300;
 
 const { t } = useI18n();
 const route = useRoute();
-//The files and the filters live in the store, so they stay as they were left
+//The store loads the entries: the files and the filters live there, so they stay as they were left
 const logs = useLogsStore();
-const table = ref(null);
 const search = ref(logs.filters.search);
-const rows = ref([]);
-const total = ref(null);
-const isLoading = ref(false);
-const error = ref(null);
-const pageIndex = ref(0);
-const pageSize = ref(PAGE_SIZES[0]);
 let searchTimer = null;
-//Only the last request counts
-let requestNumber = 0;
 
 const fileOptions = computed(function () {
     const options = [];
@@ -111,8 +98,7 @@ const file = computed({
         return logs.filters.file;
     },
     set: function (value) {
-        logs.filters.file = value;
-        restart();
+        logs.setFilters({ file: value });
     }
 });
 
@@ -121,8 +107,7 @@ const level = computed({
         return logs.filters.level;
     },
     set: function (value) {
-        logs.filters.level = value;
-        restart();
+        logs.setFilters({ level: value });
     }
 });
 
@@ -161,54 +146,6 @@ const columns = computed(function () {
     ];
 });
 
-async function load() {
-    const number = requestNumber + 1;
-    requestNumber = number;
-    isLoading.value = true;
-    error.value = null;
-    try {
-        const stretch = await getLogEntries({
-            file: logs.filters.file,
-            level: logs.filters.level,
-            search: logs.filters.search,
-            offset: pageIndex.value * pageSize.value,
-            limit: pageSize.value
-        });
-        if (number !== requestNumber) {
-            return;
-        }
-        const offset = stretch.meta.offset;
-        rows.value = stretch.data.map(function (entry, index) {
-            return { ...entry, rowId: offset + index };
-        });
-        total.value = stretch.meta.total;
-    } catch (requestError) {
-        if (number === requestNumber) {
-            error.value = requestError;
-            rows.value = [];
-        }
-    } finally {
-        if (number === requestNumber) {
-            isLoading.value = false;
-        }
-    }
-}
-
-//A filter changed: back to the first page; the table tells when its page moved, otherwise it is loaded here
-function restart() {
-    if (pageIndex.value !== 0 && table.value !== null) {
-        table.value.api.setPageIndex(0);
-        return;
-    }
-    load();
-}
-
-function onPagination(next) {
-    pageIndex.value = next.pageIndex;
-    pageSize.value = next.pageSize;
-    load();
-}
-
 //The detail is shown as the backend wrote it
 function errorText(requestError) {
     const detail = typeof requestError.detail === 'string' ? requestError.detail : JSON.stringify(requestError.detail);
@@ -218,8 +155,7 @@ function errorText(requestError) {
 watch(search, function (value) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(function () {
-        logs.filters.search = value.trim();
-        restart();
+        logs.setFilters({ search: value.trim() });
     }, SEARCH_DELAY_MS);
 });
 
@@ -229,12 +165,7 @@ onMounted(async function () {
     if (typeof wanted === 'string' && wanted !== '') {
         logs.filters.file = wanted;
     }
-    try {
-        await logs.loadFiles();
-    } catch (requestError) {
-        error.value = requestError;
-        return;
-    }
+    await logs.loadFiles();
     //The file of the app may not exist yet: the newest one is shown then
     const names = logs.files.map(function (item) {
         return item.name;
@@ -242,7 +173,8 @@ onMounted(async function () {
     if (names.length > 0 && !names.includes(logs.filters.file)) {
         logs.filters.file = names[0];
     }
-    load();
+    logs.reset();
+    logs.loadMore();
 });
 
 onUnmounted(function () {

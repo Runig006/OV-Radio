@@ -1,11 +1,15 @@
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO, Iterator
 
 from ov_radio.services.logs.log_writer import LEVELS, LOG_SUFFIX, TIME_FORMAT
 
 # Fields of a line: time, level, logger, message
 FIELD_COUNT = 4
+# Bytes read at once, going backwards from the cursor
+BLOCK_SIZE = 64 * 1024
+NEWLINE = b"\n"
+CARRIAGE_RETURN = b"\r"
 
 
 class LogReader:
@@ -32,9 +36,17 @@ class LogReader:
     def modified_at(self, file: dict[str, Any]) -> str:
         return file["modified_at"]
 
-    def entries(self, name: str, level: str | None, search: str | None) -> list[dict[str, Any]]:
-        # Entries of one file, newest first, at the level or above and holding the search; an unknown file is a
-        # LookupError, an unknown level a ValueError
+    def read_entries(
+        self,
+        name: str,
+        level: str | None,
+        search: str | None,
+        cursor: int | None,
+        limit: int,
+    ) -> tuple[list[dict[str, Any]], int | None]:
+        # Up to <limit> entries before <cursor> (the end of the file when None), newest first, and the cursor of the
+        # next stretch; an unknown file is a LookupError, an unknown level or a cursor past the end of the file a
+        # ValueError
         path = None
         for file in self.files():
             if file["name"] == name:
@@ -46,23 +58,69 @@ class LogReader:
             if level not in LEVELS:
                 raise ValueError(f"Unknown log level {level}")
             minimum = LEVELS.index(level)
-
-        entries: list[dict[str, Any]] = []
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            fields = line.split("|", FIELD_COUNT - 1)
-            if len(fields) == FIELD_COUNT and fields[1] in LEVELS and self.is_time(fields[0]):
-                entries.append({"time": fields[0], "level": fields[1], "logger": fields[2], "message": fields[3]})
-            elif entries:
-                entries[-1]["message"] += "\n" + line
+        size = path.stat().st_size
+        end = size
+        if cursor is not None:
+            if cursor > size:
+                raise ValueError("Invalid cursor")
+            end = cursor
 
         chosen: list[dict[str, Any]] = []
-        for entry in reversed(entries):
-            if LEVELS.index(entry["level"]) < minimum:
-                continue
-            if search and search.lower() not in (entry["logger"] + " " + entry["message"]).lower():
-                continue
-            chosen.append(entry)
-        return chosen
+        # Lines of a traceback seen before their entry, the last line first
+        continuation: list[str] = []
+        with path.open("rb") as handle:
+            for start, text in self.read_lines_backwards(handle, end):
+                fields = text.split("|", FIELD_COUNT - 1)
+                if not (len(fields) == FIELD_COUNT and fields[1] in LEVELS and self.is_time(fields[0])):
+                    continuation.append(text)
+                    continue
+                message = fields[3]
+                for line in reversed(continuation):
+                    message += "\n" + line
+                continuation = []
+                entry = {
+                    "time": fields[0],
+                    "level": fields[1],
+                    "logger": fields[2],
+                    "message": message,
+                }
+                if LEVELS.index(entry["level"]) < minimum:
+                    continue
+                if search and search.lower() not in (entry["logger"] + " " + entry["message"]).lower():
+                    continue
+                chosen.append(entry)
+                if len(chosen) == limit:
+                    return chosen, start if start > 0 else None
+        return chosen, None
+
+    def read_lines_backwards(self, handle: BinaryIO, end: int) -> Iterator[tuple[int, str]]:
+        # (start byte, text) of the lines before <end>, the last one first; a line is decoded only once whole
+        position = end
+        # The unfinished line at the front of what was read: its start is not known yet
+        carry = b""
+        is_first_block = True
+        while position > 0:
+            block_start = max(0, position - BLOCK_SIZE)
+            block = self.read_block(handle, block_start, position - block_start)
+            position = block_start
+            data = block + carry
+            # The newline ending the last line before <end> does not start another line
+            if is_first_block and data.endswith(NEWLINE):
+                data = data[:-1]
+            is_first_block = False
+            pieces = data.split(NEWLINE)
+            piece_end = block_start + len(data)
+            for index in range(len(pieces) - 1, 0, -1):
+                piece = pieces[index]
+                piece_start = piece_end - len(piece)
+                yield piece_start, decode_line(piece)
+                piece_end = piece_start - len(NEWLINE)
+            carry = pieces[0]
+        yield 0, decode_line(carry)
+
+    def read_block(self, handle: BinaryIO, start: int, size: int) -> bytes:
+        handle.seek(start)
+        return handle.read(size)
 
     def is_time(self, text: str) -> bool:
         try:
@@ -70,3 +128,10 @@ class LogReader:
         except ValueError:
             return False
         return True
+
+
+def decode_line(piece: bytes) -> str:
+    # Files written on Windows end their lines with "\r\n"
+    if piece.endswith(CARRIAGE_RETURN):
+        piece = piece[:-1]
+    return piece.decode("utf-8", errors="replace")

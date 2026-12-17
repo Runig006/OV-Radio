@@ -2,18 +2,20 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { getLogEntries, getLogFiles } from '../api/logs.js';
 
-//Lines asked for on every scroll stretch
-const STRETCH_SIZE = 200;
+//Entries asked for on every stretch
+const STRETCH_SIZE = 100;
 //The file the page opens on
 const CURRENT_FILE = 'ov-radio.log';
 const LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'];
 
-//The log files of the API, one at a time, newest line first
+//The log files of the API, one at a time, newest entry first; the entries are read from the end of the file backwards
 export const useLogsStore = defineStore('logs', function () {
     const files = ref([]);
     const entries = ref([]);
-    //null until the first stretch answers
-    const total = ref(null);
+    //The byte the next stretch is read before; null at the start of the file
+    const cursor = ref(null);
+    //Until the first stretch came there is something to load
+    const hasFirstStretch = ref(false);
     const isLoading = ref(false);
     const error = ref(null);
     const filters = ref({
@@ -22,13 +24,18 @@ export const useLogsStore = defineStore('logs', function () {
         search: ''
     });
     let requestNumber = 0;
+    let rowCount = 0;
 
     const hasMore = computed(function () {
-        return total.value === null || entries.value.length < total.value;
+        return !hasFirstStretch.value || cursor.value !== null;
     });
 
     async function loadFiles() {
-        files.value = await getLogFiles();
+        try {
+            files.value = await getLogFiles();
+        } catch (requestError) {
+            error.value = requestError;
+        }
     }
 
     async function loadMore() {
@@ -41,23 +48,30 @@ export const useLogsStore = defineStore('logs', function () {
         try {
             const stretch = await getLogEntries({
                 ...filters.value,
-                offset: entries.value.length,
+                cursor: cursor.value,
                 limit: STRETCH_SIZE
             });
             if (number !== requestNumber) {
                 return;
             }
-            entries.value = entries.value.concat(stretch.data);
-            total.value = stretch.meta.total;
+            appendEntries(stretch.items);
+            cursor.value = stretch.next_cursor;
+            hasFirstStretch.value = true;
         } catch (requestError) {
             if (number === requestNumber) {
                 error.value = requestError;
             }
-            throw requestError;
         } finally {
             if (number === requestNumber) {
                 isLoading.value = false;
             }
+        }
+    }
+
+    function appendEntries(items) {
+        for (const item of items) {
+            rowCount += 1;
+            entries.value.push({ ...item, rowId: rowCount });
         }
     }
 
@@ -70,7 +84,8 @@ export const useLogsStore = defineStore('logs', function () {
     function reset() {
         requestNumber += 1;
         entries.value = [];
-        total.value = null;
+        cursor.value = null;
+        hasFirstStretch.value = false;
         isLoading.value = false;
         error.value = null;
     }
@@ -78,7 +93,8 @@ export const useLogsStore = defineStore('logs', function () {
     return {
         files,
         entries,
-        total,
+        cursor,
+        hasFirstStretch,
         isLoading,
         error,
         filters,

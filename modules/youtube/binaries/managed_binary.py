@@ -1,13 +1,12 @@
 import asyncio
-import logging
 import os
 import sys
 import zipfile
 from pathlib import Path
 
-from .url_fetcher import UrlFetcher
+from ov_radio.modules.module_log import LogSeverity, log
 
-logger = logging.getLogger(__name__)
+from .url_fetcher import UrlFetcher
 
 
 class ManagedBinary:
@@ -29,12 +28,12 @@ class ManagedBinary:
         return self.path
 
     async def download(self) -> None:
-        logger.info(f"Downloading {self.url}")
+        log(LogSeverity.INFO, f"Downloading {self.url}")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         download_path = self.path.with_name(self.path.name + ".download")
         await self.fetcher.fetch(self.url, download_path)
         await asyncio.to_thread(self.install, download_path)
-        logger.info(f"Downloaded {self.path.name}")
+        log(LogSeverity.INFO, f"Downloaded {self.path.name}")
 
     def install(self, download_path: Path) -> None:
         if self.zip_member is None:

@@ -2,8 +2,8 @@ import logging
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
-from ov_radio.modules.module_registry import PARENT_PACKAGE
 from ov_radio.services.crud.setting_service import SettingService
+from ov_radio.services.logs.log_router import LogRouter
 
 # Current file, the rotated ones get the date as suffix
 LOG_FILE_NAME = "ov-radio.log"
@@ -23,13 +23,13 @@ LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 
 class LogWriter:
-    # The handler of the root logger that writes <logs_dir>/ov-radio.log, and one <logs_dir>/<module>.log per module that
-    # keeps what the module logs apart; all rotated at midnight
+    # The files of <logs_dir>: ov-radio.log for what the core writes, and <module>.log for what each plugin writes. A
+    # LogRouter on the root logger sends every record to one of them; all are rotated at midnight
 
     def __init__(self, logs_dir: Path) -> None:
         self.logs_dir = logs_dir
         self.handler: TimedRotatingFileHandler | None = None
-        self.module_handlers: dict[str, TimedRotatingFileHandler] = {}
+        self.router: LogRouter | None = None
         self.keep_days = DEFAULT_KEEP_DAYS
 
     async def register_settings(self, setting_service: SettingService) -> None:
@@ -49,17 +49,14 @@ class LogWriter:
     def start(self) -> None:
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         self.handler = self.build_handler(LOG_FILE_NAME)
+        self.router = LogRouter(self.handler)
         root = logging.getLogger()
-        root.addHandler(self.handler)
+        root.addHandler(self.router)
         root.setLevel(DEFAULT_LEVEL)
 
     def add_module_log(self, module_name: str) -> None:
-        # The logger of the module writes only to its file; the level is the one of the root
-        handler = self.build_handler(module_name + LOG_SUFFIX)
-        module_logger = logging.getLogger(PARENT_PACKAGE + "." + module_name)
-        module_logger.addHandler(handler)
-        module_logger.propagate = False
-        self.module_handlers[module_name] = handler
+        # The file of a plugin: the router sends there what the plugin writes, and nothing else
+        self.router.module_handlers[module_name] = self.build_handler(module_name + LOG_SUFFIX)
 
     def configure(self, level: str, keep_days: int) -> None:
         # The values of the settings, once the database is readable
@@ -67,17 +64,16 @@ class LogWriter:
         self.keep_days = keep_days
         if self.handler is not None:
             self.handler.backupCount = keep_days
-        for handler in self.module_handlers.values():
-            handler.backupCount = keep_days
+        if self.router is not None:
+            for handler in self.router.module_handlers.values():
+                handler.backupCount = keep_days
 
     def stop(self) -> None:
-        for module_name, handler in self.module_handlers.items():
-            module_logger = logging.getLogger(PARENT_PACKAGE + "." + module_name)
-            module_logger.removeHandler(handler)
-            module_logger.propagate = True
-            handler.close()
-        self.module_handlers = {}
+        if self.router is not None:
+            logging.getLogger().removeHandler(self.router)
+            for handler in self.router.module_handlers.values():
+                handler.close()
+            self.router = None
         if self.handler is not None:
-            logging.getLogger().removeHandler(self.handler)
             self.handler.close()
             self.handler = None

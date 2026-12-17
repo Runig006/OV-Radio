@@ -5,10 +5,14 @@ export function getLogFiles() {
     return callApi('QUERY', '/api/logs/files', {});
 }
 
-//{data: [{time, level, logger, message}], meta: {offset, limit, total}}, newest first
-//parameters: {file, level, search, offset, limit}; an empty level or search is left out
+//{items: [{time, level, logger, message}], next_cursor}, newest first; next_cursor is the byte to ask from next, null at the start of the file
+//parameters: {file, level, search, cursor, limit}; an empty level or search is left out, a null cursor starts from the end
 export function getLogEntries(parameters) {
-    const body = { file: parameters.file, offset: parameters.offset, limit: parameters.limit };
+    const body = {
+        file: parameters.file,
+        cursor: parameters.cursor,
+        limit: parameters.limit
+    };
     if (parameters.level) {
         body.level = parameters.level;
     }

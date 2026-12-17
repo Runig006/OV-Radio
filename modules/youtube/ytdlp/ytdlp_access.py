@@ -1,11 +1,10 @@
-import logging
 from typing import Any
+
+from ov_radio.modules.module_log import LogSeverity, log
 
 from ..binaries.ytdlp_binaries import YtdlpBinaries
 from .ytdlp_cookies import YtdlpCookies
 from .ytdlp_pot_server import YtdlpPotServer
-
-logger = logging.getLogger(__name__)
 
 
 class YtdlpAccess:
@@ -42,7 +41,7 @@ class YtdlpAccess:
         # The server of the setting, or the local one, which starts here when it is not running
         if settings["pot_provider"] == "external":
             if not settings["pot_provider_url"]:
-                logger.warning("pot_provider is external but pot_provider_url is empty: no PO token provider is used")
+                log(LogSeverity.WARNING, "pot_provider is external but pot_provider_url is empty: no PO token provider is used")
                 return None
             return settings["pot_provider_url"]
         if settings["pot_provider"] == "local":

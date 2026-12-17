@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +26,16 @@ class LogController(HttpController):
         file: str = Body(embed=True),
         level: str | None = Body(default=None, embed=True),
         search: str | None = Body(default=None, embed=True),
-        offset: int = Body(default=0, ge=0, embed=True),
+        cursor: int | None = Body(default=None, ge=0, embed=True),
         limit: int = Body(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT, embed=True),
     ) -> dict[str, Any]:
-        # A stretch of the entries of a file, newest first
-        entries = LogReader(Path(get_settings().logs_dir)).entries(file, level, search)
-        return {"data": entries[offset : offset + limit], "meta": {"offset": offset, "limit": limit, "total": len(entries)}}
+        # A stretch of the entries of a file, newest first, before the cursor; next_cursor is None at the start of the file
+        reader = LogReader(Path(get_settings().logs_dir))
+        entries, next_cursor = await asyncio.to_thread(reader.read_entries, file, level, search, cursor, limit)
+        return {
+            "items": entries,
+            "next_cursor": next_cursor,
+        }
 
     def build_router(self) -> APIRouter:
         router = APIRouter(

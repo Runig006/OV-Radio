@@ -1,12 +1,11 @@
 import asyncio
-import logging
 import shutil
 from pathlib import Path
 
+from ov_radio.modules.module_log import LogSeverity, log
+
 from ..binaries.binary_runner import BinaryRunner
 from ..binaries.ytdlp_binaries import YtdlpBinaries
-
-logger = logging.getLogger(__name__)
 
 LOCAL_HOST = "127.0.0.1"
 
@@ -53,7 +52,7 @@ class YtdlpPotServer:
             if self.is_running() and self.port == port:
                 return self.build_base_url(port)
             if self.process is not None:
-                logger.warning(f"PO token server restarts: it was on port {self.port}, exit code {self.process.returncode}")
+                log(LogSeverity.WARNING, f"PO token server restarts: it was on port {self.port}, exit code {self.process.returncode}")
                 await self.end_process()
             await self.start_process(port)
             return self.build_base_url(port)
@@ -65,40 +64,40 @@ class YtdlpPotServer:
 
         # cwd is node_modules, as the README says: the permissions of deno are relative to it
         args = RUN_ARGS + ["--port", str(port), "--host", LOCAL_HOST]
-        logger.info(f"Starting the PO token server on {LOCAL_HOST}:{port}")
+        log(LogSeverity.INFO, f"Starting the PO token server on {LOCAL_HOST}:{port}")
         self.tail = []
         self.process = await self.runner.start(deno, args, server_dir / NODE_MODULES)
         self.port = port
         self.readers = [
-            asyncio.create_task(self.pump_lines(self.process.stdout, logging.INFO)),
-            asyncio.create_task(self.pump_lines(self.process.stderr, logging.WARNING)),
+            asyncio.create_task(self.pump_lines(self.process.stdout, LogSeverity.INFO)),
+            asyncio.create_task(self.pump_lines(self.process.stderr, LogSeverity.WARNING)),
         ]
         try:
             await self.wait_until_answers(port)
         except BaseException:
             await self.end_process()
             raise
-        logger.info(f"PO token server answers on {LOCAL_HOST}:{port}")
+        log(LogSeverity.INFO, f"PO token server answers on {LOCAL_HOST}:{port}")
 
     async def install_packages(self, deno: Path, server_dir: Path) -> None:
         # The release holds the source only; its packages are installed once, which needs the network
         node_modules = server_dir / NODE_MODULES
         if node_modules.is_dir():
             return
-        logger.info("Installing the packages of the PO token server")
+        log(LogSeverity.INFO, "Installing the packages of the PO token server")
         result = await self.runner.run(deno, INSTALL_ARGS, INSTALL_TIMEOUT_SECONDS, server_dir)
         if result.returncode != 0:
             await asyncio.to_thread(shutil.rmtree, node_modules, True)
             raise RuntimeError(f"deno install of the PO token server exited with {result.returncode}: {result.stderr.strip()[-STDERR_TAIL_CHARS:]}")
 
-    async def pump_lines(self, stream: asyncio.StreamReader, level: int) -> None:
+    async def pump_lines(self, stream: asyncio.StreamReader, severity: LogSeverity) -> None:
         # Every line of the server goes to the log; the last ones are kept for the error when it dies at start
         while True:
             line = await stream.readline()
             if not line:
                 return
             text = line.decode("utf-8", errors="replace").rstrip()
-            logger.log(level, f"PO token server: {text}")
+            log(severity, f"PO token server: {text}")
             self.tail.append(text)
             self.tail = self.tail[-TAIL_LINES:]
 
@@ -146,5 +145,5 @@ class YtdlpPotServer:
     async def stop(self) -> None:
         async with self.lock:
             if self.process is not None:
-                logger.info("Stopping the PO token server")
+                log(LogSeverity.INFO, "Stopping the PO token server")
             await self.end_process()

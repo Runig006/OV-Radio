@@ -1,13 +1,12 @@
 import asyncio
-import logging
 import os
 import shutil
 import tarfile
 from pathlib import Path
 
-from .url_fetcher import UrlFetcher
+from ov_radio.modules.module_log import LogSeverity, log
 
-logger = logging.getLogger(__name__)
+from .url_fetcher import UrlFetcher
 
 
 class ManagedArchive:
@@ -28,12 +27,12 @@ class ManagedArchive:
         return self.path
 
     async def download(self) -> None:
-        logger.info(f"Downloading {self.url}")
+        log(LogSeverity.INFO, f"Downloading {self.url}")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         archive_path = self.path.with_name(self.path.name + ".tar.gz")
         await self.fetcher.fetch(self.url, archive_path)
         await asyncio.to_thread(self.unpack, archive_path)
-        logger.info(f"Unpacked {self.path.name}")
+        log(LogSeverity.INFO, f"Unpacked {self.path.name}")
 
     def unpack(self, archive_path: Path) -> None:
         unpack_dir = self.path.with_name(self.path.name + ".unpack")
