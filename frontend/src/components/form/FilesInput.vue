@@ -73,7 +73,9 @@ defineOptions({ inheritAttrs: false });
 
 //The audio the importer reads; the picker offers them by name too, since many systems send no type for them
 const ACCEPTED_EXTENSIONS = ['.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.wma', '.aif', '.aiff', '.ape', '.wv', '.mka', '.webm'];
-const ACCEPT = 'audio/*,' + ACCEPTED_EXTENSIONS.join(',');
+//The archives the backend opens: every audio inside one becomes a song
+const ARCHIVE_EXTENSIONS = ['.zip', '.rar', '.7z'];
+const ACCEPT = 'audio/*,' + ACCEPTED_EXTENSIONS.join(',') + ',' + ARCHIVE_EXTENSIONS.join(',');
 const UPLOAD_ENDPOINT = '/api/uploads';
 const CHUNK_SIZE = 8 * 1024 * 1024;
 const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000, 20000, 30000];
@@ -99,7 +101,7 @@ const props = defineProps({
 const { t } = useI18n();
 //{key, name, size, sent, state, errorText, id}
 const rows = ref([]);
-//The names of the files of the last pick or drop that are not audio; the list starts over with each one
+//The names of the files of the last pick or drop that are neither audio nor an archive; the list starts over with each one
 const refusedNames = ref([]);
 const isOver = ref(false);
 //The tus uploads and the picked files by row key: outside the reactive state
@@ -146,12 +148,12 @@ function dropFiles(event) {
     takeFiles(event.dataTransfer.files);
 }
 
-//The files of a pick or a drop: the audio goes to the rows, the rest is named under the tray
+//The files of a pick or a drop: the audio and the archives go to the rows, the rest is named under the tray
 function takeFiles(list) {
     refusedNames.value = [];
     const refused = [];
     for (const file of list) {
-        if (isAudio(file)) {
+        if (isAccepted(file)) {
             addRow(file);
         } else {
             refused.push(file.name);
@@ -162,13 +164,25 @@ function takeFiles(list) {
     sendNext();
 }
 
-function isAudio(file) {
+//Audio by its type or by its name, or an archive by its name
+function isAccepted(file) {
     if (file.type.startsWith('audio/')) {
         return true;
     }
-    const name = file.name.toLowerCase();
-    for (const extension of ACCEPTED_EXTENSIONS) {
-        if (name.endsWith(extension)) {
+    if (hasExtension(file.name, ACCEPTED_EXTENSIONS)) {
+        return true;
+    }
+    if (hasExtension(file.name, ARCHIVE_EXTENSIONS)) {
+        return true;
+    }
+    return false;
+}
+
+//The name ends with one of the extensions, whatever its case
+function hasExtension(name, extensions) {
+    const lower = name.toLowerCase();
+    for (const extension of extensions) {
+        if (lower.endsWith(extension)) {
             return true;
         }
     }
