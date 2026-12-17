@@ -61,7 +61,7 @@ class PlaylistController(BasicCrudController):
         if source_id is not None and not sources:
             raise HTTPException(status_code=404, detail=f"source {source_id} does not exist in playlist {playlist_id}")
 
-        # A source without work gets one, one that has it is moved to now
+        # A source without work gets one, one that has it is moved to now and starts clean: no attempts, no old error
         work_service = WorkService(session)
         now = utc_now()
         items = []
@@ -76,7 +76,12 @@ class PlaylistController(BasicCrudController):
                     "run_at": now,
                 }
             else:
-                item = {"id": work.id, "run_at": now}
+                item = {
+                    "id": work.id,
+                    "run_at": now,
+                    "attempts": 0,
+                    "last_error": None,
+                }
             items.append(item)
         await work_service.save(items)
         get_download_worker().wake_worker()

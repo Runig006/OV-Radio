@@ -245,6 +245,19 @@ class TestSyncSchedule(DatabaseTestCase):
 
         self.assertEqual((await self.find_work(playlist_id, source_id)).run_at, asked.run_at)
 
+    async def test_sync_now_clears_the_attempts_and_the_error_of_the_work(self) -> None:
+        playlist_id, source_id, _ = await self.create_interval_source_synced_an_hour_ago(6)
+        work = await self.find_work(playlist_id, source_id)
+        retry_run_at = utc_now() + timedelta(hours=1)
+        await self.save_work({"id": work.id, "attempts": 2, "last_error": "Sign in to confirm", "run_at": retry_run_at})
+
+        await self.sync_now(playlist_id)
+
+        work = await self.find_work(playlist_id, source_id)
+        self.assertEqual(work.attempts, 0)
+        self.assertIsNone(work.last_error)
+        self.assertLessEqual(work.run_at, utc_now())
+
     # endregion
 
     # region Changes of the editor
