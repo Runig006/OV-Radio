@@ -1,0 +1,215 @@
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.models.song import InfoStatus, Song
+from ov_radio.services.crud.song_service import SongService
+
+from ..matching.recording_info import RecordingInfo
+from .catalog_saver import CatalogSaver
+from .module_comments import build_module_comments
+from .song_merger import SongMerger
+
+MUSICBRAINZ_PROVIDER = "musicbrainz.org"
+
+
+class SongTagger:
+    # Writes what MusicBrainz says into the songs: title, artists, album and genres whenever the info brings them. A song
+    # with block_meta is left alone, also when the user blocks it while MusicBrainz answers; the external ids are added,
+    # unique among all songs
+    def __init__(self, session: AsyncSession, module_name: str, can_merge: bool) -> None:
+        self.session = session
+        self.module_name = module_name
+        self.can_merge = can_merge
+        self.song_service = SongService(session)
+
+    async def save_infos(self, infos_by_song_id: dict[int, RecordingInfo]) -> None:
+        infos = list(infos_by_song_id.values())
+        catalog = CatalogSaver(self.session, self.module_name)
+        artist_ids = await catalog.save_artists(infos)
+        album_ids = await catalog.save_albums(infos, artist_ids)
+        genre_ids_by_recording_id = await catalog.save_genres(infos)
+
+        songs = await self.song_service.find_locked_by_ids(list(infos_by_song_id.keys()))
+        song_by_id = {}
+        for song in songs:
+            song_by_id[song.id] = song
+        owner_by_pair = await self.find_pair_owners(infos_by_song_id)
+
+        items = []
+        merge_by_song_id = {}
+        for song_id in infos_by_song_id:
+            if song_id not in song_by_id:
+                continue
+            song = song_by_id[song_id]
+            if song.deleted_at is not None or song.block_meta:
+                continue
+            info = infos_by_song_id[song_id]
+            genre_ids = genre_ids_by_recording_id[info.recording_id]
+            item = self.build_song_item(song, info, artist_ids, album_ids, genre_ids, owner_by_pair, merge_by_song_id)
+            items.append(item)
+
+        await self.save_or_release(items)
+        merger = SongMerger(self.session, self.module_name)
+        for song_id in merge_by_song_id:
+            await merger.merge_song(song_id, merge_by_song_id[song_id])
+
+    async def save_doubts(self, doubts_by_song_id: dict[int, str]) -> None:
+        songs = await self.song_service.find_locked_by_ids(list(doubts_by_song_id.keys()))
+        items = []
+        for song in songs:
+            if song.deleted_at is not None or song.block_meta or song.info_status == InfoStatus.TAGGED:
+                continue
+            item = {
+                "id": song.id,
+                "info_status": InfoStatus.UNSURE,
+                "module_comments": build_module_comments(song, self.module_name, doubts_by_song_id[song.id]),
+            }
+            items.append(item)
+        await self.save_or_release(items)
+
+    async def save_failures(self, error_by_song_id: dict[int, str]) -> None:
+        songs = await self.song_service.find_locked_by_ids(list(error_by_song_id.keys()))
+        items = []
+        for song in songs:
+            if song.deleted_at is not None or song.block_meta or song.info_status == InfoStatus.TAGGED:
+                continue
+            item = {
+                "id": song.id,
+                "info_status": InfoStatus.FAILED,
+                "module_comments": build_module_comments(song, self.module_name, error_by_song_id[song.id]),
+            }
+            items.append(item)
+        await self.save_or_release(items)
+
+    async def save_or_release(self, items: list[dict[str, Any]]) -> None:
+        # With nothing to save, the commit still lets the lock go
+        if items:
+            await self.song_service.save(items)
+            return
+        await self.session.commit()
+
+    async def find_pair_owners(self, infos_by_song_id: dict[int, RecordingInfo]) -> dict[tuple[str, str], Song]:
+        # The song that has each external id of the infos, deleted ones too: an id is unique among all songs
+        ids_by_provider: dict[str, list[str]] = {}
+        for info in infos_by_song_id.values():
+            for external_id in info.external_ids:
+                ids_by_provider.setdefault(external_id["provider"], []).append(external_id["external_id"])
+
+        owner_by_pair = {}
+        for provider in ids_by_provider:
+            songs = await self.song_service.find_songs_by_external_ids(provider, ids_by_provider[provider])
+            for song in songs:
+                for song_external_id in song.external_ids:
+                    if song_external_id.provider == provider:
+                        owner_by_pair[(provider, song_external_id.external_id)] = song
+        return owner_by_pair
+
+    def build_song_item(
+        self,
+        song: Song,
+        info: RecordingInfo,
+        artist_ids: dict[str, int],
+        album_ids: dict[str, int],
+        genre_ids: list[int],
+        owner_by_pair: dict[tuple[str, str], Song],
+        merge_by_song_id: dict[int, str],
+    ) -> dict[str, Any]:
+        item: dict[str, Any] = {
+            "id": song.id,
+            "info_status": InfoStatus.TAGGED,
+        }
+        self.fill_song_fields(item, info, artist_ids, album_ids, genre_ids)
+        comment = self.fill_external_ids(item, song, info, owner_by_pair, merge_by_song_id)
+        item["module_comments"] = build_module_comments(song, self.module_name, comment)
+        return item
+
+    def fill_song_fields(
+        self,
+        item: dict[str, Any],
+        info: RecordingInfo,
+        artist_ids: dict[str, int],
+        album_ids: dict[str, int],
+        genre_ids: list[int],
+    ) -> None:
+        item["title"] = info.title
+        if info.artists:
+            item["artists"] = self.build_artist_entries(info, artist_ids)
+        if info.album is not None:
+            item["albums"] = [{
+                "album_id": album_ids[info.album["musicbrainz_id"]],
+                "disc": info.album["disc"],
+                "track": info.album["track"],
+                "is_primary": True,
+            }]
+        if genre_ids:
+            item["genre_ids"] = genre_ids
+
+    def build_artist_entries(self, info: RecordingInfo, artist_ids: dict[str, int]) -> list[dict[str, Any]]:
+        entries = []
+        for position, artist in enumerate(info.artists):
+            entry = {
+                "artist_id": artist_ids[artist["musicbrainz_id"]],
+                "is_primary": position == 0,
+            }
+            entries.append(entry)
+        return entries
+
+    def fill_external_ids(
+        self,
+        item: dict[str, Any],
+        song: Song,
+        info: RecordingInfo,
+        owner_by_pair: dict[tuple[str, str], Song],
+        merge_by_song_id: dict[int, str],
+    ) -> str | None:
+        # The ids the song has, and the missing ones of the info that no song has yet. Returns the comment for the song
+        external_ids = self.build_existing_external_ids(song)
+        own_pairs = set()
+        for external_id in external_ids:
+            own_pairs.add((external_id["provider"], external_id["external_id"]))
+
+        comment = None
+        for wanted in info.external_ids:
+            pair = (wanted["provider"], wanted["external_id"])
+            if pair in own_pairs:
+                continue
+            owner = owner_by_pair.get(pair)
+            # The song itself may own it, from a former match that it lost: the id is added again
+            if owner is None or owner.id == song.id:
+                owner_by_pair[pair] = song
+                external_ids.append(self.build_external_id(wanted))
+                continue
+            if wanted["provider"] != MUSICBRAINZ_PROVIDER:
+                continue
+            if owner.deleted_at is not None:
+                comment = f"Same recording as the deleted song {owner.id}"
+            elif not self.can_merge:
+                comment = f"Same recording as song {owner.id}"
+            else:
+                merge_by_song_id[song.id] = wanted["external_id"]
+        item["external_ids"] = external_ids
+        return comment
+
+    def build_existing_external_ids(self, song: Song) -> list[dict[str, Any]]:
+        # The ids this module gave come from a match that may have been wrong: the info brings the right ones
+        external_ids = []
+        for external_id in song.external_ids:
+            if external_id.source == self.module_name:
+                continue
+            entry = {
+                "provider": external_id.provider,
+                "external_id": external_id.external_id,
+                "source": external_id.source,
+                "extras": external_id.extras,
+            }
+            external_ids.append(entry)
+        return external_ids
+
+    def build_external_id(self, wanted: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "provider": wanted["provider"],
+            "external_id": wanted["external_id"],
+            "source": self.module_name,
+            "extras": dict(wanted["extras"]),
+        }

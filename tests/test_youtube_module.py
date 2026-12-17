@@ -28,7 +28,6 @@ from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.files.file_service import FileService
 from ov_radio.workers.pipelines.download_worker import get_download_worker
-from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
 MODULES_DIR = Path(__file__).resolve().parents[1] / "modules"
 FAKE_YTDLP = Path(__file__).resolve().parent / "fixtures" / "youtube" / "fake_ytdlp.py"
@@ -163,7 +162,6 @@ class TestYoutubeDownloads(unittest.IsolatedAsyncioTestCase):
         async with session_factory() as session:
             setting_service = SettingService(session)
             await get_download_worker().register_download_settings(setting_service)
-            await get_meta_worker().register_meta_settings(setting_service)
             await get_module_registry().register_modules_settings(setting_service)
 
         self.listing = []
@@ -221,6 +219,10 @@ class TestYoutubeDownloads(unittest.IsolatedAsyncioTestCase):
         async with session_factory() as session:
             return await session.get(Work, work_id)
 
+    async def find_meta_works(self) -> list[Work]:
+        async with session_factory() as session:
+            return await WorkService(session).find_waiting_works([WorkType.META], [], 50)
+
     async def save_existing_songs(self) -> None:
         # One finished and fixed by hand, one the user deleted
         manual = {
@@ -258,12 +260,16 @@ class TestYoutubeDownloads(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(songs["Hand fixed"].info_status, InfoStatus.TAGGED)
         self.assertIsNotNone(songs["Gone"].deleted_at)
 
-        # The download is done, its songs wait for meta
+        # The download is done; only the song downloaded now waits for meta, in one work with every module
         self.assertIsNone(await self.find_work(work_id))
-        async with session_factory() as session:
-            meta_works = (await session.scalars(select(Work).where(Work.type == WorkType.META))).all()
+        meta_works = await self.find_meta_works()
         self.assertEqual(len(meta_works), 1)
-        self.assertEqual(sorted(meta_works[0].payload["song_ids"]), sorted([good.id, songs["Breaks once"].id, songs["Hand fixed"].id]))
+        self.assertEqual(meta_works[0].payload, {"song_ids": [good.id], "modules": []})
+
+        # A second run that downloads nothing new makes no work for meta
+        await self.run_download(["v1"], {"url": "PLabcdefghijkl"})
+        self.assertEqual(self.downloads, ["aaaaaaaaaa1", "aaaaaaaaaa3"])
+        self.assertEqual(len(await self.find_meta_works()), 1)
 
     async def test_failed_song_downloads_again(self) -> None:
         self.broken_ids.add("aaaaaaaaaa3")

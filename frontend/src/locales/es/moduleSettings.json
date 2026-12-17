@@ -16,13 +16,9 @@
                     "label": "Intentos de descarga",
                     "help": "Veces que se intenta una sincronización o una descarga antes de rendirse; una sincronización vuelve a esperar su turno."
                 },
-                "sync_interval_hours": {
-                    "label": "Horas entre sincronizaciones",
-                    "help": "Cada cuánto se sincroniza una fuente de playlist que no tiene intervalo propio."
-                },
                 "pack_size": {
                     "label": "Canciones por paquete",
-                    "help": "Canciones descargadas que se guardan juntas; cada paquete va a los módulos de meta como un solo trabajo."
+                    "help": "Canciones que se mandan juntas a cada módulo de metadatos."
                 },
                 "parallel_works": {
                     "label": "Descargas a la vez",
@@ -34,6 +30,36 @@
                     "label": "Intentos de meta",
                     "help": "Veces que se reintenta un paquete de canciones en meta antes de descartarlo."
                 }
+            }
+        }
+    },
+    "musicbrainz": {
+        "settings": {
+            "contact": {
+                "label": "Contacto",
+                "help": "Una web o un correo. MusicBrainz lo pide para saber quién hace las peticiones; sin él no se busca nada."
+            },
+            "merge_songs": {
+                "label": "Fusionar canciones repetidas",
+                "help": "Si dos canciones son la misma grabación se queda una, con los enlaces y las playlists de las dos; la otra va a la papelera. Nunca fusiona dos que hayas editado a mano."
+            }
+        }
+    },
+    "wikidata": {
+        "intro": "Completa artistas y álbumes con sus enlaces (Wikipedia, Spotify, web oficial) y pone género a las canciones que no tienen. Parte del id de MusicBrainz.",
+        "settings": {
+            "contact": {
+                "label": "Contacto",
+                "help": "Una web o un correo. Wikidata lo pide para saber quién hace las peticiones; sin él no se busca nada."
+            }
+        }
+    },
+    "musicbrainz_images": {
+        "intro": "Baja la carátula de los álbumes (Cover Art Archive) y la foto de los artistas (Wikimedia Commons) que no tienen. Parte del id de MusicBrainz.",
+        "settings": {
+            "contact": {
+                "label": "Contacto",
+                "help": "Una web o un correo. Wikimedia lo pide para saber quién hace las peticiones; sin él no se baja nada."
             }
         }
     },
@@ -84,7 +110,7 @@
         "refs": {
             "files": {
                 "label": "Archivos",
-                "help": "Archivos de audio de tu equipo. El título, el artista y el álbum salen de las etiquetas de cada fichero. Se guardan en Opus."
+                "help": "Archivos de audio de tu equipo, sueltos o en un ZIP, RAR o 7z sin contraseña. El título, el artista y el álbum salen de las etiquetas de cada canción. Se guardan en Opus."
             }
         }
     }

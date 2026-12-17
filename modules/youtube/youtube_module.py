@@ -61,7 +61,7 @@ class YoutubeModule(Module):
         await self.pot_server.stop()
 
     async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
-                              settings: dict[str, Any]) -> bool | AsyncIterator[Song]:
+                              settings: dict[str, Any]) -> bool | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         url = self.reference.build_url(source["ref"])

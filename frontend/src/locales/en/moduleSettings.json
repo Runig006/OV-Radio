@@ -16,13 +16,9 @@
                     "label": "Download attempts",
                     "help": "Times a sync or a download is tried before giving up; a sync then waits for its next turn."
                 },
-                "sync_interval_hours": {
-                    "label": "Hours between syncs",
-                    "help": "How often a playlist source is synced when it has no interval of its own."
-                },
                 "pack_size": {
                     "label": "Songs per pack",
-                    "help": "Downloaded songs saved together; each pack goes to the meta modules as one work."
+                    "help": "Songs sent together to each metadata module."
                 },
                 "parallel_works": {
                     "label": "Downloads at once",
@@ -34,6 +30,36 @@
                     "label": "Meta attempts",
                     "help": "Times a pack of songs is retried in meta before it is dropped."
                 }
+            }
+        }
+    },
+    "musicbrainz": {
+        "settings": {
+            "contact": {
+                "label": "Contact",
+                "help": "A website or an e-mail. MusicBrainz asks for it to know who makes the requests; without it nothing is searched."
+            },
+            "merge_songs": {
+                "label": "Merge repeated songs",
+                "help": "If two songs are the same recording, one is kept, with the links and playlists of both; the other goes to the trash. It never merges two that you have edited by hand."
+            }
+        }
+    },
+    "wikidata": {
+        "intro": "Completes artists and albums with their links (Wikipedia, Spotify, official website) and gives a genre to the songs that have none. Starts from the MusicBrainz id.",
+        "settings": {
+            "contact": {
+                "label": "Contact",
+                "help": "A website or an e-mail. Wikidata asks for it to know who makes the requests; without it nothing is searched."
+            }
+        }
+    },
+    "musicbrainz_images": {
+        "intro": "Downloads the covers of albums (Cover Art Archive) and the photo of artists (Wikimedia Commons) that they do not have. Starts from the MusicBrainz id.",
+        "settings": {
+            "contact": {
+                "label": "Contact",
+                "help": "A website or an e-mail. Wikimedia asks for it to know who makes the requests; without it nothing is downloaded."
             }
         }
     },
@@ -84,7 +110,7 @@
         "refs": {
             "files": {
                 "label": "Files",
-                "help": "Audio files from your computer. The title, the artist and the album come from the tags of each file. They are saved as Opus."
+                "help": "Audio files from your computer, loose or in a ZIP, RAR or 7z without a password. The title, the artist and the album come from the tags of each song. They are saved as Opus."
             }
         }
     }

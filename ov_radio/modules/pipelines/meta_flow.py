@@ -1,7 +1,9 @@
 import logging
+from typing import Any
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from ov_radio.modules.module import Module
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.services.crud.setting_service import SettingService
 
@@ -15,19 +17,58 @@ class MetaFlow:
         self.session_factory = session_factory
         self.registry = registry
 
-    async def process_song_ids(self, song_ids: list[int]) -> None:
-        # Each module works on the ids, in a session of its own: what a failed module did not save goes with its
-        # session, it is logged and the next one goes on. A failure fails the work after the last module, so the pack
-        # comes back to every module until meta.max_attempts.
-        failed_names = []
-        for module in self.registry.list_meta_modules():
-            async with self.session_factory() as session:
-                settings = await SettingService(session).get_values_by_prefix(module.name + ".")
-                try:
-                    await module.process_songs(song_ids, session, settings)
-                except Exception:
-                    logger.exception(f"Meta module {module.name} failed")
-                    failed_names.append(module.name)
+    async def process_song_ids(self, song_ids: list[int], module_names: list[str]) -> list[dict[str, Any]]:
+        # Every module gets every song, also the ones that failed before it. The songs that fail in a module, and did not
+        # fail in an earlier one, go back as a retry for that module and the ones after it
+        modules = self.list_modules_to_run(module_names)
+        retries = []
+        failed_song_ids = set()
+        for position, module in enumerate(modules):
+            error_by_song_id = await self.process_pack(module, song_ids)
+            retry_song_ids = []
+            for song_id in song_ids:
+                if song_id not in error_by_song_id:
+                    continue
+                if song_id in failed_song_ids:
+                    continue
+                retry_song_ids.append(song_id)
+            failed_song_ids.update(error_by_song_id.keys())
 
-        if failed_names:
-            raise RuntimeError(f"Meta modules failed: {', '.join(failed_names)}")
+            if retry_song_ids:
+                retry_module_names = []
+                for later_module in modules[position:]:
+                    retry_module_names.append(later_module.name)
+                retry = {
+                    "song_ids": retry_song_ids,
+                    "modules": retry_module_names,
+                    "last_error": error_by_song_id[retry_song_ids[0]],
+                }
+                retries.append(retry)
+        return retries
+
+    def list_modules_to_run(self, module_names: list[str]) -> list[Module]:
+        # Empty names: every enabled meta module, in the order of the registry
+        modules = []
+        for module in self.registry.list_enabled_meta_modules():
+            if not module_names or module.name in module_names:
+                modules.append(module)
+        return modules
+
+    async def process_pack(self, module: Module, song_ids: list[int]) -> dict[int, str]:
+        # The songs that failed, by id, with the error; an exception fails every song of the pack
+        async with self.session_factory() as session:
+            settings = await SettingService(session).get_values_by_prefix(module.name + ".")
+            try:
+                error_by_song_id = await module.process_songs(song_ids, session, settings)
+                if error_by_song_id:
+                    logger.warning(f"Meta module {module.name} failed with {len(error_by_song_id)} songs")
+                return error_by_song_id
+            except Exception as error:
+                logger.exception(f"Meta module {module.name} failed")
+                error_text = str(error)
+                if not error_text:
+                    error_text = type(error).__name__
+                error_by_song_id = {}
+                for song_id in song_ids:
+                    error_by_song_id[song_id] = error_text
+                return error_by_song_id

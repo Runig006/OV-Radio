@@ -1,0 +1,4 @@
+name = "wikidata"
+version = "1.0.0"
+entry = "wikidata_module:WikidataModule"
+priority = 110

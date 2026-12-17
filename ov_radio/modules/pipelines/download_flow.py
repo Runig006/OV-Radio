@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import shutil
 from collections.abc import AsyncIterator
@@ -9,13 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ov_radio.models.base import utc_now
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import Song
-from ov_radio.models.work import Work, WorkType
+from ov_radio.models.work import Work
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_off_error import ModuleOffError
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
-from ov_radio.services.crud.work_service import WorkService
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
 
@@ -48,8 +49,15 @@ class DownloadFlow:
 
     async def offer_source_to_modules(self, session: AsyncSession, work: Work, source: dict[str, Any], origin: int,
                                       cache_dir: Path) -> None:
+        # A module switched off is not asked; when the type of the source is one of its own and nobody else takes it,
+        # the work waits for it
         setting_service = SettingService(session)
+        off_name = None
         for module in self.registry.list_download_modules():
+            if not self.registry.is_module_enabled(module.name):
+                if off_name is None and source["type"] in module.SOURCE_TYPES:
+                    off_name = module.name
+                continue
             settings = await setting_service.get_values_by_prefix(module.name + ".")
             result = await module.download_source(source, origin, session, cache_dir, settings)
 
@@ -67,47 +75,46 @@ class DownloadFlow:
             await self.consume_songs(session, module, work, source, result)
             return
 
+        if off_name is not None:
+            raise ModuleOffError(f"Module {off_name} is switched off")
         raise LookupError(f"No module downloads sources of type {source['type']}")
 
     async def consume_songs(self, session: AsyncSession, module: Module, work: Work, source: dict[str, Any],
-                            songs: AsyncIterator[Song]) -> None:
-        # Every song goes to meta in packs; the playlist gets every song in source order
-        work_service = WorkService(session)
+                            songs: AsyncIterator[tuple[Song, bool]]) -> None:
+        # Each song is remembered now, since meta may merge it at any moment. Only the songs downloaded now go to meta,
+        # in packs as they fill; the rest of the pack goes when the loop ends or breaks
         ordered_ids = []
-        pack = []
         external_id_by_song_id: dict[int, dict[str, Any]] = {}
+        pack = []
         try:
-            async for song in songs:
+            async for song, is_downloaded in songs:
                 if song.id is None:
                     raise ValueError(f"Module {module.name} yielded a song it did not save")
                 ordered_ids.append(song.id)
-                pack.append(song.id)
+                await self.remember_external_id(session, song.id, external_id_by_song_id)
+                if is_downloaded:
+                    pack.append(song.id)
                 if len(pack) >= self.pack_size:
-                    # Before the work exists: meta can merge the songs of the pack once it does
-                    await self.remember_external_ids(session, pack, external_id_by_song_id)
-                    await self.create_meta_work(work_service, pack)
+                    await get_meta_worker().queue_songs(pack, [])
                     pack = []
-        except Exception:
-            # What was yielded still goes to meta; a failed save left the session to roll back
+        except (Exception, asyncio.CancelledError):
+            # The songs already downloaded still go to meta: the next run finds them as known ones and would not send them
             await session.rollback()
-            await self.create_meta_work(work_service, pack)
+            await get_meta_worker().queue_songs(pack, [])
             raise
+        await get_meta_worker().queue_songs(pack, [])
 
-        await self.remember_external_ids(session, pack, external_id_by_song_id)
-        await self.create_meta_work(work_service, pack)
         if work.playlist_id is not None:
             # Meta may have merged some of the songs meanwhile: the playlist gets the songs that have their external ids now
             current_ids = await self.replace_merged_ids(ordered_ids, external_id_by_song_id)
             await self.save_source_entries(session, work, current_ids, source["sync_deletes"])
             await self.save_source_state(session, work, None, True)
 
-    async def remember_external_ids(self, session: AsyncSession, song_ids: list[int],
-                                    external_id_by_song_id: dict[int, dict[str, Any]]) -> None:
-        # The first external id of each song that has one; a merged song is found again by it
-        songs = await SongService(session).find_by_ids(song_ids)
+    async def remember_external_id(self, session: AsyncSession, song_id: int,
+                                   external_id_by_song_id: dict[int, dict[str, Any]]) -> None:
+        # The first external id of the song when it has one; a merged song is found again by it
+        songs = await SongService(session).find_by_ids([song_id])
         for song in songs:
-            if song.id in external_id_by_song_id:
-                continue
             if not song.external_ids:
                 continue
             first_external_id = song.external_ids[0]
@@ -140,18 +147,6 @@ class DownloadFlow:
         for song_id in ordered_ids:
             current_ids.append(current_id_by_song_id.get(song_id, song_id))
         return current_ids
-
-    async def create_meta_work(self, work_service: WorkService, song_ids: list[int]) -> None:
-        if not song_ids:
-            return
-
-        item = {
-            "type": WorkType.META,
-            "payload": {"song_ids": song_ids},
-            "run_at": utc_now(),
-        }
-        await work_service.save([item])
-        get_meta_worker().wake_worker()
 
     # region Playlist of the source
 

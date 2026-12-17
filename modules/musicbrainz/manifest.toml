@@ -1,0 +1,3 @@
+name = "musicbrainz"
+version = "1.0.0"
+entry = "musicbrainz_module:MusicbrainzModule"

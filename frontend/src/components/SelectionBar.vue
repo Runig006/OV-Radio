@@ -33,7 +33,7 @@
                 :disabled="isBusy"
                 :title="t('app.selection.scrape')"
                 :aria-label="t('app.selection.scrape')"
-                @click="scrape"
+                @click="isScrapeOpen = true"
             >
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                 <span class="label">{{ t('app.selection.scrape') }}</span>
@@ -122,6 +122,7 @@
     <!-- Outside the bar: an open dialog stays up when the selection empties -->
     <SongBatchEditor v-model="isEditorOpen" :song-ids="selection.ids" />
     <AddToPlaylistDialog v-model="isPlaylistOpen" :song-ids="selection.ids" />
+    <ScrapeDialog v-model="isScrapeOpen" :song-ids="selection.ids" @sent="showSent" />
     <AppDialog
         v-model="isRemoveOpen"
         :title="t('playlistsongs.removeTitle', { count: selection.count, name: currentPlaylistName }, selection.count)"
@@ -177,6 +178,7 @@ import { useRoute } from 'vue-router';
 import AppDialog from './AppDialog.vue';
 import SongBatchEditor from './SongBatchEditor.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
+import ScrapeDialog from './ScrapeDialog.vue';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import { useAuthStore } from '../stores/auth.js';
@@ -185,7 +187,6 @@ import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { getApiErrorText } from '../errorTexts.js';
-import { scrapeSongs } from '../api/songs.js';
 
 //How long the bar says which songs a scrape sent
 const SENT_MESSAGE_MS = 4000;
@@ -209,6 +210,7 @@ const songs = useSongsStore();
 const playlists = usePlaylistsStore();
 const listings = useListingsStore();
 const isPlaylistOpen = ref(false);
+const isScrapeOpen = ref(false);
 const isRemoveOpen = ref(false);
 const isRemoving = ref(false);
 const removeError = ref(null);
@@ -344,16 +346,6 @@ async function markTagged() {
     }
     await runRequest(async function () {
         await songs.save(items);
-    });
-}
-
-//The metadata modules look at the picked songs again: the selection goes and the bar says how many were sent
-async function scrape() {
-    const ids = [...selection.ids];
-    await runRequest(async function () {
-        await scrapeSongs(ids);
-        showSent(ids.length);
-        selection.clear();
     });
 }
 

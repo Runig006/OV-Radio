@@ -42,23 +42,26 @@ class Module:
     # Modules work only with the database, through the services and repositories built on the session. An unsure
     # downloader leaves what it believes (artists, album...) in info_hint; a trusted one saves them with their services.
     # The source has type, ref and options: the ref holds the fields of list_ref_fields, already checked. It answers False when the source is not its own, True when it is and has nothing new, or its songs, saved
-    # and in source order; all of them go to meta. The file_status is the module's: DOWNLOADING while it works on a song,
-    # PENDING once the file is staged, FAILED when it could not, also before it raises. A song of its own it finds FAILED
+    # and in source order, each with whether it was downloaded just now. All the songs go to the playlist; only the ones
+    # downloaded just now go to meta. The file_status is the module's: DOWNLOADING while it works on a song, PENDING once
+    # the file is staged (downloaded), FAILED when it could not, also before it raises. A song of its own it finds FAILED
     # it downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
     # can hand back one that already had its external id, untouched: the module looks at its state before downloading.
     # An InvalidRefError ends the work at once, without the retries of other errors
     async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
-                              settings: dict[str, Any]) -> bool | AsyncIterator[Song]:
+                              settings: dict[str, Any]) -> bool | AsyncIterator[tuple[Song, bool]]:
         raise NotImplementedError
 
-    # The module gets the ids of a pack and reads the songs itself through SongService when it needs them, so it never
-    # works on an old copy. It saves what it changes through the services and sets the info_status (TAGGED, FAILED) of
-    # the songs it is done with, also of the ones it gives up on before it raises. The info_status is TAGGED, UNSURE
-    # (it looked and is not sure) or FAILED (only when something failed). What it wants to tell of a song goes
-    # in module_comments under its own name. manual_edited_at says when a person edited the song; each module decides
-    # what to do with it. No lock of the database is held while waiting for the internet. An exception sends the pack
-    # back to meta later
-    async def process_songs(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> None:
+    # The module gets every id of the work, whatever their state, and decides itself which ones it has to do. It reads
+    # the songs itself through SongService when it needs them, so it never works on an old copy. It saves what it changes
+    # through the services and sets the info_status (TAGGED, FAILED, UNSURE) of the songs it touched. The info_status is
+    # TAGGED, UNSURE (it looked and is not sure) or FAILED (only when something failed). What it wants to tell of a song
+    # goes in module_comments under its own name. block_meta says the user wants no metadata module to write into the song;
+    # the module gets its id anyway and skips it itself, and a skipped song is done, not failed. No lock of the database
+    # is held while waiting for the internet. It answers the songs that failed, by id, with the error; the others are
+    # done. An exception fails the whole pack. The failed songs come back in a new work, to this module and the ones
+    # after it
+    async def process_songs(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> dict[int, str]:
         raise NotImplementedError
 
     def has_download(self) -> bool:

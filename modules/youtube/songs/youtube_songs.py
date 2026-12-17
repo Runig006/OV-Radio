@@ -1,4 +1,3 @@
-import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -6,14 +5,13 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus, InfoStatus, Song
+from ov_radio.modules.module_log import LogSeverity, log, log_exception
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
 
 from ..ytdlp.ytdlp_client import YtdlpClient
 from ..ytdlp.ytdlp_sign_in_error import YtdlpSignInError
 from .youtube_entry import YoutubeEntry
-
-logger = logging.getLogger(__name__)
 
 # Provider of the external ids of the videos
 PROVIDER = "youtube.com"
@@ -31,12 +29,12 @@ class YoutubeSongs:
         self.settings = settings
         self.module_name = module_name
 
-    async def iterate_songs(self, url: str, origin: int) -> AsyncIterator[Song]:
-        logger.info(f"Reading {url}")
+    async def iterate_songs(self, url: str, origin: int) -> AsyncIterator[tuple[Song, bool]]:
+        log(LogSeverity.INFO, f"Reading {url}")
         async for entry in self.client.iterate_entries(url, self.settings):
             video_id = entry.get_video_id()
             if video_id is None:
-                logger.warning(f"Entry without id skipped: {entry.data.get('title')}")
+                log(LogSeverity.WARNING, f"Entry without id skipped: {entry.data.get('title')}")
                 continue
 
             # A known video, or a new one reserved now; saving can hand back one that another flow saved meanwhile
@@ -44,16 +42,19 @@ class YoutubeSongs:
             is_reserved = False
             if song is None:
                 if not entry.is_available():
-                    logger.info(f"Video {video_id} is not available, skipped")
+                    log(LogSeverity.INFO, f"Video {video_id} is not available, skipped")
                     continue
                 song = await self.reserve_song(entry, video_id, origin)
                 is_reserved = song.file_status == FileStatus.DOWNLOADING
 
             if song.deleted_at is not None:
                 continue
+            # Only a song this run staged is for meta; a known one or a failed download is not
+            is_downloaded = False
             if is_reserved or (song.file_status == FileStatus.FAILED and entry.is_available()):
                 song = await self.download_song(song, video_id)
-            yield song
+                is_downloaded = song.file_status == FileStatus.PENDING
+            yield song, is_downloaded
 
     async def find_song(self, video_id: str) -> Song | None:
         songs = await self.song_service.find_songs_by_external_ids(PROVIDER, [video_id])
@@ -85,19 +86,19 @@ class YoutubeSongs:
         # every video the same way, so that one stops the source
         if song.file_status != FileStatus.DOWNLOADING:
             await self.save_file_status(song.id, FileStatus.DOWNLOADING)
-        logger.info(f"Downloading video {video_id} for song {song.id}")
+        log(LogSeverity.INFO, f"Downloading video {video_id} for song {song.id}")
         try:
             path = await self.client.download_audio(video_id, self.cache_dir, self.settings)
             file_ref = await get_file_service().stage(path)
         except YtdlpSignInError:
-            logger.error(f"Video {video_id}: YouTube asks for a sign-in, the source stops")
+            log(LogSeverity.ERROR, f"Video {video_id}: YouTube asks for a sign-in, the source stops")
             await self.save_file_status(song.id, FileStatus.FAILED)
             raise
         except Exception:
-            logger.exception(f"Video {video_id} failed")
+            log_exception(f"Video {video_id} failed")
             return await self.save_file_status(song.id, FileStatus.FAILED)
 
-        logger.info(f"Video {video_id} downloaded: {file_ref}")
+        log(LogSeverity.INFO, f"Video {video_id} downloaded: {file_ref}")
         item = {
             "id": song.id,
             "file": file_ref,
