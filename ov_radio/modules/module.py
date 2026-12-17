@@ -51,10 +51,14 @@ class Module:
                               settings: dict[str, Any]) -> bool | AsyncIterator[Song]:
         raise NotImplementedError
 
-    # The songs of a pack with their relations loaded; the module saves what it changes through the services and sets
-    # the info_status (TAGGED, FAILED) of the songs it is done with, also of the ones it gives up on before it raises.
-    # An exception sends the pack back to meta later
-    async def process_songs(self, songs: list[Song], session: AsyncSession, settings: dict[str, Any]) -> None:
+    # The module gets the ids of a pack and reads the songs itself through SongService when it needs them, so it never
+    # works on an old copy. It saves what it changes through the services and sets the info_status (TAGGED, FAILED) of
+    # the songs it is done with, also of the ones it gives up on before it raises. The info_status is TAGGED, UNSURE
+    # (it looked and is not sure) or FAILED (only when something failed). What it wants to tell of a song goes
+    # in module_comments under its own name. manual_edited_at says when a person edited the song; each module decides
+    # what to do with it. No lock of the database is held while waiting for the internet. An exception sends the pack
+    # back to meta later
+    async def process_songs(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> None:
         raise NotImplementedError
 
     def has_download(self) -> bool:

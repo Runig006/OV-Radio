@@ -14,6 +14,7 @@ from ov_radio.modules.module import Module
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
+from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
@@ -74,6 +75,7 @@ class DownloadFlow:
         work_service = WorkService(session)
         ordered_ids = []
         pack = []
+        external_id_by_song_id: dict[int, dict[str, Any]] = {}
         try:
             async for song in songs:
                 if song.id is None:
@@ -81,6 +83,8 @@ class DownloadFlow:
                 ordered_ids.append(song.id)
                 pack.append(song.id)
                 if len(pack) >= self.pack_size:
+                    # Before the work exists: meta can merge the songs of the pack once it does
+                    await self.remember_external_ids(session, pack, external_id_by_song_id)
                     await self.create_meta_work(work_service, pack)
                     pack = []
         except Exception:
@@ -89,10 +93,53 @@ class DownloadFlow:
             await self.create_meta_work(work_service, pack)
             raise
 
+        await self.remember_external_ids(session, pack, external_id_by_song_id)
         await self.create_meta_work(work_service, pack)
         if work.playlist_id is not None:
-            await self.save_source_entries(session, work, ordered_ids, source["sync_deletes"])
+            # Meta may have merged some of the songs meanwhile: the playlist gets the songs that have their external ids now
+            current_ids = await self.replace_merged_ids(ordered_ids, external_id_by_song_id)
+            await self.save_source_entries(session, work, current_ids, source["sync_deletes"])
             await self.save_source_state(session, work, None, True)
+
+    async def remember_external_ids(self, session: AsyncSession, song_ids: list[int],
+                                    external_id_by_song_id: dict[int, dict[str, Any]]) -> None:
+        # The first external id of each song that has one; a merged song is found again by it
+        songs = await SongService(session).find_by_ids(song_ids)
+        for song in songs:
+            if song.id in external_id_by_song_id:
+                continue
+            if not song.external_ids:
+                continue
+            first_external_id = song.external_ids[0]
+            external_id_by_song_id[song.id] = {
+                "provider": first_external_id.provider,
+                "external_id": first_external_id.external_id,
+            }
+
+    async def replace_merged_ids(self, ordered_ids: list[int],
+                                 external_id_by_song_id: dict[int, dict[str, Any]]) -> list[int]:
+        # A new session: the session of the flow remembers the old rows. Each remembered external id gives the song
+        # that has it now; an id without remembered external id stays as it is
+        remembered_ids = list(external_id_by_song_id.keys())
+        current_id_by_song_id = {}
+        async with self.session_factory() as session:
+            for start in range(0, len(remembered_ids), self.pack_size):
+                stretch = remembered_ids[start:start + self.pack_size]
+                items = []
+                for song_id in stretch:
+                    item = {"external_ids": [external_id_by_song_id[song_id]]}
+                    items.append(item)
+                song_id_by_pair = await SongService(session).find_song_ids_by_external_id_pairs(items)
+                for song_id in stretch:
+                    external_id = external_id_by_song_id[song_id]
+                    pair = (external_id["provider"], external_id["external_id"])
+                    if pair in song_id_by_pair:
+                        current_id_by_song_id[song_id] = song_id_by_pair[pair]
+
+        current_ids = []
+        for song_id in ordered_ids:
+            current_ids.append(current_id_by_song_id.get(song_id, song_id))
+        return current_ids
 
     async def create_meta_work(self, work_service: WorkService, song_ids: list[int]) -> None:
         if not song_ids:

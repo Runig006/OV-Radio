@@ -80,6 +80,34 @@ class SongRepository(BasicRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
+    async def move_external_ids(self, from_song_id: int, to_song_id: int) -> None:
+        # Through the session objects, not a bulk update: the change tracker must see them
+        statement = select(SongExternalId)
+        statement = statement.where(SongExternalId.song_id == from_song_id)
+        result = await self.session.scalars(statement)
+        for external_id in result.all():
+            external_id.song_id = to_song_id
+        await self.session.flush()
+
+    async def move_playlist_entries(self, from_song_id: int, to_song_id: int) -> None:
+        # A song is once per playlist: where the playlist has the kept song already, the entry of the removed one goes
+        statement = select(PlaylistSong.playlist_id)
+        statement = statement.where(PlaylistSong.song_id == to_song_id)
+        result = await self.session.scalars(statement)
+        playlist_ids_with_kept = set(result.all())
+
+        statement = select(PlaylistSong)
+        statement = statement.where(PlaylistSong.song_id == from_song_id)
+        statement = statement.order_by(PlaylistSong.id)
+        result = await self.session.scalars(statement)
+        for entry in result.all():
+            if entry.playlist_id in playlist_ids_with_kept:
+                await self.session.delete(entry)
+                continue
+            entry.song_id = to_song_id
+            playlist_ids_with_kept.add(entry.playlist_id)
+        await self.session.flush()
+
     def build_visible_conditions(self) -> list[ColumnElement[bool]]:
         # Deleted songs leave the lists
         return [Song.deleted_at.is_(None)]
@@ -198,6 +226,8 @@ class SongRepository(BasicRepository):
                 Song.file_status.in_([FileStatus.PENDING, FileStatus.DOWNLOADING]),
                 and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.PENDING),
             )
+        if status == "unsure":
+            return and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.UNSURE)
         if status == "failed":
             return or_(
                 Song.file_status == FileStatus.FAILED,

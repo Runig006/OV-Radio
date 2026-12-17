@@ -23,6 +23,11 @@ class BasicCrudService:
     async def find_by_ids(self, ids: list[int]) -> list[Entity]:
         return await self.repository.find_detailed_models_by_ids(ids)
 
+    async def find_locked_by_ids(self, ids: list[int]) -> list[Entity]:
+        # To decide with the rows as they are now and save in the same transaction; the lock lasts until the commit
+        await lock_for_save(self.session, self.repository.model.__tablename__)
+        return await self.repository.find_locked_detailed_models_by_ids(ids)
+
     async def get_page(self, page: int, page_size: int) -> list[Entity]:
         return await self.repository.get_page(page, page_size)
 

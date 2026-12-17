@@ -36,6 +36,8 @@ class InfoStatus(IntEnum):
     PENDING = 1
     TAGGED = 2
     FAILED = 3
+    # Looked for, but it is not clear what it is; module_comments says why
+    UNSURE = 4
 
 
 class SongOrigin(IntEnum):
@@ -61,6 +63,8 @@ class Song(Entity):
     info_status: Mapped[int] = mapped_column(SmallInteger)
     # What an unsure downloader believes of the song (artists, album...), for meta to check
     info_hint: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # What each meta module tells of the song, by module name
+    module_comments: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     origin: Mapped[int] = mapped_column(SmallInteger)
     variant: Mapped[str | None] = mapped_column(String(20))

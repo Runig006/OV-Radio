@@ -77,6 +77,17 @@ class BasicRepository:
         result = await self.session.scalars(statement)
         return list(result.all())
 
+    async def find_locked_detailed_models_by_ids(self, ids: list[int]) -> list[Entity]:
+        # Fresh values, not the ones the session already had; the rows stay locked until the commit
+        await begin_immediate(self.session)
+        statement = self.build_detail_query()
+        statement = statement.where(self.model.id.in_(ids))
+        statement = statement.order_by(self.model.id)
+        statement = statement.with_for_update()
+        statement = statement.execution_options(populate_existing=True)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     async def get_page(self, page: int, page_size: int) -> list[Entity]:
         statement = self.build_list_query()
         statement = statement.limit(page_size)

@@ -90,6 +90,31 @@ class SongService(BasicCrudService):
         if playlist_ids:
             get_ws_hub().publish_change("playlists", playlist_ids, [])
 
+    async def merge_songs(self, kept_id: int, removed_id: int) -> None:
+        # The external ids and the playlist places of the removed song go to the kept one; the removed one is deleted
+        # like delete does. The rows are locked and read fresh, so the decision holds until the commit
+        songs = await self.find_locked_by_ids([kept_id, removed_id])
+        songs_by_id = {}
+        for song in songs:
+            songs_by_id[song.id] = song
+        for song_id in [kept_id, removed_id]:
+            if song_id not in songs_by_id:
+                raise LookupError(f"Song {song_id} does not exist")
+
+        # Read before the entries move, so the playlists of the removed song are the ones that change
+        playlist_ids = await self.repository.find_playlist_ids_by_song_ids([removed_id])
+        await self.repository.move_external_ids(removed_id, kept_id)
+        await self.repository.move_playlist_entries(removed_id, kept_id)
+
+        removed = songs_by_id[removed_id]
+        removed.deleted_at = utc_now()
+        removed.file = None
+        await self.session.flush()
+        await self.session.commit()
+        self.announce_changes([kept_id], [removed_id])
+        if playlist_ids:
+            get_ws_hub().publish_change("playlists", playlist_ids, [])
+
     def ensure_one_primary(self, entries: list[dict[str, Any]], message: str) -> None:
         # Validate one primary entry; if none, mark the first as primary
         primary_count = 0
