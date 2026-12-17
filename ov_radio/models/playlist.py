@@ -15,7 +15,8 @@ class Playlist(Entity):
     name: Mapped[str] = mapped_column(String(255))
     public: Mapped[bool] = mapped_column(default=False)
 
-    # Sources, each {id, type, ref, options, sync_deletes, sync_interval_hours, synced_at, attempted_at, last_error}; the type picks the downloader
+    # Sources, each {id, type, ref, options, sync_deletes, sync_interval_hours, synced_at, attempted_at, last_error};
+    # the type picks the downloader, sync_interval_hours None means manual: synced only when asked
     sources: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
 
     # Expiry, UTC; None keeps it forever

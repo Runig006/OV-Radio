@@ -5,8 +5,9 @@ from typing import Any
 
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
-from ov_radio.models.work import Work
+from ov_radio.models.work import PARKED_RUN_AT, Work
 from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.module_off_error import ModuleOffError
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.ws.ws_hub import get_ws_hub
@@ -29,6 +30,9 @@ class BasicPipelineWorker:
     # Setting with the attempts a work gets before it gives up
     MAX_ATTEMPTS_KEY: str = ""
 
+    # Setting that holds the pause of the worker, kept across restarts
+    PAUSED_KEY: str = ""
+
     def __init__(self) -> None:
         self.event = asyncio.Event()
 
@@ -36,6 +40,9 @@ class BasicPipelineWorker:
         self.running_tasks: dict[int, asyncio.Task] = {}
         self.running_playlist_ids: dict[int, int | None] = {}
         self.running_started_at: dict[int, datetime] = {}
+
+        # A paused worker starts nothing; it is read from the setting when it runs
+        self.is_paused = False
 
     def wake_worker(self) -> None:
         self.event.set()
@@ -46,31 +53,37 @@ class BasicPipelineWorker:
     # region Loop
 
     async def run_worker(self) -> None:
+        self.is_paused = await self.read_setting(self.PAUSED_KEY)
         # The works still running stop with the worker
         try:
             await self.loop_works()
         finally:
-            tasks = list(self.running_tasks.values())
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await self.stop_running_works()
 
     async def loop_works(self) -> None:
         while True:
             # Cleared before looking, so a wake-up or a work that ends meanwhile is not lost
             self.event.clear()
-            parallel_works = await self.read_parallel_works()
-            while len(self.running_tasks) < parallel_works:
-                work = await self.find_next_due_work()
-                if work is None:
-                    break
-                self.start_work(work)
-
-            seconds = await self.find_seconds_to_wait(parallel_works)
+            seconds = None
+            if not self.is_paused:
+                seconds = await self.start_due_works()
             try:
                 await asyncio.wait_for(self.event.wait(), timeout=seconds)
             except TimeoutError:
                 pass
+
+    async def start_due_works(self) -> float | None:
+        # Starts the due works while there are free slots; returns the seconds to the next due one
+        parallel_works = await self.read_parallel_works()
+        while len(self.running_tasks) < parallel_works and not self.is_paused:
+            work = await self.find_next_due_work()
+            # The pause can arrive while the database is read: then the work is not started
+            if work is None or self.is_paused:
+                break
+            self.start_work(work)
+        if self.is_paused:
+            return None
+        return await self.find_seconds_to_wait(parallel_works)
 
     def start_work(self, work: Work) -> None:
         # The front hears of a work that starts and of one that ends, to show what runs
@@ -117,6 +130,42 @@ class BasicPipelineWorker:
 
     # endregion
 
+    # region Pausing
+
+    async def pause_worker(self) -> None:
+        # The flag goes first, so the loop starts nothing while the running works stop
+        self.is_paused = True
+        await self.save_paused(True)
+        await self.stop_running_works()
+        get_ws_hub().publish_change("works", [], [])
+        # Wakes the loop, which now only waits for the event
+        self.wake_worker()
+
+    async def resume_worker(self) -> None:
+        self.is_paused = False
+        await self.save_paused(False)
+        get_ws_hub().publish_change("works", [], [])
+        self.wake_worker()
+
+    async def save_paused(self, is_paused: bool) -> None:
+        async with session_factory() as session:
+            setting_service = SettingService(session)
+            setting_id = await setting_service.find_id_by_key(self.PAUSED_KEY)
+            item = {
+                "id": setting_id,
+                "value": is_paused,
+            }
+            await setting_service.save([item])
+
+    async def stop_running_works(self) -> None:
+        # The running works are cancelled: their rows stay, with their attempts and run_at, and run again later
+        tasks = list(self.running_tasks.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    # endregion
+
     # region Running a work
 
     async def run_work(self, work_id: int) -> None:
@@ -126,6 +175,8 @@ class BasicPipelineWorker:
             return
         try:
             await self.run_due_work(work)
+        except ModuleOffError as error:
+            await self.park_work(work, str(error))
         except InvalidRefError as error:
             # A ref no module can read stays wrong until the user changes it: no retries
             logger.error(f"Work {work.id} has a ref that cannot be downloaded: {error}")
@@ -154,7 +205,41 @@ class BasicPipelineWorker:
 
     # endregion
 
+    # region Parking
+
+    async def park_work(self, work: Work, error_text: str) -> None:
+        # Its module is switched off: the work waits for it, without spending an attempt
+        logger.info(f"Work {work.id} parked: {error_text}")
+        item = {
+            "id": work.id,
+            "last_error": error_text,
+            "run_at": PARKED_RUN_AT,
+        }
+        async with session_factory() as session:
+            await WorkService(session).save([item])
+
+    async def unpark_works(self) -> None:
+        # A module was switched on: every parked work is due again, and the ones of a module still off park again
+        async with session_factory() as session:
+            work_service = WorkService(session)
+            works = await work_service.find_parked_works(list(self.WORK_TYPES))
+            items = []
+            for work in works:
+                item = {
+                    "id": work.id,
+                    "run_at": utc_now(),
+                }
+                items.append(item)
+            await work_service.save(items)
+        if items:
+            self.wake_worker()
+
+    # endregion
+
     # region Failures
+
+    def compute_retry_delay_seconds(self, attempts: int) -> int:
+        return min(BACKOFF_BASE_SECONDS * 2 ** (attempts - 1), BACKOFF_MAX_SECONDS)
 
     async def save_work_failure(self, work: Work, error_text: str) -> None:
         attempts = work.attempts + 1
@@ -163,7 +248,7 @@ class BasicPipelineWorker:
             await self.give_up_work(work, error_text, attempts)
             return
 
-        delay_seconds = min(BACKOFF_BASE_SECONDS * 2 ** (attempts - 1), BACKOFF_MAX_SECONDS)
+        delay_seconds = self.compute_retry_delay_seconds(attempts)
         item = {
             "id": work.id,
             "attempts": attempts,

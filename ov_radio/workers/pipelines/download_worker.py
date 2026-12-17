@@ -9,13 +9,14 @@ from ov_radio.config import get_settings
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, SongOrigin
-from ov_radio.models.work import Work, WorkType
+from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.pipelines.download_flow import DownloadFlow
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 
 logger = logging.getLogger(__name__)
@@ -29,12 +30,19 @@ class DownloadWorker(BasicPipelineWorker):
     WORK_TYPES = (WorkType.SYNC_SOURCE, WorkType.DOWNLOAD)
     NAME = "download"
     MAX_ATTEMPTS_KEY = "downloads.max_attempts"
+    PAUSED_KEY = "downloads.is_paused"
 
     async def register_download_settings(self, setting_service: SettingService) -> None:
         await setting_service.register("downloads.max_attempts", "int", 5, {"min": 1})
-        await setting_service.register("downloads.sync_interval_hours", "int", 24, {"min": 1})
         await setting_service.register("downloads.pack_size", "int", 50, {"min": 1})
         await setting_service.register("downloads.parallel_works", "int", 3, {"min": 1})
+        await setting_service.register(self.PAUSED_KEY, "bool", False, {"is_hidden": True})
+
+    async def pause_worker(self) -> None:
+        # The songs the stopped works left downloading are orphans: they fail, and the module downloads them on resume
+        await super().pause_worker()
+        await self.clean_downloading_songs(skip_active=True)
+        get_ws_hub().publish_change("works", [], [])
 
     async def read_parallel_works(self) -> int:
         return await self.read_setting("downloads.parallel_works")
@@ -74,55 +82,77 @@ class DownloadWorker(BasicPipelineWorker):
         return len(song_ids)
 
     async def seed_source_works(self) -> None:
-        # Every playlist source without a SYNC_SOURCE work gets one
+        # Every playlist source gets the sync work its schedule asks for
         async with session_factory() as session:
             playlist_service = PlaylistService(session)
             work_service = WorkService(session)
-            default_hours = await SettingService(session).get_value("downloads.sync_interval_hours")
 
             after_id = None
             while True:
                 playlists = await playlist_service.scroll(after_id, SEED_PAGE_SIZE)
                 for playlist in playlists:
-                    await self.seed_playlist_works(work_service, playlist.id, playlist.sources, default_hours)
+                    await self.seed_playlist_works(work_service, playlist.id, playlist.sources)
                 if len(playlists) < SEED_PAGE_SIZE:
                     break
                 after_id = playlists[-1].id
 
     async def seed_saved_playlists(self, playlists: list[dict[str, Any]]) -> None:
-        # The playlists as the save gave them back: their new sources get a work and the worker looks at them
+        # The playlists as the save gave them back: their sources get the work their schedule asks for
         async with session_factory() as session:
             work_service = WorkService(session)
-            default_hours = await SettingService(session).get_value("downloads.sync_interval_hours")
             for playlist in playlists:
-                await self.seed_playlist_works(work_service, playlist["id"], playlist["sources"], default_hours)
+                await self.seed_playlist_works(work_service, playlist["id"], playlist["sources"])
         self.wake_worker()
 
     async def seed_playlist_works(self, work_service: WorkService, playlist_id: int,
-                                  sources: list[dict[str, Any]] | None, default_hours: int) -> None:
+                                  sources: list[dict[str, Any]] | None) -> None:
         items = []
         for source in sources or []:
+            run_at = self.find_source_run_at(source)
             existing_work = await work_service.find_source_work(playlist_id, source["id"])
-            if existing_work is not None:
+            if existing_work is None:
+                if run_at is not None:
+                    item = {
+                        "type": WorkType.SYNC_SOURCE,
+                        "playlist_id": playlist_id,
+                        "source_id": source["id"],
+                        "payload": {},
+                        "run_at": run_at,
+                    }
+                    items.append(item)
                 continue
-            run_at = utc_now()
-            if source.get("synced_at") is not None:
-                interval_hours = self.choose_interval_hours(source, default_hours)
-                run_at = datetime.fromisoformat(source["synced_at"]) + timedelta(hours=interval_hours)
-            item = {
-                "type": WorkType.SYNC_SOURCE,
-                "playlist_id": playlist_id,
-                "source_id": source["id"],
-                "payload": {},
-                "run_at": run_at,
-            }
-            items.append(item)
+            if not self.is_next_scheduled_work(existing_work):
+                continue
+            if run_at is None:
+                await work_service.delete([existing_work.id])
+                continue
+            if run_at != existing_work.run_at:
+                item = {
+                    "id": existing_work.id,
+                    "run_at": run_at,
+                }
+                items.append(item)
         await work_service.save(items)
 
-    def choose_interval_hours(self, source: dict[str, Any], default_hours: int) -> int:
-        if source.get("sync_interval_hours") is not None:
-            return source["sync_interval_hours"]
-        return default_hours
+    def find_source_run_at(self, source: dict[str, Any]) -> datetime | None:
+        # When the sync work of a source is due; None when nothing is scheduled. A source never attempted syncs now,
+        # manual or not. A manual one is synced only when asked. With an interval, the next sync is due an interval
+        # after the last attempt, good or failed
+        if source.get("attempted_at") is None:
+            return utc_now()
+        interval_hours = source.get("sync_interval_hours")
+        if interval_hours is None:
+            return None
+        return datetime.fromisoformat(source["attempted_at"]) + timedelta(hours=interval_hours)
+
+    def is_next_scheduled_work(self, work: Work) -> bool:
+        # Only the next scheduled sync is moved or deleted: a running work, one retrying after a failure, a parked one
+        # and one asked for now are left alone
+        if work.id in self.running_tasks:
+            return False
+        if work.attempts != 0:
+            return False
+        return utc_now() < work.run_at < PARKED_RUN_AT
 
     # endregion
 
@@ -173,19 +203,18 @@ class DownloadWorker(BasicPipelineWorker):
     # region Scheduling
 
     async def reschedule_source_work(self, work: Work, last_error: str | None) -> None:
-        # A source goes back to its normal schedule, keeping the error when it has one
+        # A source with an interval goes back to its schedule, keeping the error when it has one; a manual one has no
+        # next sync, so its work goes
         entry = await self.find_source_entry(work)
-        if entry is None:
+        if entry is None or entry.get("sync_interval_hours") is None:
             await self.delete_work(work.id)
             return
 
-        default_hours = await self.read_setting("downloads.sync_interval_hours")
-        interval_hours = self.choose_interval_hours(entry, default_hours)
         item = {
             "id": work.id,
             "attempts": 0,
             "last_error": last_error,
-            "run_at": utc_now() + timedelta(hours=interval_hours),
+            "run_at": utc_now() + timedelta(hours=entry["sync_interval_hours"]),
         }
         async with session_factory() as session:
             await WorkService(session).save([item])

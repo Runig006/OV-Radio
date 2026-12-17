@@ -8,7 +8,8 @@
         "state": {
             "loaded": "Cargado",
             "error": "Con error",
-            "unsupported": "No soportado"
+            "unsupported": "No soportado",
+            "off": "Apagado"
         },
         "stateLabel": "Estado",
         "version": "Versión {version}",
@@ -44,8 +45,8 @@
     },
     "upload": {
         "drop": "Suelta aquí los ficheros o pulsa para elegirlos",
-        "formats": "MP3, FLAC, WAV, M4A, AAC, OGG, Opus, WMA, AIFF, APE o WavPack. ZIP y RAR no: descomprímelos antes.",
-        "refused": "No son ficheros de audio: {names}",
+        "formats": "MP3, FLAC, WAV, M4A, AAC, OGG, Opus, WMA, AIFF, APE o WavPack. También un disco entero en ZIP, RAR o 7z.",
+        "refused": "Ni audio ni ZIP, RAR o 7z: {names}",
         "waiting": "En espera",
         "done": "Subido",
         "failed": "Error",
@@ -61,6 +62,12 @@
             "4": "Alterada",
             "5": "Fallida",
             "6": "Falta el fichero"
+        },
+        "infoStatus": {
+            "1": "Sin identificar",
+            "2": "Etiquetada",
+            "3": "Fallida",
+            "4": "Por revisar"
         },
         "columns": {
             "title": "Título",
@@ -90,6 +97,10 @@
             "meta": "Metadatos"
         },
         "slots": "{running} de {parallel} en marcha",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "paused": "En pausa",
+        "waitingPaused": "en pausa",
         "running": "En marcha",
         "idle": "Parado.",
         "waiting": "En cola ({total})",
@@ -100,6 +111,7 @@
         "due": "esperando hueco",
         "at": "programado {time}",
         "retryIn": "reintento en {time}",
+        "parked": "hasta que enciendas su módulo",
         "hoursMinutes": "{hours} h {minutes} min",
         "minutesSeconds": "{minutes} min {seconds} s",
         "seconds": "{seconds} s",

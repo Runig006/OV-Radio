@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
@@ -8,12 +8,26 @@ from ov_radio.controllers.http.http_controller import HttpController
 from ov_radio.database import get_session
 from ov_radio.models.user import Permission
 from ov_radio.services.works.worker_status_service import WorkerStatusService
+from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
 
 class WorkController(HttpController):
     PREFIX: str = "works"
+
+    def list_workers(self) -> list[BasicPipelineWorker]:
+        # The pipeline workers, the ones the status and the pause know
+        return [get_download_worker(), get_meta_worker()]
+
+    def find_worker(self, name: str) -> BasicPipelineWorker:
+        found = None
+        for worker in self.list_workers():
+            if worker.NAME == name:
+                found = worker
+        if found is None:
+            raise LookupError(f"Unknown worker {name}")
+        return found
 
     async def clean_works(self) -> dict[str, Any]:
         # The songs of the flow running now are left alone
@@ -22,8 +36,16 @@ class WorkController(HttpController):
 
     async def get_status(self, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
         # What every worker runs and what waits; the front reads it again on every "works" message of the WS
-        workers = [get_download_worker(), get_meta_worker()]
-        return await WorkerStatusService(session).build_status(workers)
+        return await WorkerStatusService(session).build_status(self.list_workers())
+
+    async def switch_pause(self, worker: str = Body(), is_paused: bool = Body()) -> dict[str, Any]:
+        # A paused worker stops its running works at once and starts nothing until it is resumed
+        found = self.find_worker(worker)
+        if is_paused:
+            await found.pause_worker()
+        else:
+            await found.resume_worker()
+        return {"name": found.NAME, "is_paused": found.is_paused}
 
     def build_router(self) -> APIRouter:
         router = APIRouter(
@@ -33,4 +55,5 @@ class WorkController(HttpController):
         )
         router.add_api_route("/status", self.get_status, methods=["QUERY"], name="status")
         router.add_api_route("/clean", self.clean_works, methods=["POST"], name="clean")
+        router.add_api_route("/pause", self.switch_pause, methods=["POST"], name="pause")
         return router

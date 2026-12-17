@@ -52,6 +52,7 @@ class WorkerStatusService:
         return {
             "name": worker.NAME,
             "parallel_works": await worker.read_parallel_works(),
+            "is_paused": worker.is_paused,
             "running": running,
             "waiting": waiting,
             "waiting_total": waiting_total,
@@ -68,7 +69,7 @@ class WorkerStatusService:
         return playlists_by_id
 
     def serialize_work(self, work: Work, playlists_by_id: dict[int, Playlist]) -> dict[str, Any]:
-        # What the work is about: the source it reads, or the songs it looks at
+        # What the work is about: the source it reads, or the songs it looks at and the modules that run on them
         playlist = playlists_by_id.get(work.playlist_id)
         playlist_name = None
         if playlist is not None:
@@ -80,6 +81,7 @@ class WorkerStatusService:
             "playlist_name": playlist_name,
             "source": self.find_work_source(work, playlist),
             "song_count": len(work.payload.get("song_ids", [])),
+            "modules": work.payload.get("modules", []),
             "attempts": work.attempts,
             "last_error": work.last_error,
             "run_at": work.run_at.isoformat(),

@@ -1,5 +1,9 @@
 <template>
     <section class="works-view">
+        <div v-if="pauseError !== null" class="notice">
+            <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
+            <span>{{ getApiErrorText(pauseError) }}</span>
+        </div>
         <div v-if="error !== null" class="notice">
             <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
             <span>{{ getApiErrorText(error) }}</span>
@@ -13,7 +17,20 @@
             icon="list"
             :note="t('radio.works.slots', { running: worker.running.length, parallel: worker.parallel_works })"
         >
+            <template #head>
+                <button
+                    type="button"
+                    class="btn btn-secondary"
+                    :class="{ loading: isBusy(worker.name) }"
+                    :disabled="isBusy(worker.name)"
+                    @click="togglePause(worker)"
+                >
+                    <i :class="worker.is_paused ? 'fa-solid fa-play' : 'fa-solid fa-pause'"></i>
+                    {{ worker.is_paused ? t('radio.works.resume') : t('radio.works.pause') }}
+                </button>
+            </template>
             <div class="body">
+                <span v-if="worker.is_paused" class="lcd-tag">{{ t('radio.works.paused') }}</span>
                 <h3 class="group">{{ t('radio.works.running') }}</h3>
                 <p v-if="worker.running.length === 0" class="empty">{{ t('radio.works.idle') }}</p>
                 <ul v-else class="works">
@@ -31,7 +48,7 @@
                     <li v-for="work in worker.waiting" :key="work.id" class="work">
                         <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
                         <span class="what">{{ describeWork(work) }}</span>
-                        <span class="when">{{ formatRunAt(work) }}</span>
+                        <span class="when">{{ formatRunAt(work, worker.is_paused) }}</span>
                         <span v-if="work.attempts > 0" class="attempts">{{ t('radio.works.attempts', { attempts: work.attempts }) }}</span>
                         <FoldedText v-if="work.last_error !== null" class="error" :text="work.last_error" />
                     </li>
@@ -49,7 +66,7 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
 import FoldedText from '../components/FoldedText.vue';
-import { getWorkerStatus } from '../api/works.js';
+import { getWorkerStatus, pauseWorker } from '../api/works.js';
 import { getApiErrorText } from '../errorTexts.js';
 import { useWsStore } from '../stores/ws.js';
 import { refText } from '../utils.js';
@@ -59,12 +76,17 @@ import { refText } from '../utils.js';
 const WS_KIND = 'works';
 //The countdown of the retries moves with a local clock; nothing is asked to the backend
 const CLOCK_MS = 1000;
+//A work whose module is switched off waits with its run_at in this year (PARKED_RUN_AT of the backend)
+const PARKED_YEAR = 9999;
 
 const { t, locale } = useI18n();
 const ws = useWsStore();
 //null until loaded
 const workers = ref(null);
 const error = ref(null);
+//The names of the workers whose pause or resume request runs, and the failure of the last one
+const busyNames = ref([]);
+const pauseError = ref(null);
 let isLoading = false;
 //A message came while a read ran: one more read when it ends
 let isStale = false;
@@ -95,6 +117,26 @@ function onWorksChange() {
     load();
 }
 
+function isBusy(name) {
+    return busyNames.value.includes(name);
+}
+
+//Pauses a running worker or resumes a paused one; the works list is read again after the answer
+async function togglePause(worker) {
+    busyNames.value = [...busyNames.value, worker.name];
+    pauseError.value = null;
+    try {
+        await pauseWorker(worker.name, !worker.is_paused);
+        await load();
+    } catch (caught) {
+        pauseError.value = caught;
+    } finally {
+        busyNames.value = busyNames.value.filter(function (name) {
+            return name !== worker.name;
+        });
+    }
+}
+
 //The backend sends UTC without a zone
 function toDate(value) {
     const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
@@ -123,11 +165,18 @@ function formatLeft(milliseconds) {
     return t('radio.works.seconds', { seconds: seconds });
 }
 
-//A work that is due waits only for a free slot; a failed one counts down to its retry; any other later one says when
-function formatRunAt(work) {
+//A work that is due waits only for a free slot, or for the resume of a paused worker; a failed one counts down to its
+//retry; any other later one says when
+function formatRunAt(work, isPaused) {
     const date = toDate(work.run_at);
+    if (date.getUTCFullYear() >= PARKED_YEAR) {
+        return t('radio.works.parked');
+    }
     const left = date.getTime() - now.value;
     if (left <= 0) {
+        if (isPaused) {
+            return t('radio.works.waitingPaused');
+        }
         return t('radio.works.due');
     }
     if (work.attempts > 0) {
@@ -136,7 +185,7 @@ function formatRunAt(work) {
     return t('radio.works.at', { time: date.toLocaleString(locale.value) });
 }
 
-//What the work is about: its playlist and source, or the songs it looks at
+//What the work is about: its playlist and source, or the songs it looks at and the modules that run on them
 function describeWork(work) {
     const parts = [];
     if (work.playlist_name !== null) {
@@ -146,6 +195,9 @@ function describeWork(work) {
         parts.push(work.source.type + ': ' + refText(work.source.ref));
     }
     if (work.type === 'meta') {
+        if (work.modules.length > 0) {
+            parts.push(work.modules.join(', '));
+        }
         parts.push(t('radio.works.songs', { count: work.song_count }, work.song_count));
     }
     return parts.join(' · ');
