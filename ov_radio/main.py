@@ -3,8 +3,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 
 from ov_radio.config import get_settings
@@ -86,24 +87,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="OV-Radio", lifespan=lifespan)
-    core_routers = []
+    # The core answers under /api; the root is for the routes of the modules and the web app
+    api_router = APIRouter(prefix="/api")
     for controller_class in find_http_controllers():
         controller = controller_class()
         router = controller.build_router()
-        core_routers.append(router)
         # Every route needs a session, but the ones of a public controller
         if controller.PUBLIC:
-            app.include_router(router)
+            api_router.include_router(router)
         else:
-            app.include_router(router, dependencies=[Depends(current_user)])
+            api_router.include_router(router, dependencies=[Depends(current_user)])
     # The socket checks the session itself: the guard of the routes needs a Request
-    ws_router = WsController().build_router()
-    core_routers.append(ws_router)
-    app.include_router(ws_router)
+    api_router.include_router(WsController().build_router())
+    app.include_router(api_router)
     # The modules are loaded here and not when the app starts, because their routes have to be in the app before it
     # starts serving
-    get_module_registry().load_modules(Path(get_settings().modules_dir))
-    mount_module_routes(app, core_routers)
+    settings = get_settings()
+    get_module_registry().load_modules(Path(settings.modules_dir))
+    mount_module_routes(app, [api_router])
+    # The web app goes last: it takes every path nobody else answers
+    if settings.frontend_dir is not None:
+        app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     app.add_exception_handler(LookupError, handle_missing_model)
     app.add_exception_handler(ValueError, handle_invalid_field)
     app.add_exception_handler(IntegrityError, handle_integrity_error)

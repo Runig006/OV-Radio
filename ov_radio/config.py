@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     modules_dir: str = "modules"
     logs_dir: str = "logs"
 
+    # The built web app (frontend/dist), served at the root when set; while developing Vite serves it
+    frontend_dir: str | None = None
+
     # Session cookie, the key signs it
     secret_key: str
     cookie_secure: bool = False

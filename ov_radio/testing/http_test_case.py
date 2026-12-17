@@ -12,12 +12,12 @@ PASSWORD = "test password"
 
 
 class HttpTestCase(DatabaseTestCase):
-    # The app asked over HTTP without its lifespan: no module is loaded and no worker runs. self.client keeps the
-    # cookie of the last log_in
+    # The app asked over HTTP without its lifespan: no module is loaded and no worker runs. self.client asks the core
+    # under /api and keeps the cookie of the last log_in
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test/api")
         self.addAsyncCleanup(self.client.aclose)
 
     async def create_user(self, name: str, permissions: list[Permission]) -> int:
