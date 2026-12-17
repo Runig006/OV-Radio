@@ -21,6 +21,9 @@ class WorkService(BasicCrudService):
     async def find_next_run_at(self, types: list[int], skip_ids: list[int], skip_playlist_ids: list[int]) -> datetime | None:
         return await self.repository.find_next_run_at(types, skip_ids, skip_playlist_ids)
 
+    async def find_parked_works(self, types: list[int]) -> list[Work]:
+        return await self.repository.find_parked_works(types)
+
     async def find_source_work(self, playlist_id: int, source_id: str) -> Work | None:
         return await self.repository.find_source_work(playlist_id, source_id)
 

@@ -6,6 +6,9 @@
             </svg>
             <h2>{{ title }}</h2>
             <span v-if="note" class="note">{{ note }}</span>
+            <div v-if="$slots.head" class="tools">
+                <slot name="head"></slot>
+            </div>
         </div>
         <p v-if="intro" class="intro">{{ intro }}</p>
         <slot></slot>
@@ -19,7 +22,8 @@
 import { computed } from 'vue';
 import { PIXEL_ICONS, toPixelPath } from '../pixelIcons.js';
 
-//The box of a form or of a block of data: its title, an optional icon, note and intro, then the body and the foot
+//The box of a form or of a block of data: its title, an optional icon, note and intro, then the body and the foot. The
+//head slot puts a control at the right of the head, after the note
 const props = defineProps({
     //The heading, already translated by the parent
     title: { type: String, required: true },

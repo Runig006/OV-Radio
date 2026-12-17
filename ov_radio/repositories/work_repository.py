@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.models.work import Work, WorkType
+from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.repositories.basic_repository import BasicRepository
 
 
@@ -21,7 +21,9 @@ class WorkRepository(BasicRepository):
         return await self.session.scalar(statement)
 
     async def find_next_run_at(self, types: list[int], skip_ids: list[int], skip_playlist_ids: list[int]) -> datetime | None:
+        # A parked work has no time: only switching its module on wakes it
         statement = select(Work.run_at)
+        statement = statement.where(Work.run_at < PARKED_RUN_AT)
         statement = self.filter_runnable_works(statement, types, skip_ids, skip_playlist_ids)
         statement = statement.order_by(Work.run_at)
         statement = statement.limit(1)
@@ -50,6 +52,14 @@ class WorkRepository(BasicRepository):
         statement = statement.where(Work.type.in_(types))
         statement = statement.where(Work.id.not_in(skip_ids))
         return await self.session.scalar(statement)
+
+    async def find_parked_works(self, types: list[int]) -> list[Work]:
+        statement = select(Work)
+        statement = statement.where(Work.type.in_(types))
+        statement = statement.where(Work.run_at >= PARKED_RUN_AT)
+        statement = statement.order_by(Work.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
 
     async def find_works_by_type(self, work_type: int) -> list[Work]:
         statement = select(Work)

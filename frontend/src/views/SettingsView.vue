@@ -63,7 +63,24 @@
                         :note="activeSection.note"
                         :intro="activeSection.intro"
                     >
+                        <template v-if="activeSection.module !== null" #head>
+                            <div class="dms-input-wrapper-toggle inline">
+                                <input
+                                    type="checkbox"
+                                    class="dms-input switch"
+                                    role="switch"
+                                    :title="t('app.modules.enabled')"
+                                    :aria-label="t('app.modules.enabled')"
+                                    :checked="activeSection.module.is_enabled"
+                                    :aria-checked="String(activeSection.module.is_enabled)"
+                                    :data-text="activeSection.module.is_enabled ? t('actions.yes') : t('actions.no')"
+                                    :disabled="isSwitching"
+                                    @change="switchModule(activeSection.module, $event.target.checked)"
+                                >
+                            </div>
+                        </template>
                         <div v-if="activeSection.module !== null" class="body module-info">
+                            <p v-if="switchError !== null" class="default bad">{{ getApiErrorText(switchError) }}</p>
                             <p class="default">
                                 <span>{{ t('radio.settings.stateLabel') }}: {{ t('radio.settings.state.' + activeSection.module.state) }}</span>
                                 <span v-if="activeSection.module.version !== null">{{ t('radio.settings.version', { version: activeSection.module.version }) }}</span>
@@ -122,7 +139,7 @@ const CORE_NAME = 'core';
 //Every module logs to a file of its own, <name>.log
 const LOG_SUFFIX = '.log';
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const store = useModulesStore();
@@ -134,6 +151,8 @@ const loadError = ref(null);
 const saveError = ref(null);
 const message = ref('');
 const isSaving = ref(false);
+const isSwitching = ref(false);
+const switchError = ref(null);
 
 const isOverview = computed(function () {
     return route.name === 'settings';
@@ -189,7 +208,7 @@ const sections = computed(function () {
             name: module.name,
             menuTitle: module.name,
             title: module.name,
-            intro: null,
+            intro: te('moduleSettings.' + module.name + '.intro') ? t('moduleSettings.' + module.name + '.intro') : null,
             note: t('radio.settings.state.' + module.state),
             module: module,
             logFile: module.name + LOG_SUFFIX,
@@ -294,6 +313,19 @@ async function load() {
     }
     for (const section of sections.value) {
         resetDraft(section);
+    }
+}
+
+//The switch of a module: it starts or stops at once, apart from the settings form
+async function switchModule(module, isEnabled) {
+    switchError.value = null;
+    isSwitching.value = true;
+    try {
+        await store.switchModule(module.name, isEnabled);
+    } catch (error) {
+        switchError.value = error;
+    } finally {
+        isSwitching.value = false;
     }
 }
 

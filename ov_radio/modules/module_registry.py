@@ -11,6 +11,7 @@ from typing import Any
 from ov_radio.modules.invalid_ref_error import InvalidRefError
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
+from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 
 logger = logging.getLogger(__name__)
@@ -123,6 +124,13 @@ class ModuleRegistry:
                 modules.append(loaded.instance)
         return modules
 
+    def list_enabled_meta_modules(self) -> list[Module]:
+        modules = []
+        for module in self.list_meta_modules():
+            if self.is_module_enabled(module.name):
+                modules.append(module)
+        return modules
+
     async def register_modules_settings(self, setting_service: SettingService) -> None:
         for loaded in self.list_loaded_modules():
             if loaded.instance is None:
@@ -132,23 +140,63 @@ class ModuleRegistry:
             except Exception as error:
                 self.mark_module_failed(loaded, "register its settings", error)
 
-    async def start_modules(self) -> None:
+    # region Switch
+
+    # Every installed module has a switch of the core (module_states), whatever the module is: one switched off is not
+    # started, the download flow parks the works of its sources and the meta worker skips it
+
+    async def start_modules(self, state_service: ModuleStateService) -> None:
+        # The switches are read once; only the modules switched on start
+        enabled_by_name = await state_service.find_enabled_by_name(list(self.modules_by_name))
         for loaded in self.list_loaded_modules():
-            if loaded.instance is None:
-                continue
-            try:
-                await loaded.instance.start_module()
-            except Exception as error:
-                self.mark_module_failed(loaded, "start", error)
+            loaded.is_enabled = enabled_by_name[loaded.name]
+            if loaded.instance is not None and loaded.is_enabled:
+                await self.start_module(loaded)
+
+    def is_module_enabled(self, name: str) -> bool:
+        return self.modules_by_name[name].is_enabled
 
     async def stop_modules(self) -> None:
         for loaded in self.list_loaded_modules():
-            if loaded.instance is None:
-                continue
-            try:
-                await loaded.instance.stop_module()
-            except Exception as error:
-                self.mark_module_failed(loaded, "stop", error)
+            await self.stop_module(loaded)
+
+    async def start_module(self, loaded: LoadedModule) -> None:
+        try:
+            await loaded.instance.start_module()
+        except Exception as error:
+            self.mark_module_failed(loaded, "start", error)
+            return
+        loaded.is_running = True
+        logger.info(f"Module {loaded.name} started")
+
+    async def stop_module(self, loaded: LoadedModule) -> None:
+        if not loaded.is_running:
+            return
+        loaded.is_running = False
+        try:
+            await loaded.instance.stop_module()
+        except Exception as error:
+            self.mark_module_failed(loaded, "stop", error)
+            return
+        logger.info(f"Module {loaded.name} stopped")
+
+    async def switch_module(self, name: str, is_enabled: bool, state_service: ModuleStateService) -> bool:
+        # Saves the switch and starts or stops the module at once; True when it has just started
+        loaded = self.modules_by_name.get(name)
+        if loaded is None:
+            raise LookupError(f"Module {name} is not installed")
+        await state_service.save_switch(name, is_enabled)
+        loaded.is_enabled = is_enabled
+        if loaded.instance is None:
+            return False
+        if is_enabled and not loaded.is_running:
+            await self.start_module(loaded)
+            return loaded.is_running
+        if not is_enabled:
+            await self.stop_module(loaded)
+        return False
+
+    # endregion
 
     def mark_module_failed(self, loaded: LoadedModule, action: str, error: Exception) -> None:
         logger.exception(f"Module {loaded.name} failed to {action}")

@@ -8,9 +8,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ov_radio.models.base import Entity
 
 
+# The run_at of a work whose module is switched off: it waits there, without spending attempts, until the module is
+# switched on
+PARKED_RUN_AT = datetime(9999, 1, 1)
+
+
 class WorkType(IntEnum):
     SYNC_SOURCE = 1
     DOWNLOAD = 2
+    # payload: song_ids and modules, the names of the meta modules to run; empty modules means every enabled one
     META = 3
 
 

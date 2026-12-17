@@ -1,11 +1,16 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.http_controller import HttpController
+from ov_radio.database import get_session
 from ov_radio.models.user import Permission
+from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.services.crud.module_state_service import ModuleStateService
+from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 
 class ModuleController(HttpController):
@@ -14,24 +19,45 @@ class ModuleController(HttpController):
     async def list_modules(self) -> list[dict[str, Any]]:
         modules = []
         for loaded in get_module_registry().list_loaded_modules():
-            capabilities = []
-            source_types = []
-            if loaded.instance is not None:
-                if loaded.instance.has_download():
-                    capabilities.append("download")
-                    source_types = list(loaded.instance.SOURCE_TYPES)
-                if loaded.instance.has_meta():
-                    capabilities.append("meta")
-            module = {
-                "name": loaded.name,
-                "version": loaded.version,
-                "state": loaded.state,
-                "error": loaded.error,
-                "capabilities": capabilities,
-                "source_types": source_types,
-            }
-            modules.append(module)
+            modules.append(self.serialize_module(loaded))
         return modules
+
+    async def switch_module(
+        self,
+        name: str = Body(),
+        is_enabled: bool = Body(),
+        session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        # The module starts or stops at once; one that starts wakes the works that waited for it
+        registry = get_module_registry()
+        has_started = await registry.switch_module(name, is_enabled, ModuleStateService(session))
+        if has_started:
+            await get_download_worker().unpark_works()
+        return self.serialize_module(registry.modules_by_name[name])
+
+    def serialize_module(self, loaded: LoadedModule) -> dict[str, Any]:
+        capabilities = []
+        source_types = []
+        if loaded.instance is not None:
+            if loaded.instance.has_download():
+                capabilities.append("download")
+                source_types = list(loaded.instance.SOURCE_TYPES)
+            if loaded.instance.has_meta():
+                capabilities.append("meta")
+        # A module that loaded fine but is switched off says so
+        state = loaded.state
+        if state == "loaded" and not loaded.is_enabled:
+            state = "off"
+        module = {
+            "name": loaded.name,
+            "version": loaded.version,
+            "state": state,
+            "is_enabled": loaded.is_enabled,
+            "error": loaded.error,
+            "capabilities": capabilities,
+            "source_types": source_types,
+        }
+        return module
 
     def build_router(self) -> APIRouter:
         router = APIRouter(
@@ -40,4 +66,5 @@ class ModuleController(HttpController):
             dependencies=[Depends(require_permission(Permission.USERS_MANAGE))],
         )
         router.add_api_route("/list", self.list_modules, methods=["QUERY"], name="list")
+        router.add_api_route("/switch", self.switch_module, methods=["POST"], name="switch")
         return router

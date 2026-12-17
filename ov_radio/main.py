@@ -13,6 +13,7 @@ from ov_radio.controllers.http import find_http_controllers
 from ov_radio.controllers.ws.ws_controller import WsController
 from ov_radio.database import session_factory
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
 from ov_radio.workers.system.file_placement_worker import make_file_placement_worker
@@ -54,11 +55,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await meta_worker.register_meta_settings(setting_service)
             await registry.register_modules_settings(setting_service)
             log_writer.configure(await setting_service.get_value("logs.level"), await setting_service.get_value("logs.keep_days"))
-        await registry.start_modules()
+            await registry.start_modules(ModuleStateService(session))
 
-        # Songs left DOWNLOADING by a previous run fail, and every playlist source gets its work
+        # Songs left DOWNLOADING by a previous run fail, every playlist source gets its work and the parked works look
+        # again at their module
         await download_worker.clean_downloading_songs(skip_active=False)
         await download_worker.seed_source_works()
+        await download_worker.unpark_works()
 
         # File placement, downloads and meta run as tasks for the whole life of the app
         tasks = [

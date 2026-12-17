@@ -10,3 +10,7 @@ class LoadedModule:
         self.state = state
         self.error = error
         self.instance = instance
+
+        # The switch of the core, read at start; a module switched off is not started
+        self.is_enabled = True
+        self.is_running = False

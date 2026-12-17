@@ -43,6 +43,23 @@
             font-size: 21px;
             color: var(--ov-muted);
         }
+
+        //A control of the head, at the right; after a note, beside it
+        .tools {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-left: auto;
+
+            //The switch of the forms, without the height of a form row
+            .dms-input-wrapper-toggle {
+                min-height: 0;
+            }
+        }
+
+        .note + .tools {
+            margin-left: 0;
+        }
     }
 
     > .intro {

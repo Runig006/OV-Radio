@@ -1,0 +1,2 @@
+class ModuleOffError(Exception):
+    pass

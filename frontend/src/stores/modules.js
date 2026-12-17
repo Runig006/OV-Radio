@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { getModules } from '../api/modules.js';
-import { saveSettingRows, scrollSettings } from '../api/settings.js';
+import { getModules, saveModuleSwitch } from '../api/modules.js';
+import { listSettings, saveSettingRows } from '../api/settings.js';
 
 //The modules of the settings page as QUERY /modules/list gives them, and the rows of the settings table. The settings of a
 //module are the rows whose key starts with its name; the system ones are the rest
@@ -18,14 +18,10 @@ export const useModulesStore = defineStore('modules', function () {
 
     async function loadRows() {
         const byKey = {};
-        let cursor = null;
-        do {
-            const page = await scrollSettings(cursor);
-            for (const row of page.items) {
-                byKey[row.key] = row;
-            }
-            cursor = page.next_cursor;
-        } while (cursor !== null);
+        const list = await listSettings();
+        for (const row of list) {
+            byKey[row.key] = row;
+        }
         rows.value = byKey;
     }
 
@@ -60,10 +56,16 @@ export const useModulesStore = defineStore('modules', function () {
         return false;
     }
 
+    //A hidden row is kept by the backend for the code only (a pause, say): the page does not show it
+    function isHidden(row) {
+        const options = row.options ?? {};
+        return options.is_hidden === true;
+    }
+
     function listModuleDefinitions(name) {
         const definitions = [];
         for (const row of Object.values(rows.value)) {
-            if (row.key.startsWith(name + '.')) {
+            if (row.key.startsWith(name + '.') && !isHidden(row)) {
                 definitions.push(buildDefinition(row));
             }
         }
@@ -73,7 +75,7 @@ export const useModulesStore = defineStore('modules', function () {
     function listCoreDefinitions() {
         const definitions = [];
         for (const row of Object.values(rows.value)) {
-            if (!isModuleKey(row.key)) {
+            if (!isModuleKey(row.key) && !isHidden(row)) {
                 definitions.push(buildDefinition(row));
             }
         }
@@ -112,6 +114,16 @@ export const useModulesStore = defineStore('modules', function () {
         await loadRows();
     }
 
+    //The switch of a module, which starts or stops it at once; the module comes back as the list has it
+    async function switchModule(name, isEnabled) {
+        const switched = await saveModuleSwitch(name, isEnabled);
+        const list = [];
+        for (const module of modules.value) {
+            list.push(module.name === name ? switched : module);
+        }
+        modules.value = list;
+    }
+
     function reset() {
         modules.value = null;
         rows.value = {};
@@ -125,6 +137,7 @@ export const useModulesStore = defineStore('modules', function () {
         listCoreDefinitions,
         valuesOf,
         saveValues,
+        switchModule,
         reset
     };
 });
