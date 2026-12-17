@@ -1,0 +1,3 @@
+name = "subsonic"
+version = "1.0.0"
+entry = "subsonic_module:SubsonicModule"
