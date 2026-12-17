@@ -39,23 +39,30 @@
                         <span class="what">{{ describeWork(work) }}</span>
                         <span class="when">{{ t('radio.works.since', { time: formatTime(work.started_at) }) }}</span>
                         <span v-if="work.attempts > 0" class="attempts">{{ t('radio.works.attempt', { attempt: work.attempts + 1 }) }}</span>
+                        <span v-if="work.last_line !== null" class="log-line" :class="work.last_line.level">
+                            {{ work.last_line.text }}
+                        </span>
                     </li>
                 </ul>
 
-                <h3 class="group">{{ t('radio.works.waiting', { total: worker.waiting_total }) }}</h3>
-                <p v-if="worker.waiting.length === 0" class="empty">{{ t('radio.works.nothingWaiting') }}</p>
-                <ul v-else class="works">
-                    <li v-for="work in worker.waiting" :key="work.id" class="work">
-                        <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
-                        <span class="what">{{ describeWork(work) }}</span>
-                        <span class="when">{{ formatRunAt(work, worker.is_paused) }}</span>
-                        <span v-if="work.attempts > 0" class="attempts">{{ t('radio.works.attempts', { attempts: work.attempts }) }}</span>
-                        <FoldedText v-if="work.last_error !== null" class="error" :text="work.last_error" />
-                    </li>
-                </ul>
-                <p v-if="worker.waiting_total > worker.waiting.length" class="more">
-                    {{ t('radio.works.more', { count: worker.waiting_total - worker.waiting.length }) }}
-                </p>
+                <template v-for="group in listGroups(worker)" :key="group.name">
+                    <h3 class="group">{{ t('radio.works.' + group.name, { total: group.total }) }}</h3>
+                    <p v-if="group.works.length === 0" class="empty">{{ t('radio.works.' + group.empty) }}</p>
+                    <ul v-else class="works">
+                        <li v-for="work in group.works" :key="work.id" class="work">
+                            <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
+                            <span class="what">{{ describeWork(work) }}</span>
+                            <span class="when">{{ formatRunAt(work, worker.is_paused) }}</span>
+                            <span v-if="work.attempts > 0" class="attempts">
+                                {{ t('radio.works.attempts', { attempts: work.attempts }) }}
+                            </span>
+                            <FoldedText v-if="work.last_error !== null" class="error" :text="work.last_error" />
+                        </li>
+                    </ul>
+                    <p v-if="group.total > group.works.length" class="more">
+                        {{ t('radio.works.more', { count: group.total - group.works.length }) }}
+                    </p>
+                </template>
             </div>
         </AppSheet>
     </section>
@@ -163,6 +170,23 @@ function formatLeft(milliseconds) {
         return t('radio.works.minutesSeconds', { minutes: minutes, seconds: seconds % 60 });
     }
     return t('radio.works.seconds', { seconds: seconds });
+}
+
+//The works that wait, in two groups: the queued ones are due and wait for a slot, the scheduled ones run later
+function listGroups(worker) {
+    const queued = {
+        name: 'queued',
+        empty: 'nothingQueued',
+        works: worker.queued,
+        total: worker.queued_total
+    };
+    const scheduled = {
+        name: 'scheduled',
+        empty: 'nothingScheduled',
+        works: worker.scheduled,
+        total: worker.scheduled_total
+    };
+    return [queued, scheduled];
 }
 
 //A work that is due waits only for a free slot, or for the resume of a paused worker; a failed one counts down to its

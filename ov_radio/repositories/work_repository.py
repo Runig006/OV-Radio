@@ -37,21 +37,33 @@ class WorkRepository(BasicRepository):
         statement = statement.where(or_(Work.playlist_id.is_(None), Work.playlist_id.not_in(skip_playlist_ids)))
         return statement
 
-    async def find_waiting_works(self, types: list[int], skip_ids: list[int], limit: int) -> list[Work]:
+    async def find_waiting_works(self, types: list[int], skip_ids: list[int], limit: int, now: datetime | None = None,
+                                 is_due: bool | None = None) -> list[Work]:
         # The works of the types that are not running, the next to run first
         statement = select(Work)
-        statement = statement.where(Work.type.in_(types))
-        statement = statement.where(Work.id.not_in(skip_ids))
+        statement = self.filter_waiting_works(statement, types, skip_ids, now, is_due)
         statement = statement.order_by(Work.run_at, Work.id)
         statement = statement.limit(limit)
         result = await self.session.scalars(statement)
         return list(result.all())
 
-    async def count_waiting_works(self, types: list[int], skip_ids: list[int]) -> int:
+    async def count_waiting_works(self, types: list[int], skip_ids: list[int], now: datetime | None = None,
+                                  is_due: bool | None = None) -> int:
         statement = select(func.count(Work.id))
+        statement = self.filter_waiting_works(statement, types, skip_ids, now, is_due)
+        return await self.session.scalar(statement)
+
+    def filter_waiting_works(self, statement: Select, types: list[int], skip_ids: list[int], now: datetime | None,
+                             is_due: bool | None) -> Select:
+        # Works of the types that are not running; is_due True keeps the ones due at now, False the ones still to come,
+        # None all of them
         statement = statement.where(Work.type.in_(types))
         statement = statement.where(Work.id.not_in(skip_ids))
-        return await self.session.scalar(statement)
+        if is_due is True:
+            statement = statement.where(Work.run_at <= now)
+        elif is_due is False:
+            statement = statement.where(Work.run_at > now)
+        return statement
 
     async def find_parked_works(self, types: list[int]) -> list[Work]:
         statement = select(Work)

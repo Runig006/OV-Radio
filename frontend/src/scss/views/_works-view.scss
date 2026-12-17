@@ -54,6 +54,26 @@
             color: #f6d562;
         }
 
+        //The last line a running work wrote to the log, cut to one line
+        .log-line {
+            flex-basis: 100%;
+            min-width: 0;
+            overflow: hidden;
+            font-size: 13px;
+            color: var(--ov-muted);
+            white-space: nowrap;
+            text-overflow: ellipsis;
+
+            &.warning {
+                color: #f6d562;
+            }
+
+            &.error,
+            &.critical {
+                color: var(--ov-danger);
+            }
+        }
+
         //A FoldedText: one line, opened on a click
         .error {
             flex-basis: 100%;

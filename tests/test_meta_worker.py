@@ -39,6 +39,7 @@ ITEM_KEYS = {
     "last_error",
     "run_at",
     "started_at",
+    "last_line",
 }
 
 
@@ -286,12 +287,27 @@ class TestMetaWorker(DatabaseTestCase):
         self.assertEqual(status["workers"][0]["name"], "download")
         meta = status["workers"][1]
         self.assertEqual(meta["name"], "meta")
-        self.assertEqual(meta["waiting_total"], 1)
-        waiting = meta["waiting"][0]
-        self.assertEqual(waiting["type"], "meta")
-        self.assertEqual(waiting["modules"], [FIRST_NAME])
-        self.assertEqual(waiting["song_count"], 2)
-        self.assertEqual(set(waiting.keys()), ITEM_KEYS)
+        self.assertEqual(meta["queued_total"], 1)
+        self.assertEqual(meta["scheduled_total"], 0)
+        queued = meta["queued"][0]
+        self.assertEqual(queued["type"], "meta")
+        self.assertEqual(queued["modules"], [FIRST_NAME])
+        self.assertEqual(queued["song_count"], 2)
+        self.assertIsNone(queued["last_line"])
+        self.assertEqual(set(queued.keys()), ITEM_KEYS)
+
+    async def test_status_lists_a_work_due_later_as_scheduled(self) -> None:
+        song_ids = await self.save_songs(1)
+        await get_meta_worker().queue_songs(song_ids, [FIRST_NAME])
+        works = await self.find_meta_works()
+        async with session_factory() as session:
+            await WorkService(session).save([{"id": works[0].id, "run_at": utc_now() + timedelta(hours=1)}])
+
+        meta = (await self.build_status())["workers"][1]
+        self.assertEqual(meta["queued"], [])
+        self.assertEqual(meta["queued_total"], 0)
+        self.assertEqual(meta["scheduled_total"], 1)
+        self.assertEqual(meta["scheduled"][0]["id"], works[0].id)
 
 
 if __name__ == "__main__":

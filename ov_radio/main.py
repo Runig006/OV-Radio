@@ -18,6 +18,7 @@ from ov_radio.modules.module_routes import mount_module_routes
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
+from ov_radio.services.works.work_log_tracker import get_work_log_tracker
 from ov_radio.workers.system.file_placement_worker import make_file_placement_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
@@ -42,6 +43,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     log_writer = LogWriter(Path(settings.logs_dir))
     log_writer.start()
+    work_log_tracker = get_work_log_tracker()
+    work_log_tracker.start()
     try:
         # The modules were loaded with the app, for their routes; their settings are registered, then they start
         registry = get_module_registry()
@@ -82,6 +85,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     pass
             await registry.stop_modules()
     finally:
+        work_log_tracker.stop()
         log_writer.stop()
 
 

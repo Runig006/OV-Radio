@@ -1,10 +1,13 @@
 import { callApi } from './client.js';
 
-//What every worker does: {workers: [{name, parallel_works, is_paused, running, waiting, waiting_total}]}; is_paused
+//What every worker does:
+//{workers: [{name, parallel_works, is_paused, running, queued, queued_total, scheduled, scheduled_total}]}; is_paused
 //tells whether the worker starts nothing. A work is
-//{id, type, modules, playlist_id, playlist_name, source: {type, ref} | null, song_count, attempts, last_error, run_at, started_at},
-//type being sync_source, download or meta. A meta work is a normal database work: modules are the names of the meta
-//modules it runs, empty means every enabled one. waiting holds the next ones only, waiting_total counts them all
+//{id, type, modules, playlist_id, playlist_name, source: {type, ref} | null, song_count, attempts, last_error, run_at,
+//started_at, last_line: {level, text} | null}, type being sync_source, download or meta; last_line is the last line a
+//running work wrote to the log. A meta work is a normal database work: modules are the names of the meta modules it
+//runs, empty means every enabled one. queued are the due works that wait for a slot, scheduled the ones due later;
+//each list holds the next ones only, its total counts them all
 export function getWorkerStatus() {
     return callApi('QUERY', '/api/works/status', {});
 }

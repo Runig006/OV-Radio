@@ -10,6 +10,7 @@ from ov_radio.modules.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module_off_error import ModuleOffError
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.services.works.work_log_tracker import get_work_log_tracker
 from ov_radio.services.ws.ws_hub import get_ws_hub
 
 logger = logging.getLogger(__name__)
@@ -93,10 +94,14 @@ class BasicPipelineWorker:
         get_ws_hub().publish_change("works", [work.id], [])
 
     async def run_tracked_work(self, work_id: int) -> None:
-        # The slot and the playlist free and the loop looks again when the work ends
+        # The slot and the playlist free and the loop looks again when the work ends. What the task logs meanwhile is
+        # the last line of the work
+        tracker = get_work_log_tracker()
+        tracker.track_work(work_id)
         try:
             await self.run_work(work_id)
         finally:
+            tracker.forget_work(work_id)
             del self.running_tasks[work_id]
             del self.running_playlist_ids[work_id]
             del self.running_started_at[work_id]

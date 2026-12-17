@@ -2,19 +2,22 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.models.base import utc_now
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.work import Work, WorkType
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.services.works.work_log_tracker import get_work_log_tracker
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 
-# Waiting works listed per worker; the rest only counts
+# Works listed per group of a worker; the rest only counts
 WAITING_LIMIT = 50
 
 
 class WorkerStatusService:
-    # What each pipeline worker is doing: the works it runs now, since when, and the ones that wait, the next first
+    # What each pipeline worker is doing: the works it runs now, since when and their last log line; the queued ones,
+    # due and waiting for a slot; and the scheduled ones, due later. The next first
 
     def __init__(self, session: AsyncSession):
         self.work_service = WorkService(session)
@@ -35,27 +38,38 @@ class WorkerStatusService:
         running_ids = list(started_at_by_id)
         types = list(worker.WORK_TYPES)
 
-        running_works = await self.work_service.find_by_ids(running_ids)
-        waiting_works = await self.work_service.find_waiting_works(types, running_ids, WAITING_LIMIT)
-        waiting_total = await self.work_service.count_waiting_works(types, running_ids)
-        playlists_by_id = await self.find_playlists(running_works + waiting_works)
+        now = utc_now()
 
+        running_works = await self.work_service.find_by_ids(running_ids)
+        queued_works = await self.work_service.find_waiting_works(types, running_ids, WAITING_LIMIT, now, True)
+        queued_total = await self.work_service.count_waiting_works(types, running_ids, now, True)
+        scheduled_works = await self.work_service.find_waiting_works(types, running_ids, WAITING_LIMIT, now, False)
+        scheduled_total = await self.work_service.count_waiting_works(types, running_ids, now, False)
+        playlists_by_id = await self.find_playlists(running_works + queued_works + scheduled_works)
+
+        tracker = get_work_log_tracker()
         running = []
         for work in running_works:
             item = self.serialize_work(work, playlists_by_id)
             item["started_at"] = started_at_by_id[work.id].isoformat()
+            item["last_line"] = tracker.find_last_line(work.id)
             running.append(item)
-        waiting = []
-        for work in waiting_works:
-            waiting.append(self.serialize_work(work, playlists_by_id))
+        queued = []
+        for work in queued_works:
+            queued.append(self.serialize_work(work, playlists_by_id))
+        scheduled = []
+        for work in scheduled_works:
+            scheduled.append(self.serialize_work(work, playlists_by_id))
 
         return {
             "name": worker.NAME,
             "parallel_works": await worker.read_parallel_works(),
             "is_paused": worker.is_paused,
             "running": running,
-            "waiting": waiting,
-            "waiting_total": waiting_total,
+            "queued": queued,
+            "queued_total": queued_total,
+            "scheduled": scheduled,
+            "scheduled_total": scheduled_total,
         }
 
     async def find_playlists(self, works: list[Work]) -> dict[int, Playlist]:
@@ -86,6 +100,7 @@ class WorkerStatusService:
             "last_error": work.last_error,
             "run_at": work.run_at.isoformat(),
             "started_at": None,
+            "last_line": None,
         }
 
     def find_work_source(self, work: Work, playlist: Playlist | None) -> dict[str, Any] | None:

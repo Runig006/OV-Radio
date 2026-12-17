@@ -34,8 +34,10 @@ class WorkService(BasicCrudService):
                 return work
         return None
 
-    async def find_waiting_works(self, types: list[int], skip_ids: list[int], limit: int) -> list[Work]:
-        return await self.repository.find_waiting_works(types, skip_ids, limit)
+    async def find_waiting_works(self, types: list[int], skip_ids: list[int], limit: int, now: datetime | None = None,
+                                 is_due: bool | None = None) -> list[Work]:
+        return await self.repository.find_waiting_works(types, skip_ids, limit, now, is_due)
 
-    async def count_waiting_works(self, types: list[int], skip_ids: list[int]) -> int:
-        return await self.repository.count_waiting_works(types, skip_ids)
+    async def count_waiting_works(self, types: list[int], skip_ids: list[int], now: datetime | None = None,
+                                  is_due: bool | None = None) -> int:
+        return await self.repository.count_waiting_works(types, skip_ids, now, is_due)
