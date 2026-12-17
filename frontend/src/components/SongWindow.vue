@@ -87,12 +87,16 @@
                     <dd>{{ formatDate(song.created_at) }}</dd>
                 </div>
                 <div class="fact">
-                    <dt>{{ t('app.songWindow.status') }}</dt>
-                    <dd>{{ statusText }}</dd>
+                    <dt>{{ t('app.songWindow.fileStatus') }}</dt>
+                    <dd>{{ fileStatusText }}</dd>
                 </div>
-                <div v-if="song.edited_at !== null" class="fact">
-                    <dt>{{ t('app.songWindow.edited') }}</dt>
-                    <dd>{{ formatDate(song.edited_at) }}</dd>
+                <div class="fact">
+                    <dt>{{ t('app.songWindow.infoStatus') }}</dt>
+                    <dd>{{ infoStatusText }}</dd>
+                </div>
+                <div v-if="song.block_meta" class="fact">
+                    <dt>{{ t('app.songWindow.blockMeta') }}</dt>
+                    <dd>{{ t('app.songWindow.blocked') }}</dd>
                 </div>
                 <div v-for="(comment, moduleName) in song.module_comments" :key="moduleName" class="fact wide">
                     <dt>{{ moduleName }}</dt>
@@ -167,17 +171,6 @@ const GAP = 12;
 const WIDTH = 340;
 //Under this width it is a sheet at the bottom of the screen
 const SHEET_BELOW = 600;
-//What the status says when the card's own texts do not cover it
-const STATUS_TEXTS = {
-    [SONG_STATUS.READY]: 'app.songWindow.statuses.ready',
-    [SONG_STATUS.PLACE_PENDING]: 'app.songWindow.statuses.placePending',
-    [SONG_STATUS.TAG_PENDING]: 'app.songStatus.tagPending',
-    [SONG_STATUS.DOWNLOADING]: 'app.songStatus.downloading',
-    [SONG_STATUS.FAILED]: 'app.songStatus.failed',
-    [SONG_STATUS.TAG_FAILED]: 'app.songStatus.tagFailed',
-    [SONG_STATUS.TAG_UNSURE]: 'app.songStatus.tagUnsure',
-    [SONG_STATUS.MISSING]: 'crud.songStatus.missing'
-};
 //Statuses the delete button shows on
 const DELETE_STATUSES = [
     SONG_STATUS.READY,
@@ -267,9 +260,13 @@ const qualityText = computed(function () {
     return parts.join(' · ');
 });
 
-const statusText = computed(function () {
-    const key = STATUS_TEXTS[song.value.status];
-    return key === undefined ? String(song.value.status) : t(key);
+//The texts of the two statuses: the file's and the tagging's
+const fileStatusText = computed(function () {
+    return t('radio.library.fileStatus.' + song.value.file_status);
+});
+
+const infoStatusText = computed(function () {
+    return t('radio.library.infoStatus.' + song.value.info_status);
 });
 
 const canEdit = computed(function () {

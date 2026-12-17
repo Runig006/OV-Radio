@@ -80,10 +80,11 @@ class Song(Entity):
     replaygain_track_gain: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     replaygain_track_peak: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
 
-    # Expiry, last manual edit and manual delete, UTC; expires_at None keeps it forever
+    # Expiry and manual delete, UTC; expires_at None keeps it forever
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
-    manual_edited_at: Mapped[datetime | None] = mapped_column(DateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # The user orders that no metadata module writes into the song; editing the song does not set it
+    block_meta: Mapped[bool] = mapped_column(default=False)
 
     album_songs: Mapped[list[AlbumSong]] = relationship(
         lazy="raise",

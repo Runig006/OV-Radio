@@ -41,6 +41,11 @@
         "selectAll": "Select all",
         "edit": "Edit",
         "scrape": "Scraping",
+        "scrapeTitle": "Scraping of {count} song | Scraping of {count} songs",
+        "scrapeText": "Modules that will look at the songs:",
+        "scrapeLoading": "Loading the modules…",
+        "scrapeNoModules": "No metadata module is switched on.",
+        "confirmScrape": "Start",
         "sent": "No songs sent | {count} song sent to look up | {count} songs sent to look up",
         "markTagged": "Mark as ready",
         "keep": "Keep",
@@ -73,7 +78,9 @@
             "disc": "Disc",
             "year": "Year",
             "genres": "Genres",
-            "variant": "Version"
+            "variant": "Version",
+            "infoStatus": "Tagging",
+            "blockMeta": "Keep metadata modules out"
         },
         "variants": {
             "original": "Original",
@@ -128,7 +135,8 @@
         "samplingRate": "{rate} Hz",
         "channels": "No channels | {count} channel | {count} channels",
         "size": "Size",
-        "status": "Status",
+        "fileStatus": "File",
+        "infoStatus": "Tagging",
         "added": "Added",
         "tagHint": {
             "title": "Waiting",
@@ -136,11 +144,8 @@
             "noRetry": "{hint}",
             "log": "{module} log"
         },
-        "edited": "Edited by hand",
-        "statuses": {
-            "ready": "Ready",
-            "placePending": "Saving"
-        }
+        "blockMeta": "Metadata",
+        "blocked": "Blocked"
     },
     "links": {
         "wikipedia.org": "Wikipedia",
@@ -563,7 +568,6 @@
     },
     "logs": {
         "title": "Logs",
-        "total": "{total} line | {total} lines",
         "file": "File",
         "level": "Minimum level",
         "search": "Search",

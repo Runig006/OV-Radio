@@ -53,6 +53,8 @@ import AppSheet from './AppSheet.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useEntityStore } from '../stores/library.js';
+import { FILE_STATUS } from '../fileStatus.js';
+import { INFO_STATUS } from '../infoStatus.js';
 
 //How many rows a picker shows when its text is typed
 const SUGGESTIONS = 20;
@@ -110,8 +112,8 @@ const GROUPS = [
                 label: 'browse.temporary'
             },
             {
-                name: 'edited',
-                label: 'browse.edited'
+                name: 'blocked',
+                label: 'browse.blocked'
             }
         ]
     },
@@ -159,28 +161,64 @@ const GROUPS = [
         ]
     },
     {
-        label: 'browse.groups.status',
+        label: 'browse.groups.fileStatus',
         isOpen: false,
         items: [
             {
-                name: 'statuses',
-                values: ['ready'],
-                label: 'browse.statuses.ready'
+                name: 'file_statuses',
+                values: [FILE_STATUS.PENDING],
+                label: 'radio.library.fileStatus.1'
             },
             {
-                name: 'statuses',
-                values: ['busy'],
-                label: 'browse.statuses.busy'
+                name: 'file_statuses',
+                values: [FILE_STATUS.DOWNLOADING],
+                label: 'radio.library.fileStatus.2'
             },
             {
-                name: 'statuses',
-                values: ['unsure'],
-                label: 'browse.statuses.unsure'
+                name: 'file_statuses',
+                values: [FILE_STATUS.PLACED],
+                label: 'radio.library.fileStatus.3'
             },
             {
-                name: 'statuses',
-                values: ['failed'],
-                label: 'browse.statuses.failed'
+                name: 'file_statuses',
+                values: [FILE_STATUS.ALTERED],
+                label: 'radio.library.fileStatus.4'
+            },
+            {
+                name: 'file_statuses',
+                values: [FILE_STATUS.FAILED],
+                label: 'radio.library.fileStatus.5'
+            },
+            {
+                name: 'file_statuses',
+                values: [FILE_STATUS.MISSING],
+                label: 'radio.library.fileStatus.6'
+            }
+        ]
+    },
+    {
+        label: 'browse.groups.infoStatus',
+        isOpen: true,
+        items: [
+            {
+                name: 'info_statuses',
+                values: [INFO_STATUS.PENDING],
+                label: 'radio.library.infoStatus.1'
+            },
+            {
+                name: 'info_statuses',
+                values: [INFO_STATUS.TAGGED],
+                label: 'radio.library.infoStatus.2'
+            },
+            {
+                name: 'info_statuses',
+                values: [INFO_STATUS.FAILED],
+                label: 'radio.library.infoStatus.3'
+            },
+            {
+                name: 'info_statuses',
+                values: [INFO_STATUS.UNSURE],
+                label: 'radio.library.infoStatus.4'
             }
         ]
     }
@@ -193,13 +231,14 @@ const FILTER_KEYS = [
     'single',
     'with_variant',
     'temporary',
-    'edited',
+    'blocked',
     'without_artist',
     'without_genre',
     'without_year',
     'without_cover',
     'origins',
-    'statuses',
+    'file_statuses',
+    'info_statuses',
     'from_year',
     'to_year'
 ];

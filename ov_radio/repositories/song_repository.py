@@ -1,17 +1,18 @@
 from typing import Any
 
-from sqlalchemy import Select, and_, false, func, not_, or_, select
+from sqlalchemy import Select, and_, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.models.album import Album
+from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
-from ov_radio.models.song import FileStatus, InfoStatus, Song
+from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.basic_repository import BasicRepository
 
@@ -114,7 +115,7 @@ class SongRepository(BasicRepository):
 
     def build_detail_query(self) -> Select:
         statement = select(Song)
-        statement = statement.options(selectinload(Song.album_songs).selectinload(AlbumSong.album))
+        statement = statement.options(selectinload(Song.album_songs).selectinload(AlbumSong.album).selectinload(Album.album_artists).selectinload(AlbumArtist.artist))
         statement = statement.options(selectinload(Song.artist_songs).selectinload(ArtistSong.artist))
         statement = statement.options(selectinload(Song.genre_songs).selectinload(GenreSong.genre))
         statement = statement.options(selectinload(Song.external_ids))
@@ -157,13 +158,15 @@ class SongRepository(BasicRepository):
                 return self.build_genre_ids_condition(check_list_filter(name, value))
             case "origins":
                 return Song.origin.in_(check_list_filter(name, value))
-            case "statuses":
-                return self.build_statuses_condition(check_list_filter(name, value))
+            case "file_statuses":
+                return Song.file_status.in_(check_list_filter(name, value))
+            case "info_statuses":
+                return Song.info_status.in_(check_list_filter(name, value))
             case "from_year":
                 return self.build_primary_album_exists(Album.year >= check_year_filter(name, value))
             case "to_year":
                 return self.build_primary_album_exists(Album.year <= check_year_filter(name, value))
-            case "single" | "with_variant" | "temporary" | "edited" | "without_artist" | "without_genre" | "without_year" | "without_cover":
+            case "single" | "with_variant" | "temporary" | "blocked" | "without_artist" | "without_genre" | "without_year" | "without_cover":
                 check_true_filter(name, value)
                 return self.build_true_filter_condition(name)
         return super().build_filter_condition(name, value)
@@ -176,8 +179,8 @@ class SongRepository(BasicRepository):
                 return Song.variant.is_not(None)
             case "temporary":
                 return Song.expires_at.is_not(None)
-            case "edited":
-                return Song.manual_edited_at.is_not(None)
+            case "blocked":
+                return Song.block_meta.is_(True)
             case "without_artist":
                 return not_(self.build_has_artist_condition())
             case "without_genre":
@@ -205,35 +208,6 @@ class SongRepository(BasicRepository):
         statement = statement.where(GenreSong.song_id == Song.id, GenreSong.genre_id.in_(genre_ids))
         statement = statement.correlate(Song)
         return statement.exists()
-
-    def build_statuses_condition(self, statuses: list[Any]) -> ColumnElement[bool]:
-        # Any of the given statuses; an empty list matches nothing, like an empty id list
-        if not statuses:
-            return false()
-        conditions = []
-        for status in statuses:
-            conditions.append(self.build_status_condition(status))
-        return or_(*conditions)
-
-    def build_status_condition(self, status: Any) -> ColumnElement[bool]:
-        if status == "ready":
-            return or_(
-                Song.file_status == FileStatus.ALTERED,
-                and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.TAGGED),
-            )
-        if status == "busy":
-            return or_(
-                Song.file_status.in_([FileStatus.PENDING, FileStatus.DOWNLOADING]),
-                and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.PENDING),
-            )
-        if status == "unsure":
-            return and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.UNSURE)
-        if status == "failed":
-            return or_(
-                Song.file_status == FileStatus.FAILED,
-                and_(Song.file_status == FileStatus.PLACED, Song.info_status == InfoStatus.FAILED),
-            )
-        raise ValueError(f"Unknown status '{status}'")
 
     def build_has_album_condition(self) -> ColumnElement[bool]:
         statement = select(AlbumSong.id)

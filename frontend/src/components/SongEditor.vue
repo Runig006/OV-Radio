@@ -87,6 +87,23 @@
                     :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.variant' }"
                 />
             </FieldRow>
+            <FieldRow label="app.songEditor.fields.infoStatus" name="infoStatus" wide>
+                <SelectInput
+                    v-model="infoStatus"
+                    name="infoStatus"
+                    :options="infoStatusOptions"
+                    :aria-label="t('app.songEditor.fields.infoStatus')"
+                    :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.infoStatus' }"
+                />
+            </FieldRow>
+            <FieldRow label="app.songEditor.fields.blockMeta" name="blockMeta" wide>
+                <CheckBoxInput
+                    v-model="blockMeta"
+                    name="blockMeta"
+                    switch
+                    :aria-label="t('app.songEditor.fields.blockMeta')"
+                />
+            </FieldRow>
 
             <p v-if="errorMessage !== null" class="notice">
                 <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
@@ -111,11 +128,13 @@ import { Form } from 'vee-validate';
 import AppDialog from './AppDialog.vue';
 import SaveBar from './SaveBar.vue';
 import FieldRow from './form/FieldRow.vue';
+import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { sameArray } from '../utils.js';
+import { INFO_STATUS } from '../infoStatus.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //The variants in the order the select shows them; the original is 'original' here and null for the API
@@ -144,6 +163,8 @@ const track = ref('');
 const disc = ref('');
 const genres = ref([]);
 const variant = ref('original');
+const infoStatus = ref(INFO_STATUS.PENDING);
+const blockMeta = ref(false);
 const isSaving = ref(false);
 const errorMessage = ref(null);
 
@@ -158,6 +179,19 @@ const variantOptions = computed(function () {
         options.push({
             value: key,
             label: t('app.songEditor.variants.' + key)
+        });
+    }
+    return options;
+});
+
+//The tagging statuses, with the same texts as the filters and the window
+const infoStatusOptions = computed(function () {
+    const options = [];
+    for (const key of Object.keys(INFO_STATUS)) {
+        const value = INFO_STATUS[key];
+        options.push({
+            value: value,
+            label: t('radio.library.infoStatus.' + value)
         });
     }
     return options;
@@ -185,7 +219,9 @@ const isChanged = computed(function () {
         hasArtistsChanged.value ||
         hasGenresChanged.value ||
         hasAlbumChanged.value ||
-        variantValue !== props.song.variant
+        variantValue !== props.song.variant ||
+        infoStatus.value !== props.song.info_status ||
+        blockMeta.value !== props.song.block_meta
     );
 });
 
@@ -212,6 +248,8 @@ function fill() {
     disc.value = numberToText(song.disc);
     genres.value = formRows(genresStore.byId, song.genre_ids);
     variant.value = song.variant === null ? 'original' : song.variant;
+    infoStatus.value = song.info_status;
+    blockMeta.value = song.block_meta;
     errorMessage.value = null;
 }
 
@@ -242,6 +280,12 @@ function buildItem() {
     const variantValue = variant.value === 'original' ? null : variant.value;
     if (variantValue !== song.variant) {
         item.variant = variantValue;
+    }
+    if (infoStatus.value !== song.info_status) {
+        item.info_status = infoStatus.value;
+    }
+    if (blockMeta.value !== song.block_meta) {
+        item.block_meta = blockMeta.value;
     }
     return item;
 }

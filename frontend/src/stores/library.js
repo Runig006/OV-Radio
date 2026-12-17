@@ -81,7 +81,6 @@ function normalizeSong(row) {
         status: toCardStatus(row),
         //Songs have no picture of their own: the card shows the one of the album
         cover: null,
-        edited_at: row.manual_edited_at,
         year: null,
         failure: null,
         tag_hint: null
@@ -93,7 +92,17 @@ function normalizeArtist(row) {
 }
 
 function normalizeAlbum(row) {
-    return { ...row, external_ids: row.external_ids ?? [], image: coverUrl('albums', row.id, row.cover) };
+    const albumArtists = row.album_artists ?? [];
+    const artistIds = [];
+    for (const credit of albumArtists) {
+        artistIds.push(credit.artist_id);
+    }
+    return {
+        ...row,
+        artist_ids: artistIds,
+        external_ids: row.external_ids ?? [],
+        image: coverUrl('albums', row.id, row.cover)
+    };
 }
 
 function normalizeGenre(row) {
@@ -223,9 +232,12 @@ export const useArtistsStore = createKindStore('artists', normalizeArtist);
 
 export const useGenresStore = createKindStore('genres', normalizeGenre);
 
-//An album comes with its artist
+//An album comes with its artists, in their order
 export const useAlbumsStore = createKindStore('albums', normalizeAlbum, function (row) {
-    useArtistsStore().putNested(row.artist);
+    const artists = useArtistsStore();
+    for (const credit of row.album_artists ?? []) {
+        artists.putNested(credit.artist);
+    }
 });
 
 //A song comes with the artists, albums and genres it is credited to
@@ -237,7 +249,10 @@ export const useSongsStore = createKindStore('songs', normalizeSong, function (r
         artists.putNested(credit.artist);
     }
     for (const entry of row.album_songs ?? []) {
-        albums.putNested(entry.album);
+        //An album nested here without its artists would be taken for a various artists one: it is left to be asked for
+        if (entry.album !== null && entry.album !== undefined && entry.album.album_artists !== undefined) {
+            albums.putNested(entry.album);
+        }
     }
     for (const link of row.genre_songs ?? []) {
         genres.putNested(link.genre);

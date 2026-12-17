@@ -115,6 +115,46 @@
                         />
                     </div>
                 </section>
+
+                <section class="batch-field">
+                    <div class="batch-head">
+                        <span class="batch-name">{{ t('app.songEditor.fields.infoStatus') }}</span>
+                        <CheckBoxInput
+                            v-model="apply.infoStatus"
+                            name="apply_info_status"
+                            switch
+                            label="app.songBatchEditor.apply"
+                        />
+                    </div>
+                    <div v-if="apply.infoStatus" class="batch-body">
+                        <SelectInput
+                            v-model="infoStatus"
+                            name="info_status"
+                            :options="infoStatusOptions"
+                            :aria-label="t('app.songEditor.fields.infoStatus')"
+                            :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.infoStatus' }"
+                        />
+                    </div>
+                </section>
+                <section class="batch-field">
+                    <div class="batch-head">
+                        <span class="batch-name">{{ t('app.songEditor.fields.blockMeta') }}</span>
+                        <CheckBoxInput
+                            v-model="apply.blockMeta"
+                            name="apply_block_meta"
+                            switch
+                            label="app.songBatchEditor.apply"
+                        />
+                    </div>
+                    <div v-if="apply.blockMeta" class="batch-body">
+                        <CheckBoxInput
+                            v-model="blockMeta"
+                            name="block_meta"
+                            switch
+                            label="app.songEditor.fields.blockMeta"
+                        />
+                    </div>
+                </section>
             </div>
 
             <p v-if="plan.noArtist.length > 0" class="notice">
@@ -158,6 +198,7 @@ import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue'
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { sameArray } from '../utils.js';
 import { getApiErrorText } from '../errorTexts.js';
+import { INFO_STATUS } from '../infoStatus.js';
 
 //The variants in the order the select shows them; the original is 'original' here and null for the API
 const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
@@ -195,12 +236,16 @@ const album = ref(null);
 const genresMode = ref('replace');
 const genresValue = ref([]);
 const variant = ref('original');
+const infoStatus = ref(INFO_STATUS.PENDING);
+const blockMeta = ref(false);
 //Which fields are ticked: only a ticked field goes into the request
 const apply = ref({
     artists: false,
     album: false,
     genres: false,
-    variant: false
+    variant: false,
+    infoStatus: false,
+    blockMeta: false
 });
 const isSaving = ref(false);
 const errorMessage = ref(null);
@@ -231,6 +276,19 @@ const variantOptions = computed(function () {
         options.push({
             value: key,
             label: t('app.songEditor.variants.' + key)
+        });
+    }
+    return options;
+});
+
+//The tagging statuses with their labels, as SongEditor shows them
+const infoStatusOptions = computed(function () {
+    const options = [];
+    for (const key of Object.keys(INFO_STATUS)) {
+        const value = INFO_STATUS[key];
+        options.push({
+            value: value,
+            label: t('radio.library.infoStatus.' + value)
         });
     }
     return options;
@@ -293,6 +351,16 @@ const plan = computed(function () {
                 item.variant = variantValue;
             }
         }
+        //Tagging status: a mixed value (null) is not sent
+        if (apply.value.infoStatus && infoStatus.value !== null) {
+            if (infoStatus.value !== song.info_status) {
+                item.info_status = infoStatus.value;
+            }
+        }
+        //Metadata block: only the songs where it differs
+        if (apply.value.blockMeta && blockMeta.value !== song.block_meta) {
+            item.block_meta = blockMeta.value;
+        }
         if (Object.keys(item).length > 1) {
             items.push(item);
         }
@@ -341,7 +409,9 @@ function fill() {
         artists: false,
         album: false,
         genres: false,
-        variant: false
+        variant: false,
+        infoStatus: false,
+        blockMeta: false
     };
     artistsMode.value = 'replace';
     genresMode.value = 'replace';
@@ -352,6 +422,8 @@ function fill() {
         album.value = null;
         genresValue.value = [];
         variant.value = 'original';
+        infoStatus.value = INFO_STATUS.PENDING;
+        blockMeta.value = false;
         return;
     }
     const first = rows[0];
@@ -366,6 +438,16 @@ function fill() {
         variant.value = first.variant === null ? 'original' : first.variant;
     } else {
         variant.value = null;
+    }
+    if (allSame(rows, 'info_status')) {
+        infoStatus.value = first.info_status;
+    } else {
+        infoStatus.value = null;
+    }
+    if (allSame(rows, 'block_meta')) {
+        blockMeta.value = first.block_meta;
+    } else {
+        blockMeta.value = false;
     }
 }
 
@@ -452,6 +534,12 @@ function toSaveItem(item) {
     }
     if (item.variant !== undefined) {
         saveItem.variant = item.variant;
+    }
+    if (item.info_status !== undefined) {
+        saveItem.info_status = item.info_status;
+    }
+    if (item.block_meta !== undefined) {
+        saveItem.block_meta = item.block_meta;
     }
     return saveItem;
 }

@@ -11,12 +11,13 @@
         "kind": "Tipo",
         "missing": "Les falta",
         "origin": "Origen",
-        "status": "Estado"
+        "fileStatus": "Estado del fichero",
+        "infoStatus": "Estado del etiquetado"
     },
     "single": "Singles (sin álbum)",
     "withVariant": "Versiones (nightcore, slowed…)",
     "temporary": "Temporales",
-    "edited": "Editadas a mano",
+    "blocked": "Bloqueadas para metadatos",
     "withoutArtist": "Sin artista",
     "withoutGenre": "Sin género",
     "withoutYear": "Sin año",
@@ -27,12 +28,6 @@
         "addition": "Enlace",
         "upload": "Fichero",
         "playlist": "Playlist"
-    },
-    "statuses": {
-        "ready": "Listas",
-        "busy": "En proceso",
-        "unsure": "Por revisar",
-        "failed": "Con error"
     },
     "albumCreatedAt": "Añadido"
 }
