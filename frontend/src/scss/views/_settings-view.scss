@@ -49,6 +49,21 @@
             border: 0;
             background: var(--ov-lcd-ink);
         }
+
+        //The heading of the plugins: the font of the buttons, smaller, read as a title and not as a key
+        .menu-heading {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 32px;
+            margin: 0;
+            padding: 0 12px;
+            font-family: var(--ov-font-lcd);
+            font-size: 20px;
+            line-height: 1;
+            color: var(--ov-lcd-ink);
+            opacity: 0.8;
+        }
     }
 
     //The screen beside the menu: its section, or the users and logs pages, with 24px between the sheets

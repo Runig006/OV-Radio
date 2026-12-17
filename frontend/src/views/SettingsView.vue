@@ -6,7 +6,7 @@
         <div class="layout">
             <nav class="menu" :aria-label="t('radio.settings.menuAria')">
                 <button
-                    v-for="section in sections"
+                    v-for="section in systemSections"
                     :key="section.name"
                     type="button"
                     :class="{ activated: isOverview && section.name === activeName }"
@@ -26,6 +26,26 @@
                 <RouterLink :to="{ name: 'logs' }" :class="{ activated: route.name === 'logs' }">
                     {{ t('radio.settings.logs') }}
                 </RouterLink>
+                <template v-if="moduleSections.length > 0">
+                    <hr />
+                    <p class="menu-heading">
+                        <i class="fa-solid fa-plug" aria-hidden="true"></i>
+                        {{ t('radio.settings.modules') }}
+                    </p>
+                    <div role="group" :aria-label="t('radio.settings.modules')">
+                        <button
+                            v-for="section in moduleSections"
+                            :key="section.name"
+                            type="button"
+                            :class="{ activated: isOverview && section.name === activeName }"
+                            :aria-current="isOverview && section.name === activeName ? 'true' : null"
+                            @click="openSection(section.name)"
+                        >
+                            {{ section.menuTitle }}
+                            <span v-if="countChanges(section) > 0" class="changes">*{{ countChanges(section) }}</span>
+                        </button>
+                    </div>
+                </template>
             </nav>
 
             <RouterView v-if="!isOverview" class="content" />
@@ -175,6 +195,28 @@ const sections = computed(function () {
             logFile: module.name + LOG_SUFFIX,
             definitions: definitions
         });
+    }
+    return list;
+});
+
+//The system settings, the first button of the menu
+const systemSections = computed(function () {
+    const list = [];
+    for (const section of sections.value) {
+        if (section.module === null) {
+            list.push(section);
+        }
+    }
+    return list;
+});
+
+//The modules, the plugins at the bottom of the menu, in the order they come
+const moduleSections = computed(function () {
+    const list = [];
+    for (const section of sections.value) {
+        if (section.module !== null) {
+            list.push(section);
+        }
     }
     return list;
 });

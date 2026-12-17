@@ -4,7 +4,7 @@
         "menuAria": "Secciones de ajustes",
         "core": "Sistema",
         "coreIntro": "Ajustes del propio sistema.",
-        "modules": "Módulos",
+        "modules": "Plugins",
         "state": {
             "loaded": "Cargado",
             "error": "Con error",
