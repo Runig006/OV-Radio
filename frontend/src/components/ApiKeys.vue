@@ -91,10 +91,8 @@ import InfiniteScroll from './InfiniteScroll.vue';
 import { useAuthStore } from '../stores/auth.js';
 import { useApiKeysStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
+import { createApiKey } from '../api/apiKeys.js';
 import { getApiErrorText } from '../errorTexts.js';
-
-//Bytes of the random part of a key: it is shown as hexadecimal text
-const KEY_BYTES = 24;
 //The listing of the keys of the logged in user
 const OWN_API_KEYS_KEY = 'own-api-keys';
 
@@ -143,17 +141,6 @@ onBeforeUnmount(function () {
     listings.close(OWN_API_KEYS_KEY);
 });
 
-//The backend keeps only the hash of what it is sent, so the key is made here and shown once
-function makeKey() {
-    const bytes = new Uint8Array(KEY_BYTES);
-    crypto.getRandomValues(bytes);
-    let key = '';
-    for (const byte of bytes) {
-        key += byte.toString(16).padStart(2, '0');
-    }
-    return key;
-}
-
 //Any name: one key per player or tool, so each one can be deleted on its own
 async function createKey() {
     const name = newName.value.trim();
@@ -163,9 +150,9 @@ async function createKey() {
     errorMessage.value = null;
     isCreating.value = true;
     try {
-        const key = makeKey();
-        const saved = await keysStore.save([{ user_id: auth.user.id, name: name, key: key }]);
-        created.value = { api_key: saved[0], key: key };
+        //The server makes the key and answers it only now
+        const answer = await createApiKey(auth.user.id, name);
+        created.value = { api_key: keysStore.put(answer.api_key), key: answer.key };
         isCopied.value = false;
         newName.value = '';
         await listings.refresh(OWN_API_KEYS_KEY);

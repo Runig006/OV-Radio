@@ -1,4 +1,4 @@
-from sqlalchemy import CHAR, ForeignKey, String
+from sqlalchemy import CHAR, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ov_radio.models.base import Entity
@@ -12,5 +12,9 @@ class ApiKey(Entity):
     # Client name, e.g. "Symfonium", "Music Assistant"
     name: Mapped[str] = mapped_column(String(255))
 
-    # sha256 hash, not argon2; looked up by its hash
+    # HMAC-SHA256 of the key (see SecretCipher): a key sent whole is found by it
     key_hash: Mapped[str] = mapped_column(CHAR(64), unique=True)
+
+    # The key encrypted, for the clients that never send it whole (the Subsonic token is md5(key + salt)); null in the
+    # keys made before it, which open nothing
+    key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
