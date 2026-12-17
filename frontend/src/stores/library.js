@@ -11,9 +11,14 @@ const FIND_SIZE = 100;
 const INFO_STATUS_PENDING = 1;
 const INFO_STATUS_FAILED = 3;
 
-//The backend keeps files as '<storage>://<key>' and has no route that serves them yet: no picture is shown until it has
-export function coverUrl(reference) {
-    return null;
+//The backend keeps files as '<storage>://<key>'; the file name changes with the picture, so the browser can keep it forever
+export function coverUrl(kind, id, reference) {
+    if (reference === null || reference === undefined) {
+        return null;
+    }
+    const parts = reference.split('/');
+    const fileName = parts[parts.length - 1];
+    return '/api/images/' + kind + '/' + id + '/' + encodeURIComponent(fileName);
 }
 
 //The status the cards and windows draw, from the two statuses of the backend
@@ -73,7 +78,8 @@ function normalizeSong(row) {
         track: primaryAlbum === null ? null : primaryAlbum.track,
         external_ids: row.external_ids ?? [],
         status: toCardStatus(row),
-        cover: coverUrl(row.cover),
+        //Songs have no picture of their own: the card shows the one of the album
+        cover: null,
         edited_at: row.manual_edited_at,
         year: null,
         failure: null,
@@ -82,11 +88,11 @@ function normalizeSong(row) {
 }
 
 function normalizeArtist(row) {
-    return { ...row, external_ids: row.external_ids ?? [], image: coverUrl(row.image) };
+    return { ...row, external_ids: row.external_ids ?? [], image: coverUrl('artists', row.id, row.image) };
 }
 
 function normalizeAlbum(row) {
-    return { ...row, external_ids: row.external_ids ?? [], image: coverUrl(row.cover) };
+    return { ...row, external_ids: row.external_ids ?? [], image: coverUrl('albums', row.id, row.cover) };
 }
 
 function normalizeGenre(row) {

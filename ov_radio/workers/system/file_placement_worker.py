@@ -1,7 +1,7 @@
 import logging
 from pathlib import PurePosixPath
 
-from sqlalchemy import select
+from sqlalchemy import Select, String, select, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
@@ -23,9 +23,14 @@ logger = logging.getLogger(__name__)
 # Statuses whose file the worker places
 PLACEABLE_STATUSES = (FileStatus.PENDING, FileStatus.PLACED, FileStatus.ALTERED)
 
+# Storage where the modules stage their files, and the ref prefix of the staged pictures
+STAGING_STORAGE = "temp"
+STAGED_PICTURE_PATTERN = "temp://%"
+
 
 class FilePlacementWorker:
-    # Puts every song file where PathBuilder says, moving it between keys and storages when needed
+    # Puts every song file and every album cover or artist image where PathBuilder says, moving it between keys
+    # and storages when needed. Staged files (temp) get their final name here; placed pictures keep their sha1 name.
 
     def __init__(
         self,
@@ -90,6 +95,33 @@ class FilePlacementWorker:
             song_ids.update(album_result.all())
 
         return song_ids
+
+    async def resolve_picture_rows(self, session: AsyncSession, changes: set[tuple[str, int]]) -> tuple[list[int], list[int]]:
+        # Album and artist ids whose picture may have to move, grouped by model name
+        ids_by_model: dict[str, list[int]] = {}
+        for model_name, entity_id in changes:
+            ids_by_model.setdefault(model_name, []).append(entity_id)
+
+        album_ids: set[int] = set()
+        artist_ids: set[int] = set()
+
+        # Changed albums and artists that have a picture
+        for batch in self.split_batches(ids_by_model.get("Album", [])):
+            query = select(Album.id).where(Album.id.in_(batch), Album.cover.is_not(None))
+            result = await session.scalars(query)
+            album_ids.update(result.all())
+        for batch in self.split_batches(ids_by_model.get("Artist", [])):
+            query = select(Artist.id).where(Artist.id.in_(batch), Artist.image.is_not(None))
+            result = await session.scalars(query)
+            artist_ids.update(result.all())
+
+        # Albums with a cover of the changed artists: their folder hangs from the artist one
+        for batch in self.split_batches(ids_by_model.get("Artist", [])):
+            query = select(Album.id).where(Album.artist_id.in_(batch), Album.cover.is_not(None))
+            result = await session.scalars(query)
+            album_ids.update(result.all())
+
+        return sorted(album_ids), sorted(artist_ids)
 
     async def place_song(self, song_id: int) -> None:
         # One song, its own session; the transaction holds the lock of the song from the read to the commit
@@ -175,6 +207,104 @@ class FilePlacementWorker:
             else:
                 get_ws_hub().publish_change("songs", [song_id], [])
 
+    def build_picture_query(self, model: type[Album] | type[Artist], row_id: int) -> Select:
+        # The row locked; an album comes with its artist, the folder of its picture hangs from it
+        query = select(model).where(model.id == row_id).with_for_update()
+        if model is Album:
+            query = query.options(selectinload(Album.artist))
+        return query
+
+    def get_picture_ref(self, row: Album | Artist) -> str | None:
+        # Ref column of the picture, by model
+        if isinstance(row, Album):
+            return row.cover
+        return row.image
+
+    def set_picture_ref(self, row: Album | Artist, ref: str) -> None:
+        # Ref column of the picture, by model
+        if isinstance(row, Album):
+            row.cover = ref
+            return
+        row.image = ref
+
+    def build_pictures_dir(self, row: Album | Artist) -> str:
+        # Images folder of the album or of the artist, by model
+        if isinstance(row, Album):
+            return PathBuilder.album_images_dir(row)
+        return PathBuilder.artist_images_dir(row)
+
+    def build_kind(self, model: type[Album] | type[Artist]) -> str:
+        # Kind of the row in the messages of the websocket
+        if model is Album:
+            return "albums"
+        return "artists"
+
+    async def build_picture_name(self, ref: str) -> str:
+        # Staged pictures are named by the sha1 of their content; a placed one already has that name
+        name, key = self.file_service.split_ref(ref)
+        if name == STAGING_STORAGE:
+            return await self.file_service.compute_sha1(ref)
+        return PurePosixPath(key).stem
+
+    async def place_picture(self, model: type[Album] | type[Artist], row_id: int) -> None:
+        # One picture, its own session; the transaction holds the lock of the row from the read to the commit
+        async with self.session_factory() as session:
+            # Explicit transaction; SQLite locks the whole database first, the other databases lock the row below
+            await session.begin()
+            await begin_immediate(session)
+
+            row = await session.scalar(self.build_picture_query(model, row_id))
+            if row is None:
+                return
+
+            # Only rows with a picture
+            current_ref = self.get_picture_ref(row)
+            if current_ref is None:
+                return
+
+            # Where the picture is and where it should be, the extension is kept
+            _, current_key = self.file_service.split_ref(current_ref)
+            extension = PurePosixPath(current_key).suffix.lower()
+            picture_name = await self.build_picture_name(current_ref)
+            target_key = PathBuilder.image_file(self.build_pictures_dir(row), picture_name, extension)
+            target_ref = self.file_service.make_ref(self.catalog_storage, target_key)
+
+            # Already in place
+            if current_ref == target_ref:
+                return
+
+            # The target has the same name, so it is the same picture: the row takes it and the current file goes
+            if await self.file_service.exists(target_ref):
+                self.set_picture_ref(row, target_ref)
+                await session.commit()
+                get_ws_hub().publish_change(self.build_kind(model), [row_id], [])
+                try:
+                    await self.file_service.remove(current_ref)
+                except Exception:
+                    logger.exception("Removing %s, a copy of the picture of %s %s, failed", current_ref, model.__name__, row_id)
+                return
+
+            # Transfer first, the database follows
+            try:
+                await self.file_service.transfer(current_ref, target_ref)
+            except Exception:
+                logger.exception("Transfer of the picture of %s %s from %s to %s failed", model.__name__, row_id, current_ref, target_ref)
+                return
+
+            # Database update; if it fails the file goes back
+            try:
+                self.set_picture_ref(row, target_ref)
+                await session.commit()
+            except Exception:
+                logger.exception("Database update of the picture of %s %s failed, moving the file back", model.__name__, row_id)
+                try:
+                    await self.file_service.transfer(target_ref, current_ref)
+                except Exception:
+                    logger.exception("Moving the picture of %s %s back from %s to %s failed", model.__name__, row_id, target_ref, current_ref)
+                return
+
+            get_ws_hub().publish_change(self.build_kind(model), [row_id], [])
+
     async def is_ref_used(self, session: AsyncSession, ref: str) -> bool:
         # Any file column of any row holding the ref
         queries = (
@@ -201,9 +331,10 @@ class FilePlacementWorker:
                 logger.exception("Trashing %s failed", ref)
 
     async def process(self, changes: set[tuple[str, int]]) -> None:
-        # Songs affected by the changes
+        # Songs and pictures affected by the changes
         async with self.session_factory() as session:
             song_ids = await self.resolve_song_ids(session, changes)
+            album_ids, artist_ids = await self.resolve_picture_rows(session, changes)
 
         # In order, one failing song does not stop the rest
         for song_id in sorted(song_ids):
@@ -212,13 +343,35 @@ class FilePlacementWorker:
             except Exception:
                 logger.exception("Placing song %s failed", song_id)
 
+        # Pictures after the songs, one failing does not stop the rest
+        for album_id in album_ids:
+            try:
+                await self.place_picture(Album, album_id)
+            except Exception:
+                logger.exception("Placing the picture of album %s failed", album_id)
+        for artist_id in artist_ids:
+            try:
+                await self.place_picture(Artist, artist_id)
+            except Exception:
+                logger.exception("Placing the picture of artist %s failed", artist_id)
+
+    async def enqueue_query(self, session: AsyncSession, query: Select, model_name: str) -> None:
+        # Ids of the query into the queue, streamed by batches
+        result = await session.stream_scalars(query.execution_options(yield_per=self.batch_size))
+        async for entity_id in result:
+            self.queue.add(model_name, entity_id)
+
     async def enqueue_pending(self) -> None:
-        # Startup recovery: songs left PENDING by a previous run
+        # Startup recovery: songs left PENDING and pictures left in staging by a previous run
         async with self.session_factory() as session:
-            query = select(Song.id).where(Song.file_status == FileStatus.PENDING)
-            result = await session.stream_scalars(query.execution_options(yield_per=self.batch_size))
-            async for song_id in result:
-                self.queue.add("Song", song_id)
+            song_query = select(Song.id).where(Song.file_status == FileStatus.PENDING)
+            await self.enqueue_query(session, song_query, "Song")
+
+            album_query = select(Album.id).where(type_coerce(Album.cover, String).like(STAGED_PICTURE_PATTERN))
+            await self.enqueue_query(session, album_query, "Album")
+
+            artist_query = select(Artist.id).where(type_coerce(Artist.image, String).like(STAGED_PICTURE_PATTERN))
+            await self.enqueue_query(session, artist_query, "Artist")
 
     async def run(self) -> None:
         # Cancellation propagates from the waits

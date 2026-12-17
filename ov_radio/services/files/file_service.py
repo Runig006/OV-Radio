@@ -122,3 +122,19 @@ class FileService:
             digest.update(chunk)
             size += len(chunk)
         return digest.hexdigest(), size
+
+    async def compute_sha1(self, ref: str) -> str:
+        # SHA-1 hex, streamed
+        name, key = self.split_ref(ref)
+        digest = hashlib.sha1()
+        async for chunk in self.backend(name).read_range(key, 0, None):
+            digest.update(chunk)
+        return digest.hexdigest()
+
+    async def read_bytes(self, ref: str) -> bytes:
+        # The whole file, for small ones like pictures
+        name, key = self.split_ref(ref)
+        chunks: list[bytes] = []
+        async for chunk in self.backend(name).read_range(key, 0, None):
+            chunks.append(chunk)
+        return b"".join(chunks)
