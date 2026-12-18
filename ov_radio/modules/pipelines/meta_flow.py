@@ -47,9 +47,9 @@ class MetaFlow:
         return retries
 
     def list_modules_to_run(self, module_names: list[str]) -> list[Module]:
-        # Empty names: every enabled meta module, in the order of the registry
+        # Empty names: every running meta module, in the order of the registry
         modules = []
-        for module in self.registry.list_enabled_meta_modules():
+        for module in self.registry.list_running_meta_modules():
             if not module_names or module.name in module_names:
                 modules.append(module)
         return modules

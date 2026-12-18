@@ -48,6 +48,7 @@ import { PIXEL_ICONS, toPixelPath } from '../pixelIcons.js';
 import { useAuthStore } from '../stores/auth.js';
 import { resetLibrary } from '../stores/library.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
+import { useExternalKeysStore } from '../stores/externalKeys.js';
 import { useLogsStore } from '../stores/logs.js';
 import { useModulesStore } from '../stores/modules.js';
 
@@ -69,6 +70,7 @@ const auth = useAuthStore();
 const libraryView = useLibraryViewStore();
 const modules = useModulesStore();
 const logs = useLogsStore();
+const externalKeys = useExternalKeysStore();
 
 //Each section with the pixel path of its icon
 const sections = SECTIONS.map(function (section) {
@@ -159,6 +161,7 @@ async function logout() {
     libraryView.reset();
     modules.reset();
     logs.reset();
+    externalKeys.reset();
     router.push({ name: 'login' });
 }
 </script>

@@ -12,6 +12,7 @@ from ov_radio.database import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -58,7 +59,8 @@ class TestWorkerPause(DatabaseTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.module = FakeMetaModule(FAKE_NAME)
-        self.add_module(FAKE_NAME, self.module, FAKE_PRIORITY)
+        loaded = self.add_module(FAKE_NAME, self.module, FAKE_PRIORITY)
+        await get_module_registry().start_module(loaded)
         async with session_factory() as session:
             setting_service = SettingService(session)
             await DownloadWorker().register_download_settings(setting_service)

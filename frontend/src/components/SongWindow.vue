@@ -138,7 +138,7 @@
                         <dd>{{ comment }}</dd>
                     </div>
                 </dl>
-                <ExternalLinks class="links" :external-ids="song.external_ids" kind="songs" />
+                <ExternalLinks class="links" :external-ids="song.external_ids" />
             </div>
 
             <div v-if="activeTab === 'playlists'" class="tab-playlists">

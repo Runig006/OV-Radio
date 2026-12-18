@@ -49,12 +49,12 @@ class DownloadFlow:
 
     async def offer_source_to_modules(self, session: AsyncSession, work: Work, source: dict[str, Any], origin: int,
                                       cache_dir: Path) -> None:
-        # A module switched off is not asked; when the type of the source is one of its own and nobody else takes it,
-        # the work waits for it
+        # A module that is not running (switched off or failed to start) is not asked; when the type of the source is one
+        # of its own and nobody else takes it, the work waits for it
         setting_service = SettingService(session)
         off_name = None
         for module in self.registry.list_download_modules():
-            if not self.registry.is_module_enabled(module.name):
+            if not self.registry.is_module_running(module.name):
                 if off_name is None and source["type"] in module.SOURCE_TYPES:
                     off_name = module.name
                 continue

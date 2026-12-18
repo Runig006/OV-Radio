@@ -24,16 +24,16 @@ class SongController(BasicCrudController):
         modules: list[str] = Body(default=[], embed=True),
     ) -> dict[str, Any]:
         # Without a meta module nobody would look for the songs
-        enabled_names = []
-        for module in get_module_registry().list_enabled_meta_modules():
-            enabled_names.append(module.name)
-        if not enabled_names:
+        running_names = []
+        for module in get_module_registry().list_running_meta_modules():
+            running_names.append(module.name)
+        if not running_names:
             raise ValueError("No module looks for the metadata of songs")
 
-        # Empty modules: every enabled meta module runs; the songs themselves are left as they are
+        # Empty modules: every running meta module runs; the songs themselves are left as they are
         for name in modules:
-            if name not in enabled_names:
-                raise ValueError(f"{name} is not an enabled meta module")
+            if name not in running_names:
+                raise ValueError(f"{name} is not a running meta module")
         await get_meta_worker().queue_songs(ids, modules)
         return {"queued": len(ids)}
 

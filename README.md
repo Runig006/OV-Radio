@@ -27,8 +27,8 @@ Everything outside the core is a module in `modules/`, switched on and off from 
 | `youtube` | Downloads from YouTube and YouTube Music through yt-dlp, which it fetches and keeps up to date in its `bin/` |
 | `local` | Imports songs from a local folder or an archive |
 | `musicbrainz` | Identifies each song with its MusicBrainz recording and merges duplicates |
-| `musicbrainz_images` | Album covers and artist photos |
-| `wikidata` | Links (Wikipedia, Spotify, website) for artists and albums, and genres for songs without one |
+| `coverartarchive` | Album covers from the Cover Art Archive |
+| `wikidata` | Links (Wikipedia, Spotify, website) for artists and albums, genres for songs without one, and artist photos |
 | `subsonic` | OpenSubsonic API at `/rest` |
 | `mcp` | MCP server at `/mcp`, with an API key as Bearer token |
 

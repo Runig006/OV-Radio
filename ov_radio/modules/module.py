@@ -5,7 +5,9 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.config import get_settings
 from ov_radio.models.song import Song
+from ov_radio.modules.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_key_access import ModuleKeyAccess
 from ov_radio.services.crud.setting_service import SettingService
 
@@ -21,6 +23,10 @@ class Module:
     # The ones that are only single downloads: there is nothing to sync in them, so playlists do not offer them
     SINGLE_SOURCE_TYPES: tuple[str, ...] = ()
 
+    # The external ids the module writes, by domain (local and official_website have none): name -> {patterns, url, icon}, see
+    # ExternalKey. Two modules declaring one key must declare it the same way, or both are switched off
+    EXTERNAL_KEYS: dict[str, dict[str, Any]] = {}
+
     # A module that takes API keys: each key gets a switch for it, and self.api_keys finds the user of a key only when
     # the key has it switched on
     ACCEPTS_API_KEYS: bool = False
@@ -29,6 +35,15 @@ class Module:
     def api_keys(self) -> ModuleKeyAccess:
         # Bound to the name the registry gave the module from its manifest
         return ModuleKeyAccess(self.name)
+
+    @property
+    def module_comments(self) -> ModuleCommentAccess:
+        # Bound to the name the registry gave the module from its manifest
+        return ModuleCommentAccess(self.name)
+
+    # The own folder of the module inside the work folder, work_dir/modules/<name>; the module creates it when it needs it
+    def get_work_dir(self) -> Path:
+        return Path(get_settings().work_dir) / "modules" / self.name
 
     # Routes of the module, mounted by the app at its root when it starts. While the module is off they answer 404,
     # and a route that clashes with one of the core or of another module stops the start

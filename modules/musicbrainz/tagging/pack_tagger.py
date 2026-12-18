@@ -1,0 +1,104 @@
+from typing import Any
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.models.song import InfoStatus, Song
+from ov_radio.modules.module_comment_access import ModuleCommentAccess
+from ov_radio.modules.module_log import LogSeverity, log
+from ov_radio.services.crud.song_service import SongService
+
+from ..clients.musicbrainz_client import MusicbrainzClient
+from ..clients.musicbrainz_down_error import MusicbrainzDownError
+from ..clients.musicbrainz_error import MusicbrainzError
+from ..clients.request_pacer import RequestPacer
+from ..matching.recording_finder import RecordingFinder
+from .pack_result import PackResult
+from .song_tagger import SongTagger
+
+NO_CONTACT_TEXT = "The contact setting is empty: MusicBrainz asks for a website or an e-mail"
+
+
+class PackTagger:
+    # Identifies the songs of a pack with their MusicBrainz recording. It only saves what it finds; a song it is not sure
+    # of keeps its info and gets a doubt saying why
+    def __init__(self, name: str, version: str, module_comments: ModuleCommentAccess, pacer: RequestPacer) -> None:
+        self.name = name
+        self.version = version
+        self.module_comments = module_comments
+        self.pacer = pacer
+
+    # region Pack
+
+    async def tag_pack(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> dict[int, str]:
+        songs = await self.find_pending_songs(song_ids, session)
+        if not songs:
+            return {}
+        # No transaction stays open while the internet answers; the objects keep their values
+        await session.commit()
+
+        contact = settings["contact"]
+        if self.is_blank(contact):
+            raise RuntimeError(NO_CONTACT_TEXT)
+        result = await self.identify_pack(songs, contact)
+        await self.save_pack(result, session, settings)
+        return result.error_by_song_id
+
+    async def find_pending_songs(self, song_ids: list[int], session: AsyncSession) -> list[Song]:
+        # The songs already tagged are done; the others, unsure ones included, are searched again
+        songs = await SongService(session).find_meta_songs(song_ids)
+        pending_songs = []
+        for song in songs:
+            if song.info_status == InfoStatus.TAGGED:
+                continue
+            pending_songs.append(song)
+        return pending_songs
+
+    def is_blank(self, contact: str | None) -> bool:
+        return contact is None or contact.strip() == ""
+
+    async def save_pack(self, result: PackResult, session: AsyncSession, settings: dict[str, Any]) -> None:
+        tagger = SongTagger(session, self.name, settings["merge_songs"], self.module_comments)
+        if result.infos_by_song_id:
+            await tagger.save_infos(result.infos_by_song_id)
+        if result.doubts_by_song_id:
+            await tagger.save_doubts(result.doubts_by_song_id)
+        if result.error_by_song_id:
+            await tagger.save_failures(result.error_by_song_id)
+
+    # endregion
+
+    # region Identify
+
+    async def identify_pack(self, songs: list[Song], contact: str) -> PackResult:
+        async with self.build_http_client(contact) as http_client:
+            return await self.identify_songs(songs, http_client)
+
+    def build_http_client(self, contact: str) -> httpx.AsyncClient:
+        headers = {
+            "User-Agent": f"OV-Radio/{self.version} ( {contact} )",
+        }
+        return httpx.AsyncClient(headers=headers, timeout=30, follow_redirects=True)
+
+    async def identify_songs(self, songs: list[Song], http_client: httpx.AsyncClient) -> PackResult:
+        result = PackResult()
+        finder = RecordingFinder(MusicbrainzClient(http_client, self.pacer))
+        for position, song in enumerate(songs):
+            try:
+                info, text = await finder.find_recording(song)
+            except MusicbrainzDownError as error:
+                log(LogSeverity.WARNING, f"Song {song.id} failed: {error}")
+                for failed in songs[position:]:
+                    result.error_by_song_id[failed.id] = str(error)
+                break
+            except MusicbrainzError as error:
+                log(LogSeverity.WARNING, f"Song {song.id} failed: {error}")
+                result.error_by_song_id[song.id] = str(error)
+                continue
+            if info is not None:
+                result.infos_by_song_id[song.id] = info
+            else:
+                result.doubts_by_song_id[song.id] = text
+        return result
+
+    # endregion

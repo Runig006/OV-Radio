@@ -17,6 +17,7 @@ from ov_radio.models.user import User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -81,7 +82,8 @@ class TestDownloadFlow(DatabaseTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.module = FakeListingModule()
-        self.add_module(FAKE_NAME, self.module)
+        loaded = self.add_module(FAKE_NAME, self.module)
+        await get_module_registry().start_module(loaded)
         await self.register_settings()
         async with session_factory() as session:
             user = User(name="owner", password="test")

@@ -13,6 +13,7 @@ from ov_radio.testing.module_test_case import ModuleTestCase
 
 from ..clients import musicbrainz_client
 from ..clients.request_pacer import RequestPacer
+from ..tagging.pack_tagger import PackTagger
 from ..tagging.song_tagger import SongTagger
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
@@ -53,13 +54,13 @@ class TestMusicbrainzFailures(ModuleTestCase):
         self.status_by_title: dict[str, int] = {}
         self.artist_id = await create_artist("Artist")
 
-        def build_http_client(contact: str) -> httpx.AsyncClient:
+        def build_http_client(tagger: object, contact: str) -> httpx.AsyncClient:
             return httpx.AsyncClient(transport=httpx.MockTransport(self.answer), timeout=30)
 
         patchers = [
             mock.patch.object(RequestPacer, "wait_turn", skip_turn),
             mock.patch.object(musicbrainz_client, "RETRY_DELAYS", NO_RETRY_DELAYS),
-            mock.patch.object(self.module, "build_http_client", build_http_client),
+            mock.patch.object(PackTagger, "build_http_client", build_http_client),
         ]
         for patcher in patchers:
             patcher.start()
@@ -135,9 +136,9 @@ class TestMusicbrainzFailures(ModuleTestCase):
         await save_song_values(song_id, {"block_meta": True})
 
         async with session_factory() as session:
-            await SongTagger(session, "musicbrainz", True).save_doubts({song_id: "Not sure"})
+            await SongTagger(session, "musicbrainz", True, self.module.module_comments).save_doubts({song_id: "Not sure"})
         async with session_factory() as session:
-            await SongTagger(session, "musicbrainz", True).save_failures({song_id: "Not found"})
+            await SongTagger(session, "musicbrainz", True, self.module.module_comments).save_failures({song_id: "Not found"})
 
         song = await find_song(song_id)
         self.assertEqual(song.info_status, InfoStatus.PENDING)

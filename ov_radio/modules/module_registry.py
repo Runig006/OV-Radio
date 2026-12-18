@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ov_radio.modules.external_key import ExternalKey
 from ov_radio.modules.invalid_ref_error import InvalidRefError
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
@@ -23,6 +24,7 @@ DEFAULT_PRIORITY = 100
 class ModuleRegistry:
     def __init__(self) -> None:
         self.modules_by_name: dict[str, LoadedModule] = {}
+        self.external_keys_by_name: dict[str, ExternalKey] = {}
 
     def load_modules(self, modules_dir: Path) -> None:
         self.make_parent_package()
@@ -38,6 +40,77 @@ class ModuleRegistry:
                 logger.exception(f"Module {module_folder.name} failed to load")
                 loaded = LoadedModule(module_folder.name, "", DEFAULT_PRIORITY, "error", str(error), None)
             self.modules_by_name[loaded.name] = loaded
+        self.check_external_keys()
+
+    # region External keys
+
+    def check_external_keys(self) -> None:
+        # A module with a wrong key fails; so do all the modules that declare a key of the same name in another way
+        declarations = []
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is None:
+                continue
+            try:
+                keys = self.build_external_keys(loaded.instance)
+            except ValueError as error:
+                self.fail_module_at_load(loaded, error)
+                continue
+            for key in keys:
+                declarations.append((loaded, key))
+
+        conflicts = self.find_conflicting_external_keys(declarations)
+        for loaded, key in declarations:
+            if key.name not in conflicts or loaded.instance is None:
+                continue
+            names = " and ".join(conflicts[key.name])
+            error = ValueError(f"External key {key.name} is declared differently by {names}")
+            self.fail_module_at_load(loaded, error)
+
+        for loaded, key in declarations:
+            if loaded.instance is None or key.name in self.external_keys_by_name:
+                continue
+            self.external_keys_by_name[key.name] = key
+
+    def build_external_keys(self, instance: Module) -> list[ExternalKey]:
+        keys = []
+        for name, definition in instance.EXTERNAL_KEYS.items():
+            keys.append(ExternalKey(name, definition))
+        return keys
+
+    def find_conflicting_external_keys(
+            self, declarations: list[tuple[LoadedModule, ExternalKey]]) -> dict[str, list[str]]:
+        # The keys declared differently, with the names of the modules that declare them
+        first_by_name: dict[str, ExternalKey] = {}
+        names_by_name: dict[str, list[str]] = {}
+        conflicting_names = set()
+        for loaded, key in declarations:
+            if key.name not in first_by_name:
+                first_by_name[key.name] = key
+                names_by_name[key.name] = []
+            names_by_name[key.name].append(loaded.name)
+            if not first_by_name[key.name].has_same_definition(key):
+                conflicting_names.add(key.name)
+        conflicts = {}
+        for name in conflicting_names:
+            conflicts[name] = names_by_name[name]
+        return conflicts
+
+    def fail_module_at_load(self, loaded: LoadedModule, error: Exception) -> None:
+        # The state of a module that did not load: listed with its error, never started
+        logger.error(f"Module {loaded.name} failed: {error}")
+        loaded.state = "error"
+        loaded.error = str(error)
+        loaded.instance = None
+
+    def find_external_key(self, name: str) -> ExternalKey:
+        if name not in self.external_keys_by_name:
+            raise LookupError(f"No module declares the external key {name}")
+        return self.external_keys_by_name[name]
+
+    def list_external_keys(self) -> list[ExternalKey]:
+        return list(self.external_keys_by_name.values())
+
+    # endregion
 
     def make_parent_package(self) -> None:
         # Parent package of every module, created once without touching sys.path
@@ -127,10 +200,10 @@ class ModuleRegistry:
                 modules.append(loaded.instance)
         return modules
 
-    def list_enabled_meta_modules(self) -> list[Module]:
+    def list_running_meta_modules(self) -> list[Module]:
         modules = []
         for module in self.list_meta_modules():
-            if self.is_module_enabled(module.name):
+            if self.is_module_running(module.name):
                 modules.append(module)
         return modules
 
@@ -156,8 +229,8 @@ class ModuleRegistry:
             if loaded.instance is not None and loaded.is_enabled:
                 await self.start_module(loaded)
 
-    def is_module_enabled(self, name: str) -> bool:
-        return self.modules_by_name[name].is_enabled
+    def is_module_running(self, name: str) -> bool:
+        return self.modules_by_name[name].is_running
 
     async def stop_modules(self) -> None:
         for loaded in self.list_loaded_modules():

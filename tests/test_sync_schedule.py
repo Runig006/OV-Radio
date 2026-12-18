@@ -15,6 +15,7 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.user import User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
@@ -76,7 +77,8 @@ class TestSyncSchedule(DatabaseTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.module = FakeSyncModule(FAKE_NAME)
-        self.add_module(FAKE_NAME, self.module, FAKE_PRIORITY)
+        loaded = self.add_module(FAKE_NAME, self.module, FAKE_PRIORITY)
+        await get_module_registry().start_module(loaded)
         self.worker = DownloadWorker()
         async with session_factory() as session:
             user = User(name="owner", password="test")

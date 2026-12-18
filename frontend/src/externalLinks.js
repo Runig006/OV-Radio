@@ -1,80 +1,76 @@
-//The icon of each service by its domain (website has none), in the order its links are shown; the backend keeps only the
-//id of each service, the address is built here
-const ICONS = {
-    'wikipedia.org': 'fa-brands fa-wikipedia-w',
-    website: 'fa-solid fa-globe',
-    'spotify.com': 'fa-brands fa-spotify',
-    'deezer.com': 'fa-brands fa-deezer',
-    'music.apple.com': 'fa-brands fa-apple',
-    'tidal.com': 'fa-brands fa-tidal',
-    'music.amazon.com': 'fa-brands fa-amazon',
-    'amazon.com': 'fa-brands fa-amazon',
-    'youtube.com': 'fa-brands fa-youtube',
-    'bandcamp.com': 'fa-brands fa-bandcamp',
-    'soundcloud.com': 'fa-brands fa-soundcloud',
-    'discogs.com': 'fa-solid fa-record-vinyl',
-    'allmusic.com': 'fa-solid fa-compact-disc',
-    'last.fm': 'fa-brands fa-lastfm',
-    'wikidata.org': 'fa-solid fa-barcode'
-};
+//The group that holds the language of an article, and the language taken when the user's one has no article
+const LANGUAGE_GROUP = 'language';
+const FALLBACK_LANGUAGE = 'en';
 
-//What kind of Spotify page each kind of entity has
-const SPOTIFY_PAGES = { songs: 'track', artists: 'artist', albums: 'album' };
-
-//The address of an external id: the id itself when it is a whole URL, else the pattern of the services known; null when
-//there is no address to give. kind is songs, artists, albums or genres
-function addressOf(externalId, kind) {
-    if (/^https?:\/\//.test(externalId.external_id)) {
-        return externalId.external_id;
-    }
-    if (externalId.provider === 'youtube.com' && kind === 'songs') {
-        return 'https://www.youtube.com/watch?v=' + externalId.external_id;
-    }
-    if (externalId.provider === 'spotify.com' && SPOTIFY_PAGES[kind] !== undefined) {
-        return 'https://open.spotify.com/' + SPOTIFY_PAGES[kind] + '/' + externalId.external_id;
-    }
-    return null;
-}
-
-//The links of an entity, in the order of ICONS and one per service; of its Wikipedia articles, the one in the
-//language, else the English one. An id without an icon or without an address is left out
-export function linksOf(externalIds, language, kind) {
-    const chosen = {};
-    for (const externalId of externalIds) {
-        if (ICONS[externalId.provider] === undefined || addressOf(externalId, kind) === null) {
+//The links of an entity, in the order of the keys; a key without icon or url gives no link. Of a key with a language
+//group, the id in the language, else the English one, else the first
+export function linksOf(externalIds, language, keys) {
+    const links = [];
+    for (const key of keys) {
+        if (!key.url || !key.icon) {
             continue;
         }
-        const known = chosen[externalId.provider];
-        if (known === undefined || betterArticle(externalId, known, language)) {
-            chosen[externalId.provider] = externalId;
-        }
-    }
-    const links = [];
-    for (const [provider, icon] of Object.entries(ICONS)) {
-        const externalId = chosen[provider];
-        if (externalId !== undefined) {
+        const externalId = chooseExternalId(externalIds, key, language);
+        if (externalId !== null) {
             links.push({
-                provider: provider,
-                icon: icon,
-                url: addressOf(externalId, kind)
+                provider: key.name,
+                icon: key.icon,
+                url: buildUrl(key, externalId.external_id)
             });
         }
     }
     return links;
 }
 
-function betterArticle(candidate, known, language) {
-    if (candidate.provider !== 'wikipedia.org') {
-        return false;
+//The first id of the key, or the one that ranks better when it has a language group
+function chooseExternalId(externalIds, key, language) {
+    let chosen = null;
+    for (const externalId of externalIds) {
+        if (externalId.provider !== key.name) {
+            continue;
+        }
+        if (chosen === null || rankOf(externalId, key, language) > rankOf(chosen, key, language)) {
+            chosen = externalId;
+        }
     }
-    return articleRank(candidate, language) > articleRank(known, language);
+    return chosen;
 }
 
-//The article in the language first, then the English one, then any other
-function articleRank(externalId, language) {
-    const articleLanguage = externalId.extras?.language;
+//2 for the language of the user, 1 for English, else 0; every id ranks 0 when the key has no language group
+function rankOf(externalId, key, language) {
+    const languageIndex = key.groups.indexOf(LANGUAGE_GROUP);
+    if (languageIndex === -1) {
+        return 0;
+    }
+    const articleLanguage = splitValues(externalId.external_id, key.groups.length)[languageIndex];
     if (articleLanguage === language) {
         return 2;
     }
-    return articleLanguage === 'en' ? 1 : 0;
+    if (articleLanguage === FALLBACK_LANGUAGE) {
+        return 1;
+    }
+    return 0;
+}
+
+//The address of the key with each {group} replaced by its value
+function buildUrl(key, externalId) {
+    const values = splitValues(externalId, key.groups.length);
+    let url = key.url;
+    for (let i = 0; i < key.groups.length; i++) {
+        url = url.replaceAll('{' + key.groups[i] + '}', values[i]);
+    }
+    return url;
+}
+
+//The value of each group: the external id is cut at its colons, only the last value keeps the colons it has
+function splitValues(externalId, groupCount) {
+    const values = [];
+    let rest = externalId;
+    for (let i = 0; i < groupCount - 1; i++) {
+        const cut = rest.indexOf(':');
+        values.push(rest.slice(0, cut));
+        rest = rest.slice(cut + 1);
+    }
+    values.push(rest);
+    return values;
 }

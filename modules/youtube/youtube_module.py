@@ -4,7 +4,6 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.config import get_settings
 from ov_radio.models.song import Song
 from ov_radio.modules.module import Module
 from ov_radio.services.crud.setting_service import SettingService
@@ -20,19 +19,28 @@ from .ytdlp.ytdlp_pot_server import YtdlpPotServer
 
 
 class YoutubeModule(Module):
-    # YouTube and YouTube Music through yt-dlp, which the module downloads into its bin/ and keeps up to date. An unsure
-    # downloader: the song takes the title of the video and the rest goes to info_hint
+    # YouTube and YouTube Music through yt-dlp, which the module keeps up to date in its bin/
     SOURCE_TYPES = ("youtube.com",)
+    EXTERNAL_KEYS = {
+        "youtube.com": {
+            "patterns": [
+                "^https?://(?:www\\.|m\\.|music\\.)?youtube\\.com/watch\\?(?:.*&)?v=(?P<id>[A-Za-z0-9_-]{11})(?:[&#].*)?$",
+                "^https?://youtu\\.be/(?P<id>[A-Za-z0-9_-]{11})(?:[/?#].*)?$",
+                "^https?://(?:www\\.)?youtube\\.com/shorts/(?P<id>[A-Za-z0-9_-]{11})(?:[/?#].*)?$",
+            ],
+            "url": "https://www.youtube.com/watch?v={id}",
+            "icon": "fa-brands fa-youtube",
+        },
+    }
 
     def __init__(self) -> None:
-        # Cookies go to the work folder, the binaries next to the module
+        # The binaries next to the module
         self.runner = BinaryRunner()
         self.binaries = YtdlpBinaries(Path(__file__).parent / "bin", self.runner)
         self.pot_server = YtdlpPotServer(self.binaries, self.runner)
-        cookies = YtdlpCookies(Path(get_settings().work_dir) / "youtube")
-        self.access = YtdlpAccess(self.binaries, cookies, self.pot_server)
-        self.client = YtdlpClient(self.binaries, self.access, self.runner)
         self.reference = YoutubeReference()
+
+    # region Module
 
     async def register_module_settings(self, setting_service: SettingService) -> None:
         await setting_service.register(self.name + ".timeout_seconds", "int", 900, {"min": 30})
@@ -43,6 +51,16 @@ class YoutubeModule(Module):
                                        {"choices": ["none", "local", "external"]})
         await setting_service.register(self.name + ".pot_provider_url", "string", None, {})
         await setting_service.register(self.name + ".pot_local_port", "int", 4416, {"min": 1024, "max": 65535})
+
+    async def start_module(self) -> None:
+        # The name is set by the registry after the constructor, so the cookies of the work folder are built here
+        cookies = YtdlpCookies(self.get_work_dir())
+        self.access = YtdlpAccess(self.binaries, cookies, self.pot_server)
+        self.client = YtdlpClient(self.binaries, self.access, self.runner)
+
+    async def stop_module(self) -> None:
+        # The local PO token server is the only thing the module leaves running
+        await self.pot_server.stop()
 
     def list_ref_fields(self, source_type: str) -> list[dict[str, Any]]:
         url_field = {
@@ -56,10 +74,6 @@ class YoutubeModule(Module):
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         self.reference.build_url(ref)
 
-    async def stop_module(self) -> None:
-        # The local PO token server is the only thing the module leaves running
-        await self.pot_server.stop()
-
     async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
                               settings: dict[str, Any]) -> bool | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
@@ -67,3 +81,5 @@ class YoutubeModule(Module):
         url = self.reference.build_url(source["ref"])
         songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name)
         return songs.iterate_songs(url, origin)
+
+    # endregion

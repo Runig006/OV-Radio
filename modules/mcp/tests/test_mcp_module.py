@@ -58,7 +58,6 @@ class McpModuleTestCase(ModuleTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        await self.module.start_module()
         self.addAsyncCleanup(self.module.stop_module)
         self.user_ids = {
             VIEWER: await create_user(VIEWER, [Permission.LIBRARY_VIEW]),

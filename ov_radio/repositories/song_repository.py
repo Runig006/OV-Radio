@@ -48,6 +48,14 @@ class SongRepository(BasicRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
+    async def find_meta_detailed_models_by_ids(self, ids: list[int]) -> list[Song]:
+        statement = self.build_detail_query()
+        statement = statement.where(Song.id.in_(ids))
+        statement = statement.where(Song.deleted_at.is_(None))
+        statement = statement.where(Song.block_meta.is_(False))
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     async def find_external_id_rows(self, provider: str, external_ids: list[str]) -> list[SongExternalId]:
         statement = select(SongExternalId)
         statement = statement.where(SongExternalId.provider == provider)

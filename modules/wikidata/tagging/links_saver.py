@@ -10,7 +10,7 @@ from ov_radio.services.crud.song_service import SongService
 from ..clients.wikidata_entry import WikidataEntry
 
 # Providers a row takes from one source only: a second one would be a repeat, not a missing link
-ONE_PER_ROW_PROVIDERS = ("wikidata.org", "spotify.com", "website")
+ONE_PER_ROW_PROVIDERS = ("wikidata.org", "spotify.com", "official_website")
 
 MAX_GENRES = 3
 MAX_GENRE_LENGTH = 100

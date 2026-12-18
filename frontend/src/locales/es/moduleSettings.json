@@ -46,7 +46,7 @@
         }
     },
     "wikidata": {
-        "intro": "Completa artistas y álbumes con sus enlaces (Wikipedia, Spotify, web oficial) y pone género a las canciones que no tienen. Parte del id de MusicBrainz.",
+        "intro": "Completa artistas y álbumes con sus enlaces (Wikipedia, Spotify, web oficial), pone género a las canciones que no tienen y foto a los artistas que no tienen (Wikimedia Commons). Parte del id de MusicBrainz.",
         "settings": {
             "contact": {
                 "label": "Contacto",
@@ -54,14 +54,8 @@
             }
         }
     },
-    "musicbrainz_images": {
-        "intro": "Baja la carátula de los álbumes (Cover Art Archive) y la foto de los artistas (Wikimedia Commons) que no tienen. Parte del id de MusicBrainz.",
-        "settings": {
-            "contact": {
-                "label": "Contacto",
-                "help": "Una web o un correo. Wikimedia lo pide para saber quién hace las peticiones; sin él no se baja nada."
-            }
-        }
+    "coverartarchive": {
+        "intro": "Baja la carátula de los álbumes que no tienen (Cover Art Archive). Parte del id de MusicBrainz."
     },
     "youtube": {
         "settings": {

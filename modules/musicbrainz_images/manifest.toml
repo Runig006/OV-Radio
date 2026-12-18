@@ -1,4 +1,0 @@
-name = "musicbrainz_images"
-version = "1.0.0"
-entry = "musicbrainz_images_module:MusicbrainzImagesModule"
-priority = 120

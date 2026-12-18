@@ -86,6 +86,7 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
         patcher = mock.patch.object(YOUTUBE.binaries, "prepare_ytdlp", prepare_ytdlp)
         patcher.start()
         self.addCleanup(patcher.stop)
+        await YOUTUBE.start_module()
         self.client = YOUTUBE.client
         self.cache_dir = TEMP_DIR / "cache"
 

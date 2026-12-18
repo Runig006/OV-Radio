@@ -1,14 +1,18 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
 import httpx
 
+from ov_radio.testing.module_folders import register_external_keys
+
 from ..clients import wikidata_client
 from ..clients.wikidata_client import WikidataClient, read_values
 
+MODULE_DIR = Path(__file__).resolve().parents[1]
 ARTIST_MBID = "11111111-1111-1111-1111-111111111111"
 ALBUM_MBID = "22222222-2222-2222-2222-222222222222"
 
@@ -49,6 +53,8 @@ class TestWikidataClient(unittest.IsolatedAsyncioTestCase):
     # The API is a fake that answers by the action and the statement asked; the waits are recorded, not slept
 
     async def asyncSetUp(self) -> None:
+        # The links are built with the keys of the module, as the registry gives them
+        register_external_keys(MODULE_DIR)
         self.requests: list[httpx.Request] = []
         self.busy_answers: list[httpx.Response] = []
         self.delays: list[float] = []
@@ -97,10 +103,10 @@ class TestWikidataClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(entries), {ARTIST_MBID, ALBUM_MBID})
         self.assertEqual(self.list_ids(entries[ARTIST_MBID]), [
             ("wikidata.org", "Q1", {}),
-            ("spotify.com", "spotifyartist", {}),
-            ("website", "https://band.example", {}),
-            ("wikipedia.org", "https://es.wikipedia.org/wiki/Banda", {"language": "es"}),
-            ("wikipedia.org", "https://en.wikipedia.org/wiki/Band", {"language": "en"}),
+            ("spotify.com", "artist:spotifyartist", {}),
+            ("official_website", "https://band.example", {}),
+            ("wikipedia.org", "es:Banda", {}),
+            ("wikipedia.org", "en:Band", {}),
         ])
         self.assertEqual(entries[ARTIST_MBID].genres, ["rock music"])
         self.assertEqual(self.list_ids(entries[ALBUM_MBID]), [("wikidata.org", "Q2", {})])

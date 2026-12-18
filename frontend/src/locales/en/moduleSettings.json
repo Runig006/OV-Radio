@@ -46,7 +46,7 @@
         }
     },
     "wikidata": {
-        "intro": "Completes artists and albums with their links (Wikipedia, Spotify, official website) and gives a genre to the songs that have none. Starts from the MusicBrainz id.",
+        "intro": "Completes artists and albums with their links (Wikipedia, Spotify, official website), gives a genre to the songs that have none and a photo to the artists that have none (Wikimedia Commons). Starts from the MusicBrainz id.",
         "settings": {
             "contact": {
                 "label": "Contact",
@@ -54,14 +54,8 @@
             }
         }
     },
-    "musicbrainz_images": {
-        "intro": "Downloads the covers of albums (Cover Art Archive) and the photo of artists (Wikimedia Commons) that they do not have. Starts from the MusicBrainz id.",
-        "settings": {
-            "contact": {
-                "label": "Contact",
-                "help": "A website or an e-mail. Wikimedia asks for it to know who makes the requests; without it nothing is downloaded."
-            }
-        }
+    "coverartarchive": {
+        "intro": "Downloads the covers of the albums that have none from the Cover Art Archive. Starts from the MusicBrainz id."
     },
     "youtube": {
         "settings": {

@@ -73,8 +73,10 @@ class TestMetaWorker(DatabaseTestCase):
         self.events: list[str] = []
         self.first = FakeMetaModule(FIRST_NAME, self.events)
         self.second = FakeMetaModule(SECOND_NAME, self.events)
-        self.add_module(FIRST_NAME, self.first, FIRST_PRIORITY)
-        self.add_module(SECOND_NAME, self.second, SECOND_PRIORITY)
+        first = self.add_module(FIRST_NAME, self.first, FIRST_PRIORITY)
+        second = self.add_module(SECOND_NAME, self.second, SECOND_PRIORITY)
+        await get_module_registry().start_module(first)
+        await get_module_registry().start_module(second)
         await self.register_settings()
 
     async def save_songs(self, count: int) -> list[int]:
@@ -143,7 +145,7 @@ class TestMetaWorker(DatabaseTestCase):
 
     async def test_module_switched_off_is_skipped(self) -> None:
         song_ids = await self.save_songs(1)
-        get_module_registry().modules_by_name[SECOND_NAME].is_enabled = False
+        await get_module_registry().stop_module(get_module_registry().modules_by_name[SECOND_NAME])
         await get_meta_worker().queue_songs(song_ids, [])
         await self.run_due_works()
         self.assertEqual(self.events, [FIRST_NAME])
@@ -274,7 +276,7 @@ class TestMetaWorker(DatabaseTestCase):
         with self.assertRaises(ValueError):
             await SongController().scrape_songs(song_ids, ["unknownmodule"])
 
-        get_module_registry().modules_by_name[SECOND_NAME].is_enabled = False
+        await get_module_registry().stop_module(get_module_registry().modules_by_name[SECOND_NAME])
         with self.assertRaises(ValueError):
             await SongController().scrape_songs(song_ids, [SECOND_NAME])
         self.assertEqual(await self.find_meta_works(), [])

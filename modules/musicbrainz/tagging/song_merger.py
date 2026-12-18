@@ -1,11 +1,11 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus, Song
+from ov_radio.modules.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_log import LogSeverity, log
 from ov_radio.services.crud.song_service import SongService
 
 from ..matching.recording_matcher import DURATION_TOLERANCE_SECONDS
-from .module_comments import build_module_comments
 
 MUSICBRAINZ_PROVIDER = "musicbrainz.org"
 
@@ -13,9 +13,10 @@ MUSICBRAINZ_PROVIDER = "musicbrainz.org"
 class SongMerger:
     # Merges two songs of the same recording: one is kept, the other goes to the trash. What cannot be merged safely
     # gets a comment on the song instead; two blocked songs are left alone, without a comment
-    def __init__(self, session: AsyncSession, module_name: str) -> None:
+    def __init__(self, session: AsyncSession, module_name: str, comment_access: ModuleCommentAccess) -> None:
         self.session = session
         self.module_name = module_name
+        self.comment_access = comment_access
         self.song_service = SongService(session)
 
     async def merge_song(self, song_id: int, recording_id: str) -> None:
@@ -82,6 +83,6 @@ class SongMerger:
         comment = f"Same recording as song {holder_id}, not merged: {reason}"
         item = {
             "id": song.id,
-            "module_comments": build_module_comments(song, self.module_name, comment),
+            "module_comments": self.comment_access.build_module_comments(song, comment),
         }
         await self.song_service.save([item])

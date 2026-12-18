@@ -7,6 +7,7 @@ import httpx
 from fastapi import APIRouter, FastAPI
 
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.module_routes import mount_module_routes
 from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.testing.module_folders import TESTS_FOLDER
@@ -47,7 +48,7 @@ class TestModuleRoutes(DatabaseTestCase):
         mount_module_routes(app, [build_core_router()])
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             self.assertEqual((await client.get("/hello")).status_code, 404)
-            loaded.is_running = True
+            await get_module_registry().start_module(loaded)
             response = await client.get("/hello")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["hello"], "world")

@@ -1,0 +1,4 @@
+name = "coverartarchive"
+version = "1.0.0"
+entry = "coverartarchive_module:CoverartarchiveModule"
+priority = 120

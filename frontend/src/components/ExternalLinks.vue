@@ -19,18 +19,19 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { linksOf } from '../externalLinks.js';
+import { useExternalKeysStore } from '../stores/externalKeys.js';
 
 //A row of icons, one per service an entity is on; the address of each is in its external id
 const props = defineProps({
-    externalIds: { type: Array, required: true },
-    //songs, artists, albums or genres: the address of some services depends on it
-    kind: { type: String, default: null }
+    externalIds: { type: Array, required: true }
 });
 
 const { t, locale } = useI18n();
+const externalKeys = useExternalKeysStore();
+externalKeys.loadExternalKeys();
 
 const links = computed(function () {
-    return linksOf(props.externalIds, locale.value, props.kind);
+    return linksOf(props.externalIds, locale.value, externalKeys.keys ?? []);
 });
 
 //The name of a service; its key is a domain, so it goes in brackets

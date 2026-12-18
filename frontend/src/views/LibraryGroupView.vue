@@ -28,7 +28,7 @@
                     <span v-else>{{ t('groups.variousArtists') }}</span>
                 </p>
                 <p class="line">{{ lineText }}</p>
-                <ExternalLinks class="links" :external-ids="group.external_ids" :kind="kind" />
+                <ExternalLinks class="links" :external-ids="group.external_ids" />
                 <div v-if="canManage" class="group-manage">
                     <button type="button" class="btn btn-secondary" @click="isEditing = true">
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>

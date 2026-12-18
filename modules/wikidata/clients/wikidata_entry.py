@@ -1,7 +1,7 @@
 from typing import Any
 
 # Providers of which an entry keeps only the first value
-SINGLE_PROVIDERS = ("spotify.com", "website")
+SINGLE_PROVIDERS = ("spotify.com", "official_website")
 
 
 class WikidataEntry:
@@ -10,6 +10,7 @@ class WikidataEntry:
     def __init__(self) -> None:
         self.external_ids: list[dict[str, Any]] = []
         self.genres: list[str] = []
+        self.picture_url: str | None = None
 
     def add_external_id(self, provider: str, external_id: str, extras: dict[str, Any]) -> None:
         for existing in self.external_ids:

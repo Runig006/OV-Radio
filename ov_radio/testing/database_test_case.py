@@ -37,7 +37,7 @@ class DatabaseTestCase(unittest.IsolatedAsyncioTestCase):
             await connection.run_sync(Base.metadata.create_all)
 
     def add_module(self, name: str, instance: Module, priority: int = DEFAULT_PRIORITY) -> LoadedModule:
-        # A module of the test, loaded and switched on, as the registry leaves one it loaded from its folder
+        # A module of the test, loaded and switched on but not started: a test starts it when it needs it running
         instance.name = name
         instance.version = FAKE_VERSION
         loaded = LoadedModule(name, FAKE_VERSION, priority, "loaded", None, instance)

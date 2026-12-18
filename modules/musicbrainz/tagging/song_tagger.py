@@ -3,11 +3,11 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import InfoStatus, Song
+from ov_radio.modules.module_comment_access import ModuleCommentAccess
 from ov_radio.services.crud.song_service import SongService
 
 from ..matching.recording_info import RecordingInfo
 from .catalog_saver import CatalogSaver
-from .module_comments import build_module_comments
 from .song_merger import SongMerger
 
 MUSICBRAINZ_PROVIDER = "musicbrainz.org"
@@ -17,10 +17,11 @@ class SongTagger:
     # Writes what MusicBrainz says into the songs: title, artists, album and genres whenever the info brings them. A song
     # with block_meta is left alone, also when the user blocks it while MusicBrainz answers; the external ids are added,
     # unique among all songs
-    def __init__(self, session: AsyncSession, module_name: str, can_merge: bool) -> None:
+    def __init__(self, session: AsyncSession, module_name: str, can_merge: bool, comment_access: ModuleCommentAccess) -> None:
         self.session = session
         self.module_name = module_name
         self.can_merge = can_merge
+        self.comment_access = comment_access
         self.song_service = SongService(session)
 
     async def save_infos(self, infos_by_song_id: dict[int, RecordingInfo]) -> None:
@@ -50,7 +51,7 @@ class SongTagger:
             items.append(item)
 
         await self.save_or_release(items)
-        merger = SongMerger(self.session, self.module_name)
+        merger = SongMerger(self.session, self.module_name, self.comment_access)
         for song_id in merge_by_song_id:
             await merger.merge_song(song_id, merge_by_song_id[song_id])
 
@@ -63,7 +64,7 @@ class SongTagger:
             item = {
                 "id": song.id,
                 "info_status": InfoStatus.UNSURE,
-                "module_comments": build_module_comments(song, self.module_name, doubts_by_song_id[song.id]),
+                "module_comments": self.comment_access.build_module_comments(song, doubts_by_song_id[song.id]),
             }
             items.append(item)
         await self.save_or_release(items)
@@ -77,7 +78,7 @@ class SongTagger:
             item = {
                 "id": song.id,
                 "info_status": InfoStatus.FAILED,
-                "module_comments": build_module_comments(song, self.module_name, error_by_song_id[song.id]),
+                "module_comments": self.comment_access.build_module_comments(song, error_by_song_id[song.id]),
             }
             items.append(item)
         await self.save_or_release(items)
@@ -121,7 +122,7 @@ class SongTagger:
         }
         self.fill_song_fields(item, info, artist_ids, album_ids, genre_ids)
         comment = self.fill_external_ids(item, song, info, owner_by_pair, merge_by_song_id)
-        item["module_comments"] = build_module_comments(song, self.module_name, comment)
+        item["module_comments"] = self.comment_access.build_module_comments(song, comment)
         return item
 
     def fill_song_fields(

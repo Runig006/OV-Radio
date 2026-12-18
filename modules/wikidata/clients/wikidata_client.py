@@ -1,8 +1,11 @@
 import asyncio
 import re
 from typing import Any
+from urllib.parse import quote
 
 import httpx
+
+from ov_radio.modules.module_registry import get_module_registry
 
 from .wikidata_entry import WikidataEntry
 
@@ -22,8 +25,16 @@ ALBUM_ID_PROPERTY = "P436"
 # Wikidata properties that hold the links and genres
 ARTIST_SPOTIFY_PROPERTY = "P1902"
 ALBUM_SPOTIFY_PROPERTY = "P2205"
+# The kind of the Spotify id in the key spotify.com, by property
+ARTIST_SPOTIFY_KIND = "artist"
+ALBUM_SPOTIFY_KIND = "album"
 ARTIST_WEBSITE_PROPERTY = "P856"
 GENRE_PROPERTY = "P136"
+PICTURE_PROPERTY = "P18"
+
+# Wikimedia Commons serves a scaled copy of the picture with this parameter
+COMMONS_FILE_URL = "https://commons.wikimedia.org/wiki/Special:FilePath/"
+PHOTO_WIDTH = 500
 
 # Longest text kept from Wikidata
 VALUE_MAX_LENGTH = 512
@@ -31,9 +42,9 @@ VALUE_MAX_LENGTH = 512
 # Longest list of ids sent in one request
 BATCH_SIZE = 50
 
-# Wikipedia sites read from the items, with their language, the Spanish one first
+# Wikipedia sites read from the items, the Spanish one first
 SITE_FILTER = "eswiki|enwiki"
-WIKIPEDIA_SITES = (("eswiki", "es"), ("enwiki", "en"))
+WIKIPEDIA_SITES = ("eswiki", "enwiki")
 
 UUID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
@@ -102,6 +113,20 @@ def read_values(entity: dict[str, Any], property_id: str) -> list[Any]:
     return values
 
 
+def build_photo_url(file_name: str) -> str:
+    return COMMONS_FILE_URL + quote(file_name, safe="") + "?width=" + str(PHOTO_WIDTH)
+
+
+def read_photo_url(entity: dict[str, Any], picture_property: str | None) -> str | None:
+    # Only the artists have a photo: the first picture of the item is the one kept
+    if picture_property is None:
+        return None
+    pictures = read_values(entity, picture_property)
+    if not pictures:
+        return None
+    return build_photo_url(pictures[0])
+
+
 def read_genre_ids(entity: dict[str, Any]) -> list[str]:
     genre_ids: list[str] = []
     for value in read_values(entity, GENRE_PROPERTY):
@@ -132,19 +157,32 @@ def read_links(
     item_id: str,
     entity: dict[str, Any],
     spotify_property: str,
+    spotify_kind: str,
     website_property: str | None,
 ) -> list[tuple[str, Any, dict[str, str]]]:
+    # The ids are built with the keys of the modules: a value that matches none of them is left out
+    registry = get_module_registry()
     links: list[tuple[str, Any, dict[str, str]]] = []
-    links.append(("wikidata.org", item_id, {}))
+    wikidata = registry.find_external_key("wikidata.org")
+    links.append(("wikidata.org", wikidata.build_external_id({"id": item_id}), {}))
+    spotify = registry.find_external_key("spotify.com")
     for spotify_id in read_values(entity, spotify_property):
-        links.append(("spotify.com", spotify_id, {}))
+        values = {"kind": spotify_kind, "id": spotify_id}
+        links.append(("spotify.com", spotify.build_external_id(values), {}))
     if website_property is not None:
-        for website in read_values(entity, website_property):
-            links.append(("website", website, {}))
-    for site, language in WIKIPEDIA_SITES:
+        official_website = registry.find_external_key("official_website")
+        for url in read_values(entity, website_property):
+            official_website_id = official_website.parse_external_id(url)
+            if official_website_id is not None:
+                links.append(("official_website", official_website_id, {}))
+    wikipedia = registry.find_external_key("wikipedia.org")
+    for site in WIKIPEDIA_SITES:
         url = read_sitelink_url(entity, site)
-        if url is not None:
-            links.append(("wikipedia.org", url, {"language": language}))
+        if url is None:
+            continue
+        wikipedia_id = wikipedia.parse_external_id(url)
+        if wikipedia_id is not None:
+            links.append(("wikipedia.org", wikipedia_id, {}))
     return links
 
 
@@ -188,7 +226,9 @@ class WikidataClient:
             valid_artist_ids,
             ARTIST_ID_PROPERTY,
             ARTIST_SPOTIFY_PROPERTY,
+            ARTIST_SPOTIFY_KIND,
             ARTIST_WEBSITE_PROPERTY,
+            PICTURE_PROPERTY,
         )
         await self.add_items(
             entries,
@@ -196,6 +236,8 @@ class WikidataClient:
             valid_album_ids,
             ALBUM_ID_PROPERTY,
             ALBUM_SPOTIFY_PROPERTY,
+            ALBUM_SPOTIFY_KIND,
+            None,
             None,
         )
         await self.add_genres(entries, genre_ids_by_mbid)
@@ -208,7 +250,9 @@ class WikidataClient:
         asked_mbids: list[str],
         id_property: str,
         spotify_property: str,
+        spotify_kind: str,
         website_property: str | None,
+        picture_property: str | None,
     ) -> None:
         item_ids = await self.search_item_ids(id_property, asked_mbids)
         entities = await self.fetch_entities(item_ids, "claims|sitelinks/urls", {"sitefilter": SITE_FILTER})
@@ -216,10 +260,11 @@ class WikidataClient:
             held_mbids = find_held_mbids(entity, id_property, asked_mbids)
             if not held_mbids:
                 continue
-            links = read_links(item_id, entity, spotify_property, website_property)
+            links = read_links(item_id, entity, spotify_property, spotify_kind, website_property)
             genre_ids = read_genre_ids(entity)
+            picture_url = read_photo_url(entity, picture_property)
             for mbid in held_mbids:
-                self.add_item_to_entry(entries, genre_ids_by_mbid, mbid, links, genre_ids)
+                self.add_item_to_entry(entries, genre_ids_by_mbid, mbid, links, genre_ids, picture_url)
 
     def add_item_to_entry(
         self,
@@ -228,12 +273,16 @@ class WikidataClient:
         mbid: str,
         links: list[tuple[str, Any, dict[str, str]]],
         genre_ids: list[str],
+        picture_url: str | None,
     ) -> None:
         if mbid not in entries:
             entries[mbid] = WikidataEntry()
         entry = entries[mbid]
         for provider, value, extras in links:
             add_link(entry, provider, value, extras)
+        # The first picture found for an artist stays
+        if entry.picture_url is None:
+            entry.picture_url = picture_url
         if mbid not in genre_ids_by_mbid:
             genre_ids_by_mbid[mbid] = []
         genre_ids_by_mbid[mbid].extend(genre_ids)

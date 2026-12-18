@@ -6,6 +6,7 @@ import unittest
 from ov_radio.database import session_factory
 from ov_radio.models.user import Permission
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.api_key_service import ApiKeyService
 from ov_radio.testing.http_test_case import HttpTestCase
 
@@ -29,7 +30,9 @@ class TestApiKeyModules(HttpTestCase):
         await super().asyncSetUp()
         self.subsonic = self.add_module("subsonic", KeyModule())
         self.mcp = self.add_module("mcp", KeyModule())
-        self.add_module("youtube", PlainModule())
+        youtube = self.add_module("youtube", PlainModule())
+        for loaded in (self.subsonic, self.mcp, youtube):
+            await get_module_registry().start_module(loaded)
         self.admin_id = await self.log_in_with("admin", [Permission.USERS_MANAGE, Permission.LIBRARY_VIEW])
 
     async def create_key(self, modules: list[str]) -> str:

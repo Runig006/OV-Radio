@@ -27,6 +27,10 @@ class SongService(BasicCrudService):
     async def find_songs_by_external_ids(self, provider: str, external_ids: list[str]) -> list[Song]:
         return await self.repository.find_songs_by_external_ids(provider, external_ids)
 
+    async def find_meta_songs(self, ids: list[int]) -> list[Song]:
+        # The songs a metadata module may write into: not deleted and not blocked by the user
+        return await self.repository.find_meta_detailed_models_by_ids(ids)
+
     async def find_song_ids_by_file_status(self, file_status: int) -> list[int]:
         return await self.repository.find_song_ids_by_file_status(file_status)
 
