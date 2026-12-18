@@ -122,8 +122,8 @@ const MOVE_LIMIT = 10;
 const props = defineProps({
     //A SongResource of the API
     song: { type: Object, required: true },
-    //The ids of the list this card is in, in screen order; null when the card is not part of a selectable list
-    listIds: { type: Array, default: null }
+    //The listing of stores/listings.js this card is in; null when the card is not part of a selectable list
+    listing: { type: Object, default: null }
 });
 
 const { t, te } = useI18n();
@@ -141,7 +141,7 @@ const tag = computed(function () {
 
 //Only a card with its list can be picked; a card without one opens its window as before
 const isSelectable = computed(function () {
-    return props.listIds !== null;
+    return props.listing !== null;
 });
 
 const isSelected = computed(function () {
@@ -302,7 +302,7 @@ let pressFired = false;
 onBeforeUnmount(endPress);
 
 //A plain click opens the window, picked songs or not; with Ctrl or Cmd it picks the song; Alt or Shift picks
-//every song from the first one picked up to this one. A card without a list always opens its window
+//every song from the last one picked one by one up to this one. A card without a list always opens its window
 function onCardClick(event) {
     //The click that follows a long press is the press's: it neither opens the window nor toggles again
     if (pressFired) {
@@ -314,19 +314,23 @@ function onCardClick(event) {
         return;
     }
     if (event.altKey || event.shiftKey) {
-        selection.selectRange(props.song.id, props.listIds);
+        selection.selectRange(props.song.id, props.listing);
         return;
     }
     if (event.ctrlKey || event.metaKey) {
-        selection.toggle(props.song.id, props.listIds);
+        selection.toggle(props.song.id, props.listing);
         return;
     }
     openWindow(event);
 }
 
-//The checkbox picks its song and nothing else
-function toggleSelect() {
-    selection.toggle(props.song.id, props.listIds);
+//The checkbox picks its song; with Alt or Shift, every song from the last one picked one by one up to this one
+function toggleSelect(event) {
+    if (event.altKey || event.shiftKey) {
+        selection.selectRange(props.song.id, props.listing);
+        return;
+    }
+    selection.toggle(props.song.id, props.listing);
 }
 
 //A touch held still starts the selection with its song; the browser keeps scrolling when the finger moves
@@ -343,7 +347,7 @@ function onPointerDown(event) {
     pressTimer = setTimeout(function () {
         pressTimer = null;
         pressFired = true;
-        selection.toggle(props.song.id, props.listIds);
+        selection.toggle(props.song.id, props.listing);
     }, LONG_PRESS_MS);
 }
 
@@ -374,7 +378,7 @@ function onContextMenu(event) {
 
 //Its window opens beside the card
 function openWindow(event) {
-    songWindow.open(props.song.id, event.currentTarget.getBoundingClientRect(), props.listIds);
+    songWindow.open(props.song.id, event.currentTarget.getBoundingClientRect(), props.listing);
 }
 
 //Seconds into m:ss

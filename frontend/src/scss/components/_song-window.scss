@@ -86,6 +86,57 @@
         border-bottom: 1px solid var(--ov-border);
     }
 
+    //The tabs under the display: the one shown is lit
+    .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 10px 16px 0;
+        border-bottom: 1px solid var(--ov-border);
+    }
+
+    .tab {
+        padding: 6px 10px;
+        border: none;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: var(--ov-muted);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+
+        //The tab on show
+        &.current {
+            color: var(--ov-lcd);
+            border-bottom-color: var(--ov-lcd);
+        }
+    }
+
+    .tab-playlists {
+        padding: 14px 16px 0;
+
+        //The playlists the song is in: each one leads to it
+        .playlist-row {
+            display: block;
+            box-sizing: border-box;
+            padding: 6px 10px;
+            border-radius: 4px;
+            background: var(--ov-panel-deep);
+            color: var(--ov-text);
+            text-decoration: none;
+            margin-bottom: 6px;
+            overflow-wrap: anywhere;
+        }
+
+        .message,
+        .problem {
+            margin: 0;
+        }
+
+        .problem {
+            color: var(--ov-danger);
+        }
+    }
+
     .title {
         margin: 0;
         font-family: var(--ov-font-lcd);
@@ -181,15 +232,47 @@
         }
     }
 
+    //On a wide screen the actions stay at the foot; on a phone they show on their own tab
+    .actions-tab {
+        display: none;
+    }
+
+    //The error of the mark key takes its own row
     .retry-error {
         margin: 0;
-        padding: 0 16px 12px;
+        padding: 0;
+        flex-basis: 100%;
         color: var(--ov-danger);
     }
 
+    &.on-playlists .tab-data {
+        display: none;
+    }
+
+    @media (max-width: 599.98px) {
+        .actions-tab {
+            display: inline-block;
+        }
+
+        //On a phone the actions have a tab of their own
+        &.on-actions .tab-data {
+            display: none;
+        }
+
+        &:not(.on-actions) .actions {
+            display: none;
+        }
+
+        //The actions are hidden here, not gone: the shown block keeps its distance from the edge
+        .tab-data,
+        .tab-playlists {
+            padding-bottom: 16px;
+        }
+    }
+
     //Without actions the last block keeps its distance from the edge
-    > .facts:last-child,
-    > .links:last-child {
+    .tab-data:last-child,
+    .tab-playlists:last-child {
         padding-bottom: 16px;
     }
 }

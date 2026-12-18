@@ -68,6 +68,11 @@ class PlaylistRepository(BasicRepository):
         if name == "visible_to_user_id":
             # The playlists of the user and the public ones of everybody
             return or_(Playlist.user_id == value, Playlist.public.is_(True))
+        if name == "song_id":
+            # The playlists that have the song
+            statement = select(PlaylistSong.playlist_id)
+            statement = statement.where(PlaylistSong.song_id == value)
+            return Playlist.id.in_(statement)
         return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:

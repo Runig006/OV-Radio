@@ -145,7 +145,14 @@
             "log": "Log de {module}"
         },
         "blockMeta": "Metadatos",
-        "blocked": "Bloqueados"
+        "blocked": "Bloqueados",
+        "tabs": {
+            "data": "Datos",
+            "playlists": "Playlists",
+            "actions": "Acciones"
+        },
+        "playlistsLoading": "Cargando las playlists…",
+        "noPlaylists": "No está en ninguna playlist"
     },
     "links": {
         "wikipedia.org": "Wikipedia",

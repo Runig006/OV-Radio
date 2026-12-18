@@ -5,25 +5,25 @@ import { ref } from 'vue';
 export const useSongWindowStore = defineStore('songWindow', function () {
     const songId = ref(null);
     const anchor = ref(null);
-    //The ids of the list the card is in, when its window can pick songs; null otherwise
-    const listIds = ref(null);
+    //The listing the card is in, when its window can pick songs; null otherwise
+    const listing = ref(null);
 
-    function open(id, rect, list) {
+    function open(id, rect, songListing) {
         songId.value = id;
         anchor.value = { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom };
-        listIds.value = list;
+        listing.value = songListing;
     }
 
     function close() {
         songId.value = null;
         anchor.value = null;
-        listIds.value = null;
+        listing.value = null;
     }
 
     return {
         songId,
         anchor,
-        listIds,
+        listing,
         open,
         close
     };

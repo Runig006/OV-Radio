@@ -46,7 +46,7 @@
             </p>
             <div class="card-grid">
                 <template v-for="(songId, index) in listing.ids" :key="index + '-' + songId">
-                    <SongCard v-if="songs.byId[songId] !== undefined" :song="songs.byId[songId]" :list-ids="listing.ids" />
+                    <SongCard v-if="songs.byId[songId] !== undefined" :song="songs.byId[songId]" :listing="listing" />
                 </template>
             </div>
             <InfiniteScroll

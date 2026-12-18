@@ -322,8 +322,8 @@ async function runRequest(request) {
 async function selectAll() {
     const key = listings.findOpenSongsKey();
     await runRequest(async function () {
-        const ids = await listings.loadUpTo(key, selection.MAX_SELECTED);
-        selection.selectAll(ids);
+        await listings.loadUpTo(key, selection.MAX_SELECTED);
+        selection.selectAll(listings.of(key));
     });
 }
 

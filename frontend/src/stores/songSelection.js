@@ -4,14 +4,14 @@ import { computed, ref } from 'vue';
 //The most songs one batch takes: the limit of the API
 const MAX_SELECTED = 500;
 
-//The songs picked on one list: the ids in the order they were picked, and the ids of that list in screen order
+//The songs picked on one list: the ids in the order they were picked, and the listing they belong to
 export const useSongSelectionStore = defineStore('songSelection', function () {
     //Picked ids, in the order they were picked
     const ids = ref([]);
     //The song a range starts from: the last one picked one by one; an Alt or Shift click picks from it to the new one
     const anchorId = ref(null);
-    //The ids of the list the selection belongs to, in screen order
-    const listIds = ref([]);
+    //The listing of stores/listings.js the selection belongs to; a refresh keeps it, a new sort or filter replaces it
+    const listing = ref(null);
     //True once a pick was refused for the limit
     const isCapped = ref(false);
 
@@ -28,13 +28,13 @@ export const useSongSelectionStore = defineStore('songSelection', function () {
     }
 
     //A pick on another list starts the selection over; the same list keeps it, even when it grew meanwhile
-    function useList(list) {
-        if (!isSameList(listIds.value, list)) {
+    function useList(newListing) {
+        if (listing.value !== newListing) {
             ids.value = [];
             anchorId.value = null;
             isCapped.value = false;
         }
-        listIds.value = list;
+        listing.value = newListing;
     }
 
     //One more pick, unless the limit is there
@@ -48,8 +48,8 @@ export const useSongSelectionStore = defineStore('songSelection', function () {
     }
 
     //Picks the song, or drops it when it is picked already
-    function toggle(id, list) {
-        useList(list);
+    function toggle(id, songListing) {
+        useList(songListing);
         anchorId.value = id;
         if (has(id)) {
             remove([id]);
@@ -60,21 +60,21 @@ export const useSongSelectionStore = defineStore('songSelection', function () {
 
     //From the anchor to the song, both included, on the list; the anchor stays, so the next range starts from it too.
     //Without an anchor on that list it is a toggle
-    function selectRange(id, list) {
-        useList(list);
-        const anchorIndex = list.indexOf(anchorId.value);
+    function selectRange(id, songListing) {
+        useList(songListing);
+        const anchorIndex = songListing.ids.indexOf(anchorId.value);
         if (anchorIndex === -1) {
-            toggle(id, list);
+            toggle(id, songListing);
             return;
         }
-        const index = list.indexOf(id);
+        const index = songListing.ids.indexOf(id);
         if (index === -1) {
             return;
         }
         const from = Math.min(anchorIndex, index);
         const to = Math.max(anchorIndex, index);
         for (let position = from; position <= to; position += 1) {
-            const picked = list[position];
+            const picked = songListing.ids[position];
             if (!has(picked)) {
                 if (!add(picked)) {
                     break;
@@ -84,9 +84,9 @@ export const useSongSelectionStore = defineStore('songSelection', function () {
     }
 
     //Every loaded song of the list, up to the limit
-    function selectAll(list) {
-        useList(list);
-        for (const id of list) {
+    function selectAll(songListing) {
+        useList(songListing);
+        for (const id of songListing.ids) {
             if (!has(id)) {
                 if (!add(id)) {
                     break;
@@ -108,7 +108,7 @@ export const useSongSelectionStore = defineStore('songSelection', function () {
     function clear() {
         ids.value = [];
         anchorId.value = null;
-        listIds.value = [];
+        listing.value = null;
         isCapped.value = false;
     }
 
@@ -116,7 +116,7 @@ export const useSongSelectionStore = defineStore('songSelection', function () {
         MAX_SELECTED: MAX_SELECTED,
         ids: ids,
         anchorId: anchorId,
-        listIds: listIds,
+        listing: listing,
         isCapped: isCapped,
         count: count,
         isActive: isActive,
@@ -128,18 +128,3 @@ export const useSongSelectionStore = defineStore('songSelection', function () {
         clear: clear
     };
 });
-
-//Two lists are the same when one starts with the other: a list only grows by its end, a new sort starts it over
-function isSameList(first, second) {
-    if (first.length === 0 || second.length === 0) {
-        return false;
-    }
-    const shorter = first.length <= second.length ? first : second;
-    const longer = shorter === first ? second : first;
-    for (let index = 0; index < shorter.length; index += 1) {
-        if (shorter[index] !== longer[index]) {
-            return false;
-        }
-    }
-    return true;
-}

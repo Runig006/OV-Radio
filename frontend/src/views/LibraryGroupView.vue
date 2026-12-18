@@ -66,7 +66,7 @@
         </template>
 
         <div class="card-grid">
-            <SongCard v-for="song in songRows" :key="song.id" :song="song" :list-ids="songsListing.ids" />
+            <SongCard v-for="song in songRows" :key="song.id" :song="song" :listing="songsListing" />
         </div>
 
         <p v-if="group !== null && songsListing.total === 0" class="message">{{ t('app.library.empty') }}</p>

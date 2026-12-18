@@ -5,6 +5,7 @@
             v-if="song !== null"
             ref="panel"
             class="song-window"
+            :class="'on-' + activeTab"
             :style="position"
             role="dialog"
             :aria-label="song.title"
@@ -68,44 +69,102 @@
                     </template>
                 </p>
             </div>
+            <div class="tabs" role="tablist">
+                <button
+                    type="button"
+                    role="tab"
+                    class="tab"
+                    :class="{ current: activeTab === 'data' }"
+                    :aria-selected="activeTab === 'data' ? 'true' : 'false'"
+                    @click="activeTab = 'data'"
+                >
+                    {{ t('app.songWindow.tabs.data') }}
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    class="tab"
+                    :class="{ current: activeTab === 'playlists' }"
+                    :aria-selected="activeTab === 'playlists' ? 'true' : 'false'"
+                    @click="activeTab = 'playlists'"
+                >
+                    {{ t('app.songWindow.tabs.playlists') }}
+                </button>
+                <button
+                    v-if="hasActions"
+                    type="button"
+                    role="tab"
+                    class="tab actions-tab"
+                    :class="{ current: activeTab === 'actions' }"
+                    :aria-selected="activeTab === 'actions' ? 'true' : 'false'"
+                    @click="activeTab = 'actions'"
+                >
+                    {{ t('app.songWindow.tabs.actions') }}
+                </button>
+            </div>
 
-            <dl class="facts">
-                <div v-if="song.duration !== null" class="fact">
-                    <dt>{{ t('app.songWindow.duration') }}</dt>
-                    <dd>{{ formatDuration(song.duration) }}</dd>
-                </div>
-                <div v-if="song.size !== null" class="fact">
-                    <dt>{{ t('app.songWindow.size') }}</dt>
-                    <dd>{{ formatSize(song.size) }}</dd>
-                </div>
-                <div v-if="qualityText !== ''" class="fact wide">
-                    <dt>{{ t('app.songWindow.quality') }}</dt>
-                    <dd>{{ qualityText }}</dd>
-                </div>
-                <div class="fact">
-                    <dt>{{ t('app.songWindow.added') }}</dt>
-                    <dd>{{ formatDate(song.created_at) }}</dd>
-                </div>
-                <div class="fact">
-                    <dt>{{ t('app.songWindow.fileStatus') }}</dt>
-                    <dd>{{ fileStatusText }}</dd>
-                </div>
-                <div class="fact">
-                    <dt>{{ t('app.songWindow.infoStatus') }}</dt>
-                    <dd>{{ infoStatusText }}</dd>
-                </div>
-                <div v-if="song.block_meta" class="fact">
-                    <dt>{{ t('app.songWindow.blockMeta') }}</dt>
-                    <dd>{{ t('app.songWindow.blocked') }}</dd>
-                </div>
-                <div v-for="(comment, moduleName) in song.module_comments" :key="moduleName" class="fact wide">
-                    <dt>{{ moduleName }}</dt>
-                    <dd>{{ comment }}</dd>
-                </div>
-            </dl>
-            <ExternalLinks class="links" :external-ids="song.external_ids" kind="songs" />
-            <p v-if="markErrorText !== null" class="retry-error">{{ markErrorText }}</p>
+            <div class="tab-data">
+                <dl class="facts">
+                    <div v-if="song.duration !== null" class="fact">
+                        <dt>{{ t('app.songWindow.duration') }}</dt>
+                        <dd>{{ formatDuration(song.duration) }}</dd>
+                    </div>
+                    <div v-if="song.size !== null" class="fact">
+                        <dt>{{ t('app.songWindow.size') }}</dt>
+                        <dd>{{ formatSize(song.size) }}</dd>
+                    </div>
+                    <div v-if="qualityText !== ''" class="fact wide">
+                        <dt>{{ t('app.songWindow.quality') }}</dt>
+                        <dd>{{ qualityText }}</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>{{ t('app.songWindow.added') }}</dt>
+                        <dd>{{ formatDate(song.created_at) }}</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>{{ t('app.songWindow.fileStatus') }}</dt>
+                        <dd>{{ fileStatusText }}</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>{{ t('app.songWindow.infoStatus') }}</dt>
+                        <dd>{{ infoStatusText }}</dd>
+                    </div>
+                    <div v-if="song.block_meta" class="fact">
+                        <dt>{{ t('app.songWindow.blockMeta') }}</dt>
+                        <dd>{{ t('app.songWindow.blocked') }}</dd>
+                    </div>
+                    <div v-for="(comment, moduleName) in song.module_comments" :key="moduleName" class="fact wide">
+                        <dt>{{ moduleName }}</dt>
+                        <dd>{{ comment }}</dd>
+                    </div>
+                </dl>
+                <ExternalLinks class="links" :external-ids="song.external_ids" kind="songs" />
+            </div>
+
+            <div v-if="activeTab === 'playlists'" class="tab-playlists">
+                <p v-if="playlistsListing.error !== null" class="problem">{{ getApiErrorText(playlistsListing.error) }}</p>
+                <p v-else-if="playlistsListing.total === null" class="message">{{ t('app.songWindow.playlistsLoading') }}</p>
+                <p v-else-if="playlistsListing.total === 0" class="message">{{ t('app.songWindow.noPlaylists') }}</p>
+                <template v-else>
+                    <router-link
+                        v-for="playlist in songPlaylists"
+                        :key="playlist.id"
+                        :to="{ name: 'playlist', params: { id: playlist.id } }"
+                        class="playlist-row"
+                        @click="windowStore.close"
+                    >
+                        {{ playlist.name }}
+                    </router-link>
+                    <InfiniteScroll
+                        :disabled="!listings.hasMore(SONG_PLAYLISTS_KEY) || playlistsListing.error !== null"
+                        :loading="playlistsListing.isLoading"
+                        @load-more="listings.loadMore(SONG_PLAYLISTS_KEY)"
+                    />
+                </template>
+            </div>
+
             <div v-if="hasActions" class="actions">
+                <p v-if="markErrorText !== null" class="retry-error">{{ markErrorText }}</p>
                 <button
                     v-if="canMarkTagged"
                     type="button"
@@ -160,7 +219,9 @@ import { SONG_STATUS } from '../songStatus.js';
 import ExternalLinks from './ExternalLinks.vue';
 import AppDialog from './AppDialog.vue';
 import SongEditor from './SongEditor.vue';
+import InfiniteScroll from './InfiniteScroll.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
+import { useListingsStore } from '../stores/listings.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useAuthStore } from '../stores/auth.js';
@@ -180,6 +241,8 @@ const DELETE_STATUSES = [
     SONG_STATUS.TAG_UNSURE,
     SONG_STATUS.MISSING
 ];
+//The listing of the playlists the song is in
+const SONG_PLAYLISTS_KEY = 'song-playlists';
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -189,6 +252,9 @@ const songs = useSongsStore();
 const albums = useAlbumsStore();
 const artistsStore = useArtistsStore();
 const genresStore = useGenresStore();
+const listings = useListingsStore();
+//The tab shown; a new song starts on the data
+const activeTab = ref('data');
 const panel = ref(null);
 const panelHeight = ref(0);
 const auth = useAuthStore();
@@ -284,7 +350,16 @@ const canMarkTagged = computed(function () {
 
 //A window of a list can pick its song
 const canSelect = computed(function () {
-    return windowStore.listIds !== null;
+    return windowStore.listing !== null;
+});
+
+const playlistsListing = computed(function () {
+    return listings.of(SONG_PLAYLISTS_KEY);
+});
+
+//The playlists the song is in, in the order of the listing
+const songPlaylists = computed(function () {
+    return listings.rowsOf(SONG_PLAYLISTS_KEY);
 });
 
 //Whether the song is in the selection; no song open means not picked
@@ -331,9 +406,26 @@ const position = computed(function () {
 watch(song, function () {
     deleteError.value = null;
     markError.value = null;
-    requestAnimationFrame(function () {
-        panelHeight.value = panel.value === null ? 0 : panel.value.offsetHeight;
-    });
+    measurePanel();
+});
+
+//Another song starts on the data tab
+watch(function () {
+    return windowStore.songId;
+}, function () {
+    activeTab.value = 'data';
+});
+
+//The playlists are read only while their tab is shown for an open song
+watch(function () {
+    return [activeTab.value, windowStore.songId];
+}, function () {
+    if (activeTab.value === 'playlists' && windowStore.songId !== null) {
+        loadSongPlaylists();
+    } else {
+        listings.close(SONG_PLAYLISTS_KEY);
+    }
+    measurePanel();
 });
 
 //A new picture is tried again from scratch
@@ -364,6 +456,23 @@ function closeOnEscape(event) {
     if (event.key === 'Escape') {
         windowStore.close();
     }
+}
+
+//The window is measured once it is drawn again
+function measurePanel() {
+    requestAnimationFrame(function () {
+        panelHeight.value = panel.value === null ? 0 : panel.value.offsetHeight;
+    });
+}
+
+//Reads the playlists that have the song
+function loadSongPlaylists() {
+    listings.open(SONG_PLAYLISTS_KEY, 'playlists', {
+        filters: {
+            song_id: windowStore.songId
+        },
+        sort: 'name'
+    });
 }
 
 //Asks first; the song goes when the dialog is confirmed
@@ -403,7 +512,7 @@ async function markTagged() {
 
 //Picks or unpicks the song, then the window closes
 function toggleSelected() {
-    selection.toggle(song.value.id, windowStore.listIds);
+    selection.toggle(song.value.id, windowStore.listing);
     windowStore.close();
 }
 

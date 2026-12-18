@@ -45,7 +45,7 @@
             </div>
 
             <div v-if="mode === 'songs'" class="card-grid">
-                <SongCard v-for="song in rows" :key="song.id" :song="song" :list-ids="listing.ids" />
+                <SongCard v-for="song in rows" :key="song.id" :song="song" :listing="listing" />
             </div>
             <div v-else class="card-grid">
                 <router-link
