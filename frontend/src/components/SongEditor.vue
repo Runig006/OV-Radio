@@ -27,7 +27,6 @@
                     :options="searchArtists"
                     :aria-label="t('app.songEditor.fields.artists')"
                     :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.artists' }"
-                    rules="required"
                 />
             </FieldRow>
             <FieldRow label="app.songEditor.fields.album" name="album" wide>

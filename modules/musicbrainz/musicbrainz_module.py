@@ -18,7 +18,7 @@ from .tagging.pack_result import PackResult
 from .tagging.song_tagger import SongTagger
 
 # MusicBrainz allows one request per second
-REQUEST_INTERVAL_SECONDS = 1.1
+REQUEST_INTERVAL_SECONDS = 1.2
 NO_CONTACT_TEXT = "The contact setting is empty: MusicBrainz asks for a website or an e-mail"
 
 
