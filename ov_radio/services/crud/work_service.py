@@ -27,9 +27,9 @@ class WorkService(BasicCrudService):
     async def find_source_work(self, playlist_id: int, source_id: str) -> Work | None:
         return await self.repository.find_source_work(playlist_id, source_id)
 
-    async def find_download_work(self, payload: dict[str, Any]) -> Work | None:
-        # The single download of the same type and ref, waiting or running
-        for work in await self.repository.find_works_by_type(WorkType.DOWNLOAD):
+    async def find_download_work(self, work_type: WorkType, payload: dict[str, Any]) -> Work | None:
+        # The single download (or redownload) of the same payload, waiting or running
+        for work in await self.repository.find_works_by_type(work_type):
             if work.payload == payload:
                 return work
         return None

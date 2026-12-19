@@ -54,7 +54,8 @@ class YtdlpClient:
             raise TimeoutError(f"yt-dlp printed nothing in {timeout_seconds} seconds") from error
 
     async def download_audio(self, video_id: str, cache_dir: Path, settings: dict[str, Any]) -> Path:
-        # The best audio as it comes, into a folder of its own; the file service converts it. The last printed line is the file
+        # The best audio as it comes, into a folder of its own; the file service converts it. The last printed line is the file.
+        # The SponsorBlock categories of the settings are cut out by yt-dlp, which needs ffmpeg for it
         target_dir = cache_dir / video_id
         target_dir.mkdir(parents=True, exist_ok=True)
         ytdlp = await self.binaries.prepare_ytdlp(settings["update_interval_hours"])
@@ -68,6 +69,8 @@ class YtdlpClient:
             "--print",
             "after_move:filepath",
         ]
+        if settings["sponsorblock_categories"]:
+            args.extend(["--sponsorblock-remove", ",".join(settings["sponsorblock_categories"])])
         args.extend(await self.access.build_args(settings))
         args.append(VIDEO_URL + video_id)
         result = await self.runner.run(ytdlp, args, settings["timeout_seconds"], None)

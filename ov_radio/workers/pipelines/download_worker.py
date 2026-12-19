@@ -11,6 +11,7 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.pipelines.download_flow import DownloadFlow
+from ov_radio.modules.pipelines.redownload_flow import RedownloadFlow
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
@@ -26,8 +27,8 @@ SEED_PAGE_SIZE = 100
 
 
 class DownloadWorker(BasicPipelineWorker):
-    # Downloads to the database: the source syncs and the single downloads run side by side
-    WORK_TYPES = (WorkType.SYNC_SOURCE, WorkType.DOWNLOAD)
+    # Downloads to the database: the source syncs, the single downloads and the songs downloaded again run side by side
+    WORK_TYPES = (WorkType.SYNC_SOURCE, WorkType.DOWNLOAD, WorkType.REDOWNLOAD)
     NAME = "download"
     MAX_ATTEMPTS_KEY = "downloads.max_attempts"
     PAUSED_KEY = "downloads.is_paused"
@@ -168,6 +169,8 @@ class DownloadWorker(BasicPipelineWorker):
     async def run_due_work(self, work: Work) -> None:
         if work.type == WorkType.SYNC_SOURCE:
             await self.run_sync_source_work(work)
+        elif work.type == WorkType.REDOWNLOAD:
+            await self.run_redownload_work(work)
         else:
             await self.run_download_work(work)
 
@@ -187,6 +190,11 @@ class DownloadWorker(BasicPipelineWorker):
             "options": {},
         }
         await self.run_download_flow(work, source, SongOrigin.SINGLE_DOWNLOAD)
+        await self.delete_work(work.id)
+
+    async def run_redownload_work(self, work: Work) -> None:
+        redownload_flow = RedownloadFlow(session_factory, get_module_registry(), self.build_download_cache_root())
+        await redownload_flow.redownload_song(work)
         await self.delete_work(work.id)
 
     async def run_download_flow(self, work: Work, source: dict[str, Any], origin: int) -> None:

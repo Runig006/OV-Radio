@@ -1,9 +1,11 @@
 import asyncio
+import hashlib
 import os
+import shutil
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 import aioboto3
 import botocore.exceptions
@@ -11,10 +13,18 @@ import botocore.exceptions
 
 NOT_FOUND_CODES = ("404", "NoSuchKey", "NotFound")
 
+# Folder of the cached copies inside work_dir
+CACHE_FOLDER = "s3-cache"
+
 
 def error_code(error: botocore.exceptions.ClientError) -> str:
     # Extract error code from ClientError
     return error.response.get("Error", {}).get("Code", "Unknown")
+
+
+def read_etag(response: dict) -> str:
+    # The ETag of an answer of S3, without its quotes
+    return response["ETag"].strip('"')
 
 
 class S3Backend:
@@ -28,6 +38,7 @@ class S3Backend:
         session: aioboto3.Session,
         endpoint_url: str | None,
         presign_seconds: int,
+        cache_max_bytes: int,
     ) -> None:
         self.bucket = bucket
         self.prefix = prefix
@@ -36,6 +47,11 @@ class S3Backend:
         self.endpoint_url = endpoint_url
         self.presign_seconds = presign_seconds
 
+        # Local copies of the objects, named by key and ETag: a changed object has a new ETag, so a stale copy is never
+        # used. The ones used longest ago go when the folder passes the limit
+        self.cache_dir = work_dir / CACHE_FOLDER
+        self.cache_max_bytes = cache_max_bytes
+
     def _make_key(self, target: str) -> str:
         # Construct S3 key from prefix and target
         if self.prefix:
@@ -43,13 +59,13 @@ class S3Backend:
         return target
 
     async def put(self, local: Path, target: str) -> None:
-        # Upload local file to S3, consuming local
+        # Upload local file to S3, consuming local: it becomes the cached copy of the object
         key = self._make_key(target)
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             try:
                 with open(local, "rb") as f:
-                    await client.put_object(
+                    response = await client.put_object(
                         Bucket=self.bucket,
                         Key=key,
                         Body=f,
@@ -60,8 +76,7 @@ class S3Backend:
                     raise FileExistsError(f"Target already exists: {target}")
                 raise
 
-        # Delete local file after success
-        await self._delete_local(local)
+        await self.keep_in_cache(local, key, read_etag(response))
 
     async def _delete_local(self, path: Path) -> None:
         # Delete a local file if it is still there
@@ -192,67 +207,107 @@ class S3Backend:
 
     @asynccontextmanager
     async def open_local(self, target: str) -> AsyncIterator[Path]:
-        # Download to work_dir, yield path, always delete
+        # Read-only: the cached copy of the object, downloaded first when the cache has none of its ETag
         key = self._make_key(target)
-        file_uuid = uuid.uuid4().hex
-        suffix = Path(target).suffix
-        local_path = self.work_dir / f"{file_uuid}{suffix}"
-
-        # Ensure work_dir exists
-        def make_work_dir() -> None:
-            self.work_dir.mkdir(parents=True, exist_ok=True)
-
-        await asyncio.to_thread(make_work_dir)
-
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
-            response = await client.get_object(Bucket=self.bucket, Key=key)
-            with open(local_path, "wb") as f:
-                async for chunk in response["Body"].iter_chunks():
-                    f.write(chunk)
-
-        try:
-            yield local_path
-        finally:
-            await self._delete_local(local_path)
+            cache_path = self.build_cache_path(key, await self.read_object_etag(client, key, target))
+            if await asyncio.to_thread(cache_path.exists):
+                await asyncio.to_thread(os.utime, cache_path)
+            else:
+                download_path, etag = await self.download_object(client, key, target)
+                cache_path = await self.keep_in_cache(download_path, key, etag)
+        yield cache_path
 
     @asynccontextmanager
     async def edit_local(self, target: str) -> AsyncIterator[Path]:
-        # Download to work_dir, yield path, upload on exit
+        # A work copy, taken from the cache when it has the object; on normal exit it is uploaded and becomes the cached
+        # copy, on any error it is deleted
         key = self._make_key(target)
-        file_uuid = uuid.uuid4().hex
-        suffix = Path(target).suffix
-        local_path = self.work_dir / f"{file_uuid}{suffix}"
-
-        # Ensure work_dir exists
-        def make_work_dir() -> None:
-            self.work_dir.mkdir(parents=True, exist_ok=True)
-
-        await asyncio.to_thread(make_work_dir)
-
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
-            response = await client.get_object(Bucket=self.bucket, Key=key)
-            with open(local_path, "wb") as f:
-                async for chunk in response["Body"].iter_chunks():
-                    f.write(chunk)
+            cache_path = self.build_cache_path(key, await self.read_object_etag(client, key, target))
+            if await asyncio.to_thread(cache_path.exists):
+                local_path = await self.new_work_path(target)
+                await asyncio.to_thread(shutil.copyfile, cache_path, local_path)
+            else:
+                local_path, _ = await self.download_object(client, key, target)
 
         try:
             yield local_path
         except BaseException:
-            # Delete temp file on any error
             await self._delete_local(local_path)
             raise
 
         # Upload back on normal exit only
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             with open(local_path, "rb") as f:
-                await client.put_object(
+                response = await client.put_object(
                     Bucket=self.bucket,
                     Key=key,
                     Body=f,
                 )
+        await self.keep_in_cache(local_path, key, read_etag(response))
 
-        # Delete temp file
-        await self._delete_local(local_path)
+    # region Cache
+
+    async def read_object_etag(self, client: Any, key: str, target: str) -> str:
+        try:
+            head = await client.head_object(Bucket=self.bucket, Key=key)
+        except botocore.exceptions.ClientError as error:
+            if error_code(error) in NOT_FOUND_CODES:
+                raise FileNotFoundError(f"Not found: {target}") from error
+            raise
+        return read_etag(head)
+
+    async def download_object(self, client: Any, key: str, target: str) -> tuple[Path, str]:
+        # The object into a new work file, with the ETag of what was downloaded
+        local_path = await self.new_work_path(target)
+        try:
+            response = await client.get_object(Bucket=self.bucket, Key=key)
+        except botocore.exceptions.ClientError as error:
+            if error_code(error) in NOT_FOUND_CODES:
+                raise FileNotFoundError(f"Not found: {target}") from error
+            raise
+        with open(local_path, "wb") as f:
+            async for chunk in response["Body"].iter_chunks():
+                f.write(chunk)
+        return local_path, read_etag(response)
+
+    async def new_work_path(self, target: str) -> Path:
+        await asyncio.to_thread(self.work_dir.mkdir, parents=True, exist_ok=True)
+        return self.work_dir / f"{uuid.uuid4().hex}{Path(target).suffix}"
+
+    def build_cache_path(self, key: str, etag: str) -> Path:
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()
+        return self.cache_dir / f"{digest}-{etag}{Path(key).suffix}"
+
+    async def keep_in_cache(self, local: Path, key: str, etag: str) -> Path:
+        # The file becomes the cached copy of the object (consumes local); then the cache is trimmed to its limit
+        cache_path = self.build_cache_path(key, etag)
+        await asyncio.to_thread(self.cache_dir.mkdir, parents=True, exist_ok=True)
+        await asyncio.to_thread(shutil.move, local, cache_path)
+        await asyncio.to_thread(self.trim_cache, cache_path)
+        return cache_path
+
+    def trim_cache(self, kept_path: Path) -> None:
+        # The copies used longest ago go first, until the folder fits the limit; the one just kept is about to be used
+        paths = list(self.cache_dir.iterdir())
+        paths.sort(key=self.read_used_time)
+        total = 0
+        for path in paths:
+            total = total + path.stat().st_size
+        for path in paths:
+            if total <= self.cache_max_bytes:
+                return
+            if path == kept_path:
+                continue
+            total = total - path.stat().st_size
+            path.unlink(missing_ok=True)
+
+    def read_used_time(self, path: Path) -> float:
+        # A hit touches its copy, so the modification time is the last use
+        return path.stat().st_mtime
+
+    # endregion
 
     @classmethod
     def make_session(

@@ -95,8 +95,19 @@ class Module:
     async def process_songs(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> dict[int, str]:
         raise NotImplementedError
 
+    # Downloads one song again from its external id of the provider, one of the EXTERNAL_KEYS of the module, as
+    # download_source does with a song of its own it finds FAILED: DOWNLOADING while it works, then PENDING with the new
+    # file staged, or FAILED. It answers the song as saved. The new file is placed like any other, and the one it replaces
+    # goes to the trash
+    async def download_song(self, song: Song, provider: str, external_id: str, session: AsyncSession, cache_dir: Path,
+                            settings: dict[str, Any]) -> Song:
+        raise NotImplementedError
+
     def has_download(self) -> bool:
         return type(self).download_source is not Module.download_source
+
+    def has_song_download(self) -> bool:
+        return type(self).download_song is not Module.download_song
 
     def has_meta(self) -> bool:
         return type(self).process_songs is not Module.process_songs

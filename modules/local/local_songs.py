@@ -184,7 +184,6 @@ class LocalSongs:
         }
         item = {
             "title": tags.build_title(),
-            "duration": tags.build_duration(),
             "origin": SongOrigin.UPLOAD,
             "file_status": FileStatus.DOWNLOADING,
             "info_status": InfoStatus.PENDING,

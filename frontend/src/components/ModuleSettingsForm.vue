@@ -9,9 +9,10 @@ import FormPrinter from '@doubledot/dmsc/components/form/formPrinter.vue';
 import { sameJSON } from '@doubledot/dmsc/js/utils.js';
 import SecretInput from './form/SecretInput.vue';
 import FilesInput from './form/FilesInput.vue';
+import CheckboxesInput from './form/CheckboxesInput.vue';
 
 //The settings of a module (or the system ones) drawn by formPrinter:
-//  definitions: [{ key, type: 'string'|'int'|'float'|'bool'|'list'|'files', default, secret, isSet, multiline, savedAt, minimum,
+//  definitions: [{ key, type: 'string'|'int'|'float'|'bool'|'list'|'multiselect'|'files', default, secret, isSet, multiline, savedAt, minimum,
 //                 maximum, choices }]
 //  modelValue:  { [key]: value }, the full key as the definition has it
 //  moduleName:  the section, 'core' when it is not given; its texts are read from the locales of the front at
@@ -37,6 +38,7 @@ const FLOAT_DECIMALS = 2;
 const REGISTERED_COMPONENTS = {
     secret: SecretInput,
     files: FilesInput,
+    checkboxes: CheckboxesInput,
 };
 
 const namespace = computed(function () {
@@ -75,10 +77,21 @@ function readModel() {
         } else if (definition.secret) {
             values[fieldName(definition)] = null;
         } else {
-            values[fieldName(definition)] = definition.default ?? (definition.type === 'bool' ? false : definition.type === 'list' ? [] : null);
+            values[fieldName(definition)] = definition.default ?? emptyValue(definition);
         }
     }
     return values;
+}
+
+//What a setting holds when it has no value nor default
+function emptyValue(definition) {
+    if (definition.type === 'bool') {
+        return false;
+    }
+    if (definition.type === 'list' || definition.type === 'multiselect') {
+        return [];
+    }
+    return null;
 }
 
 function writeModel() {
@@ -138,7 +151,7 @@ watch(
 function rulesOf(definition) {
     const rules = [];
     const hasDefault = definition.default !== null && definition.default !== undefined;
-    if ((definition.required === true || hasDefault) && definition.type !== 'bool' && definition.type !== 'list' && !definition.secret) {
+    if ((definition.required === true || hasDefault) && definition.type !== 'bool' && definition.type !== 'list' && definition.type !== 'multiselect' && !definition.secret) {
         rules.push('required');
     }
     if (definition.type === 'int') {
@@ -209,6 +222,18 @@ function buildField(definition) {
             return { ...field, type: 'select', multiple: true, allowEmpty: true, options: choiceOptions(definition) };
         }
         return { ...field, type: 'select', multiple: true, taggable: true, allowEmpty: true, options: listOptions(definition) };
+    }
+    //Every choice is a checkbox, the value the list of the checked ones
+    if (definition.type === 'multiselect') {
+        return {
+            name: field.name,
+            type: 'checkboxes',
+            attrs: {
+                label: field.label,
+                hint: field.hint,
+                options: choiceOptions(definition),
+            },
+        };
     }
     if (hasChoices(definition)) {
         return { ...field, type: 'select', options: choiceOptions(definition) };

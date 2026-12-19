@@ -7,6 +7,7 @@ from ov_radio.models.song import InfoStatus, Song
 from ov_radio.modules.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_log import LogSeverity, log
 from ov_radio.services.crud.song_service import SongService
+from ov_radio.services.files.backend_builder import get_file_service
 
 from ..clients.musicbrainz_client import MusicbrainzClient
 from ..clients.musicbrainz_down_error import MusicbrainzDownError
@@ -84,8 +85,15 @@ class PackTagger:
         result = PackResult()
         finder = RecordingFinder(MusicbrainzClient(http_client, self.pacer))
         for position, song in enumerate(songs):
+            # The file may be moved by the placement right now: that song fails and comes back with its new ref
             try:
-                info, text = await finder.find_recording(song)
+                duration = await get_file_service().measure_duration(song.file)
+            except FileNotFoundError as error:
+                log(LogSeverity.WARNING, f"Song {song.id} failed: {error}")
+                result.error_by_song_id[song.id] = str(error)
+                continue
+            try:
+                info, text = await finder.find_recording(song, duration)
             except MusicbrainzDownError as error:
                 log(LogSeverity.WARNING, f"Song {song.id} failed: {error}")
                 for failed in songs[position:]:

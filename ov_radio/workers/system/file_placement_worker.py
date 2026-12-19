@@ -128,8 +128,9 @@ class FilePlacementWorker:
 
         return sorted(album_ids), sorted(artist_ids)
 
-    async def place_song(self, song_id: int) -> None:
-        # One song, its own session; the transaction holds the lock of the song from the read to the commit
+    async def place_song(self, song_id: int, trash_refs: frozenset[str]) -> None:
+        # One song, its own session; the transaction holds the lock of the song from the read to the commit. trash_refs
+        # are the refs the rows gave up along with the changes
         async with self.session_factory() as session:
             # Explicit transaction; SQLite locks the whole database first, the other databases lock the row below
             await session.begin()
@@ -161,11 +162,16 @@ class FilePlacementWorker:
             target_key = PathBuilder.song_file(song, extension)
             target_ref = self.file_service.make_ref(self.catalog_storage, target_key)
 
-            # The target belongs to another file
+            # The target belongs to another file, unless a row gave it up and no row holds it: then it is an old file on
+            # its way to the trash, the one of a song downloaded again say, and it goes there before the new one takes its
+            # place
             in_place = current_ref == target_ref
+            replaces_old = False
             if not in_place and await self.file_service.exists(target_ref):
-                logger.warning("Target %s of song %s is taken by another file", target_ref, song_id)
-                return
+                if target_ref not in trash_refs or await self.is_ref_used(session, target_ref):
+                    logger.warning("Target %s of song %s is taken by another file", target_ref, song_id)
+                    return
+                replaces_old = True
 
             # Tags, written where the file is now (a pending one is still in staging); an altered file is not touched.
             # A failure leaves the file as it was and the song for the next time.
@@ -178,10 +184,11 @@ class FilePlacementWorker:
                     return
                 tagged = True
 
-            # Already in place; the tags changed the file, so its checksum is taken again
+            # Already in place; the tags changed the file, so its checksum and its duration are taken again
             if in_place:
                 if tagged or song.file_status == FileStatus.PENDING:
                     song.md5, song.size = await self.file_service.checksum(target_ref)
+                    song.duration = await self.file_service.measure_duration(target_ref)
                     song.file_status = FileStatus.PLACED
                     await session.commit()
                     get_ws_hub().publish_change("songs", [song_id], [])
@@ -189,17 +196,20 @@ class FilePlacementWorker:
 
             # Transfer first, the database follows
             try:
+                if replaces_old:
+                    await self.file_service.trash(target_ref)
                 await self.file_service.transfer(current_ref, target_ref)
             except Exception:
                 logger.exception("Transfer of song %s from %s to %s failed", song_id, current_ref, target_ref)
                 return
 
-            # Database update; a pending file or one without md5 gets its checksum
+            # Database update; a pending file or one without md5 gets its checksum and its duration
             try:
                 was_pending = song.file_status == FileStatus.PENDING
                 song.file = target_ref
                 if tagged or was_pending or song.md5 is None:
                     song.md5, song.size = await self.file_service.checksum(target_ref)
+                    song.duration = await self.file_service.measure_duration(target_ref)
                 if was_pending:
                     song.file_status = FileStatus.PLACED
                 await session.commit()
@@ -335,8 +345,8 @@ class FilePlacementWorker:
             except Exception:
                 logger.exception("Trashing %s failed", ref)
 
-    async def process(self, changes: set[tuple[str, int]]) -> None:
-        # Songs and pictures affected by the changes
+    async def process(self, changes: set[tuple[str, int]], trash_refs: frozenset[str] = frozenset()) -> None:
+        # Songs and pictures affected by the changes; trash_refs, the refs given up with them, may be replaced in place
         async with self.session_factory() as session:
             song_ids = await self.resolve_song_ids(session, changes)
             album_ids, artist_ids = await self.resolve_picture_rows(session, changes)
@@ -344,7 +354,7 @@ class FilePlacementWorker:
         # In order, one failing song does not stop the rest
         for song_id in sorted(song_ids):
             try:
-                await self.place_song(song_id)
+                await self.place_song(song_id, trash_refs)
             except Exception:
                 logger.exception("Placing song %s failed", song_id)
 
@@ -385,7 +395,7 @@ class FilePlacementWorker:
             await self.queue.wait()
             changes = self.queue.drain()
             trash_refs = self.queue.drain_trash()
-            await self.process(changes)
+            await self.process(changes, frozenset(trash_refs))
             await self.trash_refs(trash_refs)
 
 

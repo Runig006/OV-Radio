@@ -22,7 +22,8 @@ class SettingService(BasicCrudService):
 
     async def register(self, key: str, setting_type: str, default: Any, options: dict[str, Any]) -> None:
         # A missing key is created with the default; an existing one takes the type and options of the code and keeps
-        # its value. A secret saved in clear before it was encrypted is encrypted here
+        # its value. A secret saved in clear before it was encrypted is encrypted here. The types are int, float, string,
+        # bool, secret, select (one of options["choices"]) and multiselect (a list of them)
         found = await self.repository.find_by_keys([key])
         if found:
             setting = found[0]

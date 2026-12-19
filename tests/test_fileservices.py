@@ -25,6 +25,8 @@ from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.song import Song
 
 BUCKET = "ov-radio-test"
+CACHE_BUCKET = "ov-radio-cache-test"
+CACHE_MAX_BYTES = 1024 * 1024
 ARTIST_DIR = "H\u00e9roes del Silencio (1)"
 SONG_KEY = ARTIST_DIR + "/music/files/03 - Entre dos tierras (5).opus"
 MOVED_KEY = ARTIST_DIR + "/music/files/04 - Nueva ruta (5).opus"
@@ -157,8 +159,57 @@ class TestS3Backend(BackendChecks):
                 session=session,
                 endpoint_url=self.endpoint,
                 presign_seconds=3600,
+                cache_max_bytes=CACHE_MAX_BYTES,
             )
             await self.check_backend(backend, work_dir, True)
+
+    async def test_s3_cache(self) -> None:
+        # A put and an edit leave their file as the cached copy, a read uses it, and the oldest copies go over the limit
+        session = S3Backend.make_session("testing", "testing", "us-east-1")
+        async with session.client("s3", endpoint_url=self.endpoint) as client:
+            await client.create_bucket(Bucket=CACHE_BUCKET)
+
+        with tempfile.TemporaryDirectory() as temp_name:
+            work_dir = Path(temp_name) / "work"
+            work_dir.mkdir()
+            backend = S3Backend(
+                bucket=CACHE_BUCKET,
+                prefix="catalog",
+                work_dir=work_dir,
+                session=session,
+                endpoint_url=self.endpoint,
+                presign_seconds=3600,
+                cache_max_bytes=15,
+            )
+            content = b"0123456789"
+            first_file = work_dir / "first.tmp"
+            first_file.write_bytes(content)
+            await backend.put(first_file, SONG_KEY)
+            self.assertEqual(len(list(backend.cache_dir.iterdir())), 1)
+
+            async with backend.open_local(SONG_KEY) as first_path:
+                self.assertEqual(first_path.parent, backend.cache_dir)
+                self.assertEqual(first_path.read_bytes(), content)
+
+            # The edited object has a new ETag: the next read takes the copy of the edit, not the old one
+            async with backend.edit_local(SONG_KEY) as local_path:
+                local_path.write_bytes(content + b"X")
+            async with backend.open_local(SONG_KEY) as edited_path:
+                self.assertNotEqual(edited_path, first_path)
+                self.assertEqual(edited_path.read_bytes(), content + b"X")
+            self.assertEqual(list(backend.cache_dir.iterdir()), [edited_path])
+
+            # A second object does not fit with the first one: only the newest stays
+            second_file = work_dir / "second.tmp"
+            second_file.write_bytes(content)
+            await backend.put(second_file, MOVED_KEY)
+            async with backend.open_local(MOVED_KEY) as second_path:
+                self.assertEqual(list(backend.cache_dir.iterdir()), [second_path])
+
+            # A missing object is a missing file
+            with self.assertRaises(FileNotFoundError):
+                async with backend.open_local("missing/key.opus"):
+                    pass
 
 
 class TestFactory(unittest.TestCase):
@@ -543,6 +594,7 @@ class TestFileServiceS3(unittest.IsolatedAsyncioTestCase):
                 session=session,
                 endpoint_url=self.endpoint,
                 presign_seconds=3600,
+                cache_max_bytes=CACHE_MAX_BYTES,
             )
             staging = make_staging(root, 1000)
             service = FileService({"catalog": catalog, "temp": staging}, work_dir)

@@ -91,6 +91,24 @@
             "pot_local_port": {
                 "label": "Local PO token server port",
                 "help": "Local provider only. Port of the server the module runs; it only listens on 127.0.0.1."
+            },
+            "cut_silence": {
+                "label": "Cut the silence",
+                "help": "Removes the silence at the start and at the end of each download, the end card of a video say. The silence inside the song stays. The audio is encoded again."
+            },
+            "sponsorblock_categories": {
+                "label": "Cut SponsorBlock segments",
+                "help": "The segments of these SponsorBlock categories are cut out of each download by yt-dlp, which needs ffmpeg for it. None checked cuts nothing.",
+                "choices": {
+                    "sponsor": "Sponsor",
+                    "intro": "Intro",
+                    "outro": "Outro and end cards",
+                    "selfpromo": "Self promotion",
+                    "preview": "Preview and recap",
+                    "filler": "Filler and jokes",
+                    "interaction": "Reminders to like and subscribe",
+                    "music_offtopic": "Non-music part of a music video"
+                }
             }
         },
         "refs": {

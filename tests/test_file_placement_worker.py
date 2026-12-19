@@ -24,6 +24,7 @@ from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.base import Base
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.services.crud.song_service import SongService
+from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio
 from ov_radio.workers.system.change_queue import ChangeQueue
 from ov_radio.workers.system.change_tracker import TrackedSession
 from ov_radio.workers.system.file_placement_worker import FilePlacementWorker
@@ -31,6 +32,10 @@ from tests.fake_opus_tags import TAGS_MARK, FakeOpusTags
 
 WORKER_LOGGER = "ov_radio.workers.system.file_placement_worker"
 CONTENT = b"0123456789" * 100
+
+# CONTENT is no audio: its duration is faked, except in the test of a real file
+FAKE_DURATION = 215
+REAL_SECONDS = 3
 
 # Seconds a lock test may wait before it fails instead of hanging, and how long it lets a blocked save try
 LOCK_TIMEOUT = 20
@@ -123,6 +128,9 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
 
         # The fake tags leave the content alone here, the tests of the tags use their own worker
         self.fake_tags = FakeOpusTags(mark=False)
+        self.duration_patcher = mock.patch.object(FileService, "read_duration", return_value=FAKE_DURATION)
+        self.duration_patcher.start()
+        self.addCleanup(self.duration_patcher.stop)
         self.service.tags = self.fake_tags
         self.worker = FilePlacementWorker(self.plain, self.service, "local", self.queue)
 
@@ -274,8 +282,28 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(song.file_status, FileStatus.PLACED)
         self.assertEqual(song.md5, hashlib.md5(CONTENT).hexdigest())
         self.assertEqual(song.size, len(CONTENT))
+        self.assertEqual(song.duration, FAKE_DURATION)
         self.assertTrue(await self.local.exists(key))
         self.assertEqual(await list_keys(self.staging, ""), [])
+
+    @unittest.skipIf(FFMPEG is None, NO_FFMPEG_REASON)
+    async def test_the_duration_is_measured_from_the_placed_file(self) -> None:
+        # A real Opus file of 3 seconds: the song had another duration, the file says how long it is
+        self.duration_patcher.stop()
+        audio = make_audio(self.work_dir / "real.opus", ["-c:a", "libopus"], REAL_SECONDS)
+        ref = await self.staging.stage(audio)
+        artist_id = await self.create_artist("Artist")
+        song_id = await self.create_song("Real", ref, FileStatus.PENDING, None, artist_id)
+        async with self.tracked() as session:
+            song = await session.get(Song, song_id)
+            song.duration = FAKE_DURATION
+            await session.commit()
+
+        await self.worker.process(self.queue.drain())
+
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.duration, REAL_SECONDS)
 
     async def test_artist_rename_moves_file(self) -> None:
         ref = await self.stage_file("one.tmp.opus", CONTENT)
@@ -455,6 +483,26 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         _, key = self.service.split_ref(placed_ref)
         self.assertFalse(await self.local.exists(key))
         self.assertTrue((self.root / "catalog" / ".trash" / key).exists())
+
+    async def test_a_redownloaded_file_takes_the_place_of_the_old_one(self) -> None:
+        # The song gets a new staged file, PENDING again: its target is the old file, which no row holds any more
+        song_id, placed_ref = await self.create_placed_song()
+        new_content = CONTENT + b"2"
+        new_ref = await self.stage_file("two.tmp.opus", new_content)
+        await asyncio.wait_for(self.save_song({"id": song_id, "file": new_ref, "file_status": FileStatus.PENDING}),
+                               LOCK_TIMEOUT)
+
+        trash_refs = self.queue.drain_trash()
+        await self.worker.process(self.queue.drain(), frozenset(trash_refs))
+        await self.worker.trash_refs(trash_refs)
+
+        song = await self.load_song(song_id)
+        _, key = self.service.split_ref(placed_ref)
+        self.assertEqual(song.file, placed_ref)
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.md5, hashlib.md5(new_content).hexdigest())
+        self.assertEqual((self.root / "catalog" / key).read_bytes(), new_content)
+        self.assertEqual((self.root / "catalog" / ".trash" / key).read_bytes(), CONTENT)
 
     async def test_trash_refs_leaves_a_ref_another_row_uses(self) -> None:
         song_id, placed_ref = await self.create_placed_song()

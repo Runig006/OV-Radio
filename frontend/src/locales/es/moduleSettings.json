@@ -91,6 +91,24 @@
             "pot_local_port": {
                 "label": "Puerto del servidor local de tokens PO",
                 "help": "Solo para el proveedor local. Puerto del servidor que ejecuta el módulo; solo escucha en 127.0.0.1."
+            },
+            "cut_silence": {
+                "label": "Cortar el silencio",
+                "help": "Quita el silencio del principio y del final de cada descarga, como la pantalla final de un vídeo. El silencio dentro de la canción se queda. El audio se vuelve a codificar."
+            },
+            "sponsorblock_categories": {
+                "label": "Cortar segmentos de SponsorBlock",
+                "help": "yt-dlp corta de cada descarga los segmentos de estas categorías de SponsorBlock; para ello necesita ffmpeg. Sin ninguna marcada no se corta nada.",
+                "choices": {
+                    "sponsor": "Patrocinio",
+                    "intro": "Intro",
+                    "outro": "Despedida y pantallas finales",
+                    "selfpromo": "Autopromoción",
+                    "preview": "Avance y resumen",
+                    "filler": "Relleno y bromas",
+                    "interaction": "Recordatorios de like y suscripción",
+                    "music_offtopic": "Parte sin música de un videoclip"
+                }
             }
         },
         "refs": {

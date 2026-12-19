@@ -35,7 +35,7 @@ class DownloadController(HttpController):
             "ref": ref,
         }
         work_service = WorkService(session)
-        if await work_service.find_download_work(payload) is not None:
+        if await work_service.find_download_work(WorkType.DOWNLOAD, payload) is not None:
             return {"queued": False}
 
         item = {

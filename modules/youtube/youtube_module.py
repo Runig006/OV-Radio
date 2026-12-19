@@ -17,6 +17,9 @@ from .ytdlp.ytdlp_client import YtdlpClient
 from .ytdlp.ytdlp_cookies import YtdlpCookies
 from .ytdlp.ytdlp_pot_server import YtdlpPotServer
 
+# The segments of SponsorBlock yt-dlp can cut out of a video
+SPONSORBLOCK_CATEGORIES = ["sponsor", "intro", "outro", "selfpromo", "preview", "filler", "interaction", "music_offtopic"]
+
 
 class YoutubeModule(Module):
     # YouTube and YouTube Music through yt-dlp, which the module keeps up to date in its bin/
@@ -51,6 +54,9 @@ class YoutubeModule(Module):
                                        {"choices": ["none", "local", "external"]})
         await setting_service.register(self.name + ".pot_provider_url", "string", None, {})
         await setting_service.register(self.name + ".pot_local_port", "int", 4416, {"min": 1024, "max": 65535})
+        await setting_service.register(self.name + ".cut_silence", "bool", False, {})
+        await setting_service.register(self.name + ".sponsorblock_categories", "multiselect", [],
+                                       {"choices": SPONSORBLOCK_CATEGORIES})
 
     async def start_module(self) -> None:
         # The name is set by the registry after the constructor, so the cookies of the work folder are built here
@@ -81,5 +87,10 @@ class YoutubeModule(Module):
         url = self.reference.build_url(source["ref"])
         songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name)
         return songs.iterate_songs(url, origin)
+
+    async def download_song(self, song: Song, provider: str, external_id: str, session: AsyncSession, cache_dir: Path,
+                            settings: dict[str, Any]) -> Song:
+        songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name)
+        return await songs.download_song(song, external_id)
 
     # endregion

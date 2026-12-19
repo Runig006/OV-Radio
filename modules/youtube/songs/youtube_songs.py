@@ -9,6 +9,7 @@ from ov_radio.modules.module_log import LogSeverity, log, log_exception
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
 
+from ..audio.silence_cutter import SilenceCutter
 from ..ytdlp.ytdlp_client import YtdlpClient
 from ..ytdlp.ytdlp_sign_in_error import YtdlpSignInError
 from .youtube_entry import YoutubeEntry
@@ -28,6 +29,7 @@ class YoutubeSongs:
         self.cache_dir = cache_dir
         self.settings = settings
         self.module_name = module_name
+        self.silence_cutter = SilenceCutter()
 
     async def iterate_songs(self, url: str, origin: int) -> AsyncIterator[tuple[Song, bool]]:
         log(LogSeverity.INFO, f"Reading {url}")
@@ -71,7 +73,6 @@ class YoutubeSongs:
         }
         item = {
             "title": entry.build_title(),
-            "duration": entry.build_duration(),
             "origin": origin,
             "file_status": FileStatus.DOWNLOADING,
             "info_status": InfoStatus.PENDING,
@@ -83,12 +84,15 @@ class YoutubeSongs:
 
     async def download_song(self, song: Song, video_id: str) -> Song:
         # DOWNLOADING while it works, then PENDING with the file in staging, or FAILED. YouTube taking it for a bot fails
-        # every video the same way, so that one stops the source
+        # every video the same way, so that one stops the source. With cut_silence the silence at the start and at the end
+        # goes before staging
         if song.file_status != FileStatus.DOWNLOADING:
             await self.save_file_status(song.id, FileStatus.DOWNLOADING)
         log(LogSeverity.INFO, f"Downloading video {video_id} for song {song.id}")
         try:
             path = await self.client.download_audio(video_id, self.cache_dir, self.settings)
+            if self.settings["cut_silence"]:
+                path = await self.silence_cutter.cut(path)
             file_ref = await get_file_service().stage(path)
         except YtdlpSignInError:
             log(LogSeverity.ERROR, f"Video {video_id}: YouTube asks for a sign-in, the source stops")

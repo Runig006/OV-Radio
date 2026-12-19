@@ -24,12 +24,12 @@ FALLBACK_KEYS = {
 
 class FileTags:
     # The tags of an audio file: read with mutagen, and when mutagen gives nothing (wav, aiff, wma, and some others) with
-    # the metadata and the duration FFmpeg gives. A file without tags, or one neither can read, has none
+    # the metadata FFmpeg gives. A file without tags, or one neither can read, has none
 
     def __init__(self, path: Path, file_name: str) -> None:
         self.file_name = file_name
         self.audio = self.read_audio(path)
-        self.ffmpeg_metadata, self.ffmpeg_duration = self.read_ffmpeg(path)
+        self.ffmpeg_metadata = self.read_ffmpeg(path)
 
     def read_audio(self, path: Path) -> Any:
         try:
@@ -37,7 +37,7 @@ class FileTags:
         except mutagen.MutagenError:
             return None
 
-    def read_ffmpeg(self, path: Path) -> tuple[dict[str, str], int | None]:
+    def read_ffmpeg(self, path: Path) -> dict[str, str]:
         # The metadata of the first audio stream, then the one of the container where a key is missing; keys lowercased
         metadata: dict[str, str] = {}
         try:
@@ -46,9 +46,9 @@ class FileTags:
                 if len(audio_streams) > 0:
                     self.add_metadata(metadata, audio_streams[0].metadata)
                 self.add_metadata(metadata, container.metadata)
-                return metadata, container.duration
+                return metadata
         except av.FFmpegError:
-            return {}, None
+            return {}
 
     def add_metadata(self, target: dict[str, str], source: dict[str, str]) -> None:
         for key, value in source.items():
@@ -108,13 +108,6 @@ class FileTags:
         if title is not None:
             return title
         return Path(self.file_name).stem.strip()[:TEXT_MAX_LENGTH]
-
-    def build_duration(self) -> int | None:
-        if self.audio is not None:
-            return round(self.audio.info.length)
-        if self.ffmpeg_duration is None:
-            return None
-        return round(self.ffmpeg_duration / av.time_base)
 
     def get_artists(self) -> list[str]:
         return self.get_values("artist")

@@ -18,6 +18,8 @@ class WorkType(IntEnum):
     DOWNLOAD = 2
     # payload: song_ids and modules, the names of the meta modules to run; empty modules means every enabled one
     META = 3
+    # payload: song_id and module, the download module that downloads the song again
+    REDOWNLOAD = 4
 
 
 class Work(Entity):

@@ -25,8 +25,8 @@ export const useModulesStore = defineStore('modules', function () {
         rows.value = byKey;
     }
 
-    //A row as the settings form wants it: a select is a text with choices, a secret a hidden text that says whether it has
-    //a value, min and max its limits. No default: the backend creates every row with its default as the value
+    //A row as the settings form wants it: a select is a text with choices, a multiselect a list of them, a secret a hidden
+    //text that says whether it has a value, min and max its limits. No default: the backend creates every row with its default as the value
     function buildDefinition(row) {
         const options = row.options ?? {};
         let type = row.type;

@@ -8,7 +8,8 @@ import httpx
 
 from ov_radio.database import session_factory
 from ov_radio.models.song import InfoStatus
-from ov_radio.testing.catalog_samples import create_artist, create_song, find_song, save_song_values
+from ov_radio.services.files.file_service import FileService
+from ov_radio.testing.catalog_samples import SAMPLE_DURATION, create_artist, create_song, find_song, save_song_values
 from ov_radio.testing.module_test_case import ModuleTestCase
 
 from ..clients import musicbrainz_client
@@ -44,7 +45,8 @@ def has_title(queries: list[str], title: str) -> bool:
 
 
 class TestMusicbrainzFailures(ModuleTestCase):
-    # The web service of MusicBrainz is a fake: the status answered depends on the title searched
+    # The web service of MusicBrainz is a fake: the status answered depends on the title searched. The songs have no
+    # file, so the measured duration is faked too
     MODULE_DIR = MODULE_DIR
 
     async def asyncSetUp(self) -> None:
@@ -61,6 +63,7 @@ class TestMusicbrainzFailures(ModuleTestCase):
             mock.patch.object(RequestPacer, "wait_turn", skip_turn),
             mock.patch.object(musicbrainz_client, "RETRY_DELAYS", NO_RETRY_DELAYS),
             mock.patch.object(PackTagger, "build_http_client", build_http_client),
+            mock.patch.object(FileService, "measure_duration", return_value=SAMPLE_DURATION),
         ]
         for patcher in patchers:
             patcher.start()

@@ -29,11 +29,6 @@ class YoutubeEntry:
             title = self.data["track"]
         return title[:TITLE_MAX_LENGTH]
 
-    def build_duration(self) -> int | None:
-        if self.data.get("duration") is None:
-            return None
-        return round(self.data["duration"])
-
     def build_info_hint(self) -> dict[str, Any]:
         # The artists of YouTube Music, else the channel; only what the video has
         hint = {}

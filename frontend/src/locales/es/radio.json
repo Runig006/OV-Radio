@@ -122,7 +122,8 @@
         "types": {
             "sync_source": "Sync",
             "download": "Descarga",
-            "meta": "Meta"
+            "meta": "Meta",
+            "redownload": "Redescarga"
         }
     }
 }

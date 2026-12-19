@@ -25,12 +25,13 @@ class Settings(BaseSettings):
     secret_key: str
     cookie_secure: bool = False
 
-    # S3
+    # S3, size of the local cache of its files in MB
     s3_endpoint_url: str | None = None
     s3_access_key: str | None = None
     s3_secret_key: str | None = None
     s3_region: str = "us-east-1"
     s3_presign_seconds: int = 3600
+    s3_cache_max_mb: int = 2048
 
     # Staging, size in MB and age in hours
     staging_max_size_mb: int = 2048

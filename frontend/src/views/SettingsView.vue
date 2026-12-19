@@ -171,7 +171,7 @@ function emptyValue(definition) {
     if (definition.type === 'bool') {
         return false;
     }
-    if (definition.type === 'list') {
+    if (definition.type === 'list' || definition.type === 'multiselect') {
         return [];
     }
     return null;

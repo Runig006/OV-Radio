@@ -27,16 +27,15 @@ class RecordingFinder:
         self.client = client
         self.matcher = RecordingMatcher()
 
-    async def find_recording(self, song: Song) -> tuple[RecordingInfo | None, str | None]:
-        if song.duration is None:
-            return None, "The song has no duration to compare"
+    async def find_recording(self, song: Song, duration: int) -> tuple[RecordingInfo | None, str | None]:
+        # duration is measured from the file of the song, never read from the database
         clues = build_song_clues(song)
         if not clues:
             return None, "No artist to look for"
         hint = song.info_hint or {}
         isrc = hint.get("isrc")
         if isrc:
-            info = await self.find_by_isrc(isrc, clues, song.duration)
+            info = await self.find_by_isrc(isrc, clues, duration)
             if info is not None:
                 return info, None
         failures = []
@@ -45,20 +44,20 @@ class RecordingFinder:
         for clue in clues:
             search_title = remove_plain_version(clue.title)
             recordings = await self.client.search_recordings(search_title, build_search_artists(clue.artists))
-            chosen = self.matcher.choose_recording(recordings, clue, song.duration)
+            chosen = self.matcher.choose_recording(recordings, clue, duration)
             if chosen is not None:
                 answer = await self.client.read_recording(chosen["id"])
                 return RecordingInfo(answer), None
             if self.matcher.count_title_and_artist(recordings, clue) == 0:
                 title_recordings = await self.search_by_title(search_title, answers_by_title)
-                chosen = self.matcher.choose_recording(title_recordings, clue, song.duration)
+                chosen = self.matcher.choose_recording(title_recordings, clue, duration)
                 if chosen is not None:
                     answer = await self.client.read_recording(chosen["id"])
                     return RecordingInfo(answer), None
                 if self.matcher.count_title_and_artist(title_recordings, clue) > 0:
                     recordings = title_recordings
             had_recordings = self.matcher.count_title_and_artist(recordings, clue) > 0
-            failures.append((had_recordings, self.matcher.describe_failure(recordings, clue, song.duration)))
+            failures.append((had_recordings, self.matcher.describe_failure(recordings, clue, duration)))
         return None, self.pick_failure(failures)
 
     async def search_by_title(

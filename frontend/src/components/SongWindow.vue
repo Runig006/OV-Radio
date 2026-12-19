@@ -178,6 +178,9 @@
                 <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isEditorOpen = true">
                     <i class="fa-solid fa-pen" aria-hidden="true"></i> {{ t('app.songWindow.edit') }}
                 </button>
+                <button v-if="canEdit" type="button" class="btn btn-secondary" @click="openRedownload">
+                    <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.redownload') }}
+                </button>
                 <button v-if="canDelete" type="button" class="btn btn-danger" @click="openDelete">
                     <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.delete') }}
                 </button>
@@ -185,6 +188,37 @@
         </aside>
         <!-- The dialogs are outside the window: its styles and its clicks do not reach them -->
         <SongEditor v-if="song !== null" v-model="isEditorOpen" :song="song" />
+        <AppDialog
+            v-if="song !== null"
+            v-model="isRedownloadOpen"
+            :title="t('app.songWindow.redownloadTitle', { title: song.title })"
+        >
+            <p>{{ t('app.songWindow.redownloadText') }}</p>
+            <p v-if="redownloadErrorText !== null" class="delete-error">{{ redownloadErrorText }}</p>
+            <p v-else-if="songDownloads === null">{{ t('app.songWindow.downloadsLoading') }}</p>
+            <p v-else-if="songDownloads.length === 0">{{ t('app.songWindow.noDownloads') }}</p>
+            <div v-else class="redownload-options" role="radiogroup">
+                <label v-for="download in songDownloads" :key="download.module" class="redownload-option">
+                    <input v-model="pickedModule" type="radio" name="redownload-module" :value="download.module" />
+                    {{ t('app.songWindow.redownloadFrom', { module: download.module, provider: download.provider }) }}
+                </label>
+            </div>
+            <p v-if="isRedownloadWaiting">{{ t('app.songWindow.redownloadWaiting') }}</p>
+            <template #actions>
+                <button type="button" class="btn btn-secondary" @click="isRedownloadOpen = false">
+                    {{ t('app.songWindow.cancel') }}
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    :class="{ loading: isQueueing }"
+                    :disabled="isQueueing || pickedModule === null"
+                    @click="confirmRedownload"
+                >
+                    <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.confirmRedownload') }}
+                </button>
+            </template>
+        </AppDialog>
         <AppDialog
             v-if="song !== null"
             v-model="isDeleteOpen"
@@ -226,6 +260,7 @@ import { useSongWindowStore } from '../stores/songWindow.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useAuthStore } from '../stores/auth.js';
 import { getApiErrorText } from '../errorTexts.js';
+import { listSongDownloads, redownloadSong } from '../api/songs.js';
 
 //Room the window keeps from the card and from the edges of the screen
 const GAP = 12;
@@ -265,6 +300,13 @@ const deleteError = ref(null);
 const isMarking = ref(false);
 const markError = ref(null);
 const isCoverLoaded = ref(false);
+//The downloads of the song, null while they are read; the module picked among them
+const isRedownloadOpen = ref(false);
+const songDownloads = ref(null);
+const pickedModule = ref(null);
+const isQueueing = ref(false);
+const isRedownloadWaiting = ref(false);
+const redownloadError = ref(null);
 
 const song = computed(function () {
     if (windowStore.songId === null) {
@@ -379,6 +421,14 @@ const deleteErrorText = computed(function () {
     return getApiErrorText(deleteError.value);
 });
 
+//What reading the downloads or queueing one failed with, in its dialog
+const redownloadErrorText = computed(function () {
+    if (redownloadError.value === null) {
+        return null;
+    }
+    return getApiErrorText(redownloadError.value);
+});
+
 //What marking the song as ready failed with, in the window
 const markErrorText = computed(function () {
     if (markError.value === null) {
@@ -450,7 +500,7 @@ onBeforeUnmount(function () {
 
 function closeOnEscape(event) {
     //Escape in one of the dialogs closes only that dialog
-    if (isEditorOpen.value || isDeleteOpen.value) {
+    if (isEditorOpen.value || isDeleteOpen.value || isRedownloadOpen.value) {
         return;
     }
     if (event.key === 'Escape') {
@@ -495,6 +545,44 @@ async function confirmDelete() {
     }
     isDeleteOpen.value = false;
     windowStore.close();
+}
+
+//Opens the dialog and reads the modules that can download the song again; the only one is picked already
+async function openRedownload() {
+    songDownloads.value = null;
+    pickedModule.value = null;
+    isRedownloadWaiting.value = false;
+    redownloadError.value = null;
+    isRedownloadOpen.value = true;
+    try {
+        songDownloads.value = await listSongDownloads(song.value.id);
+    } catch (error) {
+        redownloadError.value = error;
+        return;
+    }
+    if (songDownloads.value.length === 1) {
+        pickedModule.value = songDownloads.value[0].module;
+    }
+}
+
+//Queues the download with the picked module; the dialog closes, or says the same one is already waiting
+async function confirmRedownload() {
+    isQueueing.value = true;
+    redownloadError.value = null;
+    let answer;
+    try {
+        answer = await redownloadSong(song.value.id, pickedModule.value);
+    } catch (error) {
+        redownloadError.value = error;
+        return;
+    } finally {
+        isQueueing.value = false;
+    }
+    if (answer.queued) {
+        isRedownloadOpen.value = false;
+    } else {
+        isRedownloadWaiting.value = true;
+    }
 }
 
 //The song is saved as tagged by hand; a failure stays in the window

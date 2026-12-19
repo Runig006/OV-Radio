@@ -18,3 +18,17 @@
     margin: 0;
     color: var(--ov-danger-ink);
 }
+
+//The modules the redownload dialog offers, one per line
+.redownload-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.redownload-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}

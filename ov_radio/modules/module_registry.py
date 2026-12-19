@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ov_radio.models.song import Song
 from ov_radio.modules.external_key import ExternalKey
 from ov_radio.modules.invalid_ref_error import InvalidRefError
 from ov_radio.modules.loaded_module import LoadedModule
@@ -192,6 +193,34 @@ class ModuleRegistry:
     def check_source_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         module = self.find_source_module(source_type)
         module.check_ref(source_type, ref)
+
+    def list_song_downloads(self, song: Song) -> list[dict[str, str]]:
+        # The running modules that download a single song, each from the first external id the song has of the keys it
+        # declares
+        downloads = []
+        for loaded in self.list_loaded_modules():
+            if not loaded.is_running or not loaded.instance.has_song_download():
+                continue
+            for external_id in song.external_ids:
+                if external_id.provider in loaded.instance.EXTERNAL_KEYS:
+                    download = {
+                        "module": loaded.name,
+                        "provider": external_id.provider,
+                        "external_id": external_id.external_id,
+                    }
+                    downloads.append(download)
+                    break
+        return downloads
+
+    def find_song_download(self, song: Song, module_name: str) -> dict[str, str]:
+        # The first external id of the song the module downloads it from
+        for download in self.list_song_downloads(song):
+            if download["module"] == module_name:
+                return download
+        raise LookupError(f"{module_name} is no running module that downloads song {song.id}")
+
+    def find_module(self, name: str) -> Module:
+        return self.modules_by_name[name].instance
 
     def list_meta_modules(self) -> list[Module]:
         modules = []

@@ -34,6 +34,8 @@ SETTINGS = {
     "pot_provider": "none",
     "pot_provider_url": None,
     "pot_local_port": 4416,
+    "cut_silence": False,
+    "sponsorblock_categories": [],
 }
 
 # The instance of the run, the one ModuleTestCase puts in the registry
@@ -128,6 +130,21 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(MODULE_LOGGER, level="ERROR"):
             with self.assertRaisesRegex(RuntimeError, "Video unavailable"):
                 await self.client.download_audio("gone0000000", self.cache_dir, SETTINGS)
+
+    async def test_download_cuts_the_sponsorblock_categories(self) -> None:
+        settings = {**SETTINGS, "sponsorblock_categories": ["sponsor", "outro"]}
+        with mock.patch.object(self.client.runner, "run", wraps=self.client.runner.run) as run:
+            await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, settings)
+
+        args = run.call_args.args[1]
+        index = args.index("--sponsorblock-remove")
+        self.assertEqual(args[index + 1], "sponsor,outro")
+
+    async def test_download_without_categories_cuts_nothing(self) -> None:
+        with mock.patch.object(self.client.runner, "run", wraps=self.client.runner.run) as run:
+            await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, SETTINGS)
+
+        self.assertNotIn("--sponsorblock-remove", run.call_args.args[1])
 
 
 # What the fake listing gives for each key
