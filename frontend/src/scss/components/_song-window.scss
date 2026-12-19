@@ -211,14 +211,12 @@
         padding: 14px 16px 0;
     }
 
-    //The foot of the window: the keys share the row
+    //The keys of the actions tab share the row
     .actions {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
-        margin-top: 14px;
-        padding: 12px 16px;
-        border-top: 1px solid #2d3638;
+        padding: 14px 16px 16px;
 
         //The text of a key stays on one line, at 340px wide too
         .btn {
@@ -232,11 +230,6 @@
         }
     }
 
-    //On a wide screen the actions stay at the foot; on a phone they show on their own tab
-    .actions-tab {
-        display: none;
-    }
-
     //The error of the mark key takes its own row
     .retry-error {
         margin: 0;
@@ -245,34 +238,20 @@
         color: var(--ov-danger);
     }
 
-    &.on-playlists .tab-data {
+    //The actions have a tab of their own at every width: only the block of the tab on show is drawn
+    &.on-playlists .tab-data,
+    &.on-actions .tab-data,
+    &.on-actions .tab-playlists {
         display: none;
     }
 
-    @media (max-width: 599.98px) {
-        .actions-tab {
-            display: inline-block;
-        }
-
-        //On a phone the actions have a tab of their own
-        &.on-actions .tab-data {
-            display: none;
-        }
-
-        &:not(.on-actions) .actions {
-            display: none;
-        }
-
-        //The actions are hidden here, not gone: the shown block keeps its distance from the edge
-        .tab-data,
-        .tab-playlists {
-            padding-bottom: 16px;
-        }
+    &:not(.on-actions) .actions {
+        display: none;
     }
 
-    //Without actions the last block keeps its distance from the edge
-    .tab-data:last-child,
-    .tab-playlists:last-child {
+    //The hidden blocks stay in the window: the shown one keeps its distance from the edge itself
+    .tab-data,
+    .tab-playlists {
         padding-bottom: 16px;
     }
 }

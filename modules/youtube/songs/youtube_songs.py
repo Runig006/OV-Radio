@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus, InfoStatus, Song
+from ov_radio.modules.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_log import LogSeverity, log, log_exception
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
@@ -23,12 +24,13 @@ class YoutubeSongs:
     # downloaded, and one that failed before is downloaded again. A song the user deleted is left out
 
     def __init__(self, client: YtdlpClient, session: AsyncSession, cache_dir: Path, settings: dict[str, Any],
-                 module_name: str) -> None:
+                 module_name: str, module_comments: ModuleCommentAccess) -> None:
         self.client = client
         self.song_service = SongService(session)
         self.cache_dir = cache_dir
         self.settings = settings
         self.module_name = module_name
+        self.module_comments = module_comments
         self.silence_cutter = SilenceCutter()
 
     async def iterate_songs(self, url: str, origin: int) -> AsyncIterator[tuple[Song, bool]]:
@@ -83,9 +85,22 @@ class YoutubeSongs:
         return songs[0]
 
     async def download_song(self, song: Song, video_id: str) -> Song:
-        # DOWNLOADING while it works, then PENDING with the file in staging, or FAILED. YouTube taking it for a bot fails
-        # every video the same way, so that one stops the source. With cut_silence the silence at the start and at the end
-        # goes before staging
+        # A video of a source that fails fails only its song. YouTube taking it for a bot fails every video the same way,
+        # so that one stops the source
+        try:
+            return await self.fetch_song(song, video_id)
+        except YtdlpSignInError:
+            log(LogSeverity.ERROR, f"Video {video_id}: YouTube asks for a sign-in, the source stops")
+            raise
+        except Exception:
+            log_exception(f"Video {video_id} failed")
+            songs = await self.song_service.find_by_ids([song.id])
+            return songs[0]
+
+    async def fetch_song(self, song: Song, video_id: str) -> Song:
+        # DOWNLOADING while it works, then PENDING with the file in staging and the comment of the module gone; a failure
+        # leaves it FAILED with the error as that comment, and is raised. With cut_silence the silence at the start and at
+        # the end goes before staging
         if song.file_status != FileStatus.DOWNLOADING:
             await self.save_file_status(song.id, FileStatus.DOWNLOADING)
         log(LogSeverity.INFO, f"Downloading video {video_id} for song {song.id}")
@@ -94,19 +109,24 @@ class YoutubeSongs:
             if self.settings["cut_silence"]:
                 path = await self.silence_cutter.cut(path)
             file_ref = await get_file_service().stage(path)
-        except YtdlpSignInError:
-            log(LogSeverity.ERROR, f"Video {video_id}: YouTube asks for a sign-in, the source stops")
-            await self.save_file_status(song.id, FileStatus.FAILED)
+        except Exception as error:
+            error_text = str(error)
+            if not error_text:
+                error_text = type(error).__name__
+            item = {
+                "id": song.id,
+                "file_status": FileStatus.FAILED,
+                "module_comments": self.module_comments.build_module_comments(song, error_text),
+            }
+            await self.song_service.save([item])
             raise
-        except Exception:
-            log_exception(f"Video {video_id} failed")
-            return await self.save_file_status(song.id, FileStatus.FAILED)
 
         log(LogSeverity.INFO, f"Video {video_id} downloaded: {file_ref}")
         item = {
             "id": song.id,
             "file": file_ref,
             "file_status": FileStatus.PENDING,
+            "module_comments": self.module_comments.build_module_comments(song, None),
         }
         songs = await self.song_service.save([item])
         return songs[0]

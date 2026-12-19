@@ -15,6 +15,7 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.permanent_error import PermanentError
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.files.file_service import FileService
@@ -132,7 +133,7 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(path, self.cache_dir / "aaaaaaaaaa0" / "aaaaaaaaaa0.webm")
         self.assertTrue(path.is_file())
         with self.assertLogs(MODULE_LOGGER, level="ERROR"):
-            with self.assertRaisesRegex(RuntimeError, "Video unavailable"):
+            with self.assertRaisesRegex(PermanentError, "Video unavailable"):
                 await self.client.download_audio("gone0000000", self.cache_dir, SETTINGS)
 
     async def test_download_cuts_the_sponsorblock_categories(self) -> None:
@@ -311,6 +312,8 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(good.file, "temp://aaaaaaaaaa1.opus")
         self.assertEqual(good.info_hint["artists"], ["ArtistOneVEVO"])
         self.assertEqual(songs["Breaks once"].file_status, FileStatus.FAILED)
+        self.assertEqual(songs["Breaks once"].module_comments, {"youtube": "yt-dlp exited with 1: ERROR: fake"})
+        self.assertIsNone(good.module_comments)
         self.assertNotIn("[Private video]", songs)
         self.assertEqual(songs["Hand fixed"].file_status, FileStatus.PLACED)
         self.assertEqual(songs["Hand fixed"].info_status, InfoStatus.TAGGED)
@@ -336,6 +339,7 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(self.downloads, ["aaaaaaaaaa3", "aaaaaaaaaa1", "aaaaaaaaaa3"])
         songs = await self.find_songs()
         self.assertEqual(songs["Breaks once"].file_status, FileStatus.PENDING)
+        self.assertIsNone(songs["Breaks once"].module_comments)
         self.assertEqual(len(songs), 2)
 
     async def test_sign_in_stops_the_source(self) -> None:

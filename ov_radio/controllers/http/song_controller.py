@@ -51,44 +51,69 @@ class SongController(BasicCrudController):
 
     async def list_song_downloads(
         self,
-        id: int = Body(embed=True),
+        ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
         session: AsyncSession = Depends(get_session),
-    ) -> list[dict[str, str]]:
-        song = await self.find_song(session, id)
-        return get_module_registry().list_song_downloads(song)
+    ) -> list[dict[str, Any]]:
+        # The modules that download at least one of the songs, each with how many of them it does
+        count_by_module: dict[str, int] = {}
+        for song in await self.find_songs(session, ids):
+            for download in get_module_registry().list_song_downloads(song):
+                count_by_module[download["module"]] = count_by_module.get(download["module"], 0) + 1
+        downloads = []
+        for module, count in count_by_module.items():
+            download = {
+                "module": module,
+                "count": count,
+            }
+            downloads.append(download)
+        return downloads
 
     async def queue_redownload(
         self,
-        id: int = Body(embed=True),
+        ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
         module: str = Body(embed=True),
         session: AsyncSession = Depends(get_session),
-    ) -> dict[str, Any]:
-        song = await self.find_song(session, id)
-        get_module_registry().find_song_download(song, module)
-
-        # The same redownload waiting or running is not queued twice
-        payload = {
-            "song_id": id,
-            "module": module,
-        }
+    ) -> dict[str, int]:
+        # One work per song the module downloads; the songs it does not, and the ones with the same redownload waiting or
+        # running, are skipped
+        registry = get_module_registry()
         work_service = WorkService(session)
-        if await work_service.find_download_work(WorkType.REDOWNLOAD, payload) is not None:
-            return {"queued": False}
+        items = []
+        for song in await self.find_songs(session, ids):
+            payload = {
+                "song_id": song.id,
+                "module": module,
+            }
+            if not self.is_song_download(registry.list_song_downloads(song), module):
+                continue
+            if await work_service.find_download_work(WorkType.REDOWNLOAD, payload) is not None:
+                continue
+            item = {
+                "type": WorkType.REDOWNLOAD,
+                "payload": payload,
+                "run_at": utc_now(),
+            }
+            items.append(item)
+        if items:
+            await work_service.save(items)
+            get_download_worker().wake_worker()
+        return {"queued": len(items), "skipped": len(ids) - len(items)}
 
-        item = {
-            "type": WorkType.REDOWNLOAD,
-            "payload": payload,
-            "run_at": utc_now(),
-        }
-        await work_service.save([item])
-        get_download_worker().wake_worker()
-        return {"queued": True}
+    def is_song_download(self, downloads: list[dict[str, str]], module: str) -> bool:
+        for download in downloads:
+            if download["module"] == module:
+                return True
+        return False
 
-    async def find_song(self, session: AsyncSession, song_id: int) -> Song:
-        songs = await SongService(session).find_by_ids([song_id])
-        if not songs:
-            raise LookupError(f"Song {song_id} does not exist")
-        return songs[0]
+    async def find_songs(self, session: AsyncSession, song_ids: list[int]) -> list[Song]:
+        songs = await SongService(session).find_by_ids(song_ids)
+        found_ids = set()
+        for song in songs:
+            found_ids.add(song.id)
+        missing_ids = sorted(set(song_ids) - found_ids)
+        if missing_ids:
+            raise LookupError(f"Songs {missing_ids} do not exist")
+        return songs
 
     # endregion
 

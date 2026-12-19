@@ -8,12 +8,13 @@ export function scrapeSongs(ids, modules) {
     return callApi('POST', '/api/songs/scrape', { ids: ids, modules: modules });
 }
 
-//The ways the song can be downloaded again: [{module, provider, external_id}], one per running module and external id
-export function listSongDownloads(id) {
-    return callApi('QUERY', '/api/songs/downloads', { id: id });
+//The running modules that can download at least one of the songs again: [{module, count}], count being how many of them
+export function listSongDownloads(ids) {
+    return callApi('QUERY', '/api/songs/downloads', { ids: ids });
 }
 
-//Downloads the song again with the module: 202 {queued}, false when the same one is already waiting
-export function redownloadSong(id, module) {
-    return callApi('POST', '/api/songs/redownload', { id: id, module: module });
+//Downloads the songs again with the module: 202 {queued, skipped}; skipped are the ones it cannot download and the ones
+//already waiting
+export function redownloadSongs(ids, module) {
+    return callApi('POST', '/api/songs/redownload', { ids: ids, module: module });
 }

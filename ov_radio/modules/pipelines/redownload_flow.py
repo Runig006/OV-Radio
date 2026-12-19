@@ -3,7 +3,7 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song import Song
 from ov_radio.models.work import Work
 from ov_radio.modules.module_off_error import ModuleOffError
 from ov_radio.modules.module_registry import ModuleRegistry
@@ -15,7 +15,7 @@ from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 class RedownloadFlow:
     # One song downloaded again by the module the user picked, from its external id. The new file is placed like any
     # other and the old one goes to the trash; then meta looks at the song again. A failed download leaves the song with
-    # its old file and the status it had
+    # its old file and the status it had, and why in the comment of the module; the error goes on to the worker
 
     def __init__(self, session_factory: async_sessionmaker, registry: ModuleRegistry, cache_root: Path) -> None:
         self.session_factory = session_factory
@@ -48,14 +48,13 @@ class RedownloadFlow:
         # The status is read before the module changes the song
         file_status = song.file_status
         module = self.registry.find_module(module_name)
-        downloaded = await module.download_song(song, download["provider"], download["external_id"], session, cache_dir,
-                                                settings)
-        if downloaded.file_status == FileStatus.PENDING:
-            return downloaded
-
-        item = {
-            "id": song_id,
-            "file_status": file_status,
-        }
-        await song_service.save([item])
-        raise RuntimeError(f"Module {module_name} could not download song {song_id} again")
+        try:
+            return await module.download_song(song, download["provider"], download["external_id"], session, cache_dir,
+                                              settings)
+        except Exception:
+            item = {
+                "id": song_id,
+                "file_status": file_status,
+            }
+            await song_service.save([item])
+            raise

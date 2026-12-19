@@ -85,12 +85,12 @@ class YoutubeModule(Module):
         if source["type"] not in self.SOURCE_TYPES:
             return False
         url = self.reference.build_url(source["ref"])
-        songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name)
+        songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name, self.module_comments)
         return songs.iterate_songs(url, origin)
 
     async def download_song(self, song: Song, provider: str, external_id: str, session: AsyncSession, cache_dir: Path,
                             settings: dict[str, Any]) -> Song:
-        songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name)
-        return await songs.download_song(song, external_id)
+        songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name, self.module_comments)
+        return await songs.fetch_song(song, external_id)
 
     # endregion

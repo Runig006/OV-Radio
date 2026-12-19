@@ -39,6 +39,18 @@
                 <span class="label">{{ t('app.selection.scrape') }}</span>
             </button>
             <button
+                v-if="canManage"
+                type="button"
+                class="btn btn-secondary labelled"
+                :disabled="isBusy"
+                :title="t('app.selection.redownload')"
+                :aria-label="t('app.selection.redownload')"
+                @click="isRedownloadOpen = true"
+            >
+                <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i>
+                <span class="label">{{ t('app.selection.redownload') }}</span>
+            </button>
+            <button
                 v-if="canManage && markIds.length > 0"
                 type="button"
                 class="btn btn-secondary labelled"
@@ -123,6 +135,7 @@
     <SongBatchEditor v-model="isEditorOpen" :song-ids="selection.ids" />
     <AddToPlaylistDialog v-model="isPlaylistOpen" :song-ids="selection.ids" />
     <ScrapeDialog v-model="isScrapeOpen" :song-ids="selection.ids" @sent="showSent" />
+    <RedownloadDialog v-model="isRedownloadOpen" :song-ids="selection.ids" />
     <AppDialog
         v-model="isRemoveOpen"
         :title="t('playlistsongs.removeTitle', { count: selection.count, name: currentPlaylistName }, selection.count)"
@@ -179,6 +192,7 @@ import AppDialog from './AppDialog.vue';
 import SongBatchEditor from './SongBatchEditor.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import ScrapeDialog from './ScrapeDialog.vue';
+import RedownloadDialog from './RedownloadDialog.vue';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import { useAuthStore } from '../stores/auth.js';
@@ -211,6 +225,7 @@ const playlists = usePlaylistsStore();
 const listings = useListingsStore();
 const isPlaylistOpen = ref(false);
 const isScrapeOpen = ref(false);
+const isRedownloadOpen = ref(false);
 const isRemoveOpen = ref(false);
 const isRemoving = ref(false);
 const removeError = ref(null);
@@ -349,8 +364,9 @@ async function markTagged() {
     });
 }
 
-//The sent message stays for SENT_MESSAGE_MS, then the bar goes
+//The scraped songs leave the selection; the sent message stays for SENT_MESSAGE_MS, then the bar goes
 function showSent(count) {
+    selection.clear();
     clearTimeout(sentTimer);
     sentCount.value = count;
     sentTimer = setTimeout(hideSent, SENT_MESSAGE_MS);

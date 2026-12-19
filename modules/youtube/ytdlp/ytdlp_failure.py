@@ -1,3 +1,5 @@
+from ov_radio.modules.permanent_error import PermanentError
+
 from ..binaries.process_result import ProcessResult
 from .ytdlp_output_log import ERROR_PREFIX
 from .ytdlp_sign_in_error import YtdlpSignInError
@@ -5,6 +7,9 @@ from .ytdlp_sign_in_error import YtdlpSignInError
 # What yt-dlp says when YouTube takes it for a bot: every video gets the same answer until the cookies or a PO token
 # provider are set
 BOT_MARKERS = ("not a bot",)
+
+# What yt-dlp says of a video that is gone for good: removed, private, or of a closed account. Asking again gets the same
+GONE_MARKERS = ("Video unavailable", "Private video", "has been removed", "no longer available", "has been terminated")
 
 STDERR_TAIL_CHARS = 500
 
@@ -20,6 +25,9 @@ class YtdlpFailure:
         for marker in BOT_MARKERS:
             if marker in said:
                 raise YtdlpSignInError(f"YouTube asks for a sign-in: set the cookies or a PO token provider. yt-dlp said: {said}")
+        for marker in GONE_MARKERS:
+            if marker in said:
+                raise PermanentError(f"yt-dlp exited with {result.returncode}: {said}")
         raise RuntimeError(f"yt-dlp exited with {result.returncode}: {said}")
 
     def find_errors(self, stderr: str) -> str:

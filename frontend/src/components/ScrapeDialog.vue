@@ -49,7 +49,6 @@ import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import { getModules } from '../api/modules.js';
 import { scrapeSongs } from '../api/songs.js';
-import { useSongSelectionStore } from '../stores/songSelection.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 const props = defineProps({
@@ -69,7 +68,6 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'sent']);
 
 const { t } = useI18n();
-const selection = useSongSelectionStore();
 //The metadata modules that are on, in the order the backend lists them
 const modules = ref([]);
 //The names of the modules that will run, in the order of modules
@@ -165,7 +163,6 @@ async function sendSongs() {
         isSending.value = false;
     }
     emit('sent', ids.length);
-    selection.clear();
     setOpen(false);
 }
 </script>

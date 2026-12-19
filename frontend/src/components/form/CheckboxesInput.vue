@@ -1,7 +1,7 @@
 <template>
     <FieldRow :label="label" :hint="hint">
         <div class="checkboxes-input" role="group" :aria-label="t(label)">
-            <div v-for="option in options" :key="option.value" class="dms-input-wrapper-toggle label-end">
+            <div v-for="option in options" :key="option.value" class="dms-input-wrapper-toggle inline label-end">
                 <label :for="optionId(option)">{{ option.label }}</label>
                 <input
                     :id="optionId(option)"

@@ -78,6 +78,13 @@
     }
 }
 
+//One choice per line, the box before its label
+.checkboxes-input {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
 .ordered-input {
     display: flex;
     flex-direction: column;

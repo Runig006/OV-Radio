@@ -97,8 +97,9 @@ class Module:
 
     # Downloads one song again from its external id of the provider, one of the EXTERNAL_KEYS of the module, as
     # download_source does with a song of its own it finds FAILED: DOWNLOADING while it works, then PENDING with the new
-    # file staged, or FAILED. It answers the song as saved. The new file is placed like any other, and the one it replaces
-    # goes to the trash
+    # file staged, answering the song as saved. A failure leaves it FAILED with why in the comment of the module, and is
+    # raised: a PermanentError when trying again cannot fix it. The new file is placed like any other, and the one it
+    # replaces goes to the trash
     async def download_song(self, song: Song, provider: str, external_id: str, session: AsyncSession, cache_dir: Path,
                             settings: dict[str, Any]) -> Song:
         raise NotImplementedError
