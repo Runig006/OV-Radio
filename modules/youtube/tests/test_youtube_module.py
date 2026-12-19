@@ -1,7 +1,10 @@
 from ov_radio.testing.test_environment import TEMP_DIR
 
+import io
 import sys
+import tarfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -19,6 +22,7 @@ from ov_radio.testing.module_folders import load_module_folder
 from ov_radio.testing.module_test_case import ModuleTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
+from ..binaries.managed_archive import ManagedArchive
 from ..songs.youtube_entry import YoutubeEntry
 from ..ytdlp.ytdlp_sign_in_error import YtdlpSignInError
 
@@ -133,18 +137,71 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
 
     async def test_download_cuts_the_sponsorblock_categories(self) -> None:
         settings = {**SETTINGS, "sponsorblock_categories": ["sponsor", "outro"]}
-        with mock.patch.object(self.client.runner, "run", wraps=self.client.runner.run) as run:
-            await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, settings)
+        ffmpeg_dir = TEMP_DIR / "ffmpeg"
+
+        async def prepare_ffmpeg() -> Path:
+            return ffmpeg_dir
+
+        with mock.patch.object(self.client.binaries, "prepare_ffmpeg", prepare_ffmpeg):
+            with mock.patch.object(self.client.runner, "run", wraps=self.client.runner.run) as run:
+                await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, settings)
 
         args = run.call_args.args[1]
         index = args.index("--sponsorblock-remove")
         self.assertEqual(args[index + 1], "sponsor,outro")
+        index = args.index("--ffmpeg-location")
+        self.assertEqual(args[index + 1], str(ffmpeg_dir))
 
     async def test_download_without_categories_cuts_nothing(self) -> None:
         with mock.patch.object(self.client.runner, "run", wraps=self.client.runner.run) as run:
             await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, SETTINGS)
 
         self.assertNotIn("--sponsorblock-remove", run.call_args.args[1])
+
+
+class FakeFetcher:
+    # Writes the archive it was given instead of downloading
+
+    def __init__(self, content: bytes) -> None:
+        self.content = content
+
+    async def fetch(self, url: str, target: Path) -> None:
+        target.write_bytes(self.content)
+
+
+class TestManagedArchive(unittest.IsolatedAsyncioTestCase):
+    # The bin/ folder of an archive like the ffmpeg builds, as tar.xz and as zip
+
+    def setUp(self) -> None:
+        self.target = TEMP_DIR / "archive-bin" / "ffmpeg"
+        self.addCleanup(self.remove_target)
+
+    def remove_target(self) -> None:
+        for path in sorted(self.target.parent.rglob("*"), reverse=True):
+            if path.is_dir():
+                path.rmdir()
+            else:
+                path.unlink()
+
+    async def test_a_tar_xz_member_is_unpacked(self) -> None:
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:xz") as archive:
+            info = tarfile.TarInfo("ffmpeg-build/bin/ffmpeg")
+            info.size = 2
+            archive.addfile(info, io.BytesIO(b"ff"))
+        await self.assert_unpacked(buffer.getvalue())
+
+    async def test_a_zip_member_is_unpacked(self) -> None:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("ffmpeg-build/bin/ffmpeg", b"ff")
+        await self.assert_unpacked(buffer.getvalue())
+
+    async def assert_unpacked(self, content: bytes) -> None:
+        managed = ManagedArchive(FakeFetcher(content), self.target, "https://example.com/ffmpeg", "bin")
+        path = await managed.ensure()
+        self.assertEqual((path / "ffmpeg").read_bytes(), b"ff")
+        self.assertEqual(sorted(child.name for child in self.target.parent.iterdir()), ["ffmpeg"])
 
 
 # What the fake listing gives for each key

@@ -9,8 +9,8 @@ RUN npm run build
 FROM python:3.15-slim
 WORKDIR /app
 
-# PyAV brings its own FFmpeg; yt-dlp and deno are downloaded by the youtube module into modules/youtube/bin, which has
-# to be a volume. deno keeps its cache there too, so the server of the PO tokens is installed once
+# PyAV brings its own FFmpeg libraries; yt-dlp, deno and the ffmpeg binaries are downloaded by the youtube module into
+# modules/youtube/bin, which has to be a volume. deno keeps its cache there too, so the server of the PO tokens is installed once
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     OV_RADIO_FRONTEND_DIR=frontend/dist \

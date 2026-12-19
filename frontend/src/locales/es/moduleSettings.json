@@ -98,7 +98,7 @@
             },
             "sponsorblock_categories": {
                 "label": "Cortar segmentos de SponsorBlock",
-                "help": "yt-dlp corta de cada descarga los segmentos de estas categorías de SponsorBlock; para ello necesita ffmpeg. Sin ninguna marcada no se corta nada.",
+                "help": "yt-dlp corta de cada descarga los segmentos de estas categorías de SponsorBlock. La primera vez, el módulo se descarga ffmpeg a su bin/. Sin ninguna marcada no se corta nada.",
                 "choices": {
                     "sponsor": "Patrocinio",
                     "intro": "Intro",

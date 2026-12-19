@@ -98,7 +98,7 @@
             },
             "sponsorblock_categories": {
                 "label": "Cut SponsorBlock segments",
-                "help": "The segments of these SponsorBlock categories are cut out of each download by yt-dlp, which needs ffmpeg for it. None checked cuts nothing.",
+                "help": "The segments of these SponsorBlock categories are cut out of each download by yt-dlp. The first time, the module downloads ffmpeg into its bin/. None checked cuts nothing.",
                 "choices": {
                     "sponsor": "Sponsor",
                     "intro": "Intro",

@@ -31,6 +31,19 @@ DENO_ASSETS = {
     "darwin_x86_64": DENO_RELEASE_URL + "deno-x86_64-apple-darwin.zip",
 }
 
+# ffmpeg and ffprobe, which yt-dlp needs to cut the SponsorBlock segments: the builds of yt-dlp, an archive with them in
+# its bin/ folder, and on mac the zips of martin-riedl.de, one per binary
+FFMPEG_RELEASE_URL = "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/"
+FFMPEG_ARCHIVES = {
+    "win32_amd64": FFMPEG_RELEASE_URL + "ffmpeg-master-latest-win64-gpl.zip",
+    "linux_x86_64": FFMPEG_RELEASE_URL + "ffmpeg-master-latest-linux64-gpl.tar.xz",
+    "linux_aarch64": FFMPEG_RELEASE_URL + "ffmpeg-master-latest-linuxarm64-gpl.tar.xz",
+}
+FFMPEG_MAC_URL = "https://ffmpeg.martin-riedl.de/redirect/latest/macos/{arch}/release/{name}.zip"
+FFMPEG_MAC_ARCHS = {"darwin_arm64": "arm64", "darwin_x86_64": "amd64"}
+FFMPEG_NAMES = ("ffmpeg", "ffprobe")
+FFMPEG_FOLDER = "ffmpeg"
+
 # The bgutil plugin of yt-dlp, a zip yt-dlp reads as it is from a plugin folder, and the PO token server of the same
 # project: the server/ folder of the release it was checked with
 POT_PLUGIN_FILE = "bgutil-ytdlp-pot-provider.zip"
@@ -48,8 +61,8 @@ STDERR_TAIL_CHARS = 500
 
 
 class YtdlpBinaries:
-    # What the module keeps in its bin/: yt-dlp, which asks for a newer version every update_interval_hours, deno, and
-    # the bgutil plugin and server for the PO tokens
+    # What the module keeps in its bin/: yt-dlp, which asks for a newer version every update_interval_hours, deno, the
+    # bgutil plugin and server for the PO tokens, and ffmpeg
 
     def __init__(self, bin_dir: Path, runner: BinaryRunner) -> None:
         self.bin_dir = bin_dir
@@ -72,6 +85,16 @@ class YtdlpBinaries:
         self.pot_plugin = ManagedBinary(fetcher, bin_dir / POT_PLUGIN_FOLDER / POT_PLUGIN_FILE, POT_PLUGIN_URL, None, False)
         self.pot_server = ManagedArchive(fetcher, bin_dir / POT_SERVER_FOLDER, POT_SERVER_URL, "server")
 
+        # ffmpeg is one archive, or on mac one zip per binary
+        self.ffmpeg_dir = bin_dir / FFMPEG_FOLDER
+        if platform_tag in FFMPEG_ARCHIVES:
+            self.ffmpeg_parts = [ManagedArchive(fetcher, self.ffmpeg_dir, FFMPEG_ARCHIVES[platform_tag], "bin")]
+        else:
+            self.ffmpeg_parts = []
+            for name in FFMPEG_NAMES:
+                url = FFMPEG_MAC_URL.format(arch=FFMPEG_MAC_ARCHS[platform_tag], name=name)
+                self.ffmpeg_parts.append(ManagedBinary(fetcher, self.ffmpeg_dir / name, url, name, True))
+
     async def prepare_ytdlp(self, update_interval_hours: int) -> Path:
         # Before every call: yt-dlp exists, and one that was just downloaded is up to date
         is_missing = not self.ytdlp.path.is_file()
@@ -80,6 +103,12 @@ class YtdlpBinaries:
             self.write_last_update()
         await self.update_if_due(ytdlp, update_interval_hours)
         return ytdlp
+
+    async def prepare_ffmpeg(self) -> Path:
+        # The folder of ffmpeg and ffprobe, downloaded the first time a download cuts SponsorBlock segments
+        for part in self.ffmpeg_parts:
+            await part.ensure()
+        return self.ffmpeg_dir
 
     async def update_if_due(self, ytdlp: Path, update_interval_hours: int) -> None:
         if not self.is_update_due(update_interval_hours):
