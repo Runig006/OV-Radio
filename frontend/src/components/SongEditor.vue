@@ -132,14 +132,12 @@ import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vu
 import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
-import { sameArray } from '../utils.js';
+import { sameArray, formRows, makeSearch } from '../utils.js';
 import { INFO_STATUS } from '../infoStatus.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //The variants in the order the select shows them; the original is 'original' here and null for the API
 const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
-//Suggestions of a select at most
-const MAX_SUGGESTIONS = 20;
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -336,35 +334,6 @@ async function save() {
 
 function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
-}
-
-//A search of one kind of the library: the rows that match, as {id, name}
-function makeSearch(store) {
-    return async function (query) {
-        const rows = await store.search(query ?? '', MAX_SUGGESTIONS);
-        const options = [];
-        for (const row of rows) {
-            options.push({ id: row.id, name: row.name });
-        }
-        return options;
-    };
-}
-
-//The form's rows of some ids, in their order; an id the store does not have yet is kept as its id alone, so a save never drops it
-function formRows(byId, ids) {
-    const rows = [];
-    for (const id of ids) {
-        const row = byId[id];
-        if (row === undefined) {
-            rows.push({
-                id: id,
-                name: ''
-            });
-        } else {
-            rows.push(row);
-        }
-    }
-    return rows;
 }
 
 function idsOf(rows) {

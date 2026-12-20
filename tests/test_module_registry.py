@@ -4,7 +4,8 @@ import shutil
 import unittest
 
 from ov_radio.database import session_factory
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
+from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
@@ -13,7 +14,7 @@ from ov_radio.testing.database_test_case import DatabaseTestCase
 # Fake modules written as folders, loaded by the registry as it loads the ones of modules/
 MODULES_DIR = TEMP_DIR / "registry-modules"
 
-DOWNLOADER_CODE = """from ov_radio.modules.invalid_ref_error import InvalidRefError
+DOWNLOADER_CODE = """from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
 
 from .helpers.texts import LABEL
@@ -155,10 +156,10 @@ class TestModuleRegistry(DatabaseTestCase):
 
     def test_the_capabilities_come_from_what_the_class_overrides(self) -> None:
         downloads = []
-        for module in self.registry.list_download_modules():
+        for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD):
             downloads.append(module.name)
         metas = []
-        for module in self.registry.list_meta_modules():
+        for module in self.registry.get_modules_with(ModuleCapability.META):
             metas.append(module.name)
         self.assertEqual(downloads, ["regdownloader", "regshared"])
         self.assertEqual(metas, ["regmeta"])

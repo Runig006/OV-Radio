@@ -1,6 +1,6 @@
 from typing import Any
 
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.services.uploads.upload_store import get_upload_store
 
 from .archive_reader import ArchiveReader

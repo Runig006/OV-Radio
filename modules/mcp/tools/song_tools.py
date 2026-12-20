@@ -1,5 +1,8 @@
 from typing import Any
 
+from mcp.server.mcpserver.exceptions import ToolError
+
+import ov_radio.modules.songs.song_candidates as song_candidates
 from ov_radio.services.crud.song_service import SongService
 
 from ..resources.library_resource import get_resources, get_song_resource
@@ -57,6 +60,38 @@ async def update_songs(songs: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+async def find_song_candidates(
+    id: int,
+    module: str | None = None,
+    title: str | None = None,
+    artist_ids: list[int] | None = None,
+    artist: str | None = None,
+    album_id: int | None = None,
+    album: str | None = None,
+) -> dict[str, Any]:
+    require_library_manage()
+    session = get_caller_session()
+    try:
+        return await song_candidates.find_song_candidates(session, id, module, title, artist_ids, artist, album_id,
+                                                          album)
+    except (ValueError, LookupError) as error:
+        await session.rollback()
+        raise ToolError(str(error)) from None
+
+
+async def pick_song_candidate(id: int, module: str, provider: str, external_id: str) -> dict[str, Any]:
+    require_library_manage()
+    session = get_caller_session()
+    try:
+        await song_candidates.pick_song_candidate(session, id, module, provider, external_id)
+    except (ValueError, LookupError) as error:
+        await session.rollback()
+        raise ToolError(str(error)) from None
+    return {
+        "queued": 1,
+    }
+
+
 SONG_TOOLS: list[dict[str, Any]] = [
     {
         "name": "search_songs",
@@ -77,5 +112,25 @@ SONG_TOOLS: list[dict[str, Any]] = [
                        "most, the first when none, replaces the list), albums ([{album_id, disc, track, "
                        "is_primary}], same rule of the primary, replaces the list), genre_ids (in order, replaces "
                        "the list). Needs a user that can manage the library.",
+    },
+    {
+        "name": "find_song_candidates",
+        "function": find_song_candidates,
+        "description": "Search one song by hand in a module that finds songs, when its automatic search was not sure or "
+                       "took the wrong one. The search is the automatic one, built from what is written: title (empty "
+                       "is the title of the song), artist_ids (existing artists, in order, the first is primary), "
+                       "artist (a name written, a guess), album_id (an existing album), album (a name written, a guess). "
+                       "Nothing written searches as the automatic search does; an artist or album left out is none. "
+                       "module is the name of the module, the one with more weight when empty. Answers the module and "
+                       "its candidates: the match of the automatic search first when there is one, then the rest, at "
+                       "most 25; each has provider, external_id, title, artists, album, year, duration in seconds and "
+                       "note. Saves nothing. Needs a user that can manage the library.",
+    },
+    {
+        "name": "pick_song_candidate",
+        "function": pick_song_candidate,
+        "description": "Choose one candidate of find_song_candidates for the song: pass the module, provider and "
+                       "external_id of the candidate. The module writes it into the song and the metadata modules do "
+                       "the song again from it. Needs a user that can manage the library.",
     },
 ]

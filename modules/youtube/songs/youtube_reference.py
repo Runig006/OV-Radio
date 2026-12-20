@@ -2,7 +2,7 @@ import re
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 
 # The pages yt-dlp is given
 VIDEO_URL = "https://www.youtube.com/watch?v="

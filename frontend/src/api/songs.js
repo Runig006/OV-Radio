@@ -18,3 +18,28 @@ export function listSongDownloads(ids) {
 export function redownloadSongs(ids, module) {
     return callApi('POST', '/api/songs/redownload', { ids: ids, module: module });
 }
+
+//Searches one song by hand in the module that finds songs: {module, candidates}, candidates being [{provider,
+//external_id, title, artists, album, year, duration, note}] best first. query is {title, artist_ids, artist, album_id, album};
+//all empty is the automatic search
+export function findSongCandidates(id, query) {
+    return callApi('QUERY', '/api/songs/candidates', {
+        id: id,
+        title: query.title,
+        artist_ids: query.artist_ids,
+        artist: query.artist,
+        album_id: query.album_id,
+        album: query.album
+    });
+}
+
+//The candidate the user chose: the module writes it into the song and meta looks at it again. 202 {queued}
+export function pickSongCandidate(id, module, provider, externalId) {
+    const body = {
+        id: id,
+        module: module,
+        provider: provider,
+        external_id: externalId
+    };
+    return callApi('POST', '/api/songs/pick', body);
+}

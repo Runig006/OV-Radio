@@ -5,6 +5,8 @@ from typing import Any
 import av
 import mutagen
 
+from ov_radio.modules.songs.song_hint import SongHint
+
 # Length of the texts kept from the tags
 TEXT_MAX_LENGTH = 255
 
@@ -139,20 +141,12 @@ class FileTags:
 
     def build_info_hint(self) -> dict[str, Any]:
         # What the file says of itself, only what it has
-        hint = {}
-        title = self.get_first("title")
-        if title is not None:
-            hint["title"] = title
-        artists = self.get_artists()
-        if artists:
-            hint["artists"] = artists
-        album = self.get_album()
-        if album is not None:
-            hint["album"] = album
+        hint = SongHint()
+        hint.title = self.get_first("title")
+        hint.artists = self.get_artists()
+        hint.album = self.get_album()
         year = self.get_year()
         if year is not None:
-            hint["release_date"] = str(year)
-        isrc = self.get_first("isrc")
-        if isrc is not None:
-            hint["isrc"] = isrc
-        return hint
+            hint.release_date = str(year)
+        hint.isrc = self.get_first("isrc")
+        return hint.to_info_hint()

@@ -6,9 +6,9 @@ from typing import Any
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.work import PARKED_RUN_AT, Work
-from ov_radio.modules.invalid_ref_error import InvalidRefError
-from ov_radio.modules.module_off_error import ModuleOffError
-from ov_radio.modules.permanent_error import PermanentError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.module_off_error import ModuleOffError
+from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.works.work_log_tracker import get_work_log_tracker

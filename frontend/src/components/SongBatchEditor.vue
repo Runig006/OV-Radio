@@ -196,7 +196,7 @@ import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.
 import KeysInput from './form/KeysInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
-import { sameArray } from '../utils.js';
+import { sameArray, formRows, makeSearch } from '../utils.js';
 import { getApiErrorText } from '../errorTexts.js';
 import { INFO_STATUS } from '../infoStatus.js';
 
@@ -204,8 +204,6 @@ import { INFO_STATUS } from '../infoStatus.js';
 const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
 //What a chosen list does to the list of each song
 const MODES = ['replace', 'add', 'remove'];
-//Suggestions of a select at most
-const MAX_SUGGESTIONS = 20;
 //How many titles the message about songs left without artist names before "y N más"
 const LISTED_TITLES = 5;
 
@@ -594,35 +592,6 @@ async function save() {
 
 function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
-}
-
-//A search of one kind of the library: the rows that match, as {id, name}
-function makeSearch(store) {
-    return async function (query) {
-        const rows = await store.search(query ?? '', MAX_SUGGESTIONS);
-        const options = [];
-        for (const row of rows) {
-            options.push({ id: row.id, name: row.name });
-        }
-        return options;
-    };
-}
-
-//The form's rows of some ids, in their order; an id the store does not have yet is kept as its id alone, so a save never drops it
-function formRows(byId, ids) {
-    const rows = [];
-    for (const id of ids) {
-        const row = byId[id];
-        if (row === undefined) {
-            rows.push({
-                id: id,
-                name: ''
-            });
-        } else {
-            rows.push(row);
-        }
-    }
-    return rows;
 }
 
 function idsOf(rows) {

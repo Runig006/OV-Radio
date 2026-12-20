@@ -11,8 +11,9 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import Song
 from ov_radio.models.work import Work
+from ov_radio.modules.errors.module_off_error import ModuleOffError
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_off_error import ModuleOffError
+from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
@@ -53,7 +54,7 @@ class DownloadFlow:
         # of its own and nobody else takes it, the work waits for it
         setting_service = SettingService(session)
         off_name = None
-        for module in self.registry.list_download_modules():
+        for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD):
             if not self.registry.is_module_running(module.name):
                 if off_name is None and source["type"] in module.SOURCE_TYPES:
                     off_name = module.name

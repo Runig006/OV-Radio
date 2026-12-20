@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.modules.module_comment_access import ModuleCommentAccess
+from ov_radio.modules.access.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_log import LogSeverity, log
 from ov_radio.services.crud.song_service import SongService
 

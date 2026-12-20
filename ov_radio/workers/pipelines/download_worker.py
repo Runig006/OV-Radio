@@ -67,9 +67,12 @@ class DownloadWorker(BasicPipelineWorker):
         return failed_count
 
     async def fail_downloading_songs(self, error: str) -> int:
+        # The songs asked for again and not started are orphans too
         async with session_factory() as session:
             song_service = SongService(session)
             song_ids = await song_service.find_song_ids_by_file_status(FileStatus.DOWNLOADING)
+            requested_ids = await song_service.find_song_ids_by_file_status(FileStatus.REQUESTED)
+            song_ids.extend(requested_ids)
             items = []
             for song_id in song_ids:
                 item = {
@@ -193,7 +196,9 @@ class DownloadWorker(BasicPipelineWorker):
         await self.delete_work(work.id)
 
     async def run_redownload_work(self, work: Work) -> None:
-        redownload_flow = RedownloadFlow(session_factory, get_module_registry(), self.build_download_cache_root())
+        pack_size = await self.read_setting("downloads.pack_size")
+        download_flow = DownloadFlow(session_factory, get_module_registry(), self.build_download_cache_root(), pack_size)
+        redownload_flow = RedownloadFlow(session_factory, get_module_registry(), download_flow)
         await redownload_flow.redownload_song(work)
         await self.delete_work(work.id)
 

@@ -22,6 +22,16 @@ export function linksOf(externalIds, language, keys) {
     return links;
 }
 
+//The address of one external id, or null when no key of the provider has a url
+export function buildExternalUrl(keys, provider, externalId) {
+    for (const key of keys) {
+        if (key.name === provider && key.url) {
+            return buildUrl(key, externalId);
+        }
+    }
+    return null;
+}
+
 //The first id of the key, or the one that ranks better when it has a language group
 function chooseExternalId(externalIds, key, language) {
     let chosen = null;

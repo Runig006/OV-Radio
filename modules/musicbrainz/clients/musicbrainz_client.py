@@ -8,6 +8,7 @@ from .musicbrainz_error import MusicbrainzError
 from .request_pacer import RequestPacer
 
 BASE_URL = "https://musicbrainz.org/ws/2"
+NO_CONTACT_TEXT = "The contact setting is empty: MusicBrainz asks for a website or an e-mail"
 
 # Answers that say "try again later"
 RETRY_STATUSES = (503, 429)
@@ -35,6 +36,14 @@ def join_phrases(texts: list[str]) -> str:
     return " OR ".join(phrases)
 
 
+def build_http_client(version: str, contact: str) -> httpx.AsyncClient:
+    # MusicBrainz asks every program to say who it is and how to reach whoever runs it
+    headers = {
+        "User-Agent": f"OV-Radio/{version} ( {contact} )",
+    }
+    return httpx.AsyncClient(headers=headers, timeout=30, follow_redirects=True)
+
+
 def clean_isrc(isrc: str) -> str:
     cleaned = ""
     for character in isrc.upper():
@@ -50,12 +59,14 @@ class MusicbrainzClient:
         self.http_client = http_client
         self.pacer = pacer
 
-    async def search_recordings(self, title: str, artists: list[str]) -> list[dict[str, Any]]:
+    async def search_recordings(self, title: str, artists: list[str], album: str | None = None) -> list[dict[str, Any]]:
         query = 'recording:"' + escape_phrase(title) + '"'
         limit = SEARCH_LIMIT_TITLE_ONLY
         if artists:
             query = query + " AND artist:(" + join_phrases(artists) + ")"
             limit = SEARCH_LIMIT
+        if album is not None:
+            query = query + ' AND release:"' + escape_phrase(album) + '"'
         answer = await self.request_json("/recording", {"query": query, "fmt": "json", "limit": limit})
         return answer["recordings"]
 

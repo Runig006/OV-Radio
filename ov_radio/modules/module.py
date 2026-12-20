@@ -7,8 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.config import get_settings
 from ov_radio.models.song import Song
-from ov_radio.modules.module_comment_access import ModuleCommentAccess
-from ov_radio.modules.module_key_access import ModuleKeyAccess
+from ov_radio.modules.access.module_comment_access import ModuleCommentAccess
+from ov_radio.modules.access.module_key_access import ModuleKeyAccess
+from ov_radio.modules.module_capability import ModuleCapability
+from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.services.crud.setting_service import SettingService
 
 
@@ -30,6 +32,14 @@ class Module:
     # A module that takes API keys: each key gets a switch for it, and self.api_keys finds the user of a key only when
     # the key has it switched on
     ACCEPTS_API_KEYS: bool = False
+
+    # The methods a module must override to have each capability: the capability is there only when all of them are
+    CAPABILITY_METHODS: dict[ModuleCapability, list[str]] = {
+        ModuleCapability.DOWNLOAD: ["download_source"],
+        ModuleCapability.SONG_SOURCE: ["build_song_source"],
+        ModuleCapability.META: ["process_songs"],
+        ModuleCapability.FIND: ["find_song_candidates", "pick_song_candidate"],
+    }
 
     @property
     def api_keys(self) -> ModuleKeyAccess:
@@ -76,7 +86,7 @@ class Module:
     # and in source order, each with whether it was downloaded just now. All the songs go to the playlist; only the ones
     # downloaded just now go to meta. The file_status is the module's: DOWNLOADING while it works on a song, PENDING once
     # the file is staged (downloaded), FAILED when it could not, also before it raises. A song of its own it finds FAILED
-    # it downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
+    # or REQUESTED it downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
     # can hand back one that already had its external id, untouched: the module looks at its state before downloading.
     # An InvalidRefError ends the work at once, without the retries of other errors
     async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
@@ -95,20 +105,28 @@ class Module:
     async def process_songs(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> dict[int, str]:
         raise NotImplementedError
 
-    # Downloads one song again from its external id of the provider, one of the EXTERNAL_KEYS of the module, as
-    # download_source does with a song of its own it finds FAILED: DOWNLOADING while it works, then PENDING with the new
-    # file staged, answering the song as saved. A failure leaves it FAILED with why in the comment of the module, and is
-    # raised: a PermanentError when trying again cannot fix it. The new file is placed like any other, and the one it
-    # replaces goes to the trash
-    async def download_song(self, song: Song, provider: str, external_id: str, session: AsyncSession, cache_dir: Path,
-                            settings: dict[str, Any]) -> Song:
+    # The source (type, ref, options) that downloads again the song of that external id, one of the EXTERNAL_KEYS of the
+    # module; the module finds that song REQUESTED and downloads it again
+    def build_song_source(self, provider: str, external_id: str) -> dict[str, Any]:
         raise NotImplementedError
 
-    def has_download(self) -> bool:
-        return type(self).download_source is not Module.download_source
+    # The search of one song by hand, for when the automatic one is not trusted. It is the same search and the same rules
+    # as the automatic one, built from the song given (a temporary one may be given, never saved). Answers the candidates,
+    # best first: the match of the automatic search first when there is one, then the rest in the order the service
+    # answered, at most a limit of the module. Nothing is saved. A song it cannot search raises ValueError
+    async def find_song_candidates(self, song: Song, settings: dict[str, Any]) -> list[SongCandidate]:
+        raise NotImplementedError
 
-    def has_song_download(self) -> bool:
-        return type(self).download_song is not Module.download_song
+    # The user chose one of the candidates of find_song_candidates: the module writes that external id into the song its
+    # own way and leaves its info_status PENDING, so meta does the song again from it. The song is locked by the caller.
+    # It raises ValueError when the external id cannot be the song's
+    async def pick_song_candidate(self, song: Song, provider: str, external_id: str, session: AsyncSession,
+                                  settings: dict[str, Any]) -> None:
+        raise NotImplementedError
 
-    def has_meta(self) -> bool:
-        return type(self).process_songs is not Module.process_songs
+    # True when the class overrides every method of the capability, not only some of them
+    def has_capability(self, capability: ModuleCapability) -> bool:
+        for name in self.CAPABILITY_METHODS[capability]:
+            if getattr(type(self), name) is getattr(Module, name):
+                return False
+        return True

@@ -1,0 +1,138 @@
+from dataclasses import asdict
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.models.album_song import AlbumSong
+from ov_radio.models.artist_song import ArtistSong
+from ov_radio.models.song import Song
+from ov_radio.modules.module import Module
+from ov_radio.modules.module_capability import ModuleCapability
+from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.song_hint import SongHint
+from ov_radio.services.crud.album_service import AlbumService
+from ov_radio.services.crud.artist_service import ArtistService
+from ov_radio.services.crud.setting_service import SettingService
+from ov_radio.services.crud.song_service import SongService
+from ov_radio.workers.pipelines.meta_worker import get_meta_worker
+
+# The search of one song by hand in a module that finds songs, for when the automatic one is not trusted, and the
+# candidate the user chooses: the module writes it into the song and meta does the song again
+
+
+def find_running_find_module(name: str | None) -> Module:
+    # Without a name, the first running one in the order of the registry: the one with more weight
+    modules = get_module_registry().get_running_modules_with(ModuleCapability.FIND)
+    if not modules:
+        raise ValueError("No running module finds songs")
+    if name is None:
+        return modules[0]
+    for module in modules:
+        if module.name == name:
+            return module
+    raise ValueError(f"{name} is not a running module that finds songs")
+
+
+def is_written(text: str | None) -> bool:
+    return text is not None and text.strip() != ""
+
+
+async def load_song_for_search(session: AsyncSession, song_id: int) -> Song:
+    songs = await SongService(session).find_meta_songs([song_id])
+    if songs:
+        return songs[0]
+    existing = await SongService(session).find_by_ids([song_id])
+    if not existing:
+        raise LookupError(f"Song {song_id} does not exist")
+    raise ValueError(f"Song {song_id} is deleted or has its metadata blocked")
+
+
+async def load_artist_songs(session: AsyncSession, artist_ids: list[int]) -> list[ArtistSong]:
+    # The artists in the order written; the first one is the primary
+    artists = await ArtistService(session).find_by_ids(artist_ids)
+    artist_by_id = {}
+    for artist in artists:
+        artist_by_id[artist.id] = artist
+    artist_songs = []
+    for index, artist_id in enumerate(artist_ids):
+        if artist_id not in artist_by_id:
+            raise LookupError(f"Artist {artist_id} does not exist")
+        artist_songs.append(ArtistSong(artist=artist_by_id[artist_id], is_primary=index == 0, sort=index))
+    return artist_songs
+
+
+async def load_album_songs(session: AsyncSession, album_id: int) -> list[AlbumSong]:
+    albums = await AlbumService(session).find_by_ids([album_id])
+    if not albums:
+        raise LookupError(f"Album {album_id} does not exist")
+    return [AlbumSong(album=albums[0], is_primary=True)]
+
+
+async def build_written_song(session: AsyncSession, song: Song, title: str | None, artist_ids: list[int] | None,
+                             artist: str | None, album_id: int | None, album: str | None) -> Song:
+    # A temporary song, never added to the session, with what is written: an artist that exists goes as an artist, a
+    # written name goes in the hint, as a guess. What is not written is none; the title is the song's when empty
+    written_title = song.title
+    if is_written(title):
+        written_title = title.strip()
+    artist_songs = []
+    hint = SongHint()
+    if artist_ids:
+        artist_songs = await load_artist_songs(session, artist_ids)
+    elif is_written(artist):
+        hint.title = written_title
+        hint.artists = [artist.strip()]
+    album_songs = []
+    if album_id is not None:
+        album_songs = await load_album_songs(session, album_id)
+    elif is_written(album):
+        hint.album = album.strip()
+    return Song(
+        title=written_title,
+        file=song.file,
+        info_hint=hint.to_info_hint(),
+        external_ids=[],
+        artist_songs=artist_songs,
+        album_songs=album_songs,
+    )
+
+
+async def find_song_candidates(session: AsyncSession, song_id: int, module_name: str | None, title: str | None,
+                               artist_ids: list[int] | None, artist: str | None, album_id: int | None,
+                               album: str | None) -> dict[str, Any]:
+    module = find_running_find_module(module_name)
+    song = await load_song_for_search(session, song_id)
+    search_song = song
+    if is_written(title) or artist_ids or is_written(artist) or album_id is not None or is_written(album):
+        search_song = await build_written_song(session, song, title, artist_ids, artist, album_id, album)
+    settings = await SettingService(session).get_values_by_prefix(module.name + ".")
+    # No transaction stays open while the internet answers; the objects keep their values
+    await session.commit()
+    candidates = await module.find_song_candidates(search_song, settings)
+    candidate_dicts = []
+    for candidate in candidates:
+        candidate_dicts.append(asdict(candidate))
+    return {
+        "module": module.name,
+        "candidates": candidate_dicts,
+    }
+
+
+async def pick_song_candidate(session: AsyncSession, song_id: int, module_name: str, provider: str,
+                              external_id: str) -> None:
+    module = find_running_find_module(module_name)
+    if provider not in module.EXTERNAL_KEYS:
+        raise ValueError(f"{module.name} does not write {provider} ids")
+    # Locked until the module saves, so the song is decided as it is now
+    songs = await SongService(session).find_locked_by_ids([song_id])
+    if not songs or songs[0].deleted_at is not None:
+        raise LookupError(f"Song {song_id} does not exist")
+    song = songs[0]
+    if song.block_meta:
+        raise ValueError(f"Song {song_id} has its metadata blocked")
+    settings = await SettingService(session).get_values_by_prefix(module.name + ".")
+    await module.pick_song_candidate(song, provider, external_id, session, settings)
+    # The lock of the song ends here, so the meta worker can take its own
+    await session.commit()
+    # Every running meta module, as after a download: each one decides what to do with the song
+    await get_meta_worker().queue_songs([song_id], [])

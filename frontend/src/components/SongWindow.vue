@@ -182,6 +182,9 @@
                 <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isScrapeOpen = true">
                     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {{ t('app.songWindow.scrape') }}
                 </button>
+                <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isFindOpen = true">
+                    <i class="fa-solid fa-list-check" aria-hidden="true"></i> {{ t('app.songWindow.find') }}
+                </button>
                 <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isRedownloadOpen = true">
                     <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.redownload') }}
                 </button>
@@ -204,6 +207,7 @@
         <SongEditor v-if="song !== null" v-model="isEditorOpen" :song="song" />
         <ScrapeDialog v-if="song !== null" v-model="isScrapeOpen" :song-ids="[song.id]" />
         <RedownloadDialog v-if="song !== null" v-model="isRedownloadOpen" :song-ids="[song.id]" />
+        <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
         <AppDialog
             v-if="song !== null"
             v-model="isDeleteOpen"
@@ -240,6 +244,7 @@ import AppDialog from './AppDialog.vue';
 import SongEditor from './SongEditor.vue';
 import ScrapeDialog from './ScrapeDialog.vue';
 import RedownloadDialog from './RedownloadDialog.vue';
+import FindDialog from './FindDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
@@ -288,6 +293,7 @@ const markError = ref(null);
 const isCoverLoaded = ref(false);
 const isScrapeOpen = ref(false);
 const isRedownloadOpen = ref(false);
+const isFindOpen = ref(false);
 const isCleaning = ref(false);
 const cleanError = ref(null);
 
@@ -489,7 +495,7 @@ onBeforeUnmount(function () {
 
 function closeOnEscape(event) {
     //Escape in one of the dialogs closes only that dialog
-    if (isEditorOpen.value || isDeleteOpen.value || isScrapeOpen.value || isRedownloadOpen.value) {
+    if (isEditorOpen.value || isDeleteOpen.value || isScrapeOpen.value || isRedownloadOpen.value || isFindOpen.value) {
         return;
     }
     if (event.key === 'Escape') {

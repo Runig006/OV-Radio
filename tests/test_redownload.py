@@ -1,5 +1,6 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +10,8 @@ from ov_radio.controllers.http.song_controller import SongController
 from ov_radio.database import session_factory
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.work import Work, WorkType
+from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.module import Module
-from ov_radio.modules.permanent_error import PermanentError
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -19,6 +20,7 @@ from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 FAKE_NAME = "fakesong"
+FAKE_SOURCE_TYPE = "fakesong.example"
 FAKE_KEY = "fakesong.test"
 OTHER_KEY = "other.test"
 FAKE_ID = "abc"
@@ -26,10 +28,17 @@ PLACED_REF = "local://Artist/Song.opus"
 STAGED_REF = "temp://new.opus"
 FAILURE_TEXT = "Fake download failed"
 
+# What the fake module does with the song it finds REQUESTED
+DOWNLOADS = "downloads"
+FAILS_QUIETLY = "fails quietly"
+RAISES = "raises"
+
 
 class FakeSongModule(Module):
-    # Downloads a song again from its key: the new file is a staged ref, or the song FAILED with why in its comment and
-    # the error raised when it is told to fail (a PermanentError when that is for good)
+    # Builds the source of a song from its key and downloads the song it finds REQUESTED: the new file is a staged ref;
+    # or it saves the song FAILED with why in its comment, then yields it without a download or raises the error
+    # (a PermanentError when that is for good)
+    SOURCE_TYPES = (FAKE_SOURCE_TYPE,)
     EXTERNAL_KEYS = {
         FAKE_KEY: {
             "patterns": ["^(?P<id>[a-z]+)$"],
@@ -40,13 +49,31 @@ class FakeSongModule(Module):
 
     def __init__(self) -> None:
         self.calls: list[tuple[int, str, str]] = []
-        self.fails = False
+        self.mode = DOWNLOADS
         self.failure_class: type[Exception] = RuntimeError
 
-    async def download_song(self, song: Song, provider: str, external_id: str, session: AsyncSession, cache_dir: Path,
-                            settings: dict[str, Any]) -> Song:
-        self.calls.append((song.id, provider, external_id))
-        if self.fails:
+    def build_song_source(self, provider: str, external_id: str) -> dict[str, Any]:
+        ref = {
+            "id": external_id,
+        }
+        source = {
+            "type": FAKE_SOURCE_TYPE,
+            "ref": ref,
+            "options": {},
+        }
+        return source
+
+    async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
+                              settings: dict[str, Any]) -> bool | AsyncIterator[tuple[Song, bool]]:
+        if source["type"] not in self.SOURCE_TYPES:
+            return False
+        return self.yield_requested_song(source["ref"]["id"], session)
+
+    async def yield_requested_song(self, external_id: str, session: AsyncSession) -> AsyncIterator[tuple[Song, bool]]:
+        songs = await SongService(session).find_songs_by_external_ids(FAKE_KEY, [external_id])
+        song = songs[0]
+        self.calls.append((song.id, FAKE_KEY, external_id))
+        if self.mode == RAISES:
             item = {
                 "id": song.id,
                 "file_status": FileStatus.FAILED,
@@ -54,13 +81,22 @@ class FakeSongModule(Module):
             }
             await SongService(session).save([item])
             raise self.failure_class(FAILURE_TEXT)
+        if self.mode == FAILS_QUIETLY:
+            item = {
+                "id": song.id,
+                "file_status": FileStatus.FAILED,
+                "module_comments": self.module_comments.build_module_comments(song, FAILURE_TEXT),
+            }
+            saved = await SongService(session).save([item])
+            yield saved[0], False
+            return
         item = {
             "id": song.id,
             "file": STAGED_REF,
             "file_status": FileStatus.PENDING,
         }
-        songs = await SongService(session).save([item])
-        return songs[0]
+        saved = await SongService(session).save([item])
+        yield saved[0], True
 
 
 class TestRedownload(DatabaseTestCase):
@@ -145,8 +181,21 @@ class TestRedownload(DatabaseTestCase):
         meta_works = await self.find_works(WorkType.META)
         self.assertEqual(meta_works[0].payload["song_ids"], [self.song_id])
 
+    async def test_a_song_left_failed_without_a_raise_ends_the_work_with_an_error(self) -> None:
+        self.module.mode = FAILS_QUIETLY
+
+        await self.run_redownload()
+
+        song = await find_song(self.song_id)
+        self.assertEqual(song.file, PLACED_REF)
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.module_comments, {FAKE_NAME: FAILURE_TEXT})
+        works = await self.find_works(WorkType.REDOWNLOAD)
+        self.assertEqual(works[0].last_error, f"Song {self.song_id} was not downloaded again")
+        self.assertEqual(await self.find_works(WorkType.META), [])
+
     async def test_a_failed_download_leaves_the_old_file_and_its_status(self) -> None:
-        self.module.fails = True
+        self.module.mode = RAISES
 
         await self.run_redownload()
 
@@ -160,7 +209,7 @@ class TestRedownload(DatabaseTestCase):
         self.assertEqual(await self.find_works(WorkType.META), [])
 
     async def test_a_permanent_failure_is_given_up_at_once(self) -> None:
-        self.module.fails = True
+        self.module.mode = RAISES
         self.module.failure_class = PermanentError
 
         with self.assertLogs("ov_radio", level="ERROR"):

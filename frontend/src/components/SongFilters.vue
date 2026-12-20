@@ -193,6 +193,11 @@ const GROUPS = [
                 name: 'file_statuses',
                 values: [FILE_STATUS.MISSING],
                 label: 'radio.library.fileStatus.6'
+            },
+            {
+                name: 'file_statuses',
+                values: [FILE_STATUS.REQUESTED],
+                label: 'radio.library.fileStatus.7'
             }
         ]
     },

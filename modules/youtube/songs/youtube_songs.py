@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus, InfoStatus, Song
-from ov_radio.modules.module_comment_access import ModuleCommentAccess
+from ov_radio.modules.access.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_log import LogSeverity, log, log_exception
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
@@ -21,7 +21,8 @@ PROVIDER = "youtube.com"
 
 class YoutubeSongs:
     # The songs of one source, in its order. A video the database knows comes as it is; a new one is saved and
-    # downloaded, and one that failed before is downloaded again. A song the user deleted is left out
+    # downloaded, and one that failed or was asked to download again is downloaded again. A song the user deleted is
+    # left out
 
     def __init__(self, client: YtdlpClient, session: AsyncSession, cache_dir: Path, settings: dict[str, Any],
                  module_name: str, module_comments: ModuleCommentAccess) -> None:
@@ -55,7 +56,8 @@ class YoutubeSongs:
                 continue
             # Only a song this run staged is for meta; a known one or a failed download is not
             is_downloaded = False
-            if is_reserved or (song.file_status == FileStatus.FAILED and entry.is_available()):
+            if is_reserved or (song.file_status in (FileStatus.FAILED, FileStatus.REQUESTED)
+                               and entry.is_available()):
                 song = await self.download_song(song, video_id)
                 is_downloaded = song.file_status == FileStatus.PENDING
             yield song, is_downloaded

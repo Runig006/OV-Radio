@@ -1,5 +1,5 @@
 from ov_radio.models.user import Permission, User
-from ov_radio.modules.module_key_access import ModuleKeyAccess
+from ov_radio.modules.access.module_key_access import ModuleKeyAccess
 
 from .subsonic_call import SubsonicCall
 from .subsonic_error import (

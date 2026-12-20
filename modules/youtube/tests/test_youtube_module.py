@@ -14,8 +14,8 @@ from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.work import Work, WorkType
-from ov_radio.modules.invalid_ref_error import InvalidRefError
-from ov_radio.modules.permanent_error import PermanentError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.files.file_service import FileService
@@ -341,6 +341,42 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(songs["Breaks once"].file_status, FileStatus.PENDING)
         self.assertIsNone(songs["Breaks once"].module_comments)
         self.assertEqual(len(songs), 2)
+
+    async def test_requested_song_downloads_again(self) -> None:
+        await self.save_requested_song()
+        await self.run_download(["v1"], {"url": "PLabcdefghijkl"})
+
+        self.assertEqual(self.downloads, ["aaaaaaaaaa1"])
+        songs = await self.find_songs()
+        self.assertEqual(songs["Asked again"].file_status, FileStatus.PENDING)
+        self.assertEqual(songs["Asked again"].file, "temp://aaaaaaaaaa1.opus")
+
+    async def save_requested_song(self) -> None:
+        external_id = {
+            "provider": "youtube.com",
+            "source": "youtube",
+            "external_id": "aaaaaaaaaa1",
+            "extras": {},
+        }
+        async with session_factory() as session:
+            item = {
+                "title": "Asked again",
+                "origin": SongOrigin.UPLOAD,
+                "file_status": FileStatus.REQUESTED,
+                "info_status": InfoStatus.TAGGED,
+                "external_ids": [external_id],
+            }
+            await SongService(session).save([item])
+
+    async def test_build_song_source_makes_a_source_of_the_video(self) -> None:
+        source = self.module.build_song_source("youtube.com", "aaaaaaaaaa1")
+
+        expected = {
+            "type": "youtube.com",
+            "ref": {"url": "https://www.youtube.com/watch?v=aaaaaaaaaa1"},
+            "options": {},
+        }
+        self.assertEqual(source, expected)
 
     async def test_sign_in_stops_the_source(self) -> None:
         with self.assertLogs("ov_radio.workers", level="ERROR"):

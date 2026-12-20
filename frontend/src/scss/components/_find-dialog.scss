@@ -1,0 +1,87 @@
+//The search by hand of a song: the fields on top, then the candidates, one per row
+.find-dialog {
+    width: min(640px, 92vw);
+
+    .find-query {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+
+        .find-full {
+            flex: 1 0 100%;
+        }
+
+        //Each select with its text, side by side when there is room
+        .find-pair {
+            display: flex;
+            flex: 1 0 100%;
+            flex-wrap: wrap;
+            gap: 8px;
+
+            > * {
+                flex: 1 1 200px;
+                min-width: 0;
+            }
+        }
+
+        .find-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .find-label {
+            color: var(--ov-muted);
+            font-size: 0.9em;
+        }
+
+        .find-search {
+            align-self: flex-start;
+        }
+    }
+
+    .find-candidates {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 50vh;
+        overflow: auto;
+    }
+
+    .candidate {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 6px 8px;
+        border: 1px solid var(--ov-border);
+        border-radius: 6px;
+        cursor: pointer;
+
+        input {
+            margin-top: 4px;
+        }
+    }
+
+    .candidate-text {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .candidate-title {
+        color: var(--ov-text);
+    }
+
+    .candidate-facts,
+    .candidate-note {
+        color: var(--ov-muted);
+        font-size: 0.9em;
+    }
+
+    .candidate-link {
+        flex: none;
+        color: var(--ov-muted);
+    }
+}

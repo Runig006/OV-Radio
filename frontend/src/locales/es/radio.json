@@ -17,7 +17,8 @@
         "capabilities": "Hace",
         "capability": {
             "download": "Descarga",
-            "meta": "Metadatos"
+            "meta": "Metadatos",
+            "find": "Búsqueda a mano"
         },
         "secretSet": "Valor asignado.",
         "secretOverwrite": "Sobrescribir",
@@ -61,7 +62,8 @@
             "3": "En el catálogo",
             "4": "Alterada",
             "5": "Fallida",
-            "6": "Falta el fichero"
+            "6": "Falta el fichero",
+            "7": "Descarga pedida"
         },
         "infoStatus": {
             "1": "Sin identificar",

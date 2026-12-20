@@ -32,6 +32,8 @@ function toCardStatus(row) {
             return SONG_STATUS.FAILED;
         case FILE_STATUS.MISSING:
             return SONG_STATUS.MISSING;
+        case FILE_STATUS.REQUESTED:
+            return SONG_STATUS.DOWNLOADING;
         default:
             break;
     }

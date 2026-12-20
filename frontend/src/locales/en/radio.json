@@ -17,7 +17,8 @@
         "capabilities": "Does",
         "capability": {
             "download": "Download",
-            "meta": "Metadata"
+            "meta": "Metadata",
+            "find": "Search by hand"
         },
         "secretSet": "A value is saved.",
         "secretOverwrite": "Overwrite",
@@ -61,7 +62,8 @@
             "3": "In the catalog",
             "4": "Altered",
             "5": "Failed",
-            "6": "File missing"
+            "6": "File missing",
+            "7": "Download requested"
         },
         "infoStatus": {
             "1": "Not identified",

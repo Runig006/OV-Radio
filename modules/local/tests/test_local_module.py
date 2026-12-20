@@ -11,7 +11,7 @@ from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.models.work import Work, WorkType
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.uploads.upload_store import get_upload_store

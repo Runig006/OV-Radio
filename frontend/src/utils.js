@@ -79,3 +79,40 @@ export function refText(ref) {
     }
     return parts.join(' ');
 }
+
+//The most rows a search of the library gives at once
+const MAX_SUGGESTIONS = 20;
+
+//A search of one kind of the library: the rows that match, as {id, name}
+export function makeSearch(store) {
+    return async function (query) {
+        const rows = await store.search(query ?? '', MAX_SUGGESTIONS);
+        const options = [];
+        for (const row of rows) {
+            const option = {
+                id: row.id,
+                name: row.name
+            };
+            options.push(option);
+        }
+        return options;
+    };
+}
+
+//The form's rows of some ids, in their order; an id the store does not have yet is kept as its id alone
+export function formRows(byId, ids) {
+    const rows = [];
+    for (const id of ids) {
+        const row = byId[id];
+        if (row === undefined) {
+            const emptyRow = {
+                id: id,
+                name: ''
+            };
+            rows.push(emptyRow);
+        } else {
+            rows.push(row);
+        }
+    }
+    return rows;
+}

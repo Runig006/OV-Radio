@@ -31,6 +31,8 @@ TOOL_NAMES = {
     "search_songs",
     "get_songs",
     "update_songs",
+    "find_song_candidates",
+    "pick_song_candidate",
     "search_artists",
     "update_artists",
     "merge_artists",

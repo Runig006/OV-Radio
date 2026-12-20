@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.casts.searchable import fold_for_search
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module_log import LogSeverity, log, log_exception
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService

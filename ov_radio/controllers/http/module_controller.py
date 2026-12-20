@@ -8,9 +8,13 @@ from ov_radio.controllers.http.http_controller import HttpController
 from ov_radio.database import get_session
 from ov_radio.models.user import Permission
 from ov_radio.modules.loaded_module import LoadedModule
+from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.workers.pipelines.download_worker import get_download_worker
+
+# The capabilities the front shows as tags of a module; a song source is not one of them
+FRONT_CAPABILITIES = [ModuleCapability.DOWNLOAD, ModuleCapability.META, ModuleCapability.FIND]
 
 
 class ModuleController(HttpController):
@@ -41,11 +45,11 @@ class ModuleController(HttpController):
         accepts_api_keys = False
         if loaded.instance is not None:
             accepts_api_keys = loaded.instance.ACCEPTS_API_KEYS
-            if loaded.instance.has_download():
-                capabilities.append("download")
+            for capability in FRONT_CAPABILITIES:
+                if loaded.instance.has_capability(capability):
+                    capabilities.append(capability.value)
+            if loaded.instance.has_capability(ModuleCapability.DOWNLOAD):
                 source_types = list(loaded.instance.SOURCE_TYPES)
-            if loaded.instance.has_meta():
-                capabilities.append("meta")
         # A module that loaded fine but is switched off says so
         state = loaded.state
         if state == "loaded" and not loaded.is_enabled:

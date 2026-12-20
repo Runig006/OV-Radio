@@ -4,20 +4,19 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import InfoStatus, Song
-from ov_radio.modules.module_comment_access import ModuleCommentAccess
+from ov_radio.modules.access.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_log import LogSeverity, log
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
 
-from ..clients.musicbrainz_client import MusicbrainzClient
+from ..clients.musicbrainz_client import NO_CONTACT_TEXT, MusicbrainzClient, build_http_client
 from ..clients.musicbrainz_down_error import MusicbrainzDownError
 from ..clients.musicbrainz_error import MusicbrainzError
 from ..clients.request_pacer import RequestPacer
-from ..matching.recording_finder import RecordingFinder
+from ..matching.recording_finder import RecordingFinder, find_given_recording_id
+from ..matching.recording_info import RecordingInfo
 from .pack_result import PackResult
 from .song_tagger import SongTagger
-
-NO_CONTACT_TEXT = "The contact setting is empty: MusicBrainz asks for a website or an e-mail"
 
 
 class PackTagger:
@@ -76,24 +75,19 @@ class PackTagger:
             return await self.identify_songs(songs, http_client)
 
     def build_http_client(self, contact: str) -> httpx.AsyncClient:
-        headers = {
-            "User-Agent": f"OV-Radio/{self.version} ( {contact} )",
-        }
-        return httpx.AsyncClient(headers=headers, timeout=30, follow_redirects=True)
+        return build_http_client(self.version, contact)
 
     async def identify_songs(self, songs: list[Song], http_client: httpx.AsyncClient) -> PackResult:
         result = PackResult()
         finder = RecordingFinder(MusicbrainzClient(http_client, self.pacer))
         for position, song in enumerate(songs):
-            # The file may be moved by the placement right now: that song fails and comes back with its new ref
             try:
-                duration = await get_file_service().measure_duration(song.file)
+                info, text = await self.identify_song(song, finder)
             except FileNotFoundError as error:
+                # The file may be moved by the placement right now: that song fails and comes back with its new ref
                 log(LogSeverity.WARNING, f"Song {song.id} failed: {error}")
                 result.error_by_song_id[song.id] = str(error)
                 continue
-            try:
-                info, text = await finder.find_recording(song, duration)
             except MusicbrainzDownError as error:
                 log(LogSeverity.WARNING, f"Song {song.id} failed: {error}")
                 for failed in songs[position:]:
@@ -108,5 +102,17 @@ class PackTagger:
             else:
                 result.doubts_by_song_id[song.id] = text
         return result
+
+    async def identify_song(self, song: Song, finder: RecordingFinder) -> tuple[RecordingInfo | None, str | None]:
+        # A recording given to the song, by the user or by another module, is read as it is; nothing is searched
+        recording_id = find_given_recording_id(song, self.name)
+        if recording_id is not None:
+            return await finder.read_recording_info(recording_id), None
+        # duration is measured from the file of the song, never read from the database
+        duration = await get_file_service().measure_duration(song.file)
+        search = await finder.search_song(song, duration)
+        if search.chosen is None:
+            return None, search.failure + "; search it by hand"
+        return await finder.read_recording_info(search.chosen["id"]), None
 
     # endregion

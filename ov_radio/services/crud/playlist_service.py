@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.models.base import Entity
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.repositories.playlist_repository import PlaylistRepository
 from ov_radio.repositories.song_repository import SongRepository

@@ -88,9 +88,16 @@ class YoutubeModule(Module):
         songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name, self.module_comments)
         return songs.iterate_songs(url, origin)
 
-    async def download_song(self, song: Song, provider: str, external_id: str, session: AsyncSession, cache_dir: Path,
-                            settings: dict[str, Any]) -> Song:
-        songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name, self.module_comments)
-        return await songs.fetch_song(song, external_id)
+    def build_song_source(self, provider: str, external_id: str) -> dict[str, Any]:
+        url = self.EXTERNAL_KEYS[provider]["url"].format(id=external_id)
+        ref = {
+            "url": url,
+        }
+        source = {
+            "type": "youtube.com",
+            "ref": ref,
+            "options": {},
+        }
+        return source
 
     # endregion

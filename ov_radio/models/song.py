@@ -30,6 +30,8 @@ class FileStatus(IntEnum):
     FAILED = 5
     # Was placed but the file is gone
     MISSING = 6
+    # A new download was asked for: the file it has stays until the new one is placed
+    REQUESTED = 7
 
 
 class InfoStatus(IntEnum):

@@ -1,4 +1,4 @@
-from ov_radio.modules.permanent_error import PermanentError
+from ov_radio.modules.errors.permanent_error import PermanentError
 
 from ..binaries.process_result import ProcessResult
 from .ytdlp_output_log import ERROR_PREFIX

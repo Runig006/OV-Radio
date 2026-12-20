@@ -1,5 +1,7 @@
 from typing import Any
 
+from ov_radio.modules.songs.song_hint import SongHint
+
 # Titles yt-dlp gives to the entries of a playlist it cannot read
 UNAVAILABLE_TITLES = ("[Private video]", "[Deleted video]")
 
@@ -31,17 +33,15 @@ class YoutubeEntry:
 
     def build_info_hint(self) -> dict[str, Any]:
         # The artists of YouTube Music, else the channel; only what the video has
-        hint = {}
+        hint = SongHint()
         if self.data.get("title"):
-            hint["title"] = self.data["title"]
-        artists = self.build_hint_artists()
-        if artists:
-            hint["artists"] = artists
+            hint.title = self.data["title"]
+        hint.artists = self.build_hint_artists()
         if self.data.get("album"):
-            hint["album"] = self.data["album"]
+            hint.album = self.data["album"]
         if self.data.get("release_year"):
-            hint["release_date"] = str(self.data["release_year"])
-        return hint
+            hint.release_date = str(self.data["release_year"])
+        return hint.to_info_hint()
 
     def build_hint_artists(self) -> list[str]:
         if self.data.get("artists"):

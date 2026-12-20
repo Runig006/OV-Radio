@@ -84,7 +84,7 @@ import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vu
 import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useArtistsStore, useEntityStore } from '../stores/library.js';
-import { sameArray } from '../utils.js';
+import { sameArray, formRows } from '../utils.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //Suggestions of the artist select at most
@@ -251,22 +251,6 @@ async function searchArtists(query) {
     return options;
 }
 
-//The form's rows of some ids, in their order; an id the store does not have yet is kept as its id alone, so a save never drops it
-function formRows(byId, ids) {
-    const rows = [];
-    for (const id of ids) {
-        const row = byId[id];
-        if (row === undefined) {
-            rows.push({
-                id: id,
-                name: ''
-            });
-        } else {
-            rows.push(row);
-        }
-    }
-    return rows;
-}
 
 function idsOf(rows) {
     const ids = [];

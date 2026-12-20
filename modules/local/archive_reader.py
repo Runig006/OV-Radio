@@ -5,7 +5,7 @@ from pathlib import Path
 
 from py7zz.core import find_7z_binary
 
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module_log import LogSeverity, log
 
 # The first bytes of ZIP, RAR and 7z files: the archives an upload can be, extracted with the 7-Zip binary

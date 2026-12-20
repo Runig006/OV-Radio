@@ -4,6 +4,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.services.crud.setting_service import SettingService
 
@@ -49,7 +50,7 @@ class MetaFlow:
     def list_modules_to_run(self, module_names: list[str]) -> list[Module]:
         # Empty names: every running meta module, in the order of the registry
         modules = []
-        for module in self.registry.list_running_meta_modules():
+        for module in self.registry.get_running_modules_with(ModuleCapability.META):
             if not module_names or module.name in module_names:
                 modules.append(module)
         return modules

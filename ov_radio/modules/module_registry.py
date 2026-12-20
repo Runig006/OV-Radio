@@ -9,10 +9,11 @@ from pathlib import Path
 from typing import Any
 
 from ov_radio.models.song import Song
-from ov_radio.modules.external_key import ExternalKey
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.access.external_key import ExternalKey
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 
@@ -162,17 +163,25 @@ class ModuleRegistry:
         loaded_modules.sort(key=self.sort_module_key)
         return loaded_modules
 
-    def list_download_modules(self) -> list[Module]:
+    # The loaded modules that have the capability, in the order of list_loaded_modules
+    def get_modules_with(self, capability: ModuleCapability) -> list[Module]:
         modules = []
         for loaded in self.list_loaded_modules():
-            if loaded.instance is not None and loaded.instance.has_download():
+            if loaded.instance is not None and loaded.instance.has_capability(capability):
                 modules.append(loaded.instance)
+        return modules
+
+    def get_running_modules_with(self, capability: ModuleCapability) -> list[Module]:
+        modules = []
+        for module in self.get_modules_with(capability):
+            if self.is_module_running(module.name):
+                modules.append(module)
         return modules
 
     def list_download_types(self) -> list[dict[str, Any]]:
         # Every source type with the module that downloads it and the fields of its ref
         download_types = []
-        for module in self.list_download_modules():
+        for module in self.get_modules_with(ModuleCapability.DOWNLOAD):
             for source_type in module.SOURCE_TYPES:
                 download_type = {
                     "type": source_type,
@@ -185,7 +194,7 @@ class ModuleRegistry:
 
     def find_source_module(self, source_type: str) -> Module:
         # The first download module that lists the type
-        for module in self.list_download_modules():
+        for module in self.get_modules_with(ModuleCapability.DOWNLOAD):
             if source_type in module.SOURCE_TYPES:
                 return module
         raise InvalidRefError(f"No module downloads sources of type {source_type}")
@@ -199,7 +208,7 @@ class ModuleRegistry:
         # declares
         downloads = []
         for loaded in self.list_loaded_modules():
-            if not loaded.is_running or not loaded.instance.has_song_download():
+            if not loaded.is_running or not loaded.instance.has_capability(ModuleCapability.SONG_SOURCE):
                 continue
             for external_id in song.external_ids:
                 if external_id.provider in loaded.instance.EXTERNAL_KEYS:
@@ -221,20 +230,6 @@ class ModuleRegistry:
 
     def find_module(self, name: str) -> Module:
         return self.modules_by_name[name].instance
-
-    def list_meta_modules(self) -> list[Module]:
-        modules = []
-        for loaded in self.list_loaded_modules():
-            if loaded.instance is not None and loaded.instance.has_meta():
-                modules.append(loaded.instance)
-        return modules
-
-    def list_running_meta_modules(self) -> list[Module]:
-        modules = []
-        for module in self.list_meta_modules():
-            if self.is_module_running(module.name):
-                modules.append(module)
-        return modules
 
     async def register_modules_settings(self, setting_service: SettingService) -> None:
         for loaded in self.list_loaded_modules():

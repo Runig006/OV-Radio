@@ -10,7 +10,9 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.song import Song
 from ov_radio.models.user import Permission
 from ov_radio.models.work import WorkType
+from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs import song_candidates
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -32,7 +34,7 @@ class SongController(BasicCrudController):
     ) -> dict[str, Any]:
         # Without a meta module nobody would look for the songs
         running_names = []
-        for module in get_module_registry().list_running_meta_modules():
+        for module in get_module_registry().get_running_modules_with(ModuleCapability.META):
             running_names.append(module.name)
         if not running_names:
             raise ValueError("No module looks for the metadata of songs")
@@ -44,10 +46,41 @@ class SongController(BasicCrudController):
         await get_meta_worker().queue_songs(ids, modules)
         return {"queued": len(ids)}
 
+    # region Find
+
+    # The search of one song by hand, for when the automatic one is not trusted, and the candidate the user chooses. What
+    # is written replaces what the song has for the search; nothing written searches as the automatic search does
+
+    async def find_song_candidates(
+        self,
+        id: int = Body(embed=True),
+        module: str | None = Body(default=None, embed=True),
+        title: str | None = Body(default=None, embed=True),
+        artist_ids: list[int] | None = Body(default=None, embed=True),
+        artist: str | None = Body(default=None, embed=True),
+        album_id: int | None = Body(default=None, embed=True),
+        album: str | None = Body(default=None, embed=True),
+        session: AsyncSession = Depends(get_session),
+    ) -> dict[str, Any]:
+        return await song_candidates.find_song_candidates(session, id, module, title, artist_ids, artist, album_id, album)
+
+    async def pick_song_candidate(
+        self,
+        id: int = Body(embed=True),
+        module: str = Body(embed=True),
+        provider: str = Body(embed=True),
+        external_id: str = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+    ) -> dict[str, int]:
+        await song_candidates.pick_song_candidate(session, id, module, provider, external_id)
+        return {"queued": 1}
+
+    # endregion
+
     # region Redownload
 
-    # A song is downloaded again by a running module that downloads single songs, from one of the external ids the song
-    # has of the keys the module declares. The new file replaces the old one and the song goes to meta again
+    # A song is downloaded again by a running module that builds a source from one of the external ids the song has of
+    # the keys the module declares. The new file replaces the old one and the song goes to meta again
 
     async def list_song_downloads(
         self,
@@ -123,5 +156,9 @@ class SongController(BasicCrudController):
         router.add_api_route("/scrape", self.scrape_songs, methods=["POST"], status_code=202, name="scrape", dependencies=manage)
         router.add_api_route("/downloads", self.list_song_downloads, methods=["QUERY"], name="downloads", dependencies=manage)
         router.add_api_route("/redownload", self.queue_redownload, methods=["POST"], status_code=202, name="redownload",
+                             dependencies=manage)
+        router.add_api_route("/candidates", self.find_song_candidates, methods=["QUERY"], name="candidates",
+                             dependencies=manage)
+        router.add_api_route("/pick", self.pick_song_candidate, methods=["POST"], status_code=202, name="pick",
                              dependencies=manage)
         return router

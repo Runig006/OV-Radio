@@ -143,6 +143,22 @@ def album_order_key(release: dict[str, Any], rank: int) -> tuple[int, int, str, 
     return (rank, missing_date, date, group["id"])
 
 
+def choose_album_release(recording: dict[str, Any]) -> dict[str, Any] | None:
+    # The release taken as the album: the best rank, then the earliest
+    artist_ids = get_recording_artist_ids(recording)
+    best = None
+    best_key = None
+    for release in recording.get("releases") or []:
+        rank = rank_album_release(release, artist_ids)
+        if rank is None:
+            continue
+        key = album_order_key(release, rank)
+        if best_key is None or key < best_key:
+            best = release
+            best_key = key
+    return best
+
+
 def best_album_rank(recording: dict[str, Any]) -> int:
     artist_ids = get_recording_artist_ids(recording)
     best = NO_ALBUM_RANK
@@ -160,7 +176,7 @@ class RecordingInfo:
         self.recording_id = recording["id"]
         self.title = cut_text(recording["title"])
         self.artists = self.build_artists(recording)
-        release = self.choose_album_release(recording)
+        release = choose_album_release(recording)
         self.album = None
         if release is not None:
             self.album = self.build_album(release)
@@ -177,20 +193,6 @@ class RecordingInfo:
                 continue
             artists.append(artist)
         return artists
-
-    def choose_album_release(self, recording: dict[str, Any]) -> dict[str, Any] | None:
-        artist_ids = get_recording_artist_ids(recording)
-        best = None
-        best_key = None
-        for release in recording.get("releases") or []:
-            rank = rank_album_release(release, artist_ids)
-            if rank is None:
-                continue
-            key = album_order_key(release, rank)
-            if best_key is None or key < best_key:
-                best = release
-                best_key = key
-        return best
 
     def build_album(self, release: dict[str, Any]) -> dict[str, Any]:
         group = release["release-group"]

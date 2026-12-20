@@ -1,6 +1,7 @@
-from typing import Any
+import re
 
 from ov_radio.models.song import Song
+from ov_radio.modules.songs.song_hint import SongHint
 
 from .name_cleaner import clean_artist, clean_title, fold_name, remove_invisible, split_artists
 from .song_clue import SongClue
@@ -36,26 +37,35 @@ def get_artist_names(song: Song) -> list[str]:
     return names
 
 
-def get_hint_artists(hint: dict[str, Any]) -> list[str]:
+def get_hint_artists(hint: SongHint) -> list[str]:
     artists = []
-    for artist in hint.get("artists") or []:
+    for artist in hint.artists:
         artists.append(clean_artist(artist))
     return artists
 
 
-def get_title_text(song: Song, hint: dict[str, Any]) -> str:
-    return hint.get("title") or song.title
+def get_title_text(song: Song, hint: SongHint) -> str:
+    return hint.title or song.title
+
+
+def get_album_name(song: Song, hint: SongHint) -> str | None:
+    # The album the song has, as the artists it has; the album the downloader guessed only when the song has none
+    album = song.get_primary_album()
+    if album is not None:
+        return album.name
+    return hint.album
 
 
 def build_song_clues(song: Song) -> list[SongClue]:
     names = get_artist_names(song)
+    hint = SongHint.from_info_hint(song.info_hint)
+    album = get_album_name(song, hint)
     if names:
         # The song has its own artists: only its own title and artists are searched, never the guesses of the downloader
-        own_candidates = [SongClue(clean_title(song.title), names)]
+        own_candidates = [SongClue(clean_title(song.title), names, album)]
         own_candidates.extend(build_split_artist_clues(own_candidates))
         return remove_repeated_clues(own_candidates)
 
-    hint = song.info_hint or {}
     hint_artists = get_hint_artists(hint)
     title_text = get_title_text(song, hint)
     # The noise at the end goes before the text is split into artist and title
@@ -63,14 +73,14 @@ def build_song_clues(song: Song) -> list[SongClue]:
 
     candidates = []
     if hint_artists:
-        candidates.append(SongClue(clean_title(song.title), hint_artists))
+        candidates.append(SongClue(clean_title(song.title), hint_artists, album))
     split = split_title(clean_text)
     if split is not None:
-        candidates.append(SongClue(clean_title(split[1]), [clean_artist(split[0])]))
+        candidates.append(SongClue(clean_title(split[1]), [clean_artist(split[0])], album))
     if hint_artists:
-        candidates.append(SongClue(clean_text, hint_artists))
+        candidates.append(SongClue(clean_text, hint_artists, album))
     if split is not None:
-        candidates.append(SongClue(clean_title(split[0]), [clean_artist(split[1])]))
+        candidates.append(SongClue(clean_title(split[0]), [clean_artist(split[1])], album))
     split_artist_clues = build_split_artist_clues(candidates)
     candidates.extend(split_artist_clues)
     return remove_repeated_clues(candidates)
@@ -85,7 +95,7 @@ def build_split_artist_clues(clues: list[SongClue]) -> list[SongClue]:
             for name in split_artists(artist):
                 names.append(name)
         if len(names) > len(clue.artists):
-            split_clues.append(SongClue(clue.title, names))
+            split_clues.append(SongClue(clue.title, names, clue.album))
     return split_clues
 
 

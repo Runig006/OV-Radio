@@ -5,5 +5,6 @@ export const FILE_STATUS = {
     PLACED: 3,
     ALTERED: 4,
     FAILED: 5,
-    MISSING: 6
+    MISSING: 6,
+    REQUESTED: 7
 };

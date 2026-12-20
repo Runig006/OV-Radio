@@ -15,7 +15,7 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.models.user import User
 from ov_radio.models.work import Work, WorkType
-from ov_radio.modules.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService

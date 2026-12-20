@@ -1,11 +1,21 @@
 from typing import Any
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.models.song import Song
 from ov_radio.modules.module import Module
+from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.services.crud.setting_service import SettingService
+from ov_radio.services.files.backend_builder import get_file_service
 
+from .clients import musicbrainz_client
+from .clients.musicbrainz_client import NO_CONTACT_TEXT, MusicbrainzClient
+from .clients.musicbrainz_error import MusicbrainzError
 from .clients.request_pacer import RequestPacer
+from .matching.candidate_builder import CandidateBuilder
+from .matching.recording_finder import RecordingFinder
+from .tagging.candidate_picker import CandidatePicker
 from .tagging.pack_tagger import PackTagger
 
 # MusicBrainz allows one request per second
@@ -58,4 +68,44 @@ class MusicbrainzModule(Module):
         tagger = PackTagger(self.name, self.version, self.module_comments, self.pacer)
         return await tagger.tag_pack(song_ids, session, settings)
 
+    async def find_song_candidates(
+        self,
+        song: Song,
+        settings: dict[str, Any],
+    ) -> list[SongCandidate]:
+        contact = settings["contact"]
+        if contact is None or contact.strip() == "":
+            raise ValueError(NO_CONTACT_TEXT)
+        duration = await self.measure_song_duration(song)
+        async with self.build_http_client(contact) as http_client:
+            finder = RecordingFinder(MusicbrainzClient(http_client, self.pacer))
+            try:
+                search = await finder.search_song(song, duration)
+            except MusicbrainzError as error:
+                # The user asked and waits: the reason goes back to the user
+                raise ValueError(str(error)) from error
+        return CandidateBuilder().build_candidates(search.recordings, search.chosen)
+
+    async def pick_song_candidate(
+        self,
+        song: Song,
+        provider: str,
+        external_id: str,
+        session: AsyncSession,
+        settings: dict[str, Any],
+    ) -> None:
+        await CandidatePicker(session).pick_recording(song, provider, external_id)
+
     # endregion
+
+    def build_http_client(self, contact: str) -> httpx.AsyncClient:
+        return musicbrainz_client.build_http_client(self.version, contact)
+
+    async def measure_song_duration(self, song: Song) -> int | None:
+        # A song without its file is searched too, only its length is not matched
+        if song.file is None:
+            return None
+        try:
+            return await get_file_service().measure_duration(song.file)
+        except FileNotFoundError:
+            return None

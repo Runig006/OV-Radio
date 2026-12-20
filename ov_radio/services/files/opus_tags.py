@@ -7,6 +7,7 @@ from pathlib import Path
 from mutagen.oggopus import OggOpus
 
 from ov_radio.models.song import Song
+from ov_radio.modules.songs.song_hint import SongHint
 
 # What is not a letter, digit or underscore cannot be in the name of a comment made from a provider
 INVALID_NAME_CHARS = re.compile(r"[^A-Z0-9_]")
@@ -31,8 +32,8 @@ class OpusTags:
     def build_comments(self, song: Song) -> list[tuple[str, str]]:
         # The song needs album_songs (with album and its album_artists, with artist), artist_songs (with artist) and
         # external_ids loaded.
-        # info_hint is the JSON of SongInfo; it gives what has no column.
-        info_hint = song.info_hint or {}
+        # info_hint is the JSON of SongHint; it gives what has no column.
+        hint = SongHint.from_info_hint(song.info_hint)
         comments: list[tuple[str, str]] = []
 
         # Title and artists, one comment per credited artist in credit order
@@ -56,11 +57,11 @@ class OpusTags:
             self.add_comment(comments, "DISCNUMBER", album_song.disc)
 
         # Date and ISRC, when known
-        date = info_hint.get("release_date")
+        date = hint.release_date
         if not date:
             date = year
         self.add_comment(comments, "DATE", date)
-        self.add_comment(comments, "ISRC", info_hint.get("isrc"))
+        self.add_comment(comments, "ISRC", hint.isrc)
 
         # The ids of the song, ours and the ones of the providers
         self.add_comment(comments, "OV_RADIO_ID", song.id)

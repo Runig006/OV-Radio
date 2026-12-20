@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from ov_radio.models.user import Permission
-from ov_radio.modules.external_key import ExternalKey
+from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.module_registry import PARENT_PACKAGE, ModuleRegistry, get_module_registry
 from ov_radio.testing.http_test_case import HttpTestCase
 

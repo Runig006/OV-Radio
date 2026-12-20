@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.database import get_session
-from ov_radio.modules.module_key_access import ModuleKeyAccess
+from ov_radio.modules.access.module_key_access import ModuleKeyAccess
 
 from ..protocol.subsonic_auth import authenticate_subsonic_call
 from ..protocol.subsonic_call import DEFAULT_RESPONSE_FORMAT, SubsonicCall, pick_response_format, read_request_params

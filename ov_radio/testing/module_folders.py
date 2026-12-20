@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ov_radio.modules.external_key import ExternalKey
+from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module_registry import get_module_registry
 
