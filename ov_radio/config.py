@@ -30,7 +30,6 @@ class Settings(BaseSettings):
     s3_access_key: str | None = None
     s3_secret_key: str | None = None
     s3_region: str = "us-east-1"
-    s3_presign_seconds: int = 3600
     s3_cache_max_mb: int = 2048
 
     # Staging, size in MB and age in hours

@@ -119,6 +119,7 @@
         "markTagged": "Mark as ready",
         "scrape": "Scraping",
         "redownload": "Download again",
+        "cut": "Cut",
         "find": "Search by hand",
         "cleanComments": "Clean comments",
         "delete": "Delete",
@@ -158,6 +159,17 @@
         },
         "playlistsLoading": "Loading the playlists…",
         "noPlaylists": "It is in no playlist"
+    },
+    "cut": {
+        "title": "Cut «{title}»",
+        "text": "Drag the edges of the light area: what is outside goes from the file, which is replaced without a copy.",
+        "loading": "Reading the file…",
+        "loadError": "The file could not be read: {error}",
+        "range": "{start} → {end} ({length})",
+        "play": "Listen",
+        "stop": "Stop",
+        "confirm": "Cut",
+        "cancel": "Cancel"
     },
     "redownload": {
         "title": "Download again | Download {count} song again | Download {count} songs again",

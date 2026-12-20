@@ -33,6 +33,17 @@ export function findSongCandidates(id, query) {
     });
 }
 
+//The URL of the file of the song, streamed by the backend with ranges: for an audio element or the waveform
+export function songFileUrl(id) {
+    return '/api/songs/' + id + '/file';
+}
+
+//Only the audio from startMs to endMs stays in the file of the song; the old file is gone. 204, a 422 when the song has no
+//placed file or the cut has no audio
+export function cutSongFile(id, startMs, endMs) {
+    return callApi('POST', '/api/songs/cut', { id: id, start_ms: startMs, end_ms: endMs });
+}
+
 //The candidate the user chose: the module writes it into the song and meta looks at it again. 202 {queued}
 export function pickSongCandidate(id, module, provider, externalId) {
     const body = {

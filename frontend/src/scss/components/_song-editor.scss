@@ -19,6 +19,27 @@
     color: var(--ov-danger-ink);
 }
 
+//The cut dialog: the waveform of the song with the part that stays, and its times under it
+.song-cut-dialog {
+    width: min(720px, 92vw);
+}
+
+.song-cut-waveform {
+    min-height: 96px;
+    margin: 12px 0;
+}
+
+.song-cut-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.song-cut-times {
+    font-variant-numeric: tabular-nums;
+}
+
 //The modules the redownload dialog offers, one per line: each radio is a toggle of the theme
 .redownload-options {
     display: flex;

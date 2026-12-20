@@ -42,7 +42,6 @@ def make_storage_backend(url: str, settings: Settings) -> BaseBackend:
             work_dir=work_dir,
             session=session,
             endpoint_url=settings.s3_endpoint_url,
-            presign_seconds=settings.s3_presign_seconds,
             cache_max_bytes=settings.s3_cache_max_mb * 1024 * 1024,
         )
 

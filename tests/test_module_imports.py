@@ -15,6 +15,7 @@ ALLOWED_IMPORT_PREFIXES = (
     "ov_radio.services.files.backend_builder",
     "ov_radio.services.files.file_service",
     "ov_radio.services.files.image_saver",
+    "ov_radio.services.files.song_stream",
     "ov_radio.services.uploads.upload_store",
     "ov_radio.version",
     "ov_radio.database",

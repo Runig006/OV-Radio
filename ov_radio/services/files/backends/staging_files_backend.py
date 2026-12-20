@@ -45,10 +45,6 @@ class StagingFilesBackend:
         # Delegate to the inner backend
         return self.inner.read_range(target, start, end)
 
-    async def download_url(self, target: str) -> str | None:
-        # Delegate to the inner backend
-        return await self.inner.download_url(target)
-
     def open_local(self, target: str) -> AbstractAsyncContextManager[Path]:
         # Delegate to the inner backend
         return self.inner.open_local(target)

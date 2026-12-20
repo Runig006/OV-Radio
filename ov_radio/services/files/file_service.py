@@ -8,6 +8,7 @@ import av
 
 from ov_radio.casts.catalog_path import validate_key
 from ov_radio.models.song import Song
+from ov_radio.services.files.audio_cutter import AudioCutter
 from ov_radio.services.files.backends.base_backend import BaseBackend
 from ov_radio.services.files.converters.ogg_converter import OggConverter
 from ov_radio.services.files.opus_tags import OpusTags
@@ -23,6 +24,7 @@ class FileService:
         self.ogg_converter = OggConverter()
         self.webp_converter = WebpConverter()
         self.tags = OpusTags()
+        self.audio_cutter = AudioCutter()
 
     def backend(self, name: str) -> BaseBackend:
         # Backend by name
@@ -79,6 +81,12 @@ class FileService:
         name, key = self.split_ref(ref)
         async with self.backend(name).edit_local(key) as local:
             await asyncio.to_thread(self.tags.write, local, comments)
+
+    async def cut(self, ref: str, start_ms: int, end_ms: int) -> None:
+        # Only the audio between the two points stays in the file of the ref, wherever it is; the old file is gone
+        name, key = self.split_ref(ref)
+        async with self.backend(name).edit_local(key) as local:
+            await self.audio_cutter.cut(local, start_ms, end_ms)
 
     async def exists(self, ref: str) -> bool:
         # Check if the ref exists

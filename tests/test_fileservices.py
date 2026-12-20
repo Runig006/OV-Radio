@@ -58,7 +58,7 @@ async def list_keys(backend: LocalBackend | S3Backend, prefix: str) -> list[str]
 class BackendChecks(unittest.IsolatedAsyncioTestCase):
     # Shared check routine, identical assertions for every backend
 
-    async def check_backend(self, backend: LocalBackend | S3Backend, work_dir: Path, expect_url: bool) -> None:
+    async def check_backend(self, backend: LocalBackend | S3Backend, work_dir: Path) -> None:
         content = b"0123456789"
 
         # Put consumes the work file
@@ -80,14 +80,6 @@ class BackendChecks(unittest.IsolatedAsyncioTestCase):
 
         # Listing
         self.assertEqual(await list_keys(backend, ARTIST_DIR), [SONG_KEY])
-
-        # Download URL
-        url = await backend.download_url(SONG_KEY)
-        if expect_url:
-            self.assertIsInstance(url, str)
-            self.assertTrue(url.startswith("http://127.0.0.1"))
-        else:
-            self.assertIsNone(url)
 
         # Move
         await backend.move(SONG_KEY, MOVED_KEY)
@@ -121,7 +113,7 @@ class TestLocalBackend(BackendChecks):
             work_dir = temp_path / "work"
             work_dir.mkdir()
             backend = LocalBackend(temp_path / "catalog", work_dir)
-            await self.check_backend(backend, work_dir, False)
+            await self.check_backend(backend, work_dir)
 
 
 class TestS3Backend(BackendChecks):
@@ -158,10 +150,9 @@ class TestS3Backend(BackendChecks):
                 work_dir=work_dir,
                 session=session,
                 endpoint_url=self.endpoint,
-                presign_seconds=3600,
                 cache_max_bytes=CACHE_MAX_BYTES,
             )
-            await self.check_backend(backend, work_dir, True)
+            await self.check_backend(backend, work_dir)
 
     async def test_s3_cache(self) -> None:
         # A put and an edit leave their file as the cached copy, a read uses it, and the oldest copies go over the limit
@@ -178,7 +169,6 @@ class TestS3Backend(BackendChecks):
                 work_dir=work_dir,
                 session=session,
                 endpoint_url=self.endpoint,
-                presign_seconds=3600,
                 cache_max_bytes=15,
             )
             content = b"0123456789"
@@ -593,7 +583,6 @@ class TestFileServiceS3(unittest.IsolatedAsyncioTestCase):
                 work_dir=work_dir,
                 session=session,
                 endpoint_url=self.endpoint,
-                presign_seconds=3600,
                 cache_max_bytes=CACHE_MAX_BYTES,
             )
             staging = make_staging(root, 1000)

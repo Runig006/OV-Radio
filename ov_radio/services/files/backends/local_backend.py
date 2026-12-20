@@ -100,10 +100,6 @@ class LocalBackend:
         finally:
             await asyncio.to_thread(file.close)
 
-    async def download_url(self, target: str) -> str | None:
-        # Local backend has no URLs
-        return None
-
     @asynccontextmanager
     async def open_local(self, target: str) -> AsyncIterator[Path]:
         # Read-only: the real path

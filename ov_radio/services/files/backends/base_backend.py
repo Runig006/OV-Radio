@@ -39,10 +39,6 @@ class BaseBackend(Protocol):
         # end is inclusive, None = to the end
         ...
 
-    async def download_url(self, target: str) -> str | None:
-        # Return download URL: None for local, S3 presigned GET for S3
-        ...
-
     def open_local(self, target: str) -> AbstractAsyncContextManager[Path]:
         # Context manager for read-only local path
         ...

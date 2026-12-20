@@ -77,15 +77,19 @@ class OpusTags:
         copy = work_dir / f"{uuid.uuid4().hex}{path.suffix}"
         try:
             shutil.copy2(path, copy)
-            audio = OggOpus(copy)
-            audio.tags.clear()
-            for name, value in comments:
-                audio.tags.append((name, value))
-            audio.save()
+            self.write_comments(copy, comments)
             os.replace(copy, path)
         except BaseException:
             copy.unlink(missing_ok=True)
             raise
+
+    def write_comments(self, path: Path, comments: list[tuple[str, str]]) -> None:
+        # Straight into the file, for one that is already a work copy
+        audio = OggOpus(path)
+        audio.tags.clear()
+        for name, value in comments:
+            audio.tags.append((name, value))
+        audio.save()
 
     def read(self, path: Path) -> list[tuple[str, str]]:
         # The comments of the file as they are stored, in order

@@ -119,6 +119,7 @@
         "markTagged": "Marcar como lista",
         "scrape": "Scraping",
         "redownload": "Volver a descargar",
+        "cut": "Cortar",
         "find": "Buscar a mano",
         "cleanComments": "Limpiar comentarios",
         "delete": "Borrar",
@@ -158,6 +159,17 @@
         },
         "playlistsLoading": "Cargando las playlists…",
         "noPlaylists": "No está en ninguna playlist"
+    },
+    "cut": {
+        "title": "Cortar «{title}»",
+        "text": "Arrastra los bordes de la zona clara: lo de fuera se va del fichero, que se sustituye sin copia.",
+        "loading": "Leyendo el fichero…",
+        "loadError": "No se ha podido leer el fichero: {error}",
+        "range": "{start} → {end} ({length})",
+        "play": "Escuchar",
+        "stop": "Parar",
+        "confirm": "Cortar",
+        "cancel": "Cancelar"
     },
     "redownload": {
         "title": "Volver a descargar | Volver a descargar {count} canción | Volver a descargar {count} canciones",

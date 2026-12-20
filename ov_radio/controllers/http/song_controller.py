@@ -1,13 +1,14 @@
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, Request
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.basic_crud_controller import MAXIMUM_PAGE_SIZE, BasicCrudController
 from ov_radio.database import get_session
 from ov_radio.models.base import utc_now
-from ov_radio.models.song import Song
+from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.user import Permission
 from ov_radio.models.work import WorkType
 from ov_radio.modules.module_capability import ModuleCapability
@@ -16,6 +17,9 @@ from ov_radio.modules.songs import song_candidates
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.services.files.backend_builder import get_file_service
+from ov_radio.services.files.song_stream import SONG_MEDIA_TYPE, build_stream_response
+from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
@@ -150,8 +154,49 @@ class SongController(BasicCrudController):
 
     # endregion
 
+    # region File
+
+    async def stream_song_file(self, id: int, request: Request, session: AsyncSession = Depends(get_session)) -> Response:
+        # The file of the song, streamed by the backend with ranges; 404 (LookupError) when the song has none
+        songs = await self.find_songs(session, [id])
+        song = songs[0]
+        if song.file is None or song.size is None:
+            raise LookupError(f"Song {id} has no file")
+        ref = song.file
+        size = song.size
+
+        # The database is not needed while the file is read
+        await session.commit()
+        return await build_stream_response(get_file_service(), ref, size, request, SONG_MEDIA_TYPE)
+
+    async def cut_song_file(
+        self,
+        id: int = Body(embed=True),
+        start_ms: int = Body(ge=0, embed=True),
+        end_ms: int = Body(gt=0, embed=True),
+        session: AsyncSession = Depends(get_session),
+    ) -> None:
+        # Only the audio from start_ms to end_ms stays in the file of the song; the song is locked while it is cut, so
+        # nothing places or tags the file at the same time, and its checksum and its duration are taken again
+        songs = await SongService(session).find_locked_by_ids([id])
+        if not songs:
+            raise LookupError(f"Song {id} does not exist")
+        song = songs[0]
+        if song.file_status != FileStatus.PLACED or song.file is None:
+            raise ValueError(f"Song {id} has no placed file to cut")
+
+        file_service = get_file_service()
+        await file_service.cut(song.file, start_ms, end_ms)
+        song.md5, song.size = await file_service.checksum(song.file)
+        song.duration = await file_service.measure_duration(song.file)
+        await session.commit()
+        get_ws_hub().publish_change("songs", [id], [])
+
+    # endregion
+
     def build_router(self) -> APIRouter:
         router = super().build_router()
+        view = [Depends(require_permission(self.VIEW_PERMISSION))]
         manage = [Depends(require_permission(self.MANAGE_PERMISSION))]
         router.add_api_route("/scrape", self.scrape_songs, methods=["POST"], status_code=202, name="scrape", dependencies=manage)
         router.add_api_route("/downloads", self.list_song_downloads, methods=["QUERY"], name="downloads", dependencies=manage)
@@ -161,4 +206,6 @@ class SongController(BasicCrudController):
                              dependencies=manage)
         router.add_api_route("/pick", self.pick_song_candidate, methods=["POST"], status_code=202, name="pick",
                              dependencies=manage)
+        router.add_api_route("/cut", self.cut_song_file, methods=["POST"], status_code=204, name="cut", dependencies=manage)
+        router.add_api_route("/{id}/file", self.stream_song_file, methods=["GET"], name="file", dependencies=view)
         return router

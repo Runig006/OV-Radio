@@ -185,6 +185,9 @@
                 <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isFindOpen = true">
                     <i class="fa-solid fa-list-check" aria-hidden="true"></i> {{ t('app.songWindow.find') }}
                 </button>
+                <button v-if="canCut" type="button" class="btn btn-secondary" @click="isCutOpen = true">
+                    <i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ t('app.songWindow.cut') }}
+                </button>
                 <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isRedownloadOpen = true">
                     <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.redownload') }}
                 </button>
@@ -208,6 +211,7 @@
         <ScrapeDialog v-if="song !== null" v-model="isScrapeOpen" :song-ids="[song.id]" />
         <RedownloadDialog v-if="song !== null" v-model="isRedownloadOpen" :song-ids="[song.id]" />
         <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
+        <SongCutDialog v-if="song !== null" v-model="isCutOpen" :song="song" />
         <AppDialog
             v-if="song !== null"
             v-model="isDeleteOpen"
@@ -239,12 +243,14 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
+import { FILE_STATUS } from '../fileStatus.js';
 import ExternalLinks from './ExternalLinks.vue';
 import AppDialog from './AppDialog.vue';
 import SongEditor from './SongEditor.vue';
 import ScrapeDialog from './ScrapeDialog.vue';
 import RedownloadDialog from './RedownloadDialog.vue';
 import FindDialog from './FindDialog.vue';
+import SongCutDialog from './SongCutDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
@@ -294,6 +300,7 @@ const isCoverLoaded = ref(false);
 const isScrapeOpen = ref(false);
 const isRedownloadOpen = ref(false);
 const isFindOpen = ref(false);
+const isCutOpen = ref(false);
 const isCleaning = ref(false);
 const cleanError = ref(null);
 
@@ -372,6 +379,11 @@ const canEdit = computed(function () {
 
 const canDelete = computed(function () {
     return DELETE_STATUSES.includes(song.value.status) && auth.can('library.manage');
+});
+
+//Only a file that is in its place is cut
+const canCut = computed(function () {
+    return auth.can('library.manage') && song.value.file_status === FILE_STATUS.PLACED;
 });
 
 //A person marks a song as ready when it is not tagged yet, e.g. one the module did not know
@@ -495,7 +507,7 @@ onBeforeUnmount(function () {
 
 function closeOnEscape(event) {
     //Escape in one of the dialogs closes only that dialog
-    if (isEditorOpen.value || isDeleteOpen.value || isScrapeOpen.value || isRedownloadOpen.value || isFindOpen.value) {
+    if (isEditorOpen.value || isDeleteOpen.value || isScrapeOpen.value || isRedownloadOpen.value || isFindOpen.value || isCutOpen.value) {
         return;
     }
     if (event.key === 'Escape') {

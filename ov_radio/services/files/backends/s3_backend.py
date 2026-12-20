@@ -37,7 +37,6 @@ class S3Backend:
         work_dir: Path,
         session: aioboto3.Session,
         endpoint_url: str | None,
-        presign_seconds: int,
         cache_max_bytes: int,
     ) -> None:
         self.bucket = bucket
@@ -45,7 +44,6 @@ class S3Backend:
         self.work_dir = work_dir
         self.session = session
         self.endpoint_url = endpoint_url
-        self.presign_seconds = presign_seconds
 
         # Local copies of the objects, named by key and ETag: a changed object has a new ETag, so a stale copy is never
         # used. The ones used longest ago go when the folder passes the limit
@@ -192,18 +190,6 @@ class S3Backend:
                 if not chunk:
                     break
                 yield chunk
-
-    async def download_url(self, target: str) -> str | None:
-        # Return presigned URL for S3
-        key = self._make_key(target)
-
-        async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
-            url = await client.generate_presigned_url(
-                "get_object",
-                Params={"Bucket": self.bucket, "Key": key},
-                ExpiresIn=self.presign_seconds,
-            )
-        return url
 
     @asynccontextmanager
     async def open_local(self, target: str) -> AsyncIterator[Path]:
