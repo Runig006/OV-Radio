@@ -1,12 +1,13 @@
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.models.album import Album
 from ov_radio.models.album_artist import AlbumArtist
+from ov_radio.models.album_external_id import AlbumExternalId
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.genre_song import GenreSong
@@ -56,6 +57,19 @@ class AlbumRepository(BasicRepository):
         statement = statement.correlate(Album)
         return statement.exists()
 
+    def build_artist_ids_condition(self, artist_ids: list[Any]) -> ColumnElement[bool]:
+        # One of the artists is credited on the album
+        statement = select(AlbumArtist.id)
+        statement = statement.where(AlbumArtist.album_id == Album.id, AlbumArtist.artist_id.in_(artist_ids))
+        statement = statement.correlate(Album)
+        return statement.exists()
+
+    def build_has_external_id_condition(self) -> ColumnElement[bool]:
+        statement = select(AlbumExternalId.id)
+        statement = statement.where(AlbumExternalId.album_id == Album.id)
+        statement = statement.correlate(Album)
+        return statement.exists()
+
     def build_genre_ids_condition(self, genre_ids: list[Any]) -> ColumnElement[bool]:
         # The album has a song of one of the genres
         statement = select(AlbumSong.id)
@@ -86,6 +100,8 @@ class AlbumRepository(BasicRepository):
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
         if name == "artist_id":
             return self.build_artist_id_condition(value)
+        if name == "artist_ids":
+            return self.build_artist_ids_condition(check_list_filter(name, value))
         if name == "genre_ids":
             return self.build_genre_ids_condition(check_list_filter(name, value))
         if name == "from_year":
@@ -95,6 +111,12 @@ class AlbumRepository(BasicRepository):
         if name == "playable":
             check_true_filter(name, value)
             return self.build_playable_condition()
+        if name == "without_cover":
+            check_true_filter(name, value)
+            return Album.cover.is_(None)
+        if name == "without_external_id":
+            check_true_filter(name, value)
+            return not_(self.build_has_external_id_condition())
         return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:

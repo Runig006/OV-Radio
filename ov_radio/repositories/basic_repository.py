@@ -49,6 +49,18 @@ def check_year_filter(name: str, value: Any) -> int:
     return value
 
 
+def check_count_filter(name: str, value: Any) -> int:
+    if type(value) is not int or value < 0:
+        raise ValueError(f"Filter '{name}' needs a whole number from 0")
+    return value
+
+
+def check_bool_filter(name: str, value: Any) -> bool:
+    if type(value) is not bool:
+        raise ValueError(f"Filter '{name}' needs true or false")
+    return value
+
+
 class BasicRepository:
     # Sort of the lists when the client gives none; every sort ends by id
     DEFAULT_SORT: str = "id"

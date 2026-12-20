@@ -68,7 +68,7 @@ async def find_song_candidates(
     artist: str | None = None,
     album_id: int | None = None,
     album: str | None = None,
-) -> dict[str, Any]:
+) -> list[dict[str, Any]]:
     require_library_manage()
     session = get_caller_session()
     try:
@@ -116,15 +116,16 @@ SONG_TOOLS: list[dict[str, Any]] = [
     {
         "name": "find_song_candidates",
         "function": find_song_candidates,
-        "description": "Search one song by hand in a module that finds songs, when its automatic search was not sure or "
+        "description": "Search one song by hand in the modules that find songs, when its automatic search was not sure or "
                        "took the wrong one. The search is the automatic one, built from what is written: title (empty "
                        "is the title of the song), artist_ids (existing artists, in order, the first is primary), "
                        "artist (a name written, a guess), album_id (an existing album), album (a name written, a guess). "
                        "Nothing written searches as the automatic search does; an artist or album left out is none. "
-                       "module is the name of the module, the one with more weight when empty. Answers the module and "
-                       "its candidates: the match of the automatic search first when there is one, then the rest, at "
-                       "most 25; each has provider, external_id, title, artists, album, year, duration in seconds and "
-                       "note. Saves nothing. Needs a user that can manage the library.",
+                       "module is the name of one module, every running one when empty. Answers one entry per module, "
+                       "the one with more weight first: module, error (the text of its failure, null when it searched; "
+                       "a module that fails does not fail the others) and candidates: the match of the automatic search "
+                       "first when there is one, then the rest, at most 25; each has provider, external_id, title, "
+                       "artists, album, year, duration in seconds and note. Saves nothing. Needs a user that can manage the library.",
     },
     {
         "name": "pick_song_candidate",

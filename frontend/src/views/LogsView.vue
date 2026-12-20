@@ -25,9 +25,7 @@
                     />
                 </div>
 
-                <div v-if="logs.error !== null" class="notice">
-                    <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                    <span>{{ errorText(logs.error) }}</span>
+                <div v-if="logs.error !== null" class="message">
                     <button type="button" class="btn btn-primary" @click="logs.loadMore()">{{ t('app.retry') }}</button>
                 </div>
 
@@ -145,12 +143,6 @@ const columns = computed(function () {
     }
     ];
 });
-
-//The detail is shown as the backend wrote it
-function errorText(requestError) {
-    const detail = typeof requestError.detail === 'string' ? requestError.detail : JSON.stringify(requestError.detail);
-    return requestError.statusCode + ': ' + detail;
-}
 
 watch(search, function (value) {
     clearTimeout(searchTimer);

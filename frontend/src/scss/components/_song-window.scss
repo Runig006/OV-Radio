@@ -1,28 +1,27 @@
-//The small window of a song: beside its card on a wide screen, a sheet at the bottom of a narrow one
-.song-window-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 900;
-}
-
+//The panel of a song: it fills the right side; with no room for the side, a sheet at the bottom over the page
 .song-window {
-    position: fixed;
-    z-index: 901;
+    position: relative;
     box-sizing: border-box;
-    max-height: calc(100vh - 24px);
+    //The right side holds the height: the panel takes what the songs picked leave and scrolls the rest
+    min-height: 0;
     overflow-y: auto;
     border: 1px solid var(--ov-border);
     border-radius: 14px;
     background: var(--ov-panel);
     color: var(--ov-text);
-    box-shadow: 0 16px 40px #000;
+    box-shadow: 0 4px 10px #000;
 
-    @media (max-width: 599.98px) {
+    @media (max-width: 899.98px) {
+        position: fixed;
+        z-index: 901;
+        top: auto;
         left: 0;
         right: 0;
         bottom: 0;
+        width: auto;
         max-height: 75vh;
         border-radius: 14px 14px 0 0;
+        box-shadow: 0 -8px 30px #000;
     }
 
     //Both corners of the cover: the checkbox on the left, the close key on the right, at the same height
@@ -127,13 +126,8 @@
             overflow-wrap: anywhere;
         }
 
-        .message,
-        .problem {
+        .message {
             margin: 0;
-        }
-
-        .problem {
-            color: var(--ov-danger);
         }
     }
 
@@ -228,14 +222,6 @@
         .btn.wide {
             flex: 1 1 100%;
         }
-    }
-
-    //The error of the mark key takes its own row
-    .retry-error {
-        margin: 0;
-        padding: 0;
-        flex-basis: 100%;
-        color: var(--ov-danger);
     }
 
     //The actions have a tab of their own at every width: only the block of the tab on show is drawn

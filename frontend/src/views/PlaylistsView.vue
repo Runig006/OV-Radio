@@ -1,5 +1,15 @@
 <template>
     <section class="page playlists-view container-xxl">
+        <!-- The search and the filters, in the left side of the page -->
+        <Teleport defer to="#left-side">
+            <ListFilters
+                :config="LIST_FILTERS.playlists"
+                :query="state.filters"
+                :search="state.search"
+                @change="viewStore.setFilters('playlists', $event)"
+                @search="viewStore.setSearch('playlists', $event)"
+            />
+        </Teleport>
         <div class="header">
             <h1 class="title">{{ t('app.playlists.title') }}</h1>
             <div v-if="auth.can('playlists.manage')" class="actions">
@@ -9,10 +19,7 @@
             </div>
         </div>
 
-        <p v-if="listing.error !== null" class="message error">
-            {{ getApiErrorText(listing.error) }}
-        </p>
-        <p v-else-if="listing.total === 0" class="message">
+        <p v-if="listing.total === 0" class="message">
             {{ t('app.playlists.empty') }}
         </p>
         <div v-else-if="listing.total !== null" class="card-grid">
@@ -47,13 +54,15 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import GroupCard from '../components/GroupCard.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
+import ListFilters from '../components/ListFilters.vue';
 import { useAuthStore } from '../stores/auth.js';
+import { useLibraryViewStore } from '../stores/libraryView.js';
 import { useListingsStore } from '../stores/listings.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { LIST_FILTERS } from '../listFilters.js';
 
 //Discs in the picture of a playlist: it has no picture of its own
 const DISCS = 4;
@@ -61,6 +70,7 @@ const DISCS = 4;
 const { t } = useI18n();
 const auth = useAuthStore();
 const listings = useListingsStore();
+const viewStore = useLibraryViewStore();
 
 //The one list of the playlists
 const key = 'playlists';
@@ -73,9 +83,22 @@ const rows = computed(function () {
     return listings.rowsOf(key);
 });
 
-onMounted(function () {
-    listings.open(key, 'playlists', {});
+const state = computed(function () {
+    return viewStore.states.playlists;
 });
+
+//What the backend searches and filters by
+const query = computed(function () {
+    return {
+        search: state.value.search,
+        filters: state.value.filters
+    };
+});
+
+//A new search or filter asks the backend for the list again
+watch(query, function () {
+    listings.open(key, 'playlists', query.value);
+}, { immediate: true });
 
 onBeforeUnmount(function () {
     listings.close(key);

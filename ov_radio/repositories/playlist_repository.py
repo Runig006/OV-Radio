@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
@@ -8,7 +8,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
-from ov_radio.repositories.basic_repository import BasicRepository
+from ov_radio.repositories.basic_repository import BasicRepository, check_bool_filter, check_true_filter
 
 
 class PlaylistRepository(BasicRepository):
@@ -62,9 +62,27 @@ class PlaylistRepository(BasicRepository):
         statement = statement.options(with_expression(Playlist.song_count, self.build_song_count()))
         return statement
 
+    def build_synced_condition(self) -> ColumnElement[bool]:
+        # Sources is a JSON list: a playlist without sources keeps it empty, as JSON null or as NULL
+        sources_text = cast(Playlist.sources, String)
+        return sources_text.not_in(["[]", "null"])
+
+    def build_word_condition(self, word: str) -> ColumnElement[bool]:
+        return Playlist.name_searchable.contains(word, autoescape=True)
+
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
         if name == "user_id":
             return Playlist.user_id == value
+        if name == "not_user_id":
+            return Playlist.user_id != value
+        if name == "public":
+            return Playlist.public.is_(check_bool_filter(name, value))
+        if name == "synced":
+            check_true_filter(name, value)
+            return self.build_synced_condition()
+        if name == "temporary":
+            check_true_filter(name, value)
+            return Playlist.expires_at.is_not(None)
         if name == "visible_to_user_id":
             # The playlists of the user and the public ones of everybody
             return or_(Playlist.user_id == value, Playlist.public.is_(True))
@@ -77,5 +95,5 @@ class PlaylistRepository(BasicRepository):
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
         if name == "name":
-            return Playlist.name
+            return Playlist.name_searchable
         return super().build_sort(name, filters)

@@ -41,12 +41,51 @@
         }
     }
 
+    //The answer of one module: its name and what it found, which folds, or its error
+    .find-module {
+        margin: 0;
+        padding-top: 8px;
+        border-top: 1px solid var(--ov-border);
+    }
+
+    .find-module-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 10px;
+        margin: 0;
+        color: var(--ov-muted);
+    }
+
+    //The head of a block that folds: the arrow of the theme, the whole line clicks
+    summary.find-module-head {
+        display: list-item;
+        cursor: pointer;
+
+        > span {
+            margin-right: 10px;
+        }
+    }
+
+    details.find-module[open] > .find-candidates {
+        margin-top: 6px;
+    }
+
+    .find-module-name {
+        font-family: var(--ov-font-lcd);
+        font-size: 21px;
+        line-height: 1.1;
+        color: var(--ov-lcd);
+    }
+
+    .find-module-error {
+        color: var(--ov-danger);
+    }
+
     .find-candidates {
         display: flex;
         flex-direction: column;
         gap: 4px;
-        max-height: 50vh;
-        overflow: auto;
     }
 
     .candidate {

@@ -29,14 +29,16 @@ import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vu
 import PasswordInput from '@doubledot/dmsc/components/form/inputs/passwordInput.vue';
 import { UNAUTHORIZED_STATUS } from '../api/client.js';
 import { useAuthStore } from '../stores/auth.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 const { t } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
+const toasts = useToastStore();
 const name = ref('');
 const password = ref('');
 const isSubmitting = ref(false);
+//Wrong credentials say so under the fields, like a validation; any other failure goes to a toast
 const errorMessage = ref(null);
 
 //Only called once the rules pass
@@ -50,7 +52,7 @@ async function submit() {
         if (error.statusCode === UNAUTHORIZED_STATUS) {
             errorMessage.value = t('app.login.wrong');
         } else {
-            errorMessage.value = getApiErrorText(error);
+            toasts.showError(error);
         }
     } finally {
         isSubmitting.value = false;

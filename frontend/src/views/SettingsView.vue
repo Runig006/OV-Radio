@@ -50,8 +50,7 @@
 
             <RouterView v-if="!isOverview" class="content" />
             <div v-else class="content">
-                <p v-if="loadError !== null" class="message error">
-                    {{ getApiErrorText(loadError) }}
+                <p v-if="hasLoadFailed" class="message">
                     <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
                 </p>
                 <p v-else-if="store.modules === null" class="message">{{ t('radio.settings.loading') }}</p>
@@ -80,7 +79,6 @@
                             </div>
                         </template>
                         <div v-if="activeSection.module !== null" class="body module-info">
-                            <p v-if="switchError !== null" class="default bad">{{ getApiErrorText(switchError) }}</p>
                             <p class="default">
                                 <span>{{ t('radio.settings.stateLabel') }}: {{ t('radio.settings.state.' + activeSection.module.state) }}</span>
                                 <span v-if="activeSection.module.version !== null">{{ t('radio.settings.version', { version: activeSection.module.version }) }}</span>
@@ -103,8 +101,7 @@
                                 :module-name="activeSection.name"
                                 @update:model-value="drafts[activeSection.name] = $event"
                             />
-                            <p v-if="saveError !== null" class="message error">{{ getApiErrorText(saveError) }}</p>
-                            <p v-else-if="message !== ''" class="message" aria-live="polite">{{ message }}</p>
+                            <p v-if="message !== ''" class="message" aria-live="polite">{{ message }}</p>
                             <SaveBar
                                 :text="saveBarText(activeSection)"
                                 :is-lit="countChanges(activeSection) > 0"
@@ -128,9 +125,9 @@ import { Form } from 'vee-validate';
 import AppSheet from '../components/AppSheet.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
-import { getApiErrorText } from '../errorTexts.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useModulesStore } from '../stores/modules.js';
+import { useToastStore } from '../stores/toasts.js';
 
 //The settings page: the system settings and the ones of every module, from QUERY /modules/list and the settings table,
 //saved with POST /settings/save; beside them the users and the logs
@@ -144,15 +141,16 @@ const route = useRoute();
 const router = useRouter();
 const store = useModulesStore();
 const auth = useAuthStore();
+const toasts = useToastStore();
 //The values being edited by section name: {[sectionName]: {[fullKey]: value}}
 const drafts = reactive({});
 const activeName = ref(CORE_NAME);
-const loadError = ref(null);
-const saveError = ref(null);
+//The modules did not load: only the retry key shows, the toast said what failed
+const hasLoadFailed = ref(false);
+//What the form says under it when its rules fail
 const message = ref('');
 const isSaving = ref(false);
 const isSwitching = ref(false);
-const switchError = ref(null);
 
 const isOverview = computed(function () {
     return route.name === 'settings';
@@ -296,7 +294,6 @@ function capabilitiesText(module) {
 
 function openSection(name) {
     activeName.value = name;
-    saveError.value = null;
     message.value = '';
     if (!isOverview.value) {
         router.push({ name: 'settings' });
@@ -304,11 +301,12 @@ function openSection(name) {
 }
 
 async function load() {
-    loadError.value = null;
+    hasLoadFailed.value = false;
     try {
         await store.loadModules();
     } catch (error) {
-        loadError.value = error;
+        hasLoadFailed.value = true;
+        toasts.showError(error);
         return;
     }
     for (const section of sections.value) {
@@ -318,12 +316,11 @@ async function load() {
 
 //The switch of a module: it starts or stops at once, apart from the settings form
 async function switchModule(module, isEnabled) {
-    switchError.value = null;
     isSwitching.value = true;
     try {
         await store.switchModule(module.name, isEnabled);
     } catch (error) {
-        switchError.value = error;
+        toasts.showError(error);
     } finally {
         isSwitching.value = false;
     }
@@ -331,7 +328,6 @@ async function switchModule(module, isEnabled) {
 
 async function save(section) {
     const changes = changesOf(section);
-    saveError.value = null;
     message.value = '';
     if (Object.keys(changes).length === 0) {
         return;
@@ -340,16 +336,15 @@ async function save(section) {
     try {
         await store.saveValues(changes);
         resetDraft(section);
-        message.value = t('radio.settings.saved');
+        toasts.showSuccess(t('radio.settings.saved'));
     } catch (error) {
-        saveError.value = error;
+        toasts.showError(error);
     } finally {
         isSaving.value = false;
     }
 }
 
 function onInvalidSubmit() {
-    saveError.value = null;
     message.value = t('radio.settings.invalid');
 }
 

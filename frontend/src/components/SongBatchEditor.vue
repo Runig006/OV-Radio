@@ -161,10 +161,6 @@
                 <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
                 <span>{{ noArtistText }}</span>
             </p>
-            <p v-if="errorMessage !== null" class="notice">
-                <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                <span>{{ errorMessage }}</span>
-            </p>
             <div v-if="saveErrors.length > 0" class="batch-errors-box">
                 <p class="notice">
                     <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
@@ -197,7 +193,7 @@ import KeysInput from './form/KeysInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { sameArray, formRows, makeSearch } from '../utils.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 import { INFO_STATUS } from '../infoStatus.js';
 
 //The variants in the order the select shows them; the original is 'original' here and null for the API
@@ -224,6 +220,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 const { t } = useI18n();
+const toasts = useToastStore();
 const songs = useSongsStore();
 const albumsStore = useAlbumsStore();
 const artistsStore = useArtistsStore();
@@ -246,7 +243,6 @@ const apply = ref({
     blockMeta: false
 });
 const isSaving = ref(false);
-const errorMessage = ref(null);
 //The lines of the songs that failed to save
 const saveErrors = ref([]);
 
@@ -413,7 +409,6 @@ function fill() {
     };
     artistsMode.value = 'replace';
     genresMode.value = 'replace';
-    errorMessage.value = null;
     saveErrors.value = [];
     if (rows.length === 0) {
         artistsValue.value = [];
@@ -573,7 +568,6 @@ async function save() {
     }
     const items = plan.value.items;
     isSaving.value = true;
-    errorMessage.value = null;
     saveErrors.value = [];
     try {
         const saveItems = [];
@@ -582,7 +576,7 @@ async function save() {
         }
         await songs.save(saveItems);
     } catch (error) {
-        errorMessage.value = error.statusCode === undefined ? error.message : getApiErrorText(error);
+        toasts.showError(error);
         return;
     } finally {
         isSaving.value = false;

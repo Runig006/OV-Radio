@@ -20,6 +20,7 @@ const LIBRARY_VIEWS = ['songs', 'artists', 'albums', 'genres'];
 //Hash history: the API will serve the built app as static files and needs no fallback route for deep links
 //meta.permission: only for a user who has it, the others go to the library
 //meta.section: the section of the LCD header the page belongs to, so its subviews light the same one
+//meta.leftSide: the page has a left side (App draws the column, the page teleports its component into #left-side)
 const ROUTES = [
     {
         path: '/login',
@@ -41,7 +42,8 @@ const ROUTES = [
             mode: 'songs'
         },
         meta: {
-            section: 'songs'
+            section: 'songs',
+            leftSide: true
         }
     },
     {
@@ -52,7 +54,8 @@ const ROUTES = [
             mode: 'artists'
         },
         meta: {
-            section: 'artists'
+            section: 'artists',
+            leftSide: true
         }
     },
     {
@@ -63,7 +66,8 @@ const ROUTES = [
             mode: 'albums'
         },
         meta: {
-            section: 'albums'
+            section: 'albums',
+            leftSide: true
         }
     },
     {
@@ -74,7 +78,8 @@ const ROUTES = [
             mode: 'genres'
         },
         meta: {
-            section: 'genres'
+            section: 'genres',
+            leftSide: true
         }
     },
     //The groups: one artist, album or genre with its songs; groupKind says which view it is
@@ -113,7 +118,8 @@ const ROUTES = [
         name: 'playlists',
         component: PlaylistsView,
         meta: {
-            section: 'playlists'
+            section: 'playlists',
+            leftSide: true
         }
     },
     {

@@ -5,12 +5,9 @@
         @update:model-value="setOpen"
     >
         <p>{{ t('app.redownload.text') }}</p>
-        <p v-if="loadError !== null" class="problem">
-            {{ getApiErrorText(loadError) }}
-        </p>
-        <p v-else-if="isLoading" class="message">{{ t('app.redownload.loading') }}</p>
-        <p v-else-if="downloads.length === 0" class="message">{{ t('app.redownload.none') }}</p>
-        <div v-else class="redownload-options" role="radiogroup" :aria-label="t('app.redownload.text')">
+        <p v-if="isLoading" class="message">{{ t('app.redownload.loading') }}</p>
+        <p v-else-if="!hasLoadFailed && downloads.length === 0" class="message">{{ t('app.redownload.none') }}</p>
+        <div v-else-if="downloads.length > 0" class="redownload-options" role="radiogroup" :aria-label="t('app.redownload.text')">
             <div v-for="download in downloads" :key="download.module" class="dms-input-wrapper-toggle inline label-end">
                 <label :for="optionId(download)">
                     {{ t('app.redownload.from', { module: download.module, count: download.count, total: openedIds.length }) }}
@@ -22,26 +19,16 @@
                     class="dms-input"
                     name="redownload-module"
                     :value="download.module"
-                    :disabled="isSending || answer !== null"
+                    :disabled="isSending"
                 />
             </div>
         </div>
-        <p v-if="answer !== null" class="message">
-            {{ t('app.redownload.queued', { count: answer.queued }, answer.queued) }}
-            <template v-if="answer.skipped > 0">
-                {{ t('app.redownload.skipped', { count: answer.skipped }, answer.skipped) }}
-            </template>
-        </p>
-        <p v-if="sendError !== null" class="problem">
-            {{ getApiErrorText(sendError) }}
-        </p>
 
         <template #actions>
             <button type="button" class="btn btn-secondary" @click="setOpen(false)">
-                {{ answer === null ? t('app.redownload.cancel') : t('app.redownload.close') }}
+                {{ t('app.redownload.cancel') }}
             </button>
             <button
-                v-if="answer === null"
                 type="button"
                 class="btn btn-primary"
                 :class="{ loading: isSending }"
@@ -59,7 +46,7 @@ import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import { listSongDownloads, redownloadSongs } from '../api/songs.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -78,17 +65,16 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 const { t } = useI18n();
+const toasts = useToastStore();
 //The ids the dialog was opened with: they stay if the selection changes meanwhile
 const openedIds = ref([]);
 //The modules that can download some of the songs, as the backend lists them; the one picked among them
 const downloads = ref([]);
 const pickedModule = ref(null);
 const isLoading = ref(false);
-const loadError = ref(null);
+//A failed read leaves the list empty without saying there is no module: the toast said what failed
+const hasLoadFailed = ref(false);
 const isSending = ref(false);
-const sendError = ref(null);
-//What the backend answered once the songs went: {queued, skipped}
-const answer = ref(null);
 
 //The form starts again each time it opens
 watch(function () {
@@ -112,14 +98,13 @@ function optionId(download) {
 async function start() {
     downloads.value = [];
     pickedModule.value = null;
-    sendError.value = null;
-    answer.value = null;
     isLoading.value = true;
-    loadError.value = null;
+    hasLoadFailed.value = false;
     try {
         downloads.value = await listSongDownloads(openedIds.value);
     } catch (error) {
-        loadError.value = error;
+        hasLoadFailed.value = true;
+        toasts.showError(error);
         return;
     } finally {
         isLoading.value = false;
@@ -129,16 +114,23 @@ async function start() {
     }
 }
 
-//Queues the songs with the picked module; the dialog stays to say how many went and how many were skipped
+//Queues the songs with the picked module; the dialog closes and a toast says how many went and how many were skipped
 async function sendSongs() {
     isSending.value = true;
-    sendError.value = null;
+    let answer;
     try {
-        answer.value = await redownloadSongs(openedIds.value, pickedModule.value);
+        answer = await redownloadSongs(openedIds.value, pickedModule.value);
     } catch (error) {
-        sendError.value = error;
+        toasts.showError(error);
+        return;
     } finally {
         isSending.value = false;
     }
+    let text = t('app.redownload.queued', { count: answer.queued }, answer.queued);
+    if (answer.skipped > 0) {
+        text += ' ' + t('app.redownload.skipped', { count: answer.skipped }, answer.skipped);
+    }
+    toasts.showSuccess(text);
+    setOpen(false);
 }
 </script>

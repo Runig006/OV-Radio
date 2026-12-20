@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from dataclasses import asdict
 from typing import Any
 
@@ -16,20 +18,26 @@ from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
-# The search of one song by hand in a module that finds songs, for when the automatic one is not trusted, and the
+# The search of one song by hand in the modules that find songs, for when the automatic one is not trusted, and the
 # candidate the user chooses: the module writes it into the song and meta does the song again
 
+logger = logging.getLogger(__name__)
 
-def find_running_find_module(name: str | None) -> Module:
-    # Without a name, the first running one in the order of the registry: the one with more weight
+
+def find_running_find_module(name: str) -> Module:
+    return list_running_find_modules(name)[0]
+
+
+def list_running_find_modules(name: str | None) -> list[Module]:
+    # Without a name, every running one in the order of the registry: the one with more weight first
     modules = get_module_registry().get_running_modules_with(ModuleCapability.FIND)
     if not modules:
         raise ValueError("No running module finds songs")
     if name is None:
-        return modules[0]
+        return modules
     for module in modules:
         if module.name == name:
-            return module
+            return [module]
     raise ValueError(f"{name} is not a running module that finds songs")
 
 
@@ -99,23 +107,40 @@ async def build_written_song(session: AsyncSession, song: Song, title: str | Non
 
 async def find_song_candidates(session: AsyncSession, song_id: int, module_name: str | None, title: str | None,
                                artist_ids: list[int] | None, artist: str | None, album_id: int | None,
-                               album: str | None) -> dict[str, Any]:
-    module = find_running_find_module(module_name)
+                               album: str | None) -> list[dict[str, Any]]:
+    # One answer per module, in the order of the registry, all searched at once: its candidates, or its error. A module
+    # that fails does not fail the others; the user chooses among what came
+    modules = list_running_find_modules(module_name)
     song = await load_song_for_search(session, song_id)
     search_song = song
     if is_written(title) or artist_ids or is_written(artist) or album_id is not None or is_written(album):
         search_song = await build_written_song(session, song, title, artist_ids, artist, album_id, album)
-    settings = await SettingService(session).get_values_by_prefix(module.name + ".")
+    settings_by_name = {}
+    for module in modules:
+        settings_by_name[module.name] = await SettingService(session).get_values_by_prefix(module.name + ".")
     # No transaction stays open while the internet answers; the objects keep their values
     await session.commit()
-    candidates = await module.find_song_candidates(search_song, settings)
-    candidate_dicts = []
-    for candidate in candidates:
-        candidate_dicts.append(asdict(candidate))
-    return {
+    searches = []
+    for module in modules:
+        searches.append(search_module(module, search_song, settings_by_name[module.name]))
+    return list(await asyncio.gather(*searches))
+
+
+async def search_module(module: Module, song: Song, settings: dict[str, Any]) -> dict[str, Any]:
+    answer: dict[str, Any] = {
         "module": module.name,
-        "candidates": candidate_dicts,
+        "candidates": [],
+        "error": None,
     }
+    try:
+        candidates = await module.find_song_candidates(song, settings)
+    except Exception as error:
+        logger.warning("%s could not search song %s: %s", module.name, song.id, error)
+        answer["error"] = str(error)
+        return answer
+    for candidate in candidates:
+        answer["candidates"].append(asdict(candidate))
+    return answer
 
 
 async def pick_song_candidate(session: AsyncSession, song_id: int, module_name: str, provider: str,

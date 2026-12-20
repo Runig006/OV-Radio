@@ -9,7 +9,56 @@ body {
 }
 
 .app {
-    .main {
+    //The three columns of a page: the sides keep their width, the page in the center takes the rest
+    .workspace {
+        display: flex;
+        align-items: flex-start;
+        gap: 30px;
         padding: 30px clamp(14px, 3.8vw, 48px) 60px;
+    }
+
+    //The sides stay in sight under the compact header
+    .left-side,
+    .right-side {
+        position: sticky;
+        top: 66px;
+        flex: none;
+    }
+
+    .left-side {
+        width: 290px;
+    }
+
+    //Kept with no song open, so the page does not move when one opens. The songs picked go first and the song open
+    //takes what they leave of the height the header and the 60px under the page leave
+    .right-side {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        width: 340px;
+        max-height: calc(100vh - 126px);
+    }
+
+    .main {
+        flex: 1;
+        min-width: 0;
+    }
+
+    //No room for three columns: the left side goes over the page, the panel is a sheet at the bottom
+    @media (max-width: 899.98px) {
+        .workspace {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 14px;
+        }
+
+        .left-side {
+            position: static;
+            width: auto;
+        }
+
+        .right-side {
+            display: contents;
+        }
     }
 }

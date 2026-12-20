@@ -1,22 +1,5 @@
-//The library with its side panel: the filters on the left, which stay in sight, and the list beside them
-.library-view {
-    display: flex;
-    align-items: flex-start;
-    gap: 24px 30px;
-
-    > .page {
-        flex: 1;
-        min-width: 0;
-    }
-}
-
-.song-filters {
-    position: sticky;
-    //Under the compact header
-    top: 66px;
-    flex: none;
-    width: 290px;
-
+//The search and filters of a list, in the left side of the page
+.list-filters {
     .opener {
         display: none;
     }
@@ -38,10 +21,20 @@
         padding: 16px 18px;
     }
 
-    .years {
+    //A from and a to under the title of the range, which takes its own line in the letter of the labels
+    .range {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
+
+        .title {
+            grid-column: 1 / -1;
+            margin: 0;
+            font-family: var(--dms-input-label-font-family);
+            font-size: var(--dms-input-label-font-size);
+            font-weight: var(--dms-input-label-font-weight);
+            color: var(--ov-lcd);
+        }
     }
 
     .group {
@@ -64,9 +57,6 @@
 
     //No room beside the list: the panel goes over it, behind its button
     @media (max-width: 899.98px) {
-        position: static;
-        width: 100%;
-
         .opener {
             display: inline-flex;
         }
@@ -80,12 +70,5 @@
         &.open .panel {
             display: flex;
         }
-    }
-}
-
-@media (max-width: 899.98px) {
-    .library-view {
-        flex-direction: column;
-        align-items: stretch;
     }
 }

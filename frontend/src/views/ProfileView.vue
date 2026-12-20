@@ -49,10 +49,6 @@
                     </FieldRow>
                 </AppSheet>
 
-                <p v-if="errorMessage !== null" class="notice">
-                    <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                    <span>{{ errorMessage }}</span>
-                </p>
                 <SaveBar
                     :text="saveBarText"
                     :is-lit="isChanged"
@@ -76,10 +72,12 @@ import FieldRow from '../components/form/FieldRow.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import PasswordInput from '@doubledot/dmsc/components/form/inputs/passwordInput.vue';
 import { useAuthStore } from '../stores/auth.js';
-import { getApiErrorText, translateErrorCode } from '../errorTexts.js';
+import { translateErrorCode } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const toasts = useToastStore();
 const form = ref(null);
 const name = ref(auth.user.name);
 const currentPassword = ref('');
@@ -87,7 +85,6 @@ const newPassword = ref('');
 const repeatPassword = ref('');
 const isSubmitting = ref(false);
 const isSaved = ref(false);
-const errorMessage = ref(null);
 
 //The name or any password box differs from the profile: the save bar lights up
 const isChanged = computed(function () {
@@ -110,7 +107,6 @@ const saveBarText = computed(function () {
 //Only called once the rules pass. The password goes only when the new one is typed; the API wants the current one for it
 async function submit() {
     isSaved.value = false;
-    errorMessage.value = null;
     if (newPassword.value !== repeatPassword.value) {
         form.value.setErrors({ repeat_password: translateErrorCode('password_mismatch', 'app.validation') });
         return;
@@ -132,7 +128,7 @@ async function submit() {
         repeatPassword.value = '';
         isSaved.value = true;
     } catch (error) {
-        errorMessage.value = getApiErrorText(error);
+        toasts.showError(error);
     } finally {
         isSubmitting.value = false;
     }

@@ -6,15 +6,7 @@
             :note="isLoaded ? t('app.users.total', { total: listing.total }, listing.total) : null"
         >
             <div class="body">
-                <p v-if="error !== null" class="notice">
-                    <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                    <span>{{ getApiErrorText(error) }}</span>
-                </p>
-                <p v-if="deleteError !== null" class="notice">
-                    <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                    <span>{{ deleteError }}</span>
-                </p>
-                <p v-else-if="isLoaded && userRows.length === 0" class="notice">
+                <p v-if="isLoaded && userRows.length === 0" class="notice">
                     <span class="lcd-tag dim">{{ t('app.form.nothing') }}</span>
                     <span>{{ t('app.users.empty') }}</span>
                 </p>
@@ -65,14 +57,14 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import { useAuthStore } from '../stores/auth.js';
 import { useListingsStore } from '../stores/listings.js';
 import { useUsersStore } from '../stores/library.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 //The listing of the users, by name
 const USERS_KEY = 'users';
@@ -81,13 +73,10 @@ const { t } = useI18n();
 const auth = useAuthStore();
 const listings = useListingsStore();
 const usersStore = useUsersStore();
-const deleteError = ref(null);
+const toasts = useToastStore();
 
 const listing = computed(function () {
     return listings.of(USERS_KEY);
-});
-const error = computed(function () {
-    return listing.value.error;
 });
 const isLoaded = computed(function () {
     return listing.value.total !== null;
@@ -111,12 +100,11 @@ async function remove(user) {
     if (!window.confirm(t('app.users.deleteConfirm', { name: user.name }))) {
         return;
     }
-    deleteError.value = null;
     try {
         await usersStore.remove([user.id]);
         await listings.refresh(USERS_KEY);
     } catch (deleteFailure) {
-        deleteError.value = getApiErrorText(deleteFailure);
+        toasts.showError(deleteFailure);
     }
 }
 

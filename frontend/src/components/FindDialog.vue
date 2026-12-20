@@ -14,7 +14,7 @@
                     class="dms-input"
                     :placeholder="t('app.find.titlePlaceholder')"
                     :aria-label="t('app.find.titleLabel')"
-                    :disabled="isSearching || answer !== null"
+                    :disabled="isSearching"
                 >
             </div>
             <div class="find-pair">
@@ -40,7 +40,7 @@
                         class="dms-input"
                         :placeholder="t('app.find.artistTextPlaceholder')"
                         :aria-label="t('app.find.artistTextLabel')"
-                        :disabled="hasArtists || isSearching || answer !== null"
+                        :disabled="hasArtists || isSearching"
                     >
                 </div>
             </div>
@@ -66,7 +66,7 @@
                         class="dms-input"
                         :placeholder="t('app.find.albumTextPlaceholder')"
                         :aria-label="t('app.find.albumTextLabel')"
-                        :disabled="hasAlbum || isSearching || answer !== null"
+                        :disabled="hasAlbum || isSearching"
                     >
                 </div>
             </div>
@@ -74,63 +74,69 @@
                 type="submit"
                 class="btn btn-secondary find-search"
                 :class="{ loading: isSearching }"
-                :disabled="isSearching || isSending || answer !== null"
+                :disabled="isSearching || isSending"
             >
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {{ t('app.find.search') }}
             </button>
         </form>
-        <p v-if="searchError !== null" class="problem">
-            {{ getApiErrorText(searchError) }}
-        </p>
-        <p v-else-if="isSearching" class="message">{{ t('app.find.searching') }}</p>
-        <p v-else-if="finderName !== null && candidates.length === 0" class="message">{{ t('app.find.none') }}</p>
-        <template v-else-if="candidates.length > 0">
-            <p class="message">
-                {{ t('app.find.from', { module: finderName, count: candidates.length }, candidates.length) }}
-            </p>
-            <div class="find-candidates" role="radiogroup" :aria-label="t('app.find.title')">
-                <label v-for="candidate in candidates" :key="candidateKey(candidate)" class="candidate">
-                    <input
-                        v-model="pickedKey"
-                        type="radio"
-                        name="find-candidate"
-                        :value="candidateKey(candidate)"
-                        :disabled="isSending || answer !== null"
+        <p v-if="isSearching" class="message">{{ t('app.find.searching') }}</p>
+        <!-- One block per module: a failed one is only its name and its error; the others fold, open at the start -->
+        <template v-else>
+            <template v-for="result in results" :key="result.module">
+                <p v-if="result.error !== null" class="find-module find-module-head">
+                    <span class="find-module-name">{{ result.module }}</span>
+                    <span class="find-module-error">{{ result.error }}</span>
+                </p>
+                <details v-else class="find-module" open>
+                    <summary class="find-module-head">
+                        <span class="find-module-name">{{ result.module }}</span>
+                        <span>{{ t('app.find.from', { count: result.candidates.length }, result.candidates.length) }}</span>
+                    </summary>
+                    <div
+                        v-if="result.candidates.length > 0"
+                        class="find-candidates"
+                        role="radiogroup"
+                        :aria-label="result.module"
                     >
-                    <span class="candidate-text">
-                        <span class="candidate-title">{{ candidate.title }}</span>
-                        <span class="candidate-facts">{{ factsText(candidate) }}</span>
-                        <span v-if="candidate.note" class="candidate-note">{{ candidate.note }}</span>
-                    </span>
-                    <a
-                        v-if="candidateUrl(candidate) !== null"
-                        class="candidate-link"
-                        :href="candidateUrl(candidate)"
-                        target="_blank"
-                        rel="noopener"
-                        :title="t('app.find.open')"
-                        :aria-label="t('app.find.open')"
-                    >
-                        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                    </a>
-                </label>
-            </div>
+                        <label v-for="candidate in result.candidates" :key="candidateKey(result.module, candidate)" class="candidate">
+                            <input
+                                v-model="pickedKey"
+                                type="radio"
+                                name="find-candidate"
+                                :value="candidateKey(result.module, candidate)"
+                                :disabled="isSending"
+                            >
+                            <span class="candidate-text">
+                                <span class="candidate-title">{{ candidate.title }}</span>
+                                <span class="candidate-facts">{{ factsText(candidate) }}</span>
+                                <span v-if="candidate.note" class="candidate-note">{{ candidate.note }}</span>
+                            </span>
+                            <a
+                                v-if="candidateUrl(candidate) !== null"
+                                class="candidate-link"
+                                :href="candidateUrl(candidate)"
+                                target="_blank"
+                                rel="noopener"
+                                :title="t('app.find.open')"
+                                :aria-label="t('app.find.open')"
+                            >
+                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                            </a>
+                        </label>
+                    </div>
+                </details>
+            </template>
         </template>
-        <p v-if="answer !== null" class="message">{{ t('app.find.queued') }}</p>
-        <p v-if="sendError !== null" class="problem">
-            {{ getApiErrorText(sendError) }}
-        </p>
 
         <template #actions>
             <button type="button" class="btn btn-secondary" @click="setOpen(false)">
-                {{ answer === null ? t('app.find.cancel') : t('app.find.close') }}
+                {{ t('app.find.cancel') }}
             </button>
             <button
-                v-if="answer === null"
                 type="button"
                 class="btn btn-primary"
                 :class="{ loading: isSending }"
-                :disabled="isSearching || isSending || pickedCandidate === null"
+                :disabled="isSearching || isSending || picked === null"
                 @click="pickCandidate"
             >
                 <i class="fa-solid fa-check" aria-hidden="true"></i> {{ t('app.find.confirm') }}
@@ -145,10 +151,10 @@ import { useI18n } from 'vue-i18n';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import AppDialog from './AppDialog.vue';
 import { findSongCandidates, pickSongCandidate } from '../api/songs.js';
-import { getApiErrorText } from '../errorTexts.js';
 import { buildExternalUrl } from '../externalLinks.js';
 import { useAlbumsStore, useArtistsStore } from '../stores/library.js';
 import { useExternalKeysStore } from '../stores/externalKeys.js';
+import { useToastStore } from '../stores/toasts.js';
 import { makeSearch, formRows } from '../utils.js';
 
 const props = defineProps({
@@ -166,6 +172,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 const { t } = useI18n();
+const toasts = useToastStore();
 const externalKeys = useExternalKeysStore();
 externalKeys.loadExternalKeys();
 const albumsStore = useAlbumsStore();
@@ -183,16 +190,12 @@ const album = ref(null);
 const albumText = ref('');
 //The id the dialog was opened with: it stays if the window moves to another song meanwhile
 const openedId = ref(null);
-//The module that searched and its candidates, best first; the key of the one picked among them
-const finderName = ref(null);
-const candidates = ref([]);
+//One answer per module that finds songs: {module, candidates best first, error}; the key of the candidate picked among
+//all of them
+const results = ref([]);
 const pickedKey = ref(null);
 const isSearching = ref(false);
-const searchError = ref(null);
 const isSending = ref(false);
-const sendError = ref(null);
-//What the backend answered once the candidate went: {queued}
-const answer = ref(null);
 
 //When an artist is picked, the text is not sent
 const hasArtists = computed(function () {
@@ -204,10 +207,13 @@ const hasAlbum = computed(function () {
     return album.value !== null;
 });
 
-const pickedCandidate = computed(function () {
-    for (const candidate of candidates.value) {
-        if (candidateKey(candidate) === pickedKey.value) {
-            return candidate;
+//The candidate picked, with the module it came from: {module, candidate}
+const picked = computed(function () {
+    for (const result of results.value) {
+        for (const candidate of result.candidates) {
+            if (candidateKey(result.module, candidate) === pickedKey.value) {
+                return { module: result.module, candidate: candidate };
+            }
         }
     }
     return null;
@@ -220,7 +226,6 @@ watch(function () {
     if (isOpen) {
         openedId.value = props.song.id;
         fill();
-        answer.value = null;
         clearResults();
     }
 });
@@ -239,8 +244,9 @@ function setOpen(value) {
     emit('update:modelValue', value);
 }
 
-function candidateKey(candidate) {
-    return candidate.provider + ' ' + candidate.external_id;
+//Two modules may answer the same id: the module is part of the key
+function candidateKey(moduleName, candidate) {
+    return moduleName + ' ' + candidate.provider + ' ' + candidate.external_id;
 }
 
 function candidateUrl(candidate) {
@@ -270,12 +276,9 @@ function formatDuration(seconds) {
     return minutes + ':' + String(seconds % 60).padStart(2, '0');
 }
 
-//Empties what the last search and send showed
+//Empties what the last search showed
 function clearResults() {
-    searchError.value = null;
-    sendError.value = null;
-    finderName.value = null;
-    candidates.value = [];
+    results.value = [];
     pickedKey.value = null;
 }
 
@@ -292,42 +295,43 @@ function queryFromFields() {
 }
 
 function searchFromFields() {
-    if (isSearching.value || isSending.value || answer.value !== null) {
+    if (isSearching.value || isSending.value) {
         return;
     }
     searchSong(queryFromFields());
 }
 
-//Asks the module for the candidates; the user picks one, none is picked already
+//Asks every module for its candidates; the user picks one, none is picked already. A module that fails says so in its
+//own block, the others still show theirs
 async function searchSong(query) {
     isSearching.value = true;
     clearResults();
     try {
-        const found = await findSongCandidates(openedId.value, query);
-        finderName.value = found.module;
-        candidates.value = found.candidates;
+        results.value = await findSongCandidates(openedId.value, query);
     } catch (error) {
-        searchError.value = error;
+        toasts.showError(error);
     } finally {
         isSearching.value = false;
     }
 }
 
-//The module writes the candidate into the song and meta looks at it again; the dialog stays to say so
+//The module writes the candidate into the song and meta looks at it again; the dialog closes and a toast says so
 async function pickCandidate() {
-    const candidate = pickedCandidate.value;
-    if (candidate === null) {
+    if (picked.value === null) {
         return;
     }
+    const candidate = picked.value.candidate;
     isSending.value = true;
-    sendError.value = null;
     try {
-        answer.value = await pickSongCandidate(openedId.value, finderName.value, candidate.provider, candidate.external_id);
+        await pickSongCandidate(openedId.value, picked.value.module, candidate.provider, candidate.external_id);
     } catch (error) {
-        sendError.value = error;
+        toasts.showError(error);
+        return;
     } finally {
         isSending.value = false;
     }
+    toasts.showSuccess(t('app.find.queued'));
+    setOpen(false);
 }
 
 function idsOf(rows) {

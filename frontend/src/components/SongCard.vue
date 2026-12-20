@@ -310,7 +310,7 @@ function onCardClick(event) {
         return;
     }
     if (!isSelectable.value) {
-        openWindow(event);
+        openWindow();
         return;
     }
     if (event.altKey || event.shiftKey) {
@@ -321,7 +321,7 @@ function onCardClick(event) {
         selection.toggle(props.song.id, props.listing);
         return;
     }
-    openWindow(event);
+    openWindow();
 }
 
 //The checkbox picks its song; with Alt or Shift, every song from the last one picked one by one up to this one
@@ -376,9 +376,9 @@ function onContextMenu(event) {
     }
 }
 
-//Its window opens beside the card
-function openWindow(event) {
-    songWindow.open(props.song.id, event.currentTarget.getBoundingClientRect(), props.listing);
+//Its panel opens at the side of the screen
+function openWindow() {
+    songWindow.open(props.song.id, props.listing);
 }
 
 //Seconds into m:ss

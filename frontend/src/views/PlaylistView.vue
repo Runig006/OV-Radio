@@ -1,9 +1,6 @@
 <template>
     <section class="page playlist-view container-xxl">
-        <p v-if="error !== null" class="message error">
-            {{ getApiErrorText(error) }}
-        </p>
-        <p v-else-if="isReady && playlist === undefined" class="message">{{ t('crud.playlist.notFound') }}</p>
+        <p v-if="isReady && playlist === undefined && !hasLoadFailed" class="message">{{ t('crud.playlist.notFound') }}</p>
         <template v-else-if="playlist !== undefined">
             <div class="header">
                 <h1 class="title">{{ playlist.name }}</h1>
@@ -32,7 +29,6 @@
                 </div>
             </div>
 
-            <p v-if="syncMessage !== null" class="message">{{ syncMessage }}</p>
             <ul v-if="syncErrors.length > 0" class="sync-errors">
                 <li v-for="syncError in syncErrors" :key="syncError.source">
                     {{ t('app.playlists.syncFailed', syncError) }}
@@ -40,9 +36,6 @@
             </ul>
             <p v-if="listing.total === 0 && !isSyncing" class="message">
                 {{ t('app.library.empty') }}
-            </p>
-            <p v-if="listing.error !== null" class="message error">
-                {{ getApiErrorText(listing.error) }}
             </p>
             <div class="card-grid">
                 <template v-for="(songId, index) in listing.ids" :key="index + '-' + songId">
@@ -57,9 +50,6 @@
         </template>
 
         <AppDialog v-model="isDeleteOpen" :title="t('app.playlists.deleteTitle', { name: deleteName })">
-            <p v-if="deleteError !== null" class="delete-error">
-                {{ getApiErrorText(deleteError) }}
-            </p>
             <template #actions>
                 <button type="button" class="btn btn-secondary" @click="isDeleteOpen = false">
                     {{ t('app.playlists.cancel') }}
@@ -89,7 +79,7 @@ import { syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 const props = defineProps({
     id: { type: Number, required: true }
@@ -104,13 +94,13 @@ const auth = useAuthStore();
 const playlists = usePlaylistsStore();
 const songs = useSongsStore();
 const listings = useListingsStore();
-const error = ref(null);
+const toasts = useToastStore();
+//Asking for the playlist failed: the not found text does not show, the toast said what failed
+const hasLoadFailed = ref(false);
 const isReady = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const deleteName = ref('');
-const deleteError = ref(null);
-const syncMessage = ref(null);
 //Waiting for a sync that was queued: the attempts of its sources when it was asked, to see them change
 const waitingFrom = ref(null);
 //The list of the songs this page holds open
@@ -173,14 +163,15 @@ watch(playlist, function () {
 
 //The playlist is asked for; a 404 shows the not found text
 async function load() {
-    error.value = null;
+    hasLoadFailed.value = false;
     isReady.value = false;
     waitingFrom.value = null;
     try {
         await playlists.fetch([props.id]);
     } catch (loadError) {
         if (loadError.statusCode !== NOT_FOUND_STATUS) {
-            error.value = loadError;
+            hasLoadFailed.value = true;
+            toasts.showError(loadError);
         }
     } finally {
         isReady.value = true;
@@ -197,34 +188,31 @@ function attemptsOf() {
 }
 
 async function sync() {
-    syncMessage.value = null;
     //Taken before asking: a quick sync can end before its answer comes
     const attempts = attemptsOf();
     try {
         const answer = await syncPlaylist(props.id);
-        syncMessage.value = t('crud.playlist.queued', { count: answer.queued }, answer.queued);
+        toasts.showSuccess(t('crud.playlist.queued', { count: answer.queued }, answer.queued));
         if (answer.queued > 0 && attemptsOf() === attempts) {
             waitingFrom.value = attempts;
         }
     } catch (requestError) {
-        error.value = requestError;
+        toasts.showError(requestError);
     }
 }
 
 function openDelete() {
     deleteName.value = playlist.value.name;
-    deleteError.value = null;
     isDeleteOpen.value = true;
 }
 
 //Leaves the page once it is gone
 async function confirmDelete() {
     isDeleting.value = true;
-    deleteError.value = null;
     try {
         await playlists.remove([props.id]);
     } catch (requestError) {
-        deleteError.value = requestError;
+        toasts.showError(requestError);
         return;
     } finally {
         isDeleting.value = false;

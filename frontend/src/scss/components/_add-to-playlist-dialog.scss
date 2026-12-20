@@ -1,15 +1,9 @@
 //The playlists to pick in the add dialog: one row each, the picked one lit
 .add-to-playlist-dialog {
-    .result {
-        margin: 0;
-    }
-
     .playlist-list {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        max-height: 50vh;
-        overflow: auto;
     }
 
     .playlist-pick {
