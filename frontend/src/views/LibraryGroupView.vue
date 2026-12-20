@@ -5,10 +5,7 @@
             {{ t('app.library.back') }}
         </router-link>
 
-        <div v-if="error !== null" class="message error">
-            <p>{{ getApiErrorText(error) }}</p>
-        </div>
-        <p v-else-if="group === null && isReady" class="message">{{ t('crud.group.notFound') }}</p>
+        <p v-if="group === null && isReady && !hasLoadFailed" class="message">{{ t('crud.group.notFound') }}</p>
 
         <header v-if="group !== null" class="panel">
             <span v-if="group.image && !hasPictureFailed" class="photo">
@@ -90,7 +87,7 @@ import SongCard from '../components/SongCard.vue';
 import { useAuthStore } from '../stores/auth.js';
 import { useArtistsStore, useEntityStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 //One artist, album or genre of the library with its songs
 const props = defineProps({
@@ -111,14 +108,15 @@ const NOT_FOUND_STATUS = 404;
 const { t } = useI18n();
 const artistsStore = useArtistsStore();
 const listings = useListingsStore();
+const toasts = useToastStore();
 //Its picture did not load: the panel goes without it
 const hasPictureFailed = ref(false);
 //The dialog that edits the group; only for who manages the library
 const auth = useAuthStore();
 const isEditing = ref(false);
-//The group asked for on open, and the error of asking for it
+//The group asked for on open, and whether asking for it failed (the toast said what)
 const isReady = ref(false);
-const loadError = ref(null);
+const hasLoadFailed = ref(false);
 //The lists this page holds open
 let openedKeys = [];
 
@@ -160,10 +158,6 @@ const artistAlbums = computed(function () {
         return [];
     }
     return listings.rowsOf(albumsKey.value);
-});
-
-const error = computed(function () {
-    return loadError.value ?? songsListing.value.error ?? albumsListing.value.error;
 });
 
 //The artists of an album in their order; none is various artists
@@ -233,12 +227,13 @@ function closeListings() {
 //The group is always asked for, its row may be old; a 404 shows the not found text
 async function loadGroup() {
     isReady.value = false;
-    loadError.value = null;
+    hasLoadFailed.value = false;
     try {
         await store.value.fetch([props.groupId]);
     } catch (requestError) {
         if (requestError.statusCode !== NOT_FOUND_STATUS) {
-            loadError.value = requestError;
+            hasLoadFailed.value = true;
+            toasts.showError(requestError);
         }
     } finally {
         isReady.value = true;

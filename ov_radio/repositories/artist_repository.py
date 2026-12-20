@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
@@ -9,8 +9,9 @@ from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_external_id import ArtistExternalId
 from ov_radio.models.artist_song import ArtistSong
+from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.repositories.basic_repository import BasicRepository, check_true_filter
+from ov_radio.repositories.basic_repository import BasicRepository, check_list_filter, check_true_filter
 
 
 class ArtistRepository(BasicRepository):
@@ -114,6 +115,20 @@ class ArtistRepository(BasicRepository):
         statement = statement.correlate(Artist)
         return statement.exists()
 
+    def build_genre_ids_condition(self, genre_ids: list[Any]) -> ColumnElement[bool]:
+        # The artist has a song of one of the genres
+        statement = select(ArtistSong.id)
+        statement = statement.join(GenreSong, GenreSong.song_id == ArtistSong.song_id)
+        statement = statement.where(ArtistSong.artist_id == Artist.id, GenreSong.genre_id.in_(genre_ids))
+        statement = statement.correlate(Artist)
+        return statement.exists()
+
+    def build_has_external_id_condition(self) -> ColumnElement[bool]:
+        statement = select(ArtistExternalId.id)
+        statement = statement.where(ArtistExternalId.artist_id == Artist.id)
+        statement = statement.correlate(Artist)
+        return statement.exists()
+
     def build_detail_query(self) -> Select:
         statement = select(Artist)
         statement = statement.options(selectinload(Artist.external_ids))
@@ -127,6 +142,17 @@ class ArtistRepository(BasicRepository):
         if name == "playable":
             check_true_filter(name, value)
             return self.build_playable_condition()
+        if name == "genre_ids":
+            return self.build_genre_ids_condition(check_list_filter(name, value))
+        if name == "without_image":
+            check_true_filter(name, value)
+            return Artist.image.is_(None)
+        if name == "without_external_id":
+            check_true_filter(name, value)
+            return not_(self.build_has_external_id_condition())
+        if name == "one_song":
+            check_true_filter(name, value)
+            return self.build_song_count() == 1
         return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:

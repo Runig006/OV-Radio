@@ -3,10 +3,7 @@
         <div class="header">
             <h1 class="title">{{ id === null ? t('app.playlists.new') : t('app.playlists.edit') }}</h1>
         </div>
-        <p v-if="loadError !== null" class="message error">
-            {{ getApiErrorText(loadError) }}
-        </p>
-        <Form v-else-if="isReady" ref="form" class="form" @submit="submit">
+        <Form v-if="isReady" ref="form" class="form" @submit="submit">
             <div class="columns">
                 <AppSheet class="data" :title="t('app.playlists.data')" icon="list">
                     <FieldRow label="app.playlists.name" name="name" wide>
@@ -120,14 +117,6 @@
                 </AppSheet>
             </div>
 
-            <p v-if="syncMessage !== null" class="notice">
-                <span class="lcd-tag">{{ t('app.form.done') }}</span>
-                <span>{{ syncMessage }}</span>
-            </p>
-            <p v-if="errorMessage !== null" class="notice">
-                <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                <span>{{ errorMessage }}</span>
-            </p>
             <SaveBar
                 :text="saveBarText"
                 :is-lit="isLit"
@@ -156,7 +145,7 @@ import { getDownloadTypes } from '../api/downloads.js';
 import { syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore } from '../stores/library.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 //Hours between automatic syncs; 0 stands for null, only by hand, because the select cannot hold null
 const MANUAL_SYNC = 0;
@@ -172,6 +161,7 @@ const { t, te, locale } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
 const playlists = usePlaylistsStore();
+const toasts = useToastStore();
 const form = ref(null);
 const name = ref('');
 const isPublic = ref(false);
@@ -182,9 +172,6 @@ const sources = ref([]);
 const types = ref([]);
 const isReady = ref(false);
 const isSubmitting = ref(false);
-const loadError = ref(null);
-const errorMessage = ref(null);
-const syncMessage = ref(null);
 const syncingSourceId = ref(null);
 //The form as JSON when the playlist was loaded: the save bar lights up when the form differs from it
 const loadedData = ref('');
@@ -226,8 +213,6 @@ watch(function () {
 
 async function load() {
     isReady.value = false;
-    loadError.value = null;
-    syncMessage.value = null;
     name.value = '';
     isPublic.value = false;
     sources.value = [];
@@ -248,7 +233,8 @@ async function load() {
         }
         await playlists.fetch([props.id]);
     } catch (error) {
-        loadError.value = error;
+        //The form stays hidden: the toast says what failed
+        toasts.showError(error);
         return;
     }
     fill(playlists.byId[props.id]);
@@ -402,7 +388,6 @@ function buildSources() {
 //Only called once the rules pass
 async function submit() {
     isSubmitting.value = true;
-    errorMessage.value = null;
     try {
         const item = { name: name.value, public: isPublic.value, sources: buildSources() };
         if (props.id === null) {
@@ -413,7 +398,7 @@ async function submit() {
         const saved = await playlists.save([item]);
         router.push({ name: 'playlist', params: { id: saved[0].id } });
     } catch (error) {
-        errorMessage.value = error.statusCode === undefined ? error.message : getApiErrorText(error);
+        toasts.showError(error);
     } finally {
         isSubmitting.value = false;
     }
@@ -422,13 +407,11 @@ async function submit() {
 //Queues the sync of one source of the saved playlist
 async function syncSource(source) {
     syncingSourceId.value = source.id;
-    syncMessage.value = null;
-    errorMessage.value = null;
     try {
         const answer = await syncPlaylist(props.id, source.id);
-        syncMessage.value = t('crud.playlist.queued', { count: answer.queued }, answer.queued);
+        toasts.showSuccess(t('crud.playlist.queued', { count: answer.queued }, answer.queued));
     } catch (error) {
-        errorMessage.value = getApiErrorText(error);
+        toasts.showError(error);
     } finally {
         syncingSourceId.value = null;
     }

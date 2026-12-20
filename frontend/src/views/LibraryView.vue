@@ -1,6 +1,16 @@
 <template>
     <div class="library-view container-xxl">
-        <SongFilters v-if="mode === 'songs'" :query="state.filters" @change="setFilters" />
+        <!-- The search and the filters, in the left side of the page; each kind starts its own -->
+        <Teleport defer to="#left-side">
+            <ListFilters
+                :key="mode"
+                :config="LIST_FILTERS[mode]"
+                :query="state.filters"
+                :search="state.search"
+                @change="viewStore.setFilters(mode, $event)"
+                @search="viewStore.setSearch(mode, $event)"
+            />
+        </Teleport>
         <section class="page">
             <div class="header">
                 <h1 class="title">{{ t('app.library.title') }}</h1>
@@ -26,12 +36,6 @@
             <p v-if="mode === 'songs'" class="help">{{ t('radio.library.autoRefresh') }}</p>
 
             <div class="filters">
-                <GeneralInput
-                    v-model="searchText"
-                    name="search"
-                    label="app.library.search"
-                    :style="{ classes: 'search' }"
-                />
                 <SelectInput v-model="sort" name="sort" label="app.library.sort" :options="sortOptions" />
                 <button
                     type="button"
@@ -68,8 +72,7 @@
             <p v-if="listing.total === 0" class="message">
                 {{ mode === 'songs' ? t('app.library.empty') : t('app.library.groupEmpty') }}
             </p>
-            <div v-if="listing.error !== null" class="message error">
-                <p>{{ getApiErrorText(listing.error) }}</p>
+            <div v-if="listing.error !== null" class="message">
                 <button type="button" class="btn btn-primary" @click="listings.refresh(key)">{{ t('app.retry') }}</button>
             </div>
             <InfiniteScroll
@@ -86,10 +89,9 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import GroupEditor from '../components/GroupEditor.vue';
-import SongFilters from '../components/SongFilters.vue';
+import ListFilters from '../components/ListFilters.vue';
 import GroupCard from '../components/GroupCard.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import SongCard from '../components/SongCard.vue';
@@ -97,7 +99,7 @@ import { useAuthStore } from '../stores/auth.js';
 import { useArtistsStore } from '../stores/library.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
 import { useListingsStore } from '../stores/listings.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { LIST_FILTERS } from '../listFilters.js';
 
 //One page per kind of the library: songs, artists, albums or genres; the route says which
 const props = defineProps({
@@ -127,9 +129,6 @@ const SORT_LABELS = {
     name: 'app.library.groupSorts.name',
     song_count: 'app.library.groupSorts.songCount'
 };
-//The wait after the last key typed before the search is asked for
-const SEARCH_DELAY_MS = 300;
-
 const { t } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
@@ -167,20 +166,14 @@ const rows = computed(function () {
 
 //What the backend searches, filters and sorts by
 const query = computed(function () {
-    const found = {
+    return {
         search: state.value.search,
+        filters: state.value.filters,
         sort: state.value.sort,
         direction: state.value.direction
     };
-    if (props.mode === 'songs') {
-        found.filters = state.value.filters;
-    }
-    return found;
 });
 
-//The box is typed in at once; the search goes to the page after a pause
-const searchText = ref(state.value.search);
-let searchTimer = null;
 let openedKey = null;
 
 const sort = computed({
@@ -215,21 +208,6 @@ const totalText = computed(function () {
     return t('app.library.groupTotal.' + props.mode, { total: total }, total);
 });
 
-watch(searchText, function (value) {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(function () {
-        state.value.search = value.trim();
-    }, SEARCH_DELAY_MS);
-});
-
-//Another page shows its own search
-watch(function () {
-    return props.mode;
-}, function () {
-    clearTimeout(searchTimer);
-    searchText.value = state.value.search;
-});
-
 //A new page, search, sort or filter asks the backend for its list again
 watch([key, query], function () {
     if (openedKey !== null && openedKey !== key.value) {
@@ -240,7 +218,6 @@ watch([key, query], function () {
 }, { immediate: true });
 
 onBeforeUnmount(function () {
-    clearTimeout(searchTimer);
     listings.close(key.value);
 });
 
@@ -250,18 +227,6 @@ function labelKeyOf(value) {
         return 'browse.albumCreatedAt';
     }
     return SORT_LABELS[value];
-}
-
-function setFilters(changes) {
-    const filters = { ...state.value.filters };
-    for (const [name, value] of Object.entries(changes)) {
-        if (value === null || value === undefined) {
-            delete filters[name];
-        } else {
-            filters[name] = value;
-        }
-    }
-    state.value.filters = filters;
 }
 
 function toggleDirection() {

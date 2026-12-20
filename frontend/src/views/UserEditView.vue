@@ -1,10 +1,6 @@
 <template>
     <section class="user-edit-view">
-        <p v-if="loadError !== null" class="notice">
-            <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-            <span>{{ getApiErrorText(loadError) }}</span>
-        </p>
-        <Form v-else-if="isReady" ref="form" class="form" @submit="submit">
+        <Form v-if="isReady" ref="form" class="form" @submit="submit">
             <AppSheet
                 :title="id === null ? t('app.users.new') : t('app.users.edit')"
                 icon="person"
@@ -52,10 +48,6 @@
                 </FieldRow>
             </AppSheet>
 
-            <p v-if="errorMessage !== null" class="notice">
-                <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                <span>{{ errorMessage }}</span>
-            </p>
             <SaveBar
                 :text="barText"
                 :is-lit="id === null || isChanged"
@@ -81,7 +73,7 @@ import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vu
 import PasswordInput from '@doubledot/dmsc/components/form/inputs/passwordInput.vue';
 import { useAuthStore } from '../stores/auth.js';
 import { useUsersStore } from '../stores/library.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 //Every Permission value, in the order the rows show them
 const PERMISSIONS = ['library.view', 'library.manage', 'downloads.manage', 'playlists.manage', 'users.manage'];
@@ -95,6 +87,7 @@ const { t } = useI18n();
 const router = useRouter();
 const users = useUsersStore();
 const auth = useAuthStore();
+const toasts = useToastStore();
 const form = ref(null);
 const name = ref('');
 const password = ref('');
@@ -104,8 +97,6 @@ const permissions = ref([]);
 const loadedText = ref('');
 const isReady = ref(false);
 const isSubmitting = ref(false);
-const loadError = ref(null);
-const errorMessage = ref(null);
 
 //A new user needs a password; when editing, an empty box keeps the current one
 const passwordRules = computed(function () {
@@ -131,7 +122,6 @@ watch(function () {
 
 async function load() {
     isReady.value = false;
-    loadError.value = null;
     name.value = '';
     password.value = '';
     permissions.value = [];
@@ -142,7 +132,8 @@ async function load() {
     try {
         await users.fetch([props.id]);
     } catch (error) {
-        loadError.value = error;
+        //The form stays hidden: the toast says what failed
+        toasts.showError(error);
         return;
     }
     const user = users.byId[props.id];
@@ -186,7 +177,6 @@ function setPermission(permission, isOn) {
 //Only called once the rules pass; the API checks the rest and answers by field
 async function submit() {
     isSubmitting.value = true;
-    errorMessage.value = null;
     try {
         //An empty password is left out: the backend keeps the one it has
         const item = { name: name.value, permissions: getGrantedPermissions() };
@@ -200,7 +190,7 @@ async function submit() {
         auth.replaceUser(saved[0]);
         router.push({ name: 'users' });
     } catch (error) {
-        errorMessage.value = getApiErrorText(error);
+        toasts.showError(error);
     } finally {
         isSubmitting.value = false;
     }

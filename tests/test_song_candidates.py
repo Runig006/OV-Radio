@@ -54,6 +54,13 @@ class FakeFindModule(Module):
         self.picks.append((song.id, provider, external_id))
 
 
+class FailingFindModule(FakeFindModule):
+    # Finds songs, but its service does not answer
+    async def find_song_candidates(self, song: Song, settings: dict[str, Any]) -> list[SongCandidate]:
+        self.searched.append(song)
+        raise ValueError("Service does not answer: status 503")
+
+
 class PlainModule(Module):
     # Does nothing: it does not find songs
     pass
@@ -78,7 +85,7 @@ class TestSongCandidates(DatabaseTestCase):
 
     async def find(self, song_id: int, module: str | None = None, title: str | None = None,
                    artist_ids: list[int] | None = None, artist: str | None = None, album_id: int | None = None,
-                   album: str | None = None) -> dict[str, Any]:
+                   album: str | None = None) -> list[dict[str, Any]]:
         async with session_factory() as session:
             return await SongController().find_song_candidates(id=song_id, module=module, title=title,
                                                                artist_ids=artist_ids, artist=artist, album_id=album_id,
@@ -101,18 +108,47 @@ class TestSongCandidates(DatabaseTestCase):
             names.append(module.name)
         self.assertEqual(names, [FIRST_NAME, SECOND_NAME])
 
-    async def test_without_a_module_the_one_with_more_weight_searches(self) -> None:
+    async def test_without_a_module_every_one_searches_the_one_with_more_weight_first(self) -> None:
         answer = await self.find(self.song_id)
 
-        self.assertEqual(answer["module"], FIRST_NAME)
-        self.assertEqual(len(answer["candidates"]), 1)
+        names = []
+        for entry in answer:
+            names.append(entry["module"])
+            self.assertEqual(len(entry["candidates"]), 1)
+            self.assertIsNone(entry["error"])
+        self.assertEqual(names, [FIRST_NAME, SECOND_NAME])
         self.assertEqual(self.first.searched[0].id, self.song_id)
-        self.assertEqual(self.second.searched, [])
+        self.assertEqual(self.second.searched[0].id, self.song_id)
+
+    async def test_with_a_module_only_that_one_searches(self) -> None:
+        answer = await self.find(self.song_id, SECOND_NAME)
+
+        self.assertEqual(len(answer), 1)
+        self.assertEqual(answer[0]["module"], SECOND_NAME)
+        self.assertEqual(self.first.searched, [])
+
+    async def test_a_module_that_fails_answers_its_error_and_the_others_still_answer(self) -> None:
+        failing = FailingFindModule()
+        failing_loaded = self.add_module("fakefailing", failing, priority=5)
+        await get_module_registry().start_module(failing_loaded)
+
+        answer = await self.find(self.song_id)
+
+        self.assertEqual(answer[0], {
+            "module": "fakefailing",
+            "candidates": [],
+            "error": "Service does not answer: status 503",
+        })
+        self.assertEqual(answer[1]["module"], FIRST_NAME)
+        self.assertIsNone(answer[1]["error"])
+        self.assertEqual(len(answer[1]["candidates"]), 1)
+        self.assertEqual(answer[2]["module"], SECOND_NAME)
+        self.assertEqual(len(answer[2]["candidates"]), 1)
 
     async def test_the_candidates_are_dicts_without_is_match(self) -> None:
         answer = await self.find(self.song_id)
 
-        self.assertEqual(sorted(answer["candidates"][0].keys()), [
+        self.assertEqual(sorted(answer[0]["candidates"][0].keys()), [
             "album", "artists", "duration", "external_id", "note", "provider", "title", "year",
         ])
 

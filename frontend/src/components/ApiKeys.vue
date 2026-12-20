@@ -1,10 +1,6 @@
 <template>
     <AppSheet class="api-keys" :title="t('app.profile.keys.title')" icon="note" :intro="t('app.profile.keys.hint')">
         <div class="body">
-            <p v-if="errorText !== null" class="notice">
-                <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                <span>{{ errorText }}</span>
-            </p>
             <div v-if="created !== null" class="new-key">
                 <label class="text" for="api-keys-new">
                     {{ t('app.profile.keys.copyNow', { name: created.api_key.name }) }}
@@ -115,7 +111,7 @@ import { useApiKeysStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
 import { createApiKey } from '../api/apiKeys.js';
 import { getModules } from '../api/modules.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 //The listing of the keys of the logged in user
 const OWN_API_KEYS_KEY = 'own-api-keys';
 
@@ -123,11 +119,11 @@ const { t, te, locale } = useI18n();
 const auth = useAuthStore();
 const listings = useListingsStore();
 const keysStore = useApiKeysStore();
+const toasts = useToastStore();
 const created = ref(null);
 const newName = ref('');
 const isCopied = ref(false);
 const isCreating = ref(false);
-const errorMessage = ref(null);
 const keyInput = ref(null);
 //The modules that take API keys: each key has a switch for each one
 const keyModules = ref([]);
@@ -143,16 +139,6 @@ const isLoaded = computed(function () {
 //The keys of the listing, by name
 const keys = computed(function () {
     return listings.rowsOf(OWN_API_KEYS_KEY);
-});
-//What failed: a key that was not saved or deleted, or the listing that did not load
-const errorText = computed(function () {
-    if (errorMessage.value !== null) {
-        return errorMessage.value;
-    }
-    if (listing.value.error !== null) {
-        return getApiErrorText(listing.value.error);
-    }
-    return null;
 });
 
 onMounted(function () {
@@ -175,7 +161,6 @@ async function createKey() {
     if (name === '') {
         return;
     }
-    errorMessage.value = null;
     isCreating.value = true;
     try {
         //The server makes the key and answers it only now
@@ -185,7 +170,7 @@ async function createKey() {
         newName.value = '';
         await listings.refresh(OWN_API_KEYS_KEY);
     } catch (error) {
-        errorMessage.value = getApiErrorText(error);
+        toasts.showError(error);
     } finally {
         isCreating.value = false;
     }
@@ -195,12 +180,11 @@ async function deleteKey(apiKey) {
     if (!window.confirm(t('app.profile.keys.deleteConfirm', { name: apiKey.name }))) {
         return;
     }
-    errorMessage.value = null;
     try {
         await keysStore.remove([apiKey.id]);
         await listings.refresh(OWN_API_KEYS_KEY);
     } catch (error) {
-        errorMessage.value = getApiErrorText(error);
+        toasts.showError(error);
         return;
     }
     if (created.value !== null && created.value.api_key.id === apiKey.id) {
@@ -219,7 +203,7 @@ async function loadKeyModules() {
         }
         keyModules.value = found;
     } catch (error) {
-        errorMessage.value = getApiErrorText(error);
+        toasts.showError(error);
     }
 }
 
@@ -243,12 +227,11 @@ async function switchKeyModule(apiKey, moduleName, isOn) {
     if (isOn) {
         modules.push(moduleName);
     }
-    errorMessage.value = null;
     savingKeyId.value = apiKey.id;
     try {
         await keysStore.save([{ id: apiKey.id, modules: modules }]);
     } catch (error) {
-        errorMessage.value = getApiErrorText(error);
+        toasts.showError(error);
     } finally {
         savingKeyId.value = null;
     }

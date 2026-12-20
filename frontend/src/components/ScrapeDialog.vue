@@ -5,12 +5,9 @@
         class="scrape-dialog"
         @update:model-value="setOpen"
     >
-        <p v-if="loadError !== null" class="problem">
-            {{ getApiErrorText(loadError) }}
-        </p>
-        <p v-else-if="isLoading" class="message">{{ t('app.selection.scrapeLoading') }}</p>
-        <p v-else-if="modules.length === 0" class="message">{{ t('app.selection.scrapeNoModules') }}</p>
-        <template v-else>
+        <p v-if="isLoading" class="message">{{ t('app.selection.scrapeLoading') }}</p>
+        <p v-else-if="!hasLoadFailed && modules.length === 0" class="message">{{ t('app.selection.scrapeNoModules') }}</p>
+        <template v-else-if="modules.length > 0">
             <p>{{ t('app.selection.scrapeText') }}</p>
             <label v-for="entry in modules" :key="entry.name" class="choice">
                 <input
@@ -22,9 +19,6 @@
                 {{ entry.name }}
             </label>
         </template>
-        <p v-if="sendError !== null" class="problem">
-            {{ getApiErrorText(sendError) }}
-        </p>
 
         <template #actions>
             <button type="button" class="btn btn-secondary" @click="setOpen(false)">
@@ -49,7 +43,7 @@ import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import { getModules } from '../api/modules.js';
 import { scrapeSongs } from '../api/songs.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -68,14 +62,15 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'sent']);
 
 const { t } = useI18n();
+const toasts = useToastStore();
 //The metadata modules that are on, in the order the backend lists them
 const modules = ref([]);
 //The names of the modules that will run, in the order of modules
 const checked = ref([]);
 const isLoading = ref(false);
-const loadError = ref(null);
+//A failed read leaves the list empty without saying there is no module: the toast said what failed
+const hasLoadFailed = ref(false);
 const isSending = ref(false);
-const sendError = ref(null);
 //How many songs the dialog was opened with: the title keeps it after the selection clears
 const openedCount = ref(0);
 
@@ -98,14 +93,13 @@ function setOpen(value) {
 function start() {
     modules.value = [];
     checked.value = [];
-    sendError.value = null;
     loadModules();
 }
 
 //Only the modules that are on and do metadata: all of them checked to begin with
 async function loadModules() {
     isLoading.value = true;
-    loadError.value = null;
+    hasLoadFailed.value = false;
     try {
         const found = await getModules();
         const listed = [];
@@ -119,7 +113,8 @@ async function loadModules() {
         modules.value = listed;
         checked.value = names;
     } catch (error) {
-        loadError.value = error;
+        hasLoadFailed.value = true;
+        toasts.showError(error);
     } finally {
         isLoading.value = false;
     }
@@ -145,7 +140,7 @@ function toggleModule(name) {
     checked.value = next;
 }
 
-//Every module checked sends an empty list: the backend then runs them all
+//Every module checked sends an empty list: the backend then runs them all. A toast says how many songs went
 async function sendSongs() {
     const ids = [...props.songIds];
     let names = [...checked.value];
@@ -153,15 +148,15 @@ async function sendSongs() {
         names = [];
     }
     isSending.value = true;
-    sendError.value = null;
     try {
         await scrapeSongs(ids, names);
     } catch (error) {
-        sendError.value = error;
+        toasts.showError(error);
         return;
     } finally {
         isSending.value = false;
     }
+    toasts.showSuccess(t('app.selection.sent', { count: ids.length }, ids.length));
     emit('sent', ids.length);
     setOpen(false);
 }

@@ -1,11 +1,12 @@
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.models.genre import Genre
+from ov_radio.models.genre_external_id import GenreExternalId
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.repositories.basic_repository import BasicRepository, check_true_filter
@@ -40,6 +41,12 @@ class GenreRepository(BasicRepository):
         statement = statement.correlate(Genre)
         return statement.exists()
 
+    def build_has_external_id_condition(self) -> ColumnElement[bool]:
+        statement = select(GenreExternalId.id)
+        statement = statement.where(GenreExternalId.genre_id == Genre.id)
+        statement = statement.correlate(Genre)
+        return statement.exists()
+
     def build_detail_query(self) -> Select:
         statement = select(Genre)
         statement = statement.options(selectinload(Genre.external_ids))
@@ -53,6 +60,9 @@ class GenreRepository(BasicRepository):
         if name == "playable":
             check_true_filter(name, value)
             return self.build_playable_condition()
+        if name == "without_external_id":
+            check_true_filter(name, value)
+            return not_(self.build_has_external_id_condition())
         return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:

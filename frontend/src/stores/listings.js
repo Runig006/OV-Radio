@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { reactive } from 'vue';
 import { scrollPlaylistSongs, scrollRows } from '../api/crud.js';
 import { useEntityStore } from './library.js';
+import { useToastStore } from './toasts.js';
 
 //Rows asked for on every scroll stretch, and the most the backend gives at once
 const STRETCH_SIZE = 60;
@@ -193,6 +194,10 @@ export const useListingsStore = defineStore('listings', function () {
             listing.total = result.total;
         } catch (requestError) {
             listing.error = requestError;
+            //A list that is no longer wanted fails in silence
+            if (listings[key]?.version === version) {
+                useToastStore().showError(requestError);
+            }
         } finally {
             if (listings[key]?.version === version) {
                 listing.isLoading = false;

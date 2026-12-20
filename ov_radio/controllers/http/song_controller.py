@@ -61,7 +61,7 @@ class SongController(BasicCrudController):
         album_id: int | None = Body(default=None, embed=True),
         album: str | None = Body(default=None, embed=True),
         session: AsyncSession = Depends(get_session),
-    ) -> dict[str, Any]:
+    ) -> list[dict[str, Any]]:
         return await song_candidates.find_song_candidates(session, id, module, title, artist_ids, artist, album_id, album)
 
     async def pick_song_candidate(

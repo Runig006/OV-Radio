@@ -8,22 +8,18 @@
         color: var(--ov-muted);
     }
 
-    //The filters under the title, then the grid of cards
+    //The sort under the title, at the right, then the grid of cards; the search is in the filters of the left side
     .filters {
         display: flex;
         flex-wrap: wrap;
+        justify-content: flex-end;
         align-items: flex-end;
         gap: 14px 18px;
         margin-bottom: 34px;
 
-        //The sort fills its line when it goes under the search; beside it, the search takes the room
         > .dms-input-wrapper {
-            flex: 1 1 180px;
+            flex: 0 1 220px;
             min-width: 180px;
-        }
-
-        > .search {
-            flex: 999 1 200px;
         }
     }
 }

@@ -14,11 +14,6 @@
     gap: 12px;
 }
 
-.delete-error {
-    margin: 0;
-    color: var(--ov-danger-ink);
-}
-
 //The modules the redownload dialog offers, one per line: each radio is a toggle of the theme
 .redownload-options {
     display: flex;

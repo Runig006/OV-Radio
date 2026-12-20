@@ -1,236 +1,226 @@
 <template>
-    <Teleport to="body">
-        <div v-if="song !== null" class="song-window-backdrop" @click="windowStore.close"></div>
-        <aside
-            v-if="song !== null"
-            ref="panel"
-            class="song-window"
-            :class="'on-' + activeTab"
-            :style="position"
-            role="dialog"
-            :aria-label="song.title"
+    <aside
+        v-if="song !== null"
+        class="song-window"
+        :class="'on-' + activeTab"
+        :aria-label="song.title"
+    >
+        <button type="button" class="btn btn-secondary btn-icon close" :title="t('app.songWindow.close')" @click="windowStore.close">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+        <button
+            v-if="canSelect"
+            type="button"
+            class="pick"
+            :class="{ checked: isPicked }"
+            role="checkbox"
+            :aria-checked="isPicked ? 'true' : 'false'"
+            :aria-label="isPicked ? t('app.songWindow.unselect') : t('app.songWindow.select')"
+            :title="isPicked ? t('app.songWindow.unselect') : t('app.songWindow.select')"
+            @click="toggleSelected"
         >
-            <button type="button" class="btn btn-secondary btn-icon close" :title="t('app.songWindow.close')" @click="windowStore.close">
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            <span class="tick" aria-hidden="true"></span>
+        </button>
+        <span class="cover">
+            <template v-if="cover !== null">
+                <img
+                    class="backdrop"
+                    :class="{ loaded: isCoverLoaded }"
+                    :src="cover"
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                >
+                <img :src="cover" alt="" @load="isCoverLoaded = true">
+            </template>
+            <span v-else class="ov-record"></span>
+        </span>
+        <div class="titles">
+            <h2 class="title">{{ song.title }}</h2>
+            <p class="artists">
+                <template v-for="(artist, index) in artists" :key="artist.id">
+                    <span v-if="index > 0">, </span>
+                    <router-link :to="{ name: 'library-artist', params: { id: artist.id } }" @click="windowStore.close">
+                        {{ artist.name }}
+                    </router-link>
+                </template>
+                <span v-if="artists.length === 0">{{ t('app.library.unknownArtist') }}</span>
+            </p>
+            <p class="meta">
+                <router-link v-if="album !== null" :to="{ name: 'library-album', params: { id: album.id } }" @click="windowStore.close">
+                    {{ album.name }}
+                </router-link>
+                <span v-else>{{ t('app.songWindow.single') }}</span>
+                <span v-if="year !== null"> · {{ year }}</span>
+                <span v-if="positionText !== null"> · {{ positionText }}</span>
+            </p>
+            <p v-if="genres.length > 0" class="meta">
+                <template v-for="(genre, index) in genres" :key="genre.id">
+                    <span v-if="index > 0">, </span>
+                    <router-link :to="{ name: 'library-genre', params: { id: genre.id } }" @click="windowStore.close">
+                        {{ genre.name }}
+                    </router-link>
+                </template>
+            </p>
+        </div>
+        <div class="tabs" role="tablist">
+            <button
+                type="button"
+                role="tab"
+                class="tab"
+                :class="{ current: activeTab === 'data' }"
+                :aria-selected="activeTab === 'data' ? 'true' : 'false'"
+                @click="activeTab = 'data'"
+            >
+                {{ t('app.songWindow.tabs.data') }}
             </button>
             <button
-                v-if="canSelect"
                 type="button"
-                class="pick"
-                :class="{ checked: isPicked }"
-                role="checkbox"
-                :aria-checked="isPicked ? 'true' : 'false'"
-                :aria-label="isPicked ? t('app.songWindow.unselect') : t('app.songWindow.select')"
-                :title="isPicked ? t('app.songWindow.unselect') : t('app.songWindow.select')"
-                @click="toggleSelected"
+                role="tab"
+                class="tab"
+                :class="{ current: activeTab === 'playlists' }"
+                :aria-selected="activeTab === 'playlists' ? 'true' : 'false'"
+                @click="activeTab = 'playlists'"
             >
-                <span class="tick" aria-hidden="true"></span>
+                {{ t('app.songWindow.tabs.playlists') }}
             </button>
-            <span class="cover">
-                <template v-if="cover !== null">
-                    <img
-                        class="backdrop"
-                        :class="{ loaded: isCoverLoaded }"
-                        :src="cover"
-                        alt=""
-                        aria-hidden="true"
-                        loading="lazy"
-                        decoding="async"
-                    >
-                    <img :src="cover" alt="" @load="isCoverLoaded = true">
-                </template>
-                <span v-else class="ov-record"></span>
-            </span>
-            <div class="titles">
-                <h2 class="title">{{ song.title }}</h2>
-                <p class="artists">
-                    <template v-for="(artist, index) in artists" :key="artist.id">
-                        <span v-if="index > 0">, </span>
-                        <router-link :to="{ name: 'library-artist', params: { id: artist.id } }" @click="windowStore.close">
-                            {{ artist.name }}
-                        </router-link>
-                    </template>
-                    <span v-if="artists.length === 0">{{ t('app.library.unknownArtist') }}</span>
-                </p>
-                <p class="meta">
-                    <router-link v-if="album !== null" :to="{ name: 'library-album', params: { id: album.id } }" @click="windowStore.close">
-                        {{ album.name }}
-                    </router-link>
-                    <span v-else>{{ t('app.songWindow.single') }}</span>
-                    <span v-if="year !== null"> · {{ year }}</span>
-                    <span v-if="positionText !== null"> · {{ positionText }}</span>
-                </p>
-                <p v-if="genres.length > 0" class="meta">
-                    <template v-for="(genre, index) in genres" :key="genre.id">
-                        <span v-if="index > 0">, </span>
-                        <router-link :to="{ name: 'library-genre', params: { id: genre.id } }" @click="windowStore.close">
-                            {{ genre.name }}
-                        </router-link>
-                    </template>
-                </p>
-            </div>
-            <div class="tabs" role="tablist">
-                <button
-                    type="button"
-                    role="tab"
-                    class="tab"
-                    :class="{ current: activeTab === 'data' }"
-                    :aria-selected="activeTab === 'data' ? 'true' : 'false'"
-                    @click="activeTab = 'data'"
-                >
-                    {{ t('app.songWindow.tabs.data') }}
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    class="tab"
-                    :class="{ current: activeTab === 'playlists' }"
-                    :aria-selected="activeTab === 'playlists' ? 'true' : 'false'"
-                    @click="activeTab = 'playlists'"
-                >
-                    {{ t('app.songWindow.tabs.playlists') }}
-                </button>
-                <button
-                    v-if="hasActions"
-                    type="button"
-                    role="tab"
-                    class="tab actions-tab"
-                    :class="{ current: activeTab === 'actions' }"
-                    :aria-selected="activeTab === 'actions' ? 'true' : 'false'"
-                    @click="activeTab = 'actions'"
-                >
-                    {{ t('app.songWindow.tabs.actions') }}
-                </button>
-            </div>
+            <button
+                v-if="hasActions"
+                type="button"
+                role="tab"
+                class="tab actions-tab"
+                :class="{ current: activeTab === 'actions' }"
+                :aria-selected="activeTab === 'actions' ? 'true' : 'false'"
+                @click="activeTab = 'actions'"
+            >
+                {{ t('app.songWindow.tabs.actions') }}
+            </button>
+        </div>
 
-            <div class="tab-data">
-                <dl class="facts">
-                    <div v-if="song.duration !== null" class="fact">
-                        <dt>{{ t('app.songWindow.duration') }}</dt>
-                        <dd>{{ formatDuration(song.duration) }}</dd>
-                    </div>
-                    <div v-if="song.size !== null" class="fact">
-                        <dt>{{ t('app.songWindow.size') }}</dt>
-                        <dd>{{ formatSize(song.size) }}</dd>
-                    </div>
-                    <div v-if="qualityText !== ''" class="fact wide">
-                        <dt>{{ t('app.songWindow.quality') }}</dt>
-                        <dd>{{ qualityText }}</dd>
-                    </div>
-                    <div class="fact">
-                        <dt>{{ t('app.songWindow.added') }}</dt>
-                        <dd>{{ formatDate(song.created_at) }}</dd>
-                    </div>
-                    <div class="fact">
-                        <dt>{{ t('app.songWindow.fileStatus') }}</dt>
-                        <dd>{{ fileStatusText }}</dd>
-                    </div>
-                    <div class="fact">
-                        <dt>{{ t('app.songWindow.infoStatus') }}</dt>
-                        <dd>{{ infoStatusText }}</dd>
-                    </div>
-                    <div v-if="song.block_meta" class="fact">
-                        <dt>{{ t('app.songWindow.blockMeta') }}</dt>
-                        <dd>{{ t('app.songWindow.blocked') }}</dd>
-                    </div>
-                    <div v-for="(comment, moduleName) in song.module_comments" :key="moduleName" class="fact wide">
-                        <dt>{{ moduleName }}</dt>
-                        <dd>{{ comment }}</dd>
-                    </div>
-                </dl>
-                <ExternalLinks class="links" :external-ids="song.external_ids" />
-            </div>
+        <div class="tab-data">
+            <dl class="facts">
+                <div v-if="song.duration !== null" class="fact">
+                    <dt>{{ t('app.songWindow.duration') }}</dt>
+                    <dd>{{ formatDuration(song.duration) }}</dd>
+                </div>
+                <div v-if="song.size !== null" class="fact">
+                    <dt>{{ t('app.songWindow.size') }}</dt>
+                    <dd>{{ formatSize(song.size) }}</dd>
+                </div>
+                <div v-if="qualityText !== ''" class="fact wide">
+                    <dt>{{ t('app.songWindow.quality') }}</dt>
+                    <dd>{{ qualityText }}</dd>
+                </div>
+                <div class="fact">
+                    <dt>{{ t('app.songWindow.added') }}</dt>
+                    <dd>{{ formatDate(song.created_at) }}</dd>
+                </div>
+                <div class="fact">
+                    <dt>{{ t('app.songWindow.fileStatus') }}</dt>
+                    <dd>{{ fileStatusText }}</dd>
+                </div>
+                <div class="fact">
+                    <dt>{{ t('app.songWindow.infoStatus') }}</dt>
+                    <dd>{{ infoStatusText }}</dd>
+                </div>
+                <div v-if="song.block_meta" class="fact">
+                    <dt>{{ t('app.songWindow.blockMeta') }}</dt>
+                    <dd>{{ t('app.songWindow.blocked') }}</dd>
+                </div>
+                <div v-for="(comment, moduleName) in song.module_comments" :key="moduleName" class="fact wide">
+                    <dt>{{ moduleName }}</dt>
+                    <dd>{{ comment }}</dd>
+                </div>
+            </dl>
+            <ExternalLinks class="links" :external-ids="song.external_ids" />
+        </div>
 
-            <div v-if="activeTab === 'playlists'" class="tab-playlists">
-                <p v-if="playlistsListing.error !== null" class="problem">{{ getApiErrorText(playlistsListing.error) }}</p>
-                <p v-else-if="playlistsListing.total === null" class="message">{{ t('app.songWindow.playlistsLoading') }}</p>
-                <p v-else-if="playlistsListing.total === 0" class="message">{{ t('app.songWindow.noPlaylists') }}</p>
-                <template v-else>
-                    <router-link
-                        v-for="playlist in songPlaylists"
-                        :key="playlist.id"
-                        :to="{ name: 'playlist', params: { id: playlist.id } }"
-                        class="playlist-row"
-                        @click="windowStore.close"
-                    >
-                        {{ playlist.name }}
-                    </router-link>
-                    <InfiniteScroll
-                        :disabled="!listings.hasMore(SONG_PLAYLISTS_KEY) || playlistsListing.error !== null"
-                        :loading="playlistsListing.isLoading"
-                        @load-more="listings.loadMore(SONG_PLAYLISTS_KEY)"
-                    />
-                </template>
-            </div>
-
-            <div v-if="hasActions" class="actions">
-                <p v-if="markErrorText !== null" class="retry-error">{{ markErrorText }}</p>
-                <p v-if="cleanErrorText !== null" class="retry-error">{{ cleanErrorText }}</p>
-                <button
-                    v-if="canMarkTagged"
-                    type="button"
-                    class="btn btn-secondary wide"
-                    :class="{ loading: isMarking }"
-                    :disabled="isMarking"
-                    @click="markTagged"
+        <div v-if="activeTab === 'playlists'" class="tab-playlists">
+            <p v-if="playlistsListing.total === null && playlistsListing.error === null" class="message">{{ t('app.songWindow.playlistsLoading') }}</p>
+            <p v-else-if="playlistsListing.total === 0" class="message">{{ t('app.songWindow.noPlaylists') }}</p>
+            <template v-else>
+                <router-link
+                    v-for="playlist in songPlaylists"
+                    :key="playlist.id"
+                    :to="{ name: 'playlist', params: { id: playlist.id } }"
+                    class="playlist-row"
+                    @click="windowStore.close"
                 >
-                    <i class="fa-solid fa-check" aria-hidden="true"></i> {{ t('app.songWindow.markTagged') }}
-                </button>
-                <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isEditorOpen = true">
-                    <i class="fa-solid fa-pen" aria-hidden="true"></i> {{ t('app.songWindow.edit') }}
-                </button>
-                <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isScrapeOpen = true">
-                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {{ t('app.songWindow.scrape') }}
-                </button>
-                <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isFindOpen = true">
-                    <i class="fa-solid fa-list-check" aria-hidden="true"></i> {{ t('app.songWindow.find') }}
-                </button>
-                <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isRedownloadOpen = true">
-                    <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.redownload') }}
-                </button>
-                <button
-                    v-if="canCleanComments"
-                    type="button"
-                    class="btn btn-secondary"
-                    :class="{ loading: isCleaning }"
-                    :disabled="isCleaning"
-                    @click="cleanComments"
-                >
-                    <i class="fa-solid fa-broom" aria-hidden="true"></i> {{ t('app.songWindow.cleanComments') }}
-                </button>
-                <button v-if="canDelete" type="button" class="btn btn-danger" @click="openDelete">
-                    <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.delete') }}
-                </button>
-            </div>
-        </aside>
-        <!-- The dialogs are outside the window: its styles and its clicks do not reach them -->
-        <SongEditor v-if="song !== null" v-model="isEditorOpen" :song="song" />
-        <ScrapeDialog v-if="song !== null" v-model="isScrapeOpen" :song-ids="[song.id]" />
-        <RedownloadDialog v-if="song !== null" v-model="isRedownloadOpen" :song-ids="[song.id]" />
-        <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
-        <AppDialog
-            v-if="song !== null"
-            v-model="isDeleteOpen"
-            :title="t('app.songWindow.deleteTitle', { title: song.title })"
-        >
-            <p>{{ t('app.songWindow.deleteText') }}</p>
-            <p v-if="deleteErrorText !== null" class="delete-error">{{ deleteErrorText }}</p>
-            <template #actions>
-                <button type="button" class="btn btn-secondary" @click="isDeleteOpen = false">
-                    {{ t('app.songWindow.cancel') }}
-                </button>
-                <button
-                    type="button"
-                    class="btn btn-danger"
-                    :class="{ loading: isDeleting }"
-                    :disabled="isDeleting"
-                    @click="confirmDelete"
-                >
-                    <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.confirmDelete') }}
-                </button>
+                    {{ playlist.name }}
+                </router-link>
+                <InfiniteScroll
+                    :disabled="!listings.hasMore(SONG_PLAYLISTS_KEY) || playlistsListing.error !== null"
+                    :loading="playlistsListing.isLoading"
+                    @load-more="listings.loadMore(SONG_PLAYLISTS_KEY)"
+                />
             </template>
-        </AppDialog>
-    </Teleport>
+        </div>
+
+        <div v-if="hasActions" class="actions">
+            <button
+                v-if="canMarkTagged"
+                type="button"
+                class="btn btn-secondary wide"
+                :class="{ loading: isMarking }"
+                :disabled="isMarking"
+                @click="markTagged"
+            >
+                <i class="fa-solid fa-check" aria-hidden="true"></i> {{ t('app.songWindow.markTagged') }}
+            </button>
+            <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isEditorOpen = true">
+                <i class="fa-solid fa-pen" aria-hidden="true"></i> {{ t('app.songWindow.edit') }}
+            </button>
+            <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isRedownloadOpen = true">
+                <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.redownload') }}
+            </button>
+            <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isScrapeOpen = true">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {{ t('app.songWindow.scrape') }}
+            </button>
+            <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isFindOpen = true">
+                <i class="fa-solid fa-list-check" aria-hidden="true"></i> {{ t('app.songWindow.find') }}
+            </button>
+            <button
+                v-if="canCleanComments"
+                type="button"
+                class="btn btn-secondary"
+                :class="{ loading: isCleaning }"
+                :disabled="isCleaning"
+                @click="cleanComments"
+            >
+                <i class="fa-solid fa-broom" aria-hidden="true"></i> {{ t('app.songWindow.cleanComments') }}
+            </button>
+            <button v-if="canDelete" type="button" class="btn btn-danger" @click="openDelete">
+                <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.delete') }}
+            </button>
+        </div>
+    </aside>
+    <!-- The dialogs are outside the window: its styles and its clicks do not reach them -->
+    <SongEditor v-if="song !== null" v-model="isEditorOpen" :song="song" />
+    <ScrapeDialog v-if="song !== null" v-model="isScrapeOpen" :song-ids="[song.id]" />
+    <RedownloadDialog v-if="song !== null" v-model="isRedownloadOpen" :song-ids="[song.id]" />
+    <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
+    <AppDialog
+        v-if="song !== null"
+        v-model="isDeleteOpen"
+        :title="t('app.songWindow.deleteTitle', { title: song.title })"
+    >
+        <p>{{ t('app.songWindow.deleteText') }}</p>
+        <template #actions>
+            <button type="button" class="btn btn-secondary" @click="isDeleteOpen = false">
+                {{ t('app.songWindow.cancel') }}
+            </button>
+            <button
+                type="button"
+                class="btn btn-danger"
+                :class="{ loading: isDeleting }"
+                :disabled="isDeleting"
+                @click="confirmDelete"
+            >
+                <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.confirmDelete') }}
+            </button>
+        </template>
+    </AppDialog>
 </template>
 
 <script setup>
@@ -251,13 +241,8 @@ import { useListingsStore } from '../stores/listings.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useAuthStore } from '../stores/auth.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
-//Room the window keeps from the card and from the edges of the screen
-const GAP = 12;
-const WIDTH = 340;
-//Under this width it is a sheet at the bottom of the screen
-const SHEET_BELOW = 600;
 //Statuses the delete button shows on
 const DELETE_STATUSES = [
     SONG_STATUS.READY,
@@ -279,23 +264,19 @@ const albums = useAlbumsStore();
 const artistsStore = useArtistsStore();
 const genresStore = useGenresStore();
 const listings = useListingsStore();
+const toasts = useToastStore();
 //The tab shown; a new song starts on the data
 const activeTab = ref('data');
-const panel = ref(null);
-const panelHeight = ref(0);
 const auth = useAuthStore();
 const isEditorOpen = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
-const deleteError = ref(null);
 const isMarking = ref(false);
-const markError = ref(null);
 const isCoverLoaded = ref(false);
 const isScrapeOpen = ref(false);
 const isRedownloadOpen = ref(false);
 const isFindOpen = ref(false);
 const isCleaning = ref(false);
-const cleanError = ref(null);
 
 const song = computed(function () {
     if (windowStore.songId === null) {
@@ -407,53 +388,6 @@ const hasActions = computed(function () {
     return canEdit.value || canMarkTagged.value || canDelete.value;
 });
 
-//What the delete failed with: the detail of the backend, as it comes
-const deleteErrorText = computed(function () {
-    if (deleteError.value === null) {
-        return null;
-    }
-    return getApiErrorText(deleteError.value);
-});
-
-//What cleaning the comments failed with, in the window
-const cleanErrorText = computed(function () {
-    if (cleanError.value === null) {
-        return null;
-    }
-    return getApiErrorText(cleanError.value);
-});
-
-//What marking the song as ready failed with, in the window
-const markErrorText = computed(function () {
-    if (markError.value === null) {
-        return null;
-    }
-    return getApiErrorText(markError.value);
-});
-
-//Beside the card, on the side with room, inside the screen; a sheet on a narrow one
-const position = computed(function () {
-    const anchor = windowStore.anchor;
-    if (anchor === null || window.innerWidth < SHEET_BELOW) {
-        return {};
-    }
-    let left = anchor.right + GAP;
-    if (left + WIDTH > window.innerWidth - GAP) {
-        left = anchor.left - GAP - WIDTH;
-    }
-    left = Math.max(GAP, Math.min(left, window.innerWidth - GAP - WIDTH));
-    const top = Math.max(GAP, Math.min(anchor.top, window.innerHeight - GAP - panelHeight.value));
-    return { left: left + 'px', top: top + 'px', width: WIDTH + 'px' };
-});
-
-//Its height is known once it is drawn: then it moves up if it would leave the screen
-watch(song, function () {
-    deleteError.value = null;
-    markError.value = null;
-    cleanError.value = null;
-    measurePanel();
-});
-
 //Another song starts on the data tab
 watch(function () {
     return windowStore.songId;
@@ -470,7 +404,6 @@ watch(function () {
     } else {
         listings.close(SONG_PLAYLISTS_KEY);
     }
-    measurePanel();
 });
 
 //A new picture is tried again from scratch
@@ -503,13 +436,6 @@ function closeOnEscape(event) {
     }
 }
 
-//The window is measured once it is drawn again
-function measurePanel() {
-    requestAnimationFrame(function () {
-        panelHeight.value = panel.value === null ? 0 : panel.value.offsetHeight;
-    });
-}
-
 //Reads the playlists that have the song
 function loadSongPlaylists() {
     listings.open(SONG_PLAYLISTS_KEY, 'playlists', {
@@ -522,18 +448,16 @@ function loadSongPlaylists() {
 
 //Asks first; the song goes when the dialog is confirmed
 function openDelete() {
-    deleteError.value = null;
     isDeleteOpen.value = true;
 }
 
 //The song goes; the window closes
 async function confirmDelete() {
     isDeleting.value = true;
-    deleteError.value = null;
     try {
         await songs.remove([song.value.id]);
     } catch (error) {
-        deleteError.value = error;
+        toasts.showError(error);
         return;
     } finally {
         isDeleting.value = false;
@@ -542,27 +466,25 @@ async function confirmDelete() {
     windowStore.close();
 }
 
-//The comments of every module go; a failure stays in the window
+//The comments of every module go; a failure goes to a toast
 async function cleanComments() {
     isCleaning.value = true;
-    cleanError.value = null;
     try {
         await songs.save([{ id: song.value.id, module_comments: null }]);
     } catch (error) {
-        cleanError.value = error;
+        toasts.showError(error);
     } finally {
         isCleaning.value = false;
     }
 }
 
-//The song is saved as tagged by hand; a failure stays in the window
+//The song is saved as tagged by hand; a failure goes to a toast
 async function markTagged() {
     isMarking.value = true;
-    markError.value = null;
     try {
         await songs.save([{ id: song.value.id, info_status: INFO_STATUS.TAGGED }]);
     } catch (error) {
-        markError.value = error;
+        toasts.showError(error);
     } finally {
         isMarking.value = false;
     }

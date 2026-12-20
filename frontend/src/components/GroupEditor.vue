@@ -57,10 +57,6 @@
                 />
             </FieldRow>
 
-            <p v-if="errorMessage !== null" class="notice">
-                <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                <span>{{ errorMessage }}</span>
-            </p>
             <SaveBar
                 :text="barText"
                 :is-lit="isChanged"
@@ -85,7 +81,7 @@ import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue'
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useArtistsStore, useEntityStore } from '../stores/library.js';
 import { sameArray, formRows } from '../utils.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 //Suggestions of the artist select at most
 const MAX_SUGGESTIONS = 20;
@@ -102,6 +98,7 @@ const emit = defineEmits(['update:modelValue', 'saved']);
 
 const { t } = useI18n();
 const artistsStore = useArtistsStore();
+const toasts = useToastStore();
 const name = ref('');
 const year = ref('');
 //The artists of an album in their order, as the rows {id, name} the select shows; none is various artists
@@ -109,7 +106,6 @@ const artists = ref([]);
 const aliases = ref([]);
 const aliasOptions = ref([]);
 const isSaving = ref(false);
-const errorMessage = ref(null);
 
 const isNew = computed(function () {
     return props.group === null;
@@ -158,12 +154,10 @@ function fill() {
         artists.value = [];
         aliases.value = [];
         aliasOptions.value = [];
-        errorMessage.value = null;
         return;
     }
     const group = props.group;
     name.value = group.name;
-    errorMessage.value = null;
     if (props.kind === 'albums') {
         year.value = numberToText(group.year);
         artists.value = formRows(artistsStore.byId, group.artist_ids);
@@ -224,11 +218,10 @@ async function save() {
     const item = buildItem();
     let rows = [];
     isSaving.value = true;
-    errorMessage.value = null;
     try {
         rows = await useEntityStore(props.kind).save([item]);
     } catch (error) {
-        errorMessage.value = getApiErrorText(error);
+        toasts.showError(error);
         return;
     } finally {
         isSaving.value = false;

@@ -1,19 +1,15 @@
 <template>
     <div
-        v-if="isShown"
+        v-if="selection.isActive"
         class="selection-bar"
-        :class="{ 'has-problem': actionError !== null }"
         role="region"
         :aria-label="t('app.selection.label')"
     >
         <p class="count" aria-live="polite">
-            <template v-if="selection.isActive">
-                <span>{{ t('app.selection.count', { count: selection.count }, selection.count) }}</span>
-                <span v-if="selection.isCapped">{{ t('app.selection.max', { max: selection.MAX_SELECTED }) }}</span>
-            </template>
-            <span v-else>{{ t('app.selection.sent', { count: sentCount }, sentCount) }}</span>
+            <span>{{ t('app.selection.count', { count: selection.count }, selection.count) }}</span>
+            <span v-if="selection.isCapped">{{ t('app.selection.max', { max: selection.MAX_SELECTED }) }}</span>
         </p>
-        <div v-if="selection.isActive" class="actions">
+        <div class="actions">
             <button
                 v-if="canManage"
                 type="button"
@@ -31,12 +27,12 @@
                 type="button"
                 class="btn btn-secondary labelled"
                 :disabled="isBusy"
-                :title="t('app.selection.scrape')"
-                :aria-label="t('app.selection.scrape')"
+                :title="t('app.songWindow.scrape')"
+                :aria-label="t('app.songWindow.scrape')"
                 @click="isScrapeOpen = true"
             >
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.scrape') }}</span>
+                <span class="label">{{ t('app.songWindow.scrape') }}</span>
             </button>
             <button
                 v-if="canManage"
@@ -126,24 +122,18 @@
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </button>
         </div>
-        <p v-if="actionError !== null" class="problem">
-            {{ getApiErrorText(actionError) }}
-        </p>
     </div>
 
     <!-- Outside the bar: an open dialog stays up when the selection empties -->
     <SongBatchEditor v-model="isEditorOpen" :song-ids="selection.ids" />
     <AddToPlaylistDialog v-model="isPlaylistOpen" :song-ids="selection.ids" />
-    <ScrapeDialog v-model="isScrapeOpen" :song-ids="selection.ids" @sent="showSent" />
+    <ScrapeDialog v-model="isScrapeOpen" :song-ids="selection.ids" @sent="selection.clear()" />
     <RedownloadDialog v-model="isRedownloadOpen" :song-ids="selection.ids" />
     <AppDialog
         v-model="isRemoveOpen"
         :title="t('playlistsongs.removeTitle', { count: selection.count, name: currentPlaylistName }, selection.count)"
     >
         <p>{{ t('playlistsongs.removeText') }}</p>
-        <p v-if="removeError !== null" class="problem">
-            {{ getApiErrorText(removeError) }}
-        </p>
         <template #actions>
             <button type="button" class="btn btn-secondary" @click="isRemoveOpen = false">
                 {{ t('playlistsongs.cancel') }}
@@ -164,9 +154,6 @@
         :title="t('app.selection.deleteTitle', { count: deleteIds.length }, deleteIds.length)"
     >
         <p>{{ t('app.selection.deleteText') }}</p>
-        <p v-if="deleteError !== null" class="problem">
-            {{ getApiErrorText(deleteError) }}
-        </p>
         <template #actions>
             <button type="button" class="btn btn-secondary" @click="isDeleteOpen = false">
                 {{ t('app.selection.cancel') }}
@@ -200,10 +187,7 @@ import { useListingsStore } from '../stores/listings.js';
 import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
-import { getApiErrorText } from '../errorTexts.js';
-
-//How long the bar says which songs a scrape sent
-const SENT_MESSAGE_MS = 4000;
+import { useToastStore } from '../stores/toasts.js';
 
 //The statuses a song can be deleted in
 const DELETE_STATUSES = [
@@ -223,26 +207,16 @@ const songWindow = useSongWindowStore();
 const songs = useSongsStore();
 const playlists = usePlaylistsStore();
 const listings = useListingsStore();
+const toasts = useToastStore();
 const isPlaylistOpen = ref(false);
 const isScrapeOpen = ref(false);
 const isRedownloadOpen = ref(false);
 const isRemoveOpen = ref(false);
 const isRemoving = ref(false);
-const removeError = ref(null);
 const isBusy = ref(false);
-const actionError = ref(null);
 const isEditorOpen = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
-const deleteError = ref(null);
-//How many songs the last scrape sent; the bar says so for a while, then goes
-const sentCount = ref(null);
-let sentTimer = null;
-
-//The bar is on screen while songs are picked, and for a while after a scrape sent them
-const isShown = computed(function () {
-    return selection.isActive || sentCount.value !== null;
-});
 
 const canManage = computed(function () {
     return auth.can('library.manage');
@@ -320,14 +294,13 @@ function isNotTagged(row) {
     return row.info_status !== INFO_STATUS.TAGGED;
 }
 
-//One request at a time: the buttons wait for it, and what it fails with shows in the bar
+//One request at a time: the buttons wait for it, and what it fails with goes to a toast
 async function runRequest(request) {
     isBusy.value = true;
-    actionError.value = null;
     try {
         await request();
     } catch (error) {
-        actionError.value = error;
+        toasts.showError(error);
     } finally {
         isBusy.value = false;
     }
@@ -364,23 +337,8 @@ async function markTagged() {
     });
 }
 
-//The scraped songs leave the selection; the sent message stays for SENT_MESSAGE_MS, then the bar goes
-function showSent(count) {
-    selection.clear();
-    clearTimeout(sentTimer);
-    sentCount.value = count;
-    sentTimer = setTimeout(hideSent, SENT_MESSAGE_MS);
-}
-
-function hideSent() {
-    clearTimeout(sentTimer);
-    sentTimer = null;
-    sentCount.value = null;
-}
-
 //Asks first; the songs go when the dialog is confirmed
 function openDelete() {
-    deleteError.value = null;
     isDeleteOpen.value = true;
 }
 
@@ -388,11 +346,10 @@ function openDelete() {
 async function confirmDelete() {
     const ids = deleteIds.value;
     isDeleting.value = true;
-    deleteError.value = null;
     try {
         await songs.remove(ids);
     } catch (error) {
-        deleteError.value = error;
+        toasts.showError(error);
         return;
     } finally {
         isDeleting.value = false;
@@ -403,7 +360,6 @@ async function confirmDelete() {
 
 //Asks first; the songs leave the playlist when the dialog is confirmed
 function openRemove() {
-    removeError.value = null;
     isRemoveOpen.value = true;
 }
 
@@ -411,7 +367,6 @@ function openRemove() {
 async function confirmRemove() {
     const ids = [...selection.ids];
     isRemoving.value = true;
-    removeError.value = null;
     try {
         const found = await playlists.fetch([currentPlaylist.value.id]);
         const playlist = found[0];
@@ -424,7 +379,7 @@ async function confirmRemove() {
         await playlists.save([{ id: playlist.id, songs: kept }]);
         selection.clear();
     } catch (error) {
-        removeError.value = error;
+        toasts.showError(error);
         return;
     } finally {
         isRemoving.value = false;
@@ -452,16 +407,6 @@ watch(function () {
     return route.fullPath;
 }, function () {
     selection.clear();
-    hideSent();
-});
-
-//Picking again takes the sent message away at once
-watch(function () {
-    return selection.isActive;
-}, function (active) {
-    if (active) {
-        hideSent();
-    }
 });
 
 //A song that leaves the store (deleted elsewhere) leaves the selection too
@@ -486,6 +431,5 @@ onMounted(function () {
 
 onBeforeUnmount(function () {
     document.removeEventListener('keydown', onKeydown, true);
-    clearTimeout(sentTimer);
 });
 </script>

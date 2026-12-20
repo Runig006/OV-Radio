@@ -1,9 +1,16 @@
-//A native dialog: the browser draws the backdrop, traps the focus and closes it on Escape. It is a sheet over the page
+//A native dialog: the browser draws the backdrop, traps the focus and closes it on Escape. It is a sheet over the page.
+//Only the body scrolls: the title and the buttons stay, and a list inside needs no scroll of its own
 .app-dialog {
     width: var(--dms-dialog-width);
     max-width: var(--dms-dialog-max-width);
     padding: 0;
-    overflow: auto;
+    overflow: hidden;
+
+    //Only when open: a closed dialog keeps the display: none of the browser
+    &[open] {
+        display: flex;
+        flex-direction: column;
+    }
     border: var(--dms-dialog-border);
     border-radius: var(--dms-dialog-border-radius);
     background: var(--dms-dialog-bg);
@@ -29,13 +36,17 @@
         font-weight: 400;
         line-height: 1;
         color: var(--ov-lcd);
+        flex: none;
     }
 
     .body {
         display: flex;
         flex-direction: column;
+        flex: 1 1 auto;
         gap: 12px;
+        min-height: 0;
         padding: 16px 18px;
+        overflow: auto;
     }
 
     //The foot of the sheet: the buttons at the end of a rule
@@ -46,6 +57,7 @@
         align-items: center;
         gap: 10px 14px;
         margin: 0;
+        flex: none;
         padding: 12px 18px;
         border-top: 1px solid #2d3638;
     }

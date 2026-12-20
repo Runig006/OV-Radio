@@ -6,13 +6,16 @@ from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from ov_radio.models.base import Entity
 from ov_radio.models.playlist_song import PlaylistSong
+from ov_radio.models.searchable_name import SearchableName
 
 
-class Playlist(Entity):
+class Playlist(SearchableName, Entity):
     __tablename__ = "playlists"
 
+    # Owner, visibility, and name with its searchable variant filled by SearchableName
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     name: Mapped[str] = mapped_column(String(255))
+    name_searchable: Mapped[str] = mapped_column(String(255), index=True)
     public: Mapped[bool] = mapped_column(default=False)
 
     # Sources, each {id, type, ref, options, sync_deletes, sync_interval_hours, synced_at, attempted_at, last_error};

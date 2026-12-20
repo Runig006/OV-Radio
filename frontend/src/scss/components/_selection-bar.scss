@@ -1,26 +1,21 @@
-//The selection bar: the silver frame of the save bar around the LCD, fixed over the foot of the page while songs are picked
+//The songs picked: the silver frame of the save bar around the LCD. A sheet at the top of the right side; with no room
+//for the side, a bar fixed over the foot of the page
 .selection-bar {
-    position: fixed;
-    left: 50%;
-    bottom: 14px;
-    z-index: 7;
+    flex: none;
     display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
+    flex-direction: column;
     gap: 8px;
     box-sizing: border-box;
-    width: max-content;
-    max-width: calc(100% - 28px);
-    margin: 0;
+    //The silver frame is drawn outside the box: the margin keeps it inside the side
+    margin: 6px;
     padding: 8px;
     border-radius: 6px;
     background: var(--ov-ground-line);
     box-shadow: 0 0 0 5px var(--ov-silver-mid), 0 0 0 6px var(--ov-steel), 0 12px 26px #000;
-    transform: translateX(-50%);
 
     //The count on the green screen
     .count {
-        flex: 0 0 auto;
+        flex: none;
         display: flex;
         flex-wrap: nowrap;
         align-items: center;
@@ -38,28 +33,58 @@
         line-height: 1;
     }
 
-    //One row: the keys stay in line with the count
+    //The labelled keys one per line, the square ones together on the last line in equal parts
     .actions {
         display: flex;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
     }
 
-    //With an error the bar may wrap, so the error takes a line of its own
-    &.has-problem {
-        flex-wrap: wrap;
+    .labelled {
+        flex: 1 1 100%;
     }
 
-    //From 600px the three labelled keys show their label; from 1100px up everything is wide enough
+    .btn-icon {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+    }
+
     .label {
         white-space: nowrap;
     }
 
-    //Between 600px and 1100px the labelled keys are squares like the others, the labels hidden
-    @media (min-width: 600px) and (max-width: 1099.98px) {
+    //No room for the side: one row fixed over the foot of the page, the keys in line with the count
+    @media (max-width: 899.98px) {
+        position: fixed;
+        left: 50%;
+        bottom: 14px;
+        z-index: 7;
+        flex-direction: row;
+        align-items: center;
+        width: max-content;
+        max-width: calc(100% - 28px);
+        margin: 0;
+        transform: translateX(-50%);
+
+        .actions {
+            flex-wrap: nowrap;
+        }
+
         .labelled {
             flex: none;
+        }
+
+        .btn-icon {
+            flex: none;
+            width: 48px;
+        }
+    }
+
+    //Between 600px and 900px the labelled keys are squares like the others, the labels hidden
+    @media (min-width: 600px) and (max-width: 899.98px) {
+        .labelled {
             width: 48px;
             padding: 0;
         }
@@ -71,8 +96,8 @@
 
     //Narrow screens: the icons alone, the labels hidden. The count takes its line, the keys share the next one in equal parts
     @media (max-width: 599.98px) {
-        width: calc(100% - 28px);
         flex-wrap: wrap;
+        width: calc(100% - 28px);
 
         .count {
             flex: 1 1 100%;
@@ -96,23 +121,11 @@
     }
 }
 
-//Errors of the bar and of its delete dialog
-.problem {
-    flex: 1 1 100%;
-    margin: 0;
-    color: var(--ov-danger);
-}
-
-//The songs that could not go, in the delete dialog
-.selection-problems {
-    margin: 0;
-    padding-left: 1.2em;
-    color: var(--ov-danger);
-}
-
-//While songs are picked the page keeps room under its last row for the bar
-.app.has-selection .main {
-    padding-bottom: 96px;
+//While songs are picked, with the bar over the foot of the page, the page keeps room under its last row for it
+.app.has-selection .workspace {
+    @media (max-width: 899.98px) {
+        padding-bottom: 96px;
+    }
 
     @media (max-width: 599.98px) {
         padding-bottom: 130px;

@@ -5,23 +5,14 @@
         class="add-to-playlist-dialog"
         @update:model-value="setOpen"
     >
-        <p v-if="loadError !== null" class="problem">
-            {{ getApiErrorText(loadError) }}
-        </p>
-        <p v-else-if="isLoading" class="message">{{ t('playlistsongs.loading') }}</p>
-        <template v-else-if="result !== null">
-            <p class="result">{{ t('playlistsongs.added', { added: result.added, name: result.name }, result.added) }}</p>
-            <p v-if="result.skipped > 0" class="result">
-                {{ t('playlistsongs.skipped', { n: result.skipped }, result.skipped) }}
-            </p>
-        </template>
-        <template v-else-if="ownPlaylists.length === 0">
+        <p v-if="isLoading" class="message">{{ t('playlistsongs.loading') }}</p>
+        <template v-else-if="listing.error === null && ownPlaylists.length === 0">
             <p class="message">{{ t('playlistsongs.noPlaylists') }}</p>
             <RouterLink :to="{ name: 'playlist-new' }" class="btn btn-primary" @click="setOpen(false)">
                 <i class="fa-solid fa-plus"></i> {{ t('playlistsongs.newPlaylist') }}
             </RouterLink>
         </template>
-        <div v-else class="playlist-list">
+        <div v-else-if="ownPlaylists.length > 0" class="playlist-list">
             <button
                 v-for="playlist in ownPlaylists"
                 :key="playlist.id"
@@ -44,16 +35,12 @@
                 @load-more="listings.loadMore(OWN_PLAYLISTS_KEY)"
             />
         </div>
-        <p v-if="sendError !== null" class="problem">
-            {{ getApiErrorText(sendError) }}
-        </p>
 
         <template #actions>
             <button type="button" class="btn btn-secondary" @click="setOpen(false)">
-                {{ t(result === null ? 'playlistsongs.cancel' : 'playlistsongs.close') }}
+                {{ t('playlistsongs.cancel') }}
             </button>
             <button
-                v-if="result === null"
                 type="button"
                 class="btn btn-primary"
                 :class="{ loading: isSending }"
@@ -75,7 +62,7 @@ import { useAuthStore } from '../stores/auth.js';
 import { useListingsStore } from '../stores/listings.js';
 import { usePlaylistsStore } from '../stores/library.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 //The listing of the playlists the user owns
 const OWN_PLAYLISTS_KEY = 'own-playlists';
@@ -101,14 +88,12 @@ const auth = useAuthStore();
 const listings = useListingsStore();
 const playlists = usePlaylistsStore();
 const selection = useSongSelectionStore();
+const toasts = useToastStore();
 const listing = computed(function () {
     return listings.of(OWN_PLAYLISTS_KEY);
 });
 const isLoading = computed(function () {
     return listing.value.total === null && listing.value.error === null;
-});
-const loadError = computed(function () {
-    return listing.value.error;
 });
 //The playlists the user owns, in the order of the listing
 const ownPlaylists = computed(function () {
@@ -117,9 +102,6 @@ const ownPlaylists = computed(function () {
 const pickedId = ref(null);
 const pickedName = ref('');
 const isSending = ref(false);
-const sendError = ref(null);
-//What the last add did: {added, skipped, name}; null until it goes
-const result = ref(null);
 //How many songs the dialog was opened with: the title keeps it after the selection clears
 const openedCount = ref(0);
 
@@ -144,8 +126,6 @@ function setOpen(value) {
 function start() {
     pickedId.value = null;
     pickedName.value = '';
-    sendError.value = null;
-    result.value = null;
     load();
 }
 
@@ -163,12 +143,13 @@ function pick(playlist) {
     pickedName.value = playlist.name;
 }
 
-//The songs go to the end of the picked playlist, the ones it has already are skipped; the selection clears
+//The songs go to the end of the picked playlist, the ones it has already are skipped; the selection clears, the dialog
+//closes and a toast says how many went
 async function send() {
     const playlistId = pickedId.value;
     const playlistName = pickedName.value;
     isSending.value = true;
-    sendError.value = null;
+    let added = 0;
     try {
         const found = await playlists.fetch([playlistId]);
         const playlist = found[0];
@@ -176,7 +157,6 @@ async function send() {
         for (const entry of playlist.entries) {
             entries.push({ song_id: entry.song_id, source_id: entry.source_id });
         }
-        let added = 0;
         for (const songId of props.songIds) {
             if (!playlist.song_ids.includes(songId)) {
                 entries.push({ song_id: songId, source_id: null });
@@ -184,16 +164,19 @@ async function send() {
             }
         }
         await playlists.save([{ id: playlistId, songs: entries }]);
-        selection.clear();
-        result.value = {
-            added: added,
-            skipped: props.songIds.length - added,
-            name: playlistName
-        };
     } catch (error) {
-        sendError.value = error;
+        toasts.showError(error);
+        return;
     } finally {
         isSending.value = false;
     }
+    const skipped = props.songIds.length - added;
+    let text = t('playlistsongs.added', { added: added, name: playlistName }, added);
+    if (skipped > 0) {
+        text += ' ' + t('playlistsongs.skipped', { n: skipped }, skipped);
+    }
+    selection.clear();
+    toasts.showSuccess(text);
+    setOpen(false);
 }
 </script>

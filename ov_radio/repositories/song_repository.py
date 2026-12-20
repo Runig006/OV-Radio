@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import Select, and_, func, not_, or_, select
@@ -10,12 +11,14 @@ from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
+from ov_radio.models.base import utc_now
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.basic_repository import (
     BasicRepository,
+    check_count_filter,
     check_list_filter,
     check_true_filter,
     check_year_filter,
@@ -152,6 +155,8 @@ class SongRepository(BasicRepository):
                 return self.build_album_ids_condition(check_list_filter(name, value))
             case "genre_ids":
                 return self.build_genre_ids_condition(check_list_filter(name, value))
+            case "playlist_ids":
+                return self.build_playlist_ids_condition(check_list_filter(name, value))
             case "origins":
                 return Song.origin.in_(check_list_filter(name, value))
             case "file_statuses":
@@ -162,7 +167,15 @@ class SongRepository(BasicRepository):
                 return self.build_primary_album_exists(Album.year >= check_year_filter(name, value))
             case "to_year":
                 return self.build_primary_album_exists(Album.year <= check_year_filter(name, value))
-            case "single" | "with_variant" | "temporary" | "blocked" | "without_artist" | "without_genre" | "without_year" | "without_cover":
+            case "min_duration":
+                return Song.duration >= check_count_filter(name, value)
+            case "max_duration":
+                return Song.duration <= check_count_filter(name, value)
+            case "min_bit_rate":
+                return Song.bit_rate >= check_count_filter(name, value)
+            case "added_within_days":
+                return Song.created_at >= utc_now() - timedelta(days=check_count_filter(name, value))
+            case "single" | "with_variant" | "temporary" | "blocked" | "without_artist" | "without_genre" | "without_year" | "without_cover" | "without_playlist" | "without_external_id" | "without_replaygain":
                 check_true_filter(name, value)
                 return self.build_true_filter_condition(name)
         return super().build_filter_condition(name, value)
@@ -185,6 +198,12 @@ class SongRepository(BasicRepository):
                 return not_(self.build_primary_album_exists(Album.year.is_not(None)))
             case "without_cover":
                 return and_(Song.cover.is_(None), not_(self.build_primary_album_exists(Album.cover.is_not(None))))
+            case "without_playlist":
+                return not_(self.build_has_playlist_condition())
+            case "without_external_id":
+                return not_(self.build_has_external_id_condition())
+            case "without_replaygain":
+                return Song.replaygain_track_gain.is_(None)
         raise ValueError(f"Filter '{name}' has no condition")
 
     def build_artist_ids_condition(self, artist_ids: list[Any]) -> ColumnElement[bool]:
@@ -205,6 +224,12 @@ class SongRepository(BasicRepository):
         statement = statement.correlate(Song)
         return statement.exists()
 
+    def build_playlist_ids_condition(self, playlist_ids: list[Any]) -> ColumnElement[bool]:
+        statement = select(PlaylistSong.id)
+        statement = statement.where(PlaylistSong.song_id == Song.id, PlaylistSong.playlist_id.in_(playlist_ids))
+        statement = statement.correlate(Song)
+        return statement.exists()
+
     def build_has_album_condition(self) -> ColumnElement[bool]:
         statement = select(AlbumSong.id)
         statement = statement.where(AlbumSong.song_id == Song.id)
@@ -220,6 +245,18 @@ class SongRepository(BasicRepository):
     def build_has_genre_condition(self) -> ColumnElement[bool]:
         statement = select(GenreSong.id)
         statement = statement.where(GenreSong.song_id == Song.id)
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    def build_has_playlist_condition(self) -> ColumnElement[bool]:
+        statement = select(PlaylistSong.id)
+        statement = statement.where(PlaylistSong.song_id == Song.id)
+        statement = statement.correlate(Song)
+        return statement.exists()
+
+    def build_has_external_id_condition(self) -> ColumnElement[bool]:
+        statement = select(SongExternalId.id)
+        statement = statement.where(SongExternalId.song_id == Song.id)
         statement = statement.correlate(Song)
         return statement.exists()
 

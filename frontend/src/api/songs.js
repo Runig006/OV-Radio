@@ -19,7 +19,8 @@ export function redownloadSongs(ids, module) {
     return callApi('POST', '/api/songs/redownload', { ids: ids, module: module });
 }
 
-//Searches one song by hand in the module that finds songs: {module, candidates}, candidates being [{provider,
+//Searches one song by hand in every module that finds songs: [{module, candidates, error}], one per module, the one
+//with more weight first; error is the text of its failure, null when it searched. candidates are [{provider,
 //external_id, title, artists, album, year, duration, note}] best first. query is {title, artist_ids, artist, album_id, album};
 //all empty is the automatic search
 export function findSongCandidates(id, query) {

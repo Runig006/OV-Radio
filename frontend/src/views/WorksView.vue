@@ -1,12 +1,6 @@
 <template>
     <section class="works-view">
-        <div v-if="pauseError !== null" class="notice">
-            <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-            <span>{{ getApiErrorText(pauseError) }}</span>
-        </div>
-        <div v-if="error !== null" class="notice">
-            <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-            <span>{{ getApiErrorText(error) }}</span>
+        <div v-if="hasLoadFailed" class="message">
             <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
         </div>
         <p v-else-if="workers === null" class="message">{{ t('radio.works.loading') }}</p>
@@ -74,7 +68,7 @@ import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
 import FoldedText from '../components/FoldedText.vue';
 import { getWorkerStatus, pauseWorker } from '../api/works.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 import { useWsStore } from '../stores/ws.js';
 import { refText } from '../utils.js';
 
@@ -88,12 +82,13 @@ const PARKED_YEAR = 9999;
 
 const { t, locale } = useI18n();
 const ws = useWsStore();
+const toasts = useToastStore();
 //null until loaded
 const workers = ref(null);
-const error = ref(null);
-//The names of the workers whose pause or resume request runs, and the failure of the last one
+//The last read failed: the retry key shows, the toast said what failed
+const hasLoadFailed = ref(false);
+//The names of the workers whose pause or resume request runs
 const busyNames = ref([]);
-const pauseError = ref(null);
 let isLoading = false;
 //A message came while a read ran: one more read when it ends
 let isStale = false;
@@ -111,10 +106,11 @@ async function load() {
             isStale = false;
             const status = await getWorkerStatus();
             workers.value = status.workers;
-            error.value = null;
+            hasLoadFailed.value = false;
         } while (isStale);
     } catch (caught) {
-        error.value = caught;
+        hasLoadFailed.value = true;
+        toasts.showError(caught);
     } finally {
         isLoading = false;
     }
@@ -131,12 +127,11 @@ function isBusy(name) {
 //Pauses a running worker or resumes a paused one; the works list is read again after the answer
 async function togglePause(worker) {
     busyNames.value = [...busyNames.value, worker.name];
-    pauseError.value = null;
     try {
         await pauseWorker(worker.name, !worker.is_paused);
         await load();
     } catch (caught) {
-        pauseError.value = caught;
+        toasts.showError(caught);
     } finally {
         busyNames.value = busyNames.value.filter(function (name) {
             return name !== worker.name;

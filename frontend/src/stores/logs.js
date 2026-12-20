@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { getLogEntries, getLogFiles } from '../api/logs.js';
+import { useToastStore } from './toasts.js';
 
 //Entries asked for on every stretch
 const STRETCH_SIZE = 100;
@@ -35,6 +36,7 @@ export const useLogsStore = defineStore('logs', function () {
             files.value = await getLogFiles();
         } catch (requestError) {
             error.value = requestError;
+            useToastStore().showError(requestError);
         }
     }
 
@@ -60,6 +62,7 @@ export const useLogsStore = defineStore('logs', function () {
         } catch (requestError) {
             if (number === requestNumber) {
                 error.value = requestError;
+                useToastStore().showError(requestError);
             }
         } finally {
             if (number === requestNumber) {

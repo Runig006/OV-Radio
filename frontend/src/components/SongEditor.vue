@@ -104,10 +104,6 @@
                 />
             </FieldRow>
 
-            <p v-if="errorMessage !== null" class="notice">
-                <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-                <span>{{ errorMessage }}</span>
-            </p>
             <SaveBar
                 :text="barText"
                 :is-lit="isChanged"
@@ -134,7 +130,7 @@ import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue'
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { sameArray, formRows, makeSearch } from '../utils.js';
 import { INFO_STATUS } from '../infoStatus.js';
-import { getApiErrorText } from '../errorTexts.js';
+import { useToastStore } from '../stores/toasts.js';
 
 //The variants in the order the select shows them; the original is 'original' here and null for the API
 const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
@@ -149,6 +145,7 @@ const emit = defineEmits(['update:modelValue']);
 
 const { t } = useI18n();
 const songs = useSongsStore();
+const toasts = useToastStore();
 const albumsStore = useAlbumsStore();
 const artistsStore = useArtistsStore();
 const genresStore = useGenresStore();
@@ -163,7 +160,6 @@ const variant = ref('original');
 const infoStatus = ref(INFO_STATUS.PENDING);
 const blockMeta = ref(false);
 const isSaving = ref(false);
-const errorMessage = ref(null);
 
 //The suggestions of each select: the rows of the library that match the text typed
 const searchArtists = makeSearch(artistsStore);
@@ -247,7 +243,6 @@ function fill() {
     variant.value = song.variant === null ? 'original' : song.variant;
     infoStatus.value = song.info_status;
     blockMeta.value = song.block_meta;
-    errorMessage.value = null;
 }
 
 //The id's of the song and only the fields that differ from the song as the store has it
@@ -319,12 +314,11 @@ function buildAlbums() {
 //Saves what changed; the row the API answers goes to the store and the dialog closes
 async function save() {
     isSaving.value = true;
-    errorMessage.value = null;
     try {
         const item = buildItem();
         await songs.save([item]);
     } catch (error) {
-        errorMessage.value = error.statusCode === undefined ? error.message : getApiErrorText(error);
+        toasts.showError(error);
         return;
     } finally {
         isSaving.value = false;

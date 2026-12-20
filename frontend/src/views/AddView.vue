@@ -3,8 +3,7 @@
         <div class="header">
             <h1 class="title">{{ t('radio.add.title') }}</h1>
         </div>
-        <p v-if="loadError !== null" class="message error">{{ errorText(loadError) }}</p>
-        <p v-else-if="types !== null && types.length === 0" class="message">{{ t('radio.add.noTypes') }}</p>
+        <p v-if="types !== null && types.length === 0" class="message">{{ t('radio.add.noTypes') }}</p>
 
         <div class="panels">
             <form class="panel" @submit.prevent="send">
@@ -33,14 +32,6 @@
             </form>
         </div>
 
-        <p v-if="sendError !== null" class="notice">
-            <span class="lcd-tag bad">{{ t('app.form.failed') }}</span>
-            <span>{{ errorText(sendError) }}</span>
-        </p>
-        <p v-else-if="answer !== null" class="notice" aria-live="polite">
-            <span class="lcd-tag">{{ t('app.form.done') }}</span>
-            <span>{{ answer }}</span>
-        </p>
     </section>
 </template>
 
@@ -51,18 +42,17 @@ import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue'
 import AppSheet from '../components/AppSheet.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import { addDownload, getDownloadTypes } from '../api/downloads.js';
+import { useToastStore } from '../stores/toasts.js';
 import { refText } from '../utils.js';
 
 //Adds one download: the type of the source and its ref, drawn from the fields its module asks for. The backend answers
 //202 {queued: true}, or {queued: false} when the same download is already in the queue; its errors (422 when the module
-//cannot read the ref) are shown with the text it sends
+//cannot read the ref) go to a toast with the text it sends
 const { t, te } = useI18n();
+const toasts = useToastStore();
 const types = ref(null);
 const type = ref(null);
 const reference = ref({});
-const loadError = ref(null);
-const sendError = ref(null);
-const answer = ref(null);
 const isSending = ref(false);
 
 //The type chosen, with its module and the fields of its ref
@@ -107,28 +97,20 @@ onMounted(async function () {
             type.value = types.value[0].type;
         }
     } catch (error) {
-        loadError.value = error;
+        toasts.showError(error);
     }
 });
 
-//The status and the detail as the backend wrote them; a detail that is not text (a 422 of the validation) goes as JSON
-function errorText(error) {
-    const detail = typeof error.detail === 'string' ? error.detail : JSON.stringify(error.detail);
-    return error.statusCode + ': ' + detail;
-}
-
 async function send() {
-    sendError.value = null;
-    answer.value = null;
     isSending.value = true;
     const body = { type: type.value, ref: reference.value };
     try {
         const result = await addDownload(body);
         const key = result.queued ? 'radio.add.queued' : 'radio.add.alreadyQueued';
-        answer.value = t(key, { text: refText(body.ref) });
+        toasts.showSuccess(t(key, { text: refText(body.ref) }));
         reference.value = {};
     } catch (error) {
-        sendError.value = error;
+        toasts.showError(error);
     } finally {
         isSending.value = false;
     }
