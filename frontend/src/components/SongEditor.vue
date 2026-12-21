@@ -111,6 +111,7 @@
                     label="app.songEditor.fields.cover"
                     :image-url="song.cover"
                     :fallback-url="albumCover"
+                    fallback-tag="app.songEditor.fields.coverFromAlbum"
                     fit="contain"
                 />
             </FieldRow>

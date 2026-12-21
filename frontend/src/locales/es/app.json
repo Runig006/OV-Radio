@@ -18,6 +18,7 @@
     "picture": {
         "none": "Sin imagen",
         "pick": "Elegir imagen",
+        "override": "Poner una propia",
         "change": "Cambiar",
         "remove": "Quitar",
         "undo": "Deshacer"
@@ -100,6 +101,7 @@
             "infoStatus": "Etiquetado",
             "blockMeta": "Bloquear metadatos",
             "externalIds": "Ids externos",
+            "coverFromAlbum": "Del álbum",
             "cover": "Carátula",
             "coverHint": "Sin carátula propia, la canción muestra la de su álbum.",
             "blockMetaHint": "MusicBrainz y Wikidata dejan de cambiar título, artistas, álbum y géneros. Lo que pongas a mano se queda."

@@ -6,6 +6,7 @@
     gap: 12px;
 
     .preview {
+        position: relative;
         display: flex;
         flex: none;
         align-items: center;
@@ -27,6 +28,18 @@
         &.contain img {
             object-fit: contain;
         }
+    }
+
+    //Over the picture it falls back on, so it is not taken for its own
+    .fallback-tag {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        justify-content: center;
+        min-height: 28px;
+        border-radius: 0;
+        font-size: 16px;
     }
 
     //Not .actions: the editor dialogs hide theirs

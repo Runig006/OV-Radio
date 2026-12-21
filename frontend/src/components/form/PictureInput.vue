@@ -3,6 +3,7 @@
         <span class="preview" :class="{ contain: fit === 'contain' }">
             <img v-if="shownUrl !== null && !hasFailed" :src="shownUrl" alt="" @error="hasFailed = true">
             <span v-else class="lcd-tag dim">{{ t('app.picture.none') }}</span>
+            <span v-if="isFallback && fallbackTag !== null" class="lcd-tag fallback-tag">{{ t(fallbackTag) }}</span>
         </span>
         <div class="buttons">
             <label class="btn btn-secondary pick">
@@ -16,7 +17,7 @@
                     @change="pickFile"
                 />
                 <i class="fa-solid fa-image" aria-hidden="true"></i>
-                {{ ownUrl === null ? t('app.picture.pick') : t('app.picture.change') }}
+                {{ pickText }}
             </label>
             <button v-if="ownUrl !== null" type="button" class="btn btn-danger" @click="removePicture">
                 <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.picture.remove') }}
@@ -44,6 +45,8 @@ const props = defineProps({
     imageUrl: { type: String, default: null },
     //The picture the row shows while it has none of its own, as the album's for a song; null when there is none
     fallbackUrl: { type: String, default: null },
+    //The i18n key of the band over the picture it falls back on, so it is not taken for its own; null for none
+    fallbackTag: { type: String, default: null },
     //cover fills the square; contain shows the whole picture
     fit: { type: String, default: 'cover' }
 });
@@ -70,6 +73,22 @@ const ownUrl = computed(function () {
 //Without a picture of its own the row shows the one it falls back on
 const shownUrl = computed(function () {
     return ownUrl.value ?? props.fallbackUrl;
+});
+
+//It shows the picture it falls back on: it has none of its own and that one loads
+const isFallback = computed(function () {
+    return ownUrl.value === null && props.fallbackUrl !== null && !hasFailed.value;
+});
+
+//The pick button changes its own picture, or puts one of its own over the one it falls back on
+const pickText = computed(function () {
+    if (ownUrl.value !== null) {
+        return t('app.picture.change');
+    }
+    if (isFallback.value) {
+        return t('app.picture.override');
+    }
+    return t('app.picture.pick');
 });
 
 //A new file gets its own URL in the browser, the one before is let go

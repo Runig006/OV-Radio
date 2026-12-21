@@ -18,6 +18,7 @@
     "picture": {
         "none": "No picture",
         "pick": "Pick a picture",
+        "override": "Use its own",
         "change": "Change",
         "remove": "Remove",
         "undo": "Undo"
@@ -100,6 +101,7 @@
             "infoStatus": "Tagging",
             "blockMeta": "Lock metadata",
             "externalIds": "External ids",
+            "coverFromAlbum": "From album",
             "cover": "Cover",
             "coverHint": "Without a cover of its own, the song shows the one of its album.",
             "blockMetaHint": "MusicBrainz and Wikidata stop changing the title, artists, album and genres. What you set by hand stays."
