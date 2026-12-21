@@ -97,6 +97,7 @@ async def build_written_song(session: AsyncSession, song: Song, title: str | Non
         hint.album = album.strip()
     return Song(
         title=written_title,
+        variant=song.variant,
         file=song.file,
         info_hint=hint.to_info_hint(),
         external_ids=[],

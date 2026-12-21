@@ -8,9 +8,10 @@ from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 VIDEO_URL = "https://www.youtube.com/watch?v="
 PLAYLIST_URL = "https://www.youtube.com/playlist?list="
 
-# A video id is always 11 characters; a playlist id starts with one of the known prefixes and is longer
+# A video id is always 11 characters; a playlist id is longer. Its prefix (PL, OLAK5uy_, RD, LR...) is not checked:
+# YouTube adds new ones, and the length alone tells it from a video id
 VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
-PLAYLIST_ID_PATTERN = re.compile(r"^(PL|OLAK5uy_|RDCLAK|RD|UU|FL|LL)[A-Za-z0-9_-]{10,}$")
+PLAYLIST_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{12,}$")
 
 # Hosts of the URLs it accepts
 YOUTUBE_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")

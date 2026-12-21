@@ -86,6 +86,17 @@
                 {{ t('app.songWindow.tabs.playlists') }}
             </button>
             <button
+                v-if="hasModuleComments"
+                type="button"
+                role="tab"
+                class="tab"
+                :class="{ current: activeTab === 'modules' }"
+                :aria-selected="activeTab === 'modules' ? 'true' : 'false'"
+                @click="activeTab = 'modules'"
+            >
+                {{ t('app.songWindow.tabs.modules') }}
+            </button>
+            <button
                 v-if="hasActions"
                 type="button"
                 role="tab"
@@ -112,6 +123,10 @@
                     <dt>{{ t('app.songWindow.quality') }}</dt>
                     <dd>{{ qualityText }}</dd>
                 </div>
+                <div v-if="loudnessText !== null" class="fact wide">
+                    <dt>{{ t('app.songWindow.loudness') }}</dt>
+                    <dd>{{ loudnessText }}</dd>
+                </div>
                 <div class="fact">
                     <dt>{{ t('app.songWindow.added') }}</dt>
                     <dd>{{ formatDate(song.created_at) }}</dd>
@@ -127,10 +142,6 @@
                 <div v-if="song.block_meta" class="fact">
                     <dt>{{ t('app.songWindow.blockMeta') }}</dt>
                     <dd>{{ t('app.songWindow.blocked') }}</dd>
-                </div>
-                <div v-for="(comment, moduleName) in song.module_comments" :key="moduleName" class="fact wide">
-                    <dt>{{ moduleName }}</dt>
-                    <dd>{{ comment }}</dd>
                 </div>
             </dl>
             <ExternalLinks class="links" :external-ids="song.external_ids" />
@@ -155,6 +166,27 @@
                     @load-more="listings.loadMore(SONG_PLAYLISTS_KEY)"
                 />
             </template>
+        </div>
+
+        <div v-if="activeTab === 'modules'" class="tab-modules">
+            <p v-if="song.info_status === INFO_STATUS.PENDING" class="message">{{ t('app.songWindow.modulesWaiting') }}</p>
+            <section v-for="note in moduleNotes" :key="note.name" class="module-note">
+                <h3 class="module-name">{{ note.label }}</h3>
+                <p class="module-comment">{{ note.comment }}</p>
+                <router-link :to="{ name: 'logs', query: { file: note.name + LOG_SUFFIX } }" class="module-log" @click="windowStore.close">
+                    <i class="fa-solid fa-file-lines" aria-hidden="true"></i> {{ t('app.songWindow.tagHint.log', { module: note.label }) }}
+                </router-link>
+            </section>
+            <button
+                v-if="canCleanComments"
+                type="button"
+                class="btn btn-secondary"
+                :class="{ loading: isCleaning }"
+                :disabled="isCleaning"
+                @click="cleanComments"
+            >
+                <i class="fa-solid fa-broom" aria-hidden="true"></i> {{ t('app.songWindow.cleanComments') }}
+            </button>
         </div>
 
         <div v-if="hasActions" class="actions">
@@ -182,16 +214,6 @@
             </button>
             <button v-if="canCut" type="button" class="btn btn-secondary" @click="isCutOpen = true">
                 <i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ t('app.songWindow.cut') }}
-            </button>
-            <button
-                v-if="canCleanComments"
-                type="button"
-                class="btn btn-secondary"
-                :class="{ loading: isCleaning }"
-                :disabled="isCleaning"
-                @click="cleanComments"
-            >
-                <i class="fa-solid fa-broom" aria-hidden="true"></i> {{ t('app.songWindow.cleanComments') }}
             </button>
             <button v-if="canDelete" type="button" class="btn btn-danger" @click="openDelete">
                 <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.delete') }}
@@ -260,8 +282,12 @@ const DELETE_STATUSES = [
 ];
 //The listing of the playlists the song is in
 const SONG_PLAYLISTS_KEY = 'song-playlists';
+//The log of a module is the file of its name
+const LOG_SUFFIX = '.log';
+//ReplayGain 2.0 measures the gain against this loudness
+const REPLAYGAIN_REFERENCE_LUFS = -18;
 
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const route = useRoute();
 const windowStore = useSongWindowStore();
 const selection = useSongSelectionStore();
@@ -345,6 +371,41 @@ const qualityText = computed(function () {
     return parts.join(' · ');
 });
 
+//The loudness the module measured and the gain that brings it to the reference; null until it is measured
+const loudnessText = computed(function () {
+    const gain = song.value.replaygain_track_gain;
+    if (gain === null || gain === undefined) {
+        return null;
+    }
+    const lufs = REPLAYGAIN_REFERENCE_LUFS - Number(gain);
+    return t('app.songWindow.loudnessValue', {
+        lufs: formatDecibels(lufs, 'auto'),
+        gain: formatDecibels(Number(gain), 'exceptZero')
+    });
+});
+
+//What each module said of the song, under the name the texts give the module
+const moduleNotes = computed(function () {
+    const notes = [];
+    if (song.value === null) {
+        return notes;
+    }
+    const comments = song.value.module_comments ?? {};
+    for (const name of Object.keys(comments)) {
+        const key = 'app.modules.names.' + name;
+        notes.push({
+            name: name,
+            label: te(key) ? t(key) : name,
+            comment: comments[name]
+        });
+    }
+    return notes;
+});
+
+const hasModuleComments = computed(function () {
+    return moduleNotes.value.length > 0;
+});
+
 //The texts of the two statuses: the file's and the tagging's
 const fileStatusText = computed(function () {
     return t('radio.library.fileStatus.' + song.value.file_status);
@@ -405,6 +466,13 @@ watch(function () {
     return windowStore.songId;
 }, function () {
     activeTab.value = 'data';
+});
+
+//The comments gone, their tab goes too: the data is shown
+watch(hasModuleComments, function (hasComments) {
+    if (!hasComments && activeTab.value === 'modules') {
+        activeTab.value = 'data';
+    }
 });
 
 //The playlists are read only while their tab is shown for an open song
@@ -522,6 +590,15 @@ function rowsOf(byId, ids) {
 function formatDuration(seconds) {
     const minutes = Math.floor(seconds / 60);
     return minutes + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+//One decimal in the way of the language; sign says when the + goes in front
+function formatDecibels(value, sign) {
+    return value.toLocaleString(locale.value, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+        signDisplay: sign
+    });
 }
 
 function formatSize(bytes) {

@@ -83,7 +83,8 @@
             "genres": "Genres",
             "variant": "Version",
             "infoStatus": "Tagging",
-            "blockMeta": "Keep metadata modules out"
+            "blockMeta": "Lock metadata",
+            "blockMetaHint": "MusicBrainz and Wikidata stop changing the title, artists, album and genres. What you set by hand stays."
         },
         "variants": {
             "original": "Original",
@@ -153,12 +154,16 @@
             "log": "{module} log"
         },
         "blockMeta": "Metadata",
-        "blocked": "Blocked",
+        "blocked": "Only by hand",
         "tabs": {
             "data": "Info",
             "playlists": "Playlists",
+            "modules": "Modules",
             "actions": "Actions"
         },
+        "modulesWaiting": "Waiting: the modules have yet to look at it again.",
+        "loudness": "Loudness",
+        "loudnessValue": "{lufs} LUFS · gain {gain} dB",
         "playlistsLoading": "Loading the playlists…",
         "noPlaylists": "It is in no playlist"
     },
@@ -726,7 +731,8 @@
             "coverartarchive": "Cover Art Archive",
             "deezer": "Deezer",
             "wikidata": "Wikidata",
-            "wikipedia": "Wikipedia"
+            "wikipedia": "Wikipedia",
+            "loudness": "Loudness"
         }
     }
 }

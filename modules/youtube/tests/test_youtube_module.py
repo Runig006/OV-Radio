@@ -70,6 +70,9 @@ class TestYoutubeReference(unittest.TestCase):
             "PLabcdefghijkl": "https://www.youtube.com/playlist?list=PLabcdefghijkl",
             "https://www.youtube.com/playlist?list=OLAK5uy_abcdefghijk": "https://www.youtube.com/playlist?list=OLAK5uy_abcdefghijk",
             "https://music.youtube.com/watch?list=RDAMVMdQw4w9WgXcQ": "https://www.youtube.com/playlist?list=RDAMVMdQw4w9WgXcQ",
+            # A prefix the code does not know is still a playlist
+            "https://www.youtube.com/playlist?list=LRabcdefghijklmnopqrstuvwxyz": "https://www.youtube.com/playlist?list=LRabcdefghijklmnopqrstuvwxyz",
+            "LRabcdefghijklmnopqrstuvwxyz": "https://www.youtube.com/playlist?list=LRabcdefghijklmnopqrstuvwxyz",
         }
         for text, expected in cases.items():
             self.assertEqual(YOUTUBE.reference.build_url({"url": text}), expected, msg=text)
@@ -79,6 +82,35 @@ class TestYoutubeReference(unittest.TestCase):
     def test_other_site(self) -> None:
         with self.assertRaises(InvalidRefError):
             YOUTUBE.reference.build_url({"url": "https://vimeo.com/123"})
+
+
+class TestYoutubeEntryVariant(unittest.TestCase):
+
+    def test_the_mark_of_a_variant_leaves_the_title(self) -> None:
+        cases = {
+            "Nightcore - Bring Me Back To Life": ("Bring Me Back To Life", "nightcore"),
+            "Song (Nightcore)": ("Song", "nightcore"),
+            "Song [Daycore] (Lyrics)": ("Song (Lyrics)", "daycore"),
+            "Song (Sped Up)": ("Song", "sped_up"),
+            "Song - speed up": ("Song", "sped_up"),
+            "Song (Slowed + Reverb)": ("Song", "slowed"),
+            "Song [slowed down version]": ("Song", "slowed"),
+        }
+        for title, expected in cases.items():
+            entry = YoutubeEntry({"id": "dQw4w9WgXcQ", "title": title})
+            self.assertEqual((entry.build_title(), entry.build_variant()), expected, msg=title)
+            self.assertEqual(entry.build_info_hint()["title"], expected[0], msg=title)
+
+    def test_a_title_without_a_mark_is_kept(self) -> None:
+        cases = ("Song", "Nightcore", "Slowly - Live", "The Nightcore Song")
+        for title in cases:
+            entry = YoutubeEntry({"id": "dQw4w9WgXcQ", "title": title})
+            self.assertEqual((entry.build_title(), entry.build_variant()), (title, None), msg=title)
+
+    def test_the_title_of_the_video_tells_the_variant_of_a_clean_track(self) -> None:
+        entry = YoutubeEntry({"id": "dQw4w9WgXcQ", "title": "Nightcore - Song", "track": "Song"})
+
+        self.assertEqual((entry.build_title(), entry.build_variant()), ("Song", "nightcore"))
 
 
 class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):

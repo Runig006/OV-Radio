@@ -57,6 +57,9 @@
     "coverartarchive": {
         "intro": "Downloads the covers of the albums that have none from the Cover Art Archive. Starts from the MusicBrainz id."
     },
+    "loudness": {
+        "intro": "Measures the loudness of every song (EBU R128) and gives it the ReplayGain that brings it to -18 LUFS, so they all sound as loud. The audio is not changed: the gain goes in its tags and in the Subsonic API, and the player applies it."
+    },
     "youtube": {
         "settings": {
             "timeout_seconds": {

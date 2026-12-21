@@ -95,7 +95,7 @@
                     :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.infoStatus' }"
                 />
             </FieldRow>
-            <FieldRow label="app.songEditor.fields.blockMeta" name="blockMeta" wide>
+            <FieldRow label="app.songEditor.fields.blockMeta" hint="app.songEditor.fields.blockMetaHint" name="blockMeta" wide>
                 <CheckBoxInput
                     v-model="blockMeta"
                     name="blockMeta"

@@ -17,6 +17,7 @@ from .matching.candidate_builder import CandidateBuilder
 from .matching.recording_finder import RecordingFinder
 from .tagging.candidate_picker import CandidatePicker
 from .tagging.pack_tagger import PackTagger
+from .tagging.song_tagger import SongTagger
 
 # MusicBrainz allows one request per second
 REQUEST_INTERVAL_SECONDS = 1.2
@@ -94,16 +95,47 @@ class MusicbrainzModule(Module):
         session: AsyncSession,
         settings: dict[str, Any],
     ) -> None:
+        # A variant cannot have the recording of its original, that one is the original's: the info is read now and
+        # written without the ids, and the song is left TAGGED
+        if song.variant is not None:
+            await self.tag_variant(song, provider, external_id, session, settings)
+            return
         await CandidatePicker(session).pick_recording(song, provider, external_id)
 
     # endregion
+
+    async def tag_variant(
+        self,
+        song: Song,
+        provider: str,
+        external_id: str,
+        session: AsyncSession,
+        settings: dict[str, Any],
+    ) -> None:
+        recording_id = CandidatePicker(session).read_recording_id(provider, external_id)
+        contact = settings["contact"]
+        if contact is None or contact.strip() == "":
+            raise ValueError(NO_CONTACT_TEXT)
+        song_id = song.id
+        # No lock is held while MusicBrainz answers; the tagger locks the song again and skips it if it was blocked
+        await session.commit()
+        async with self.build_http_client(contact) as http_client:
+            finder = RecordingFinder(MusicbrainzClient(http_client, self.pacer))
+            try:
+                info = await finder.read_recording_info(recording_id)
+            except MusicbrainzError as error:
+                # The user asked and waits: the reason goes back to the user
+                raise ValueError(str(error)) from error
+        tagger = SongTagger(session, self.name, settings["merge_songs"], self.module_comments)
+        await tagger.save_infos({song_id: info})
 
     def build_http_client(self, contact: str) -> httpx.AsyncClient:
         return musicbrainz_client.build_http_client(self.version, contact)
 
     async def measure_song_duration(self, song: Song) -> int | None:
-        # A song without its file is searched too, only its length is not matched
-        if song.file is None:
+        # A song without its file is searched too, only its length is not matched. Neither is the one of a variant: a
+        # nightcore is shorter than its original
+        if song.file is None or song.variant is not None:
             return None
         try:
             return await get_file_service().measure_duration(song.file)

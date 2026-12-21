@@ -307,6 +307,38 @@ class TestCandidateSearch(ModuleTestCase):
             await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID)
         self.assertEqual(await self.list_external_ids(song_id), [])
 
+    async def test_the_automatic_search_of_a_variant_searches_nothing_and_asks_for_the_original(self) -> None:
+        song_id = await create_song("Song", self.artist_id)
+        await save_song_values(song_id, {"file": PLACED_REF, "variant": "nightcore"})
+
+        error_by_song_id = await self.process(song_id)
+
+        self.assertEqual(error_by_song_id, {})
+        self.assertEqual(self.requests, [])
+        song = await find_song(song_id)
+        self.assertEqual(song.info_status, InfoStatus.UNSURE)
+        self.assertEqual(song.module_comments[self.module.name], "A nightcore version of another song: pick the original by hand")
+
+    async def test_a_variant_takes_the_info_of_the_picked_original_but_none_of_its_ids(self) -> None:
+        # The original is in the library with that recording: the variant cannot have it, and is not merged with it
+        holder = make_external_id(MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID)
+        original_id = await create_song("Song", self.artist_id, external_ids=[holder])
+        song_id = await create_song("Nightcore title")
+        await save_song_values(song_id, {"variant": "nightcore", "module_comments": {self.module.name: "A doubt"}})
+
+        await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID)
+
+        self.assertEqual(self.list_queries(), [])
+        async with session_factory() as session:
+            song = (await SongService(session).find_by_ids([song_id]))[0]
+        self.assertEqual(song.info_status, InfoStatus.TAGGED)
+        self.assertEqual(song.title, "Song")
+        self.assertEqual(song.variant, "nightcore")
+        self.assertEqual(song.artist_songs[0].artist.name, "Ada")
+        self.assertEqual(song.module_comments, None)
+        self.assertEqual(await self.list_external_ids(song_id), [])
+        self.assertIsNone((await find_song(original_id)).deleted_at)
+
     async def test_only_a_recording_can_be_picked(self) -> None:
         song_id = await create_song("Song", self.artist_id)
 

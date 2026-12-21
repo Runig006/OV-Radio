@@ -83,7 +83,8 @@
             "genres": "Géneros",
             "variant": "Versión",
             "infoStatus": "Etiquetado",
-            "blockMeta": "No tocar con metadatos"
+            "blockMeta": "Bloquear metadatos",
+            "blockMetaHint": "MusicBrainz y Wikidata dejan de cambiar título, artistas, álbum y géneros. Lo que pongas a mano se queda."
         },
         "variants": {
             "original": "Original",
@@ -153,12 +154,16 @@
             "log": "Log de {module}"
         },
         "blockMeta": "Metadatos",
-        "blocked": "Bloqueados",
+        "blocked": "Solo a mano",
         "tabs": {
             "data": "Datos",
             "playlists": "Playlists",
+            "modules": "Módulos",
             "actions": "Acciones"
         },
+        "modulesWaiting": "En espera: los módulos todavía tienen que volver a mirarla.",
+        "loudness": "Volumen",
+        "loudnessValue": "{lufs} LUFS · ganancia {gain} dB",
         "playlistsLoading": "Cargando las playlists…",
         "noPlaylists": "No está en ninguna playlist"
     },
@@ -726,7 +731,8 @@
             "coverartarchive": "Cover Art Archive",
             "deezer": "Deezer",
             "wikidata": "Wikidata",
-            "wikipedia": "Wikipedia"
+            "wikipedia": "Wikipedia",
+            "loudness": "Normalizar"
         }
     }
 }

@@ -77,6 +77,7 @@ class YoutubeSongs:
         }
         item = {
             "title": entry.build_title(),
+            "variant": entry.build_variant(),
             "origin": origin,
             "file_status": FileStatus.DOWNLOADING,
             "info_status": InfoStatus.PENDING,

@@ -16,7 +16,8 @@ MUSICBRAINZ_PROVIDER = "musicbrainz.org"
 class SongTagger:
     # Writes what MusicBrainz says into the songs: title, artists, album and genres whenever the info brings them. A song
     # with block_meta is left alone, also when the user blocks it while MusicBrainz answers; the external ids are added,
-    # unique among all songs
+    # unique among all songs. A variant (a nightcore, a sped up...) takes the info of its original but none of its ids:
+    # they are the original's, and with them both songs would be merged
     def __init__(self, session: AsyncSession, module_name: str, can_merge: bool, comment_access: ModuleCommentAccess) -> None:
         self.session = session
         self.module_name = module_name
@@ -121,6 +122,9 @@ class SongTagger:
             "info_status": InfoStatus.TAGGED,
         }
         self.fill_song_fields(item, info, artist_ids, album_ids, genre_ids)
+        if song.variant is not None:
+            item["module_comments"] = self.comment_access.build_module_comments(song, None)
+            return item
         comment = self.fill_external_ids(item, song, info, owner_by_pair, merge_by_song_id)
         item["module_comments"] = self.comment_access.build_module_comments(song, comment)
         return item

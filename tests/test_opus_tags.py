@@ -3,6 +3,7 @@ from ov_radio.testing.test_environment import TEMP_DIR
 import hashlib
 import shutil
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,7 @@ from ov_radio.services.files.backends.staging_files_backend import StagingFilesB
 from ov_radio.services.files.file_service import FileService
 from ov_radio.services.files.opus_tags import OpusTags
 from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio, probe
-from ov_radio.testing.catalog_samples import make_external_id
+from ov_radio.testing.catalog_samples import make_external_id, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.workers.system.change_queue import ChangeQueue
 from ov_radio.workers.system.file_placement_worker import FilePlacementWorker
@@ -149,6 +150,20 @@ class TestBuildComments(TagsCase):
         self.assertNotIn("TRACKNUMBER", names)
         self.assertNotIn("DISCNUMBER", names)
         self.assertNotIn("DATE", names)
+
+    async def test_the_replaygain_goes_as_the_r128_gain_of_opus(self) -> None:
+        # -3.45 dB against -18 LUFS is -8.45 against -23, in 1/256 of a dB
+        song_id = await self.make_song(artists=("Ada",), album=None)
+        await save_song_values(song_id, {"replaygain_track_gain": Decimal("-3.45")})
+
+        comments = self.tags.build_comments(await self.load_for_tags(song_id))
+
+        self.assertEqual(comments, [
+            ("TITLE", "Song title"),
+            ("ARTIST", "Ada"),
+            ("R128_TRACK_GAIN", "-2163"),
+            ("OV_RADIO_ID", str(song_id)),
+        ])
 
     async def test_the_name_of_a_provider_is_made_a_valid_comment_name(self) -> None:
         song_id = await self.make_song(external_ids=(("last.fm", "x"),))

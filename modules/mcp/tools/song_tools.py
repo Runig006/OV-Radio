@@ -20,8 +20,8 @@ from .tool_access import (
 SONG_LABEL = "Songs"
 
 # artists: [{artist_id, is_primary}], one primary at most; albums: [{album_id, disc, track, is_primary}];
-# genre_ids in order
-SONG_EDIT_KEYS = ("title", "block_meta", "artists", "albums", "genre_ids")
+# genre_ids in order; variant is null for the original, else nightcore, daycore, sped_up or slowed
+SONG_EDIT_KEYS = ("title", "block_meta", "variant", "artists", "albums", "genre_ids")
 
 
 async def search_songs(
@@ -108,7 +108,8 @@ SONG_TOOLS: list[dict[str, Any]] = [
         "name": "update_songs",
         "function": update_songs,
         "description": "Fix songs. Each item has the id and only the fields to change: title, block_meta (true keeps "
-                       "the metadata modules out of the song), artists ([{artist_id, is_primary}], one primary at "
+                       "the metadata modules out of the song), variant (null for the original song, else nightcore, "
+                       "daycore, sped_up or slowed; the title is then the one of the original, without the mark), artists ([{artist_id, is_primary}], one primary at "
                        "most, the first when none, replaces the list), albums ([{album_id, disc, track, "
                        "is_primary}], same rule of the primary, replaces the list), genre_ids (in order, replaces "
                        "the list). Needs a user that can manage the library.",

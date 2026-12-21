@@ -151,6 +151,17 @@ class TestMcpTools(McpModuleTestCase):
         self.assertEqual(result["songs"][0]["title"], "Hasta que el cuerpo aguante (live)")
         self.assertEqual(result["songs"][0]["artists"][0]["artist_id"], self.artist_id)
 
+    async def test_editor_marks_a_song_as_a_variant(self) -> None:
+        item = {
+            "id": self.song_id,
+            "variant": "nightcore",
+        }
+        result = await self.call_tool(EDITOR, "update_songs", {"songs": [item]})
+        self.assertEqual(result["songs"][0]["variant"], "nightcore")
+        item["variant"] = None
+        result = await self.call_tool(EDITOR, "update_songs", {"songs": [item]})
+        self.assertIsNone(result["songs"][0]["variant"])
+
     async def test_editor_changes_the_artist_of_a_song(self) -> None:
         other_artist_id = await create_artist("WALK THE MOON")
         artist_entry = {

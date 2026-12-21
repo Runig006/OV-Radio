@@ -16,6 +16,7 @@ def get_song_resource(song: Song) -> dict[str, Any]:
         "albums": get_song_albums(song),
         "genres": get_song_genres(song),
         "duration": song.duration,
+        "variant": song.variant,
         "block_meta": song.block_meta,
     }
 

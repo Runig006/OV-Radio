@@ -131,6 +131,45 @@
         }
     }
 
+    //What each module said of the song: one block per module, the key to clean them under the blocks
+    .tab-modules {
+        padding: 14px 16px 16px;
+
+        .message {
+            margin: 0 0 10px;
+        }
+
+        .module-note {
+            padding: 8px 10px 9px;
+            border-radius: 4px;
+            background: var(--ov-panel-deep);
+            margin-bottom: 8px;
+        }
+
+        .module-name {
+            margin: 0;
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.3;
+            color: var(--ov-muted);
+        }
+
+        .module-comment {
+            margin: 2px 0 6px;
+            font-size: 14px;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+        }
+
+        .module-log {
+            font-size: 13px;
+        }
+
+        .btn {
+            width: 100%;
+        }
+    }
+
     .title {
         margin: 0;
         font-family: var(--ov-font-lcd);
@@ -226,6 +265,7 @@
 
     //The actions have a tab of their own at every width: only the block of the tab on show is drawn
     &.on-playlists .tab-data,
+    &.on-modules .tab-data,
     &.on-actions .tab-data,
     &.on-actions .tab-playlists {
         display: none;

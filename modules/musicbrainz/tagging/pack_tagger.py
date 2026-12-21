@@ -108,6 +108,10 @@ class PackTagger:
         recording_id = find_given_recording_id(song, self.name)
         if recording_id is not None:
             return await finder.read_recording_info(recording_id), None
+        # A nightcore or a sped up upload is not a recording of MusicBrainz, and its length is not the one of the
+        # original: only the user can tell which original it is
+        if song.variant is not None:
+            return None, f"A {song.variant} version of another song: pick the original by hand"
         # duration is measured from the file of the song, never read from the database
         duration = await get_file_service().measure_duration(song.file)
         search = await finder.search_song(song, duration)
