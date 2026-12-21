@@ -21,7 +21,7 @@
         padding: 16px 18px;
     }
 
-    //A from and a to under the title of the range, which takes its own line in the letter of the labels
+    //A from and a to under the title of the range, which takes its own line and looks like the labels
     .range {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -33,7 +33,7 @@
             font-family: var(--dms-input-label-font-family);
             font-size: var(--dms-input-label-font-size);
             font-weight: var(--dms-input-label-font-weight);
-            color: var(--ov-lcd);
+            color: var(--dms-input-label-color);
         }
     }
 
