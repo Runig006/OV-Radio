@@ -24,6 +24,14 @@
                             :custom-validation-texts="{ fieldLabel: 'app.playlists.public' }"
                         />
                     </FieldRow>
+                    <FieldRow label="app.playlists.cover" name="cover" wide>
+                        <PictureInput
+                            v-model="cover"
+                            name="cover"
+                            label="app.playlists.cover"
+                            :image-url="coverUrl"
+                        />
+                    </FieldRow>
                 </AppSheet>
 
                 <AppSheet
@@ -188,9 +196,11 @@ import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
 import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.vue';
 import FieldRow from '../components/form/FieldRow.vue';
+import PictureInput from '../components/form/PictureInput.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { getDownloadTypes } from '../api/downloads.js';
+import { applyPictureChange } from '../api/images.js';
 import { searchUserNames, syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore } from '../stores/library.js';
@@ -221,6 +231,8 @@ const sources = ref([]);
 const users = ref([]);
 //The user just picked in the search, before it joins the list
 const pickedUser = ref(null);
+//The change of the cover, sent once the playlist is saved: null leaves it as it is
+const cover = ref(null);
 //The types of source the enabled downloaders handle with the fields of their ref, from QUERY /downloads/types
 const types = ref([]);
 const isReady = ref(false);
@@ -235,6 +247,14 @@ const canAddSongs = computed(function () {
     return auth.can('library.add');
 });
 
+//The cover the playlist has; a new one has none
+const coverUrl = computed(function () {
+    if (props.id === null || playlists.byId[props.id] === undefined) {
+        return null;
+    }
+    return playlists.byId[props.id].image;
+});
+
 const backRoute = computed(function () {
     if (props.id === null) {
         return { name: 'playlists' };
@@ -244,7 +264,7 @@ const backRoute = computed(function () {
 
 //Editing: the save bar is lit when the form differs from the playlist as it was loaded
 const isChanged = computed(function () {
-    return JSON.stringify(getFormData()) !== loadedData.value;
+    return JSON.stringify(getFormData()) !== loadedData.value || cover.value !== null;
 });
 
 //A new playlist can always be saved
@@ -286,6 +306,7 @@ async function load() {
     isPublic.value = false;
     sources.value = [];
     users.value = [];
+    cover.value = null;
     try {
         types.value = canAddSongs.value ? await loadSourceTypes() : [];
         if (props.id === null) {
@@ -530,11 +551,25 @@ async function submit() {
             item.id = props.id;
         }
         const saved = await playlists.save([item]);
+        await saveCover(saved[0].id);
         router.push({ name: 'playlist', params: { id: saved[0].id } });
     } catch (error) {
         toasts.showError(error);
     } finally {
         isSubmitting.value = false;
+    }
+}
+
+//The cover goes once the playlist is saved; when it fails the playlist stays saved and the toast says why
+async function saveCover(playlistId) {
+    if (cover.value === null) {
+        return;
+    }
+    try {
+        await applyPictureChange('playlists', playlistId, cover.value);
+        await playlists.fetch([playlistId]);
+    } catch (error) {
+        toasts.showError(error);
     }
 }
 

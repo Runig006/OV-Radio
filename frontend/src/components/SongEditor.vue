@@ -104,6 +104,16 @@
                 />
             </FieldRow>
 
+            <FieldRow label="app.songEditor.fields.cover" hint="app.songEditor.fields.coverHint" name="cover" wide>
+                <PictureInput
+                    v-model="cover"
+                    name="cover"
+                    label="app.songEditor.fields.cover"
+                    :image-url="song.cover"
+                    fit="contain"
+                />
+            </FieldRow>
+
             <FieldRow label="app.songEditor.fields.externalIds" name="externalIds" wide>
                 <ExternalIdsEditor
                     v-model="externalIds"
@@ -135,6 +145,8 @@ import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vu
 import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import ExternalIdsEditor from './ExternalIdsEditor.vue';
+import PictureInput from './form/PictureInput.vue';
+import { applyPictureChange } from '../api/images.js';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { sameArray, sameJSON, formRows, makeSearch, externalIdsPayload } from '../utils.js';
 import { INFO_STATUS } from '../infoStatus.js';
@@ -168,6 +180,8 @@ const variant = ref('original');
 const infoStatus = ref(INFO_STATUS.PENDING);
 const blockMeta = ref(false);
 const externalIds = ref([]);
+//The change of its own cover, sent once the song is saved: null leaves it as it is
+const cover = ref(null);
 const isSaving = ref(false);
 
 //The suggestions of each select: the rows of the library that match the text typed
@@ -229,7 +243,8 @@ const isChanged = computed(function () {
         variantValue !== props.song.variant ||
         infoStatus.value !== props.song.info_status ||
         blockMeta.value !== props.song.block_meta ||
-        hasExternalIdsChanged.value
+        hasExternalIdsChanged.value ||
+        cover.value !== null
     );
 });
 
@@ -259,6 +274,7 @@ function fill() {
     infoStatus.value = song.info_status;
     blockMeta.value = song.block_meta;
     externalIds.value = song.external_ids;
+    cover.value = null;
 }
 
 //The id's of the song and only the fields that differ from the song as the store has it
@@ -330,15 +346,27 @@ function buildAlbums() {
     return entries;
 }
 
-//Saves what changed; the row the API answers goes to the store and the dialog closes
+//Saves what changed, then the cover; the row the API answers goes to the store and the dialog closes. The song is saved
+//even when its cover fails: the dialog closes and the error is shown
 async function save() {
     isSaving.value = true;
     try {
         const item = buildItem();
-        await songs.save([item]);
+        if (Object.keys(item).length > 1) {
+            await songs.save([item]);
+        }
     } catch (error) {
         toasts.showError(error);
+        isSaving.value = false;
         return;
+    }
+    try {
+        if (cover.value !== null) {
+            await applyPictureChange('songs', props.song.id, cover.value);
+            await songs.fetch([props.song.id]);
+        }
+    } catch (error) {
+        toasts.showError(error);
     } finally {
         isSaving.value = false;
     }

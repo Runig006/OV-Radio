@@ -24,6 +24,7 @@ from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.base import Base
 from ov_radio.models.genre import Genre
 from ov_radio.models.genre_song import GenreSong
+from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.services.crud.song_service import SongService
@@ -35,6 +36,10 @@ from tests.fake_opus_tags import TAGS_MARK, FakeOpusTags
 
 WORKER_LOGGER = "ov_radio.workers.system.file_placement_worker"
 CONTENT = b"0123456789" * 100
+
+# The bytes of a staged picture: the worker names it by their sha1, it never reads it as a picture
+PICTURE = b"RIFF picture" * 10
+PICTURE_NAME = hashlib.sha1(PICTURE).hexdigest() + ".webp"
 
 # CONTENT is no audio: its duration is faked, except in the test of a real file
 FAKE_DURATION = 215
@@ -115,7 +120,7 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
             LocalBackend(root / "temp", self.work_dir),
             "temp",
             1024 * 1024,
-            frozenset({".opus"}),
+            frozenset({".opus", ".webp"}),
         )
         self.service = FileService({"local": self.local, "temp": self.staging}, self.work_dir)
 
@@ -778,6 +783,138 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(song.file_status, FileStatus.ALTERED)
         _, key = self.service.split_ref(placed_ref)
         self.assertEqual((self.root / "catalog" / key).read_bytes(), CONTENT)
+
+    # region Pictures
+
+    async def create_playlist(self, name: str, cover: str | None) -> int:
+        # Playlist through a tracked session
+        async with self.tracked() as session:
+            playlist = Playlist(name=name, public=False, cover=cover)
+            session.add(playlist)
+            await session.commit()
+            return playlist.id
+
+    async def give_song_cover(self, song_id: int) -> None:
+        # A staged cover saved into the song as the API saves it, then placed with the song
+        ref = await self.stage_file("cover.tmp.webp", PICTURE)
+        await asyncio.wait_for(self.save_song({"id": song_id, "cover": ref}), LOCK_TIMEOUT)
+        await self.worker.process(self.queue.drain(), frozenset(self.queue.drain_trash()))
+
+    async def test_the_cover_of_a_song_goes_to_a_folder_of_its_own(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        await self.give_song_cover(song_id)
+
+        song = await self.load_song(song_id)
+        self.assertEqual(song.cover, f"local://Artist (1)/Album (1)/music/images/Song (1)/{PICTURE_NAME}")
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertTrue(await self.service.exists(song.cover))
+        self.assertEqual(await list_keys(self.staging, ""), [])
+
+    async def test_the_cover_of_a_song_never_shares_its_file_with_the_one_of_the_album(self) -> None:
+        # The same picture for both: moving the song to another album leaves the cover of the album where it was
+        song_id, _ = await self.create_placed_song()
+        album_ref = await self.stage_file("album.tmp.webp", PICTURE)
+        async with self.tracked() as session:
+            album = await session.get(Album, 1)
+            album.cover = album_ref
+            await session.commit()
+        await self.worker.process(self.queue.drain())
+        await self.give_song_cover(song_id)
+        album_id = await self.create_album("Other", 1)
+        await asyncio.wait_for(self.save_song({"id": song_id, "albums": [{"album_id": album_id, "is_primary": True}]}),
+                               LOCK_TIMEOUT)
+
+        await self.worker.process(self.queue.drain())
+
+        async with self.plain() as session:
+            album = await session.get(Album, 1)
+        song = await self.load_song(song_id)
+        self.assertEqual(album.cover, f"local://Artist (1)/Album (1)/music/images/{PICTURE_NAME}")
+        self.assertEqual(song.cover, f"local://Artist (1)/Other (2)/music/images/Song (1)/{PICTURE_NAME}")
+        self.assertTrue(await self.service.exists(album.cover))
+        self.assertTrue(await self.service.exists(song.cover))
+
+    async def test_the_cover_of_a_song_moves_with_the_name_of_its_album(self) -> None:
+        song_id, _ = await self.create_placed_song()
+        await self.give_song_cover(song_id)
+        old_ref = (await self.load_song(song_id)).cover
+
+        async with self.tracked() as session:
+            album = await session.get(Album, 1)
+            album.name = "Renamed"
+            await session.commit()
+        await self.worker.process(self.queue.drain())
+
+        song = await self.load_song(song_id)
+        self.assertEqual(song.cover, f"local://Artist (1)/Renamed (1)/music/images/Song (1)/{PICTURE_NAME}")
+        self.assertTrue(await self.service.exists(song.cover))
+        self.assertFalse(await self.service.exists(old_ref))
+
+    async def test_a_playlist_cover_goes_to_the_folder_of_the_playlist_and_follows_its_name(self) -> None:
+        ref = await self.stage_file("playlist.tmp.webp", PICTURE)
+        playlist_id = await self.create_playlist("Rock", ref)
+        self.assertEqual(self.queue.drain(), {("Playlist", playlist_id)})
+
+        await self.worker.process({("Playlist", playlist_id)})
+        async with self.plain() as session:
+            placed = (await session.get(Playlist, playlist_id)).cover
+        self.assertEqual(placed, f"local://_Playlists/Rock (1)/images/{PICTURE_NAME}")
+
+        async with self.tracked() as session:
+            playlist = await session.get(Playlist, playlist_id)
+            playlist.name = "Pop"
+            await session.commit()
+        await self.worker.process(self.queue.drain())
+
+        async with self.plain() as session:
+            moved = (await session.get(Playlist, playlist_id)).cover
+        self.assertEqual(moved, f"local://_Playlists/Pop (1)/images/{PICTURE_NAME}")
+        self.assertTrue(await self.service.exists(moved))
+        self.assertFalse(await self.service.exists(placed))
+
+    async def test_a_new_source_of_a_playlist_leaves_its_cover_alone(self) -> None:
+        playlist_id = await self.create_playlist("Rock", None)
+        self.queue.drain()
+
+        async with self.tracked() as session:
+            playlist = await session.get(Playlist, playlist_id)
+            playlist.sources = [{"id": "one", "type": "test", "ref": {}}]
+            await session.commit()
+
+        self.assertEqual(self.queue.drain(), set())
+
+    async def test_a_deleted_playlist_takes_its_cover_to_the_trash(self) -> None:
+        ref = await self.stage_file("playlist.tmp.webp", PICTURE)
+        playlist_id = await self.create_playlist("Rock", ref)
+        await self.worker.process(self.queue.drain())
+        async with self.plain() as session:
+            placed = (await session.get(Playlist, playlist_id)).cover
+
+        async with self.tracked() as session:
+            await session.delete(await session.get(Playlist, playlist_id))
+            await session.commit()
+
+        self.assertEqual(self.queue.drain_trash(), {placed})
+        await self.worker.trash_refs({placed})
+        _, key = self.service.split_ref(placed)
+        self.assertFalse(await self.local.exists(key))
+        self.assertTrue((self.root / "catalog" / ".trash" / key).exists())
+
+    async def test_enqueue_pending_queues_the_song_and_playlist_covers_left_in_staging(self) -> None:
+        song_id, _ = await self.create_placed_song()
+        playlist_id = await self.create_playlist("Rock", "temp://left.webp")
+        async with self.plain() as session:
+            song = await session.get(Song, song_id)
+            song.cover = "temp://left-song.webp"
+            await session.commit()
+        self.queue.drain()
+
+        await self.worker.enqueue_pending()
+
+        self.assertEqual(self.queue.drain(), {("SongPicture", song_id), ("PlaylistPicture", playlist_id)})
+
+    # endregion
 
     async def test_an_altered_song_is_tagged_and_placed(self) -> None:
         song_id, placed_ref = await self.create_placed_song()

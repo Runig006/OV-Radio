@@ -53,6 +53,16 @@ def make_video_only(path: Path) -> Path:
     return path
 
 
+def make_picture(path: Path, size: str) -> Path:
+    # A real tiny picture of the size ("32x24"), a plain colour; the format comes from the extension of path
+    command = [
+        FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=red:s={size}:d=1",
+        "-frames:v", "1", str(path),
+    ]
+    subprocess.run(command, check=True, capture_output=True)
+    return path
+
+
 def probe(path: Path) -> dict[str, Any]:
     # What ffprobe says about the file
     command = [FFPROBE, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)]

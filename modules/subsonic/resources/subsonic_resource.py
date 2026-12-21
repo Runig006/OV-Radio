@@ -211,7 +211,7 @@ def get_artist_resource(artist: Artist) -> dict[str, Any]:
 # region Playlists
 
 def get_playlist_resource(playlist: Playlist, owner_name: str, song_count: int) -> dict[str, Any]:
-    return {
+    values: dict[str, Any] = {
         "id": make_subsonic_id(PLAYLIST_KIND, playlist.id),
         "name": playlist.name,
         "owner": owner_name,
@@ -220,5 +220,8 @@ def get_playlist_resource(playlist: Playlist, owner_name: str, song_count: int) 
         "created": format_subsonic_time(playlist.created_at),
         "changed": format_subsonic_time(playlist.updated_at),
     }
+    if playlist.cover is not None:
+        values["coverArt"] = make_subsonic_id(PLAYLIST_KIND, playlist.id)
+    return values
 
 # endregion

@@ -15,6 +15,13 @@
         "failed": "Error",
         "nothing": "Empty"
     },
+    "picture": {
+        "none": "No picture",
+        "pick": "Pick a picture",
+        "change": "Change",
+        "remove": "Remove",
+        "undo": "Undo"
+    },
     "nav": {
         "songs": "Songs",
         "artists": "Artists",
@@ -93,6 +100,8 @@
             "infoStatus": "Tagging",
             "blockMeta": "Lock metadata",
             "externalIds": "External ids",
+            "cover": "Cover",
+            "coverHint": "Without a cover of its own, the song shows the one of its album.",
             "blockMetaHint": "MusicBrainz and Wikidata stop changing the title, artists, album and genres. What you set by hand stays."
         },
         "variants": {
@@ -276,6 +285,7 @@
         "edit": "Edit",
         "name": "Name",
         "public": "Public",
+        "cover": "Cover",
         "data": "Details",
         "sourceTotal": "{total} source | {total} sources",
         "sources": "Sources",

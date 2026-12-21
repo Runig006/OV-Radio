@@ -8,6 +8,7 @@ from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.genre import Genre
 from ov_radio.models.genre_song import GenreSong
+from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.workers.system.change_queue import get_change_queue
 
@@ -21,30 +22,35 @@ TRASH_KEY = "ov_radio_trash_refs"
 BATCH_SIZE = 100
 
 # Entities whose changes can make a song file or a picture old
-TRACKED_MODELS = (Song, Artist, Album, Genre, AlbumSong, ArtistSong, AlbumArtist, GenreSong)
+TRACKED_MODELS = (Song, Artist, Album, Genre, AlbumSong, ArtistSong, AlbumArtist, GenreSong, Playlist)
 
-# The columns that go into the tags or the path of song files. A change of another one (the comments of the modules, an
-# expiry) leaves the files as they are; a link row has none of its own, any change of it counts
+# The columns that go into the tags or the path of song files, or into the path of the picture of a playlist. A change
+# of another one (the comments of the modules, an expiry, the sources of a playlist) leaves the files as they are; a
+# link row has none of its own, any change of it counts
 FILE_ATTRIBUTES = {
     Song: ("title", "info_hint", "replaygain_track_gain", "file", "cover"),
     Album: ("name", "year"),
     Artist: ("name",),
     Genre: ("name",),
+    Playlist: ("name",),
 }
 
 # The columns of the picture of a row: their change moves the picture; the songs that show an album cover follow it in
-# build_song_id_queries, an artist image leaves the songs alone
+# build_song_id_queries, an artist image or a playlist cover leaves the songs alone
 PICTURE_ATTRIBUTES = {
     Album: ("cover",),
     Artist: ("image",),
+    Playlist: ("cover",),
 }
 
 # The kinds a change of only the picture is recorded with, in place of the model name
 ALBUM_PICTURE = "AlbumPicture"
 ARTIST_PICTURE = "ArtistPicture"
+PLAYLIST_PICTURE = "PlaylistPicture"
 PICTURE_KINDS = {
     Album: ALBUM_PICTURE,
     Artist: ARTIST_PICTURE,
+    Playlist: PLAYLIST_PICTURE,
 }
 
 # Columns holding a file ref, by model
@@ -52,6 +58,7 @@ FILE_COLUMNS = {
     Song: ("file", "cover"),
     Album: ("cover",),
     Artist: ("image",),
+    Playlist: ("cover",),
 }
 
 

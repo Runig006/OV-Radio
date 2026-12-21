@@ -19,6 +19,8 @@
     "fields": {
         "externalIds": "Ids externos",
         "name": "Nombre",
+        "photo": "Foto",
+        "cover": "Carátula",
         "mbid": "MusicBrainz ID",
         "mbidHint": "Opcional: el ID de MusicBrainz de este artista.",
         "year": "Año",

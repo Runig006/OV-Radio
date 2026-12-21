@@ -18,10 +18,17 @@ from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
+from ov_radio.models.base import Entity
 from ov_radio.models.genre_song import GenreSong
+from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.workers.system.change_queue import ChangeQueue, get_change_queue
-from ov_radio.workers.system.change_tracker import ALBUM_PICTURE, ARTIST_PICTURE, build_song_id_queries
+from ov_radio.workers.system.change_tracker import (
+    ALBUM_PICTURE,
+    ARTIST_PICTURE,
+    PLAYLIST_PICTURE,
+    build_song_id_queries,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +42,29 @@ PLACEABLE_STATUSES = (FileStatus.PENDING, FileStatus.PLACED, FileStatus.ALTERED)
 STAGING_STORAGE = "temp"
 STAGED_PICTURE_PATTERN = "temp://%"
 
+# The kind the startup recovery queues a song with whose cover alone was left in staging: its file stays as it is
+SONG_PICTURE = "SongPicture"
+
+# The models with a picture, in the order their pictures are placed: the column of its ref, and the kind of the row in
+# the messages of the websocket
+PICTURE_COLUMNS = {
+    Album: "cover",
+    Artist: "image",
+    Song: "cover",
+    Playlist: "cover",
+}
+WS_KINDS = {
+    Album: "albums",
+    Artist: "artists",
+    Song: "songs",
+    Playlist: "playlists",
+}
+
 
 class FilePlacementWorker:
-    # Puts every song file and every album cover or artist image where PathBuilder says, moving it between keys
-    # and storages when needed. Staged files (temp) get their final name here; placed pictures keep their sha1 name.
+    # Puts every song file and every picture (the cover of an album, a song or a playlist, the image of an artist) where
+    # PathBuilder says, moving it between keys and storages when needed. Staged files (temp) get their final name here;
+    # placed pictures keep their sha1 name.
 
     def __init__(
         self,
@@ -69,26 +95,28 @@ class FilePlacementWorker:
             song_ids.update(result.all())
         return song_ids
 
-    async def resolve_picture_rows(self, session: AsyncSession, changes: set[tuple[str, int]]) -> tuple[list[int], list[int]]:
-        # Album and artist ids whose picture may have to move, grouped by model name
+    async def resolve_picture_rows(
+        self,
+        session: AsyncSession,
+        changes: set[tuple[str, int]],
+        song_ids: set[int],
+    ) -> dict[type[Entity], list[int]]:
+        # The ids of the rows whose picture may have to move, by model. song_ids are the songs of the changes: the
+        # folder of the cover of a song hangs from the one of its file
         ids_by_model: dict[str, list[int]] = {}
         for model_name, entity_id in changes:
             ids_by_model.setdefault(model_name, []).append(entity_id)
 
-        album_ids: set[int] = set()
-        artist_ids: set[int] = set()
-
-        # Changed albums and artists that have a picture, the ones whose picture alone changed too
-        changed_album_ids = ids_by_model.get("Album", []) + ids_by_model.get(ALBUM_PICTURE, [])
-        changed_artist_ids = ids_by_model.get("Artist", []) + ids_by_model.get(ARTIST_PICTURE, [])
-        for batch in self.split_batches(changed_album_ids):
-            query = select(Album.id).where(Album.id.in_(batch), Album.cover.is_not(None))
-            result = await session.scalars(query)
-            album_ids.update(result.all())
-        for batch in self.split_batches(changed_artist_ids):
-            query = select(Artist.id).where(Artist.id.in_(batch), Artist.image.is_not(None))
-            result = await session.scalars(query)
-            artist_ids.update(result.all())
+        # Changed rows that have a picture, the ones whose picture alone changed too
+        changed_ids = {
+            Album: ids_by_model.get("Album", []) + ids_by_model.get(ALBUM_PICTURE, []),
+            Artist: ids_by_model.get("Artist", []) + ids_by_model.get(ARTIST_PICTURE, []),
+            Song: sorted(song_ids) + ids_by_model.get(SONG_PICTURE, []),
+            Playlist: ids_by_model.get("Playlist", []) + ids_by_model.get(PLAYLIST_PICTURE, []),
+        }
+        found_ids: dict[type[Entity], set[int]] = {}
+        for model, ids in changed_ids.items():
+            found_ids[model] = await self.find_ids_with_picture(session, model, ids)
 
         # Albums with a cover of the changed artists: their folder hangs from the first artist, the one of sort 0
         for batch in self.split_batches(ids_by_model.get("Artist", [])):
@@ -98,9 +126,22 @@ class FilePlacementWorker:
                 .where(AlbumArtist.artist_id.in_(batch), AlbumArtist.sort == 0, Album.cover.is_not(None))
             )
             result = await session.scalars(query)
-            album_ids.update(result.all())
+            found_ids[Album].update(result.all())
 
-        return sorted(album_ids), sorted(artist_ids)
+        rows: dict[type[Entity], list[int]] = {}
+        for model, ids in found_ids.items():
+            rows[model] = sorted(ids)
+        return rows
+
+    async def find_ids_with_picture(self, session: AsyncSession, model: type[Entity], ids: list[int]) -> set[int]:
+        # The ones of the ids whose row has a picture
+        column = getattr(model, PICTURE_COLUMNS[model])
+        found: set[int] = set()
+        for batch in self.split_batches(ids):
+            query = select(model.id).where(model.id.in_(batch), column.is_not(None))
+            result = await session.scalars(query)
+            found.update(result.all())
+        return found
 
     async def place_song(self, song_id: int, trash_refs: frozenset[str]) -> None:
         # One song, its own session; the transaction holds the lock of the song from the read to the commit. trash_refs
@@ -189,37 +230,41 @@ class FilePlacementWorker:
             else:
                 get_ws_hub().publish_change("songs", [song_id], [])
 
-    def build_picture_query(self, model: type[Album] | type[Artist], row_id: int) -> Select:
-        # The row locked; an album comes with its artists, the folder of its picture hangs from the first one
+    def build_picture_query(self, model: type[Entity], row_id: int) -> Select:
+        # The row locked, with what the folder of its picture hangs from: an album comes with its artists, the folder
+        # hangs from the first one; a song with its albums and its artists, as for its file
         query = select(model).where(model.id == row_id).with_for_update()
         if model is Album:
             query = query.options(selectinload(Album.album_artists).selectinload(AlbumArtist.artist))
+        if model is Song:
+            albums = selectinload(Song.album_songs).selectinload(AlbumSong.album)
+            query = query.options(
+                albums.selectinload(Album.album_artists).selectinload(AlbumArtist.artist),
+                selectinload(Song.artist_songs).selectinload(ArtistSong.artist),
+            )
         return query
 
-    def get_picture_ref(self, row: Album | Artist) -> str | None:
+    def get_picture_ref(self, row: Entity) -> str | None:
         # Ref column of the picture, by model
-        if isinstance(row, Album):
-            return row.cover
-        return row.image
+        return getattr(row, PICTURE_COLUMNS[type(row)])
 
-    def set_picture_ref(self, row: Album | Artist, ref: str) -> None:
+    def set_picture_ref(self, row: Entity, ref: str) -> None:
         # Ref column of the picture, by model
-        if isinstance(row, Album):
-            row.cover = ref
-            return
-        row.image = ref
+        setattr(row, PICTURE_COLUMNS[type(row)], ref)
 
-    def build_pictures_dir(self, row: Album | Artist) -> str:
-        # Images folder of the album or of the artist, by model
+    def build_pictures_dir(self, row: Entity) -> str:
+        # Images folder of the row, by model
         if isinstance(row, Album):
             return PathBuilder.album_images_dir(row)
+        if isinstance(row, Song):
+            return PathBuilder.song_images_dir(row)
+        if isinstance(row, Playlist):
+            return PathBuilder.playlist_images_dir(row)
         return PathBuilder.artist_images_dir(row)
 
-    def build_kind(self, model: type[Album] | type[Artist]) -> str:
+    def build_kind(self, model: type[Entity]) -> str:
         # Kind of the row in the messages of the websocket
-        if model is Album:
-            return "albums"
-        return "artists"
+        return WS_KINDS[model]
 
     async def build_picture_name(self, ref: str) -> str:
         # Staged pictures are named by the sha1 of their content; a placed one already has that name
@@ -228,7 +273,7 @@ class FilePlacementWorker:
             return await self.file_service.compute_sha1(ref)
         return PurePosixPath(key).stem
 
-    async def place_picture(self, model: type[Album] | type[Artist], row_id: int) -> None:
+    async def place_picture(self, model: type[Entity], row_id: int) -> None:
         # One picture, its own session; the transaction holds the lock of the row from the read to the commit
         async with self.session_factory() as session:
             # Explicit transaction; SQLite locks the whole database first, the other databases lock the row below
@@ -294,6 +339,7 @@ class FilePlacementWorker:
             select(Song.id).where(Song.cover == ref).limit(1),
             select(Album.id).where(Album.cover == ref).limit(1),
             select(Artist.id).where(Artist.image == ref).limit(1),
+            select(Playlist.id).where(Playlist.cover == ref).limit(1),
         )
         for query in queries:
             if await session.scalar(query) is not None:
@@ -316,7 +362,7 @@ class FilePlacementWorker:
         # Songs and pictures affected by the changes; trash_refs, the refs given up with them, may be replaced in place
         async with self.session_factory() as session:
             song_ids = await self.resolve_song_ids(session, changes)
-            album_ids, artist_ids = await self.resolve_picture_rows(session, changes)
+            picture_rows = await self.resolve_picture_rows(session, changes, song_ids)
 
         # In order, one failing song does not stop the rest
         for song_id in sorted(song_ids):
@@ -325,17 +371,13 @@ class FilePlacementWorker:
             except Exception:
                 logger.exception("Placing song %s failed", song_id)
 
-        # Pictures after the songs, one failing does not stop the rest
-        for album_id in album_ids:
-            try:
-                await self.place_picture(Album, album_id)
-            except Exception:
-                logger.exception("Placing the picture of album %s failed", album_id)
-        for artist_id in artist_ids:
-            try:
-                await self.place_picture(Artist, artist_id)
-            except Exception:
-                logger.exception("Placing the picture of artist %s failed", artist_id)
+        # Pictures after the songs, whose tags read the covers where they are; one failing does not stop the rest
+        for model, row_ids in picture_rows.items():
+            for row_id in row_ids:
+                try:
+                    await self.place_picture(model, row_id)
+                except Exception:
+                    logger.exception("Placing the picture of %s %s failed", model.__name__, row_id)
 
     async def enqueue_query(self, session: AsyncSession, query: Select, model_name: str) -> int:
         # Ids of the query into the queue, streamed by batches; returns how many
@@ -357,6 +399,12 @@ class FilePlacementWorker:
 
             artist_query = select(Artist.id).where(type_coerce(Artist.image, String).like(STAGED_PICTURE_PATTERN))
             await self.enqueue_query(session, artist_query, ARTIST_PICTURE)
+
+            cover_query = select(Song.id).where(type_coerce(Song.cover, String).like(STAGED_PICTURE_PATTERN))
+            await self.enqueue_query(session, cover_query, SONG_PICTURE)
+
+            playlist_query = select(Playlist.id).where(type_coerce(Playlist.cover, String).like(STAGED_PICTURE_PATTERN))
+            await self.enqueue_query(session, playlist_query, PLAYLIST_PICTURE)
 
     async def enqueue_placed(self) -> int:
         # Every song in the catalog to have its file written again: tags, cover and path. The ALTERED ones are already on

@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     staging_extensions: list[str] = [".opus", ".webp", ".mp3", ".m4a", ".flac", ".ogg", ".wav", ".jpg", ".jpeg", ".png"]
     staging_max_age_hours: int = 24
 
+    # Pictures a person uploads (covers, photos), size in MB
+    picture_max_size_mb: int = 15
+
     def storage_names(self) -> set[str]:
         # Names usable in refs: the configured storages plus the staging one
         names = set(self.storage_urls.keys())

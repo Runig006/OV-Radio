@@ -29,8 +29,8 @@
                 :to="{ name: 'playlist', params: { id: playlist.id } }"
                 class="card-link"
             >
-                <GroupCard :title="playlist.name" :subtitle="getSubtitle(playlist)">
-                    <template #picture>
+                <GroupCard :title="playlist.name" :subtitle="getSubtitle(playlist)" :image-url="playlist.image">
+                    <template v-if="playlist.image === null" #picture>
                         <span class="discs">
                             <span
                                 v-for="shell in getShells(playlist.id)"
@@ -64,7 +64,7 @@ import { useLibraryViewStore } from '../stores/libraryView.js';
 import { useListingsStore } from '../stores/listings.js';
 import { LIST_FILTERS } from '../listFilters.js';
 
-//Discs in the picture of a playlist: it has no picture of its own
+//Discs in the picture of a playlist without a cover of its own
 const DISCS = 4;
 
 const { t } = useI18n();

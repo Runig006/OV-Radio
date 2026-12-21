@@ -1,4 +1,15 @@
 .playlist-view {
+    //Its cover, before its name
+    > .header .cover {
+        flex: none;
+        align-self: center;
+        width: 96px;
+        height: 96px;
+        object-fit: cover;
+        border: 2px solid var(--ov-lcd);
+        border-radius: 4px;
+    }
+
     .sync-errors {
         color: var(--ov-danger);
     }

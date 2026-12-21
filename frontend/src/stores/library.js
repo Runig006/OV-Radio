@@ -80,8 +80,8 @@ function normalizeSong(row) {
         track: primaryAlbum === null ? null : primaryAlbum.track,
         external_ids: row.external_ids ?? [],
         status: toCardStatus(row),
-        //Songs have no picture of their own: the card shows the one of the album
-        cover: null,
+        //The cover of its own; without one the card shows the one of the album
+        cover: coverUrl('songs', row.id, row.cover),
         year: null,
         failure: null,
         tag_hint: null
@@ -117,7 +117,8 @@ function normalizePlaylist(row) {
         sources: row.sources ?? [],
         users: row.playlist_users ?? [],
         can_edit: row.can_edit === true,
-        song_count: row.song_count
+        song_count: row.song_count,
+        image: coverUrl('playlists', row.id, row.cover)
     };
     //A row of a list has no entries; the row of one playlist has them
     if (row.playlist_songs) {

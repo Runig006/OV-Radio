@@ -467,6 +467,37 @@ class TestSubsonicEndpoints(ModuleTestCase):
         answer = await self.call("getPlaylist", {"id": f"pl-{ids['Hidden']}"})
         self.assert_error(answer, ERROR_NOT_FOUND)
 
+    async def give_playlist_cover(self, playlist_id: int) -> bytes:
+        # A cover file in the local storage, saved straight into the playlist
+        content = f"cover of playlist {playlist_id}".encode("utf-8")
+        key = f"_Playlists/List ({playlist_id})/images/cover.webp"
+        path = TEMP_DIR / "storage" / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        async with session_factory() as session:
+            await PlaylistService(session).save([{"id": playlist_id, "cover": "local://" + key}])
+        return content
+
+    async def test_a_playlist_with_a_cover_says_so_and_gives_it(self) -> None:
+        ids = await self.create_playlists()
+        content = await self.give_playlist_cover(ids["Mine"])
+
+        answer = await self.call("getPlaylists", {})
+        cover_by_name = {}
+        for playlist in answer["playlists"]["playlist"]:
+            cover_by_name[playlist["name"]] = playlist.get("coverArt")
+        self.assertEqual(cover_by_name, {"Mine": f"pl-{ids['Mine']}", "Shared": None})
+        query = {"f": "json", "v": "1.16.1", "c": "test", "apiKey": self.keys[LISTENER], "id": f"pl-{ids['Mine']}"}
+        response = await self.client.get("/rest/getCoverArt", params=query)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.content, content)
+
+    async def test_the_cover_of_a_private_playlist_of_another_user_is_error_70(self) -> None:
+        ids = await self.create_playlists()
+        await self.give_playlist_cover(ids["Hidden"])
+        self.assert_error(await self.call("getCoverArt", {"id": f"pl-{ids['Hidden']}"}), ERROR_NOT_FOUND)
+        self.assert_error(await self.call("getCoverArt", {"id": f"pl-{ids['Shared']}"}), ERROR_NOT_FOUND)
+
     # endregion
 
     async def test_an_endpoint_still_missing_says_so(self) -> None:

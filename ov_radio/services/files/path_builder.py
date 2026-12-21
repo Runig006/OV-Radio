@@ -2,6 +2,7 @@ import re
 
 from ov_radio.models.album import Album
 from ov_radio.models.artist import Artist
+from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import Song
 
 # Folder of the songs without primary album or artist; entity folders always end in " (<id>)", so it never collides
@@ -9,6 +10,9 @@ UNKNOWN_DIR = "_Unknown"
 
 # Folder of the albums without artists (various artists), in place of the one of the first artist
 VARIOUS_DIR = "_Various"
+
+# Folder of the playlists, beside the ones of the artists
+PLAYLISTS_DIR = "_Playlists"
 
 
 class PathBuilder:
@@ -127,9 +131,15 @@ class PathBuilder:
 
     @staticmethod
     def song_images_dir(song: Song) -> str:
-        # Return song images directory
+        # A folder of its own under the images of the music folder: the cover of the song never shares its key with the
+        # one of the album or of another song, so moving one never takes the other
         music_dir = PathBuilder.song_music_dir(song)
-        return f"{music_dir}/images"
+        return f"{music_dir}/images/{PathBuilder.folder_name(song.title, song.id)}"
+
+    @staticmethod
+    def playlist_images_dir(playlist: Playlist) -> str:
+        # Return playlist images directory
+        return f"{PLAYLISTS_DIR}/{PathBuilder.folder_name(playlist.name, playlist.id)}/images"
 
     @staticmethod
     def image_file(images_dir: str, sha1: str, extension: str = ".webp") -> str:

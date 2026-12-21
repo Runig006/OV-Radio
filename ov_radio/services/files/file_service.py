@@ -8,6 +8,7 @@ from pathlib import Path
 import av
 
 from ov_radio.casts.catalog_path import validate_key
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.song import Song
 from ov_radio.services.files.audio_cutter import AudioCutter
 from ov_radio.services.files.backends.base_backend import BaseBackend
@@ -75,6 +76,15 @@ class FileService:
     async def stage(self, local: Path) -> str:
         # Converted, then put in staging under a new key (consumes local)
         converted = await self.convert(local)
+        return await self.backend("temp").stage(converted)
+
+    async def stage_picture(self, local: Path) -> str:
+        # Converted to WebP whatever it has, then put in staging under a new key (consumes local); a file FFmpeg cannot
+        # read a picture from is refused
+        try:
+            converted = await self.webp_converter.normalize(local)
+        except av.FFmpegError as error:
+            raise InvalidInputError(f"The file is not a picture: {error}") from error
         return await self.backend("temp").stage(converted)
 
     async def write_tags(self, ref: str, song: Song) -> None:

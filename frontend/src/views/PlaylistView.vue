@@ -3,6 +3,13 @@
         <p v-if="isReady && playlist === undefined && !hasLoadFailed" class="message">{{ t('crud.playlist.notFound') }}</p>
         <template v-else-if="playlist !== undefined">
             <div class="header">
+                <img
+                    v-if="playlist.image !== null && !hasCoverFailed"
+                    class="cover"
+                    :src="playlist.image"
+                    alt=""
+                    @error="hasCoverFailed = true"
+                >
                 <h1 class="title">{{ playlist.name }}</h1>
                 <span class="total">
                     {{ t('app.library.total', { total: listing.total ?? 0 }, listing.total ?? 0) }}
@@ -101,6 +108,8 @@ const isReady = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const deleteName = ref('');
+//The cover did not load: the header goes on without it
+const hasCoverFailed = ref(false);
 //Waiting for a sync that was queued: the attempts of its sources when it was asked, to see them change
 const waitingFrom = ref(null);
 //The list of the songs this page holds open
@@ -136,6 +145,13 @@ const syncErrors = computed(function () {
 
 const isSyncing = computed(function () {
     return waitingFrom.value !== null;
+});
+
+//A new cover is tried again from scratch
+watch(function () {
+    return playlist.value === undefined ? null : playlist.value.image;
+}, function () {
+    hasCoverFailed.value = false;
 });
 
 //The list of the playlist opens for its id, and the one of the old id closes

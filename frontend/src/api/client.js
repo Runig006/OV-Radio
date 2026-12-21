@@ -26,8 +26,12 @@ export function setUnauthorizedHandler(handler) {
 
 export async function callApi(method, path, body) {
     const options = { method: method, headers: {} };
-    //A form with files goes as is: the browser writes its multipart type with the boundary
+    //A form with files goes as is: the browser writes its multipart type with the boundary. A file is the body itself,
+    //with its own type
     if (body instanceof FormData) {
+        options.body = body;
+    } else if (body instanceof Blob) {
+        options.headers['Content-Type'] = body.type === '' ? 'application/octet-stream' : body.type;
         options.body = body;
     } else if (body !== undefined) {
         options.headers['Content-Type'] = 'application/json';

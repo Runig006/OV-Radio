@@ -57,6 +57,16 @@
                 />
             </FieldRow>
 
+            <FieldRow v-if="hasPicture" :label="pictureLabel" name="picture" wide>
+                <PictureInput
+                    v-model="picture"
+                    name="picture"
+                    :label="pictureLabel"
+                    :image-url="isNew ? null : group.image"
+                    :fit="kind === 'albums' ? 'contain' : 'cover'"
+                />
+            </FieldRow>
+
             <FieldRow label="groups.fields.externalIds" name="externalIds" wide>
                 <ExternalIdsEditor
                     v-model="externalIds"
@@ -87,6 +97,8 @@ import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vu
 import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import ExternalIdsEditor from './ExternalIdsEditor.vue';
+import PictureInput from './form/PictureInput.vue';
+import { applyPictureChange } from '../api/images.js';
 import { useArtistsStore, useEntityStore } from '../stores/library.js';
 import { sameArray, sameJSON, formRows, externalIdsPayload } from '../utils.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -114,10 +126,21 @@ const artists = ref([]);
 const aliases = ref([]);
 const aliasOptions = ref([]);
 const externalIds = ref([]);
+//The change of the picture, sent once the row is saved: null leaves it as it is
+const picture = ref(null);
 const isSaving = ref(false);
 
 const isNew = computed(function () {
     return props.group === null;
+});
+
+//Artists have a photo and albums a cover; genres have no picture
+const hasPicture = computed(function () {
+    return props.kind === 'artists' || props.kind === 'albums';
+});
+
+const pictureLabel = computed(function () {
+    return props.kind === 'albums' ? 'groups.fields.cover' : 'groups.fields.photo';
 });
 
 const titleText = computed(function () {
@@ -139,7 +162,7 @@ const isChanged = computed(function () {
     if (isNew.value) {
         return name.value.trim() !== '';
     }
-    return Object.keys(buildItem()).length > 1;
+    return Object.keys(buildItem()).length > 1 || picture.value !== null;
 });
 
 const barText = computed(function () {
@@ -157,6 +180,7 @@ watch(function () {
 
 //The fields of the group as the store has it
 function fill() {
+    picture.value = null;
     if (isNew.value) {
         name.value = '';
         year.value = '';
@@ -227,22 +251,37 @@ function newItem() {
     return item;
 }
 
-//Saves what changed; the rows the API answers go to the store and the dialog closes
-//The name of an artist or album that already exists answers the one there is, untouched
+//Saves what changed, then the picture; the rows the API answers go to the store and the dialog closes
+//The name of an artist or album that already exists answers the one there is, untouched, and the picture goes to it
+//The row is saved even when its picture fails: the dialog closes with it and the error is shown
 async function save() {
+    const store = useEntityStore(props.kind);
     const item = buildItem();
-    let rows = [];
+    let row = props.group;
     isSaving.value = true;
     try {
-        rows = await useEntityStore(props.kind).save([item]);
+        if (isNew.value || Object.keys(item).length > 1) {
+            const rows = await store.save([item]);
+            row = rows[0];
+        }
     } catch (error) {
         toasts.showError(error);
+        isSaving.value = false;
         return;
+    }
+    try {
+        if (picture.value !== null) {
+            await applyPictureChange(props.kind, row.id, picture.value);
+            const rows = await store.fetch([row.id]);
+            row = rows[0];
+        }
+    } catch (error) {
+        toasts.showError(error);
     } finally {
         isSaving.value = false;
     }
     setOpen(false);
-    emit('saved', rows[0]);
+    emit('saved', row);
 }
 
 function setOpen(isOpen) {
