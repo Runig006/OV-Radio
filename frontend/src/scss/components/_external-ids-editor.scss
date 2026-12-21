@@ -1,5 +1,24 @@
-//The external ids of an entity: one row per id, and the form to add one
+//The external ids of an entity: one row per id, and the form to add one, folded in a row of the form
 .external-ids-editor {
+    padding: 14px 18px;
+    border-top: 1px solid #2d3638;
+
+    //The head reads as the name of a row
+    > summary {
+        font-size: 17px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .count {
+        margin-left: 6px;
+        color: var(--ov-muted);
+    }
+
+    &[open] > summary {
+        margin-bottom: 12px;
+    }
+
     .rows {
         display: flex;
         flex-direction: column;

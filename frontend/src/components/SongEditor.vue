@@ -110,16 +110,16 @@
                     name="cover"
                     label="app.songEditor.fields.cover"
                     :image-url="song.cover"
+                    :fallback-url="albumCover"
                     fit="contain"
                 />
             </FieldRow>
 
-            <FieldRow label="app.songEditor.fields.externalIds" name="externalIds" wide>
-                <ExternalIdsEditor
-                    v-model="externalIds"
-                    entity="songs"
-                />
-            </FieldRow>
+            <ExternalIdsEditor
+                v-model="externalIds"
+                entity="songs"
+                label="app.songEditor.fields.externalIds"
+            />
 
             <SaveBar
                 :text="barText"
@@ -147,7 +147,7 @@ import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue'
 import ExternalIdsEditor from './ExternalIdsEditor.vue';
 import PictureInput from './form/PictureInput.vue';
 import { applyPictureChange } from '../api/images.js';
-import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
+import { getAlbumCover, useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { sameArray, sameJSON, formRows, makeSearch, externalIdsPayload } from '../utils.js';
 import { INFO_STATUS } from '../infoStatus.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -211,6 +211,11 @@ const infoStatusOptions = computed(function () {
         });
     }
     return options;
+});
+
+//The cover of its album: the one the song shows while it has none of its own, as the window does
+const albumCover = computed(function () {
+    return getAlbumCover(props.song);
 });
 
 const hasArtistsChanged = computed(function () {

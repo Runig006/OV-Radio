@@ -88,7 +88,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { SONG_STATUS } from '../songStatus.js';
-import { useAlbumsStore, useArtistsStore, useGenresStore } from '../stores/library.js';
+import { getSongCover, useAlbumsStore, useArtistsStore, useGenresStore } from '../stores/library.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 
@@ -189,7 +189,7 @@ const image = computed(function () {
     if (!SAVED_STATUSES.includes(props.song.status)) {
         return null;
     }
-    return props.song.cover ?? album.value?.image ?? null;
+    return getSongCover(props.song);
 });
 
 //What the service said when it failed, or why it waits to be identified, on the tooltip of the card

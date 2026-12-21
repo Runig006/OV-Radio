@@ -1,5 +1,10 @@
 <template>
-    <div class="external-ids-editor">
+    <!-- Folded: the ids are seldom touched; the head says how many there are -->
+    <details class="external-ids-editor">
+        <summary>
+            {{ t(label) }}
+            <span class="count">{{ modelValue.length }}</span>
+        </summary>
         <ul v-if="modelValue.length > 0" class="rows">
             <li v-for="(row, index) in modelValue" :key="index" class="row" :class="{ readonly: !row.editable }">
                 <span class="provider">{{ providerLabel(externalKeys.keys ?? [], row.provider) }}</span>
@@ -61,7 +66,7 @@
                 <i class="fa-solid fa-plus" aria-hidden="true"></i> {{ t('app.externalIds.add') }}
             </button>
         </div>
-    </div>
+    </details>
 </template>
 
 <script setup>
@@ -76,7 +81,9 @@ const props = defineProps({
     //songs, albums, artists or genres: the keys offered are the ones that have a key type for it
     entity: { type: String, required: true },
     //The external_ids rows as the API sends them: v-model
-    modelValue: { type: Array, required: true }
+    modelValue: { type: Array, required: true },
+    //The i18n key of the head of the fold
+    label: { type: String, required: true }
 });
 const emit = defineEmits(['update:modelValue']);
 

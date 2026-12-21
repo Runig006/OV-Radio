@@ -67,12 +67,11 @@
                 />
             </FieldRow>
 
-            <FieldRow label="groups.fields.externalIds" name="externalIds" wide>
-                <ExternalIdsEditor
-                    v-model="externalIds"
-                    :entity="kind"
-                />
-            </FieldRow>
+            <ExternalIdsEditor
+                v-model="externalIds"
+                :entity="kind"
+                label="groups.fields.externalIds"
+            />
 
             <SaveBar
                 :text="barText"

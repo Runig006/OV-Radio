@@ -80,7 +80,7 @@ function normalizeSong(row) {
         track: primaryAlbum === null ? null : primaryAlbum.track,
         external_ids: row.external_ids ?? [],
         status: toCardStatus(row),
-        //The cover of its own; without one the card shows the one of the album
+        //The cover of its own; getSongCover falls back to the one of the album
         cover: coverUrl('songs', row.id, row.cover),
         year: null,
         failure: null,
@@ -263,6 +263,21 @@ export const useSongsStore = createKindStore('songs', normalizeSong, function (r
         genres.putNested(link.genre);
     }
 });
+
+//The cover of the primary album of the song, the one it shows while it has none of its own; null for a single or
+//while the store does not have the album
+export function getAlbumCover(song) {
+    if (song.album_id === null) {
+        return null;
+    }
+    const album = useAlbumsStore().byId[song.album_id];
+    return album === undefined ? null : album.image;
+}
+
+//The cover the song shows: its own, else the one of its album, as Song.get_cover_ref does in the backend
+export function getSongCover(song) {
+    return song.cover ?? getAlbumCover(song);
+}
 
 export const usePlaylistsStore = createKindStore('playlists', normalizePlaylist);
 

@@ -29,7 +29,8 @@
         }
     }
 
-    .actions {
+    //Not .actions: the editor dialogs hide theirs
+    .buttons {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;

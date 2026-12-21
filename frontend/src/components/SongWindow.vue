@@ -274,7 +274,7 @@ import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import FindDialog from './FindDialog.vue';
 import SongCutDialog from './SongCutDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
-import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
+import { getSongCover, useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
@@ -340,7 +340,7 @@ const cover = computed(function () {
     if (song.value === null) {
         return null;
     }
-    return song.value.cover ?? album.value?.image ?? null;
+    return getSongCover(song.value);
 });
 
 const artists = computed(function () {

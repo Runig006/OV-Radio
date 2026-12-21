@@ -4,7 +4,7 @@
             <img v-if="shownUrl !== null && !hasFailed" :src="shownUrl" alt="" @error="hasFailed = true">
             <span v-else class="lcd-tag dim">{{ t('app.picture.none') }}</span>
         </span>
-        <div class="actions">
+        <div class="buttons">
             <label class="btn btn-secondary pick">
                 <input
                     :id="inputId"
@@ -16,9 +16,9 @@
                     @change="pickFile"
                 />
                 <i class="fa-solid fa-image" aria-hidden="true"></i>
-                {{ shownUrl === null ? t('app.picture.pick') : t('app.picture.change') }}
+                {{ ownUrl === null ? t('app.picture.pick') : t('app.picture.change') }}
             </label>
-            <button v-if="shownUrl !== null" type="button" class="btn btn-danger" @click="removePicture">
+            <button v-if="ownUrl !== null" type="button" class="btn btn-danger" @click="removePicture">
                 <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.picture.remove') }}
             </button>
             <button v-if="modelValue !== null" type="button" class="btn btn-secondary" @click="undo">
@@ -42,6 +42,8 @@ const props = defineProps({
     label: { type: String, required: true },
     //The URL of the picture the row has; null when it has none
     imageUrl: { type: String, default: null },
+    //The picture the row shows while it has none of its own, as the album's for a song; null when there is none
+    fallbackUrl: { type: String, default: null },
     //cover fills the square; contain shows the whole picture
     fit: { type: String, default: 'cover' }
 });
@@ -57,11 +59,17 @@ const inputId = computed(function () {
     return slugify(props.name);
 });
 
-const shownUrl = computed(function () {
+//The picture of its own once saved: the one it has, the one picked, or none when it is taken out
+const ownUrl = computed(function () {
     if (props.modelValue === null) {
         return props.imageUrl;
     }
     return pickedUrl.value;
+});
+
+//Without a picture of its own the row shows the one it falls back on
+const shownUrl = computed(function () {
+    return ownUrl.value ?? props.fallbackUrl;
 });
 
 //A new file gets its own URL in the browser, the one before is let go
