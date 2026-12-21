@@ -170,11 +170,15 @@
     },
     "cut": {
         "title": "Cortar «{title}»",
-        "text": "Arrastra los bordes de la zona clara: lo de fuera se va del fichero, que se sustituye sin copia.",
+        "text": "Arrastra los bordes de la zona clara, o mueve la barra de abajo y pon ahí el inicio o el fin: lo de fuera se va del fichero, que se sustituye sin copia.",
         "loading": "Leyendo el fichero…",
         "loadError": "No se ha podido leer el fichero: {error}",
         "range": "{start} → {end} ({length})",
-        "play": "Escuchar",
+        "play": "Escuchar el recorte",
+        "playHere": "Escuchar desde aquí",
+        "position": "Posición",
+        "startHere": "Inicio aquí",
+        "endHere": "Fin aquí",
         "stop": "Parar",
         "confirm": "Cortar",
         "cancel": "Cancelar"

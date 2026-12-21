@@ -9,17 +9,43 @@
         <div ref="waveform" class="song-cut-waveform"></div>
         <p v-if="loadError !== null" class="problem">{{ loadError }}</p>
         <p v-else-if="!isReady" class="message">{{ t('app.cut.loading') }}</p>
-        <div v-else class="song-cut-bar">
-            <span class="song-cut-times">
-                {{ t('app.cut.range', { start: formatTime(start), end: formatTime(end), length: formatTime(end - start) }) }}
-            </span>
-            <button v-if="!isPlaying" type="button" class="btn btn-secondary" @click="playRegion">
-                <i class="fa-solid fa-play" aria-hidden="true"></i> {{ t('app.cut.play') }}
-            </button>
-            <button v-else type="button" class="btn btn-secondary" @click="stopPlaying">
-                <i class="fa-solid fa-stop" aria-hidden="true"></i> {{ t('app.cut.stop') }}
-            </button>
-        </div>
+        <template v-else>
+            <input
+                class="song-cut-seek"
+                type="range"
+                min="0"
+                :max="duration"
+                step="0.1"
+                :value="position"
+                :aria-label="t('app.cut.position')"
+                @input="seek"
+            >
+            <div class="song-cut-bar">
+                <span class="song-cut-times">{{ formatTime(position) }} / {{ formatTime(duration) }}</span>
+                <span class="song-cut-buttons">
+                    <button type="button" class="btn btn-secondary" @click="setStartHere">
+                        <i class="fa-solid fa-backward-step" aria-hidden="true"></i> {{ t('app.cut.startHere') }}
+                    </button>
+                    <button v-if="!isPlaying" type="button" class="btn btn-secondary" @click="playHere">
+                        <i class="fa-solid fa-play" aria-hidden="true"></i> {{ t('app.cut.playHere') }}
+                    </button>
+                    <button v-else type="button" class="btn btn-secondary" @click="stopPlaying">
+                        <i class="fa-solid fa-stop" aria-hidden="true"></i> {{ t('app.cut.stop') }}
+                    </button>
+                    <button type="button" class="btn btn-secondary" @click="setEndHere">
+                        {{ t('app.cut.endHere') }} <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
+                    </button>
+                </span>
+            </div>
+            <div class="song-cut-bar">
+                <span class="song-cut-times">
+                    {{ t('app.cut.range', { start: formatTime(start), end: formatTime(end), length: formatTime(end - start) }) }}
+                </span>
+                <button type="button" class="btn btn-secondary" :disabled="isPlaying" @click="playRegion">
+                    <i class="fa-solid fa-play" aria-hidden="true"></i> {{ t('app.cut.play') }}
+                </button>
+            </div>
+        </template>
         <p v-if="sendError !== null" class="problem">{{ getApiErrorText(sendError) }}</p>
 
         <template #actions>
@@ -75,6 +101,8 @@ const loadError = ref(null);
 const duration = ref(0);
 const start = ref(0);
 const end = ref(0);
+//Where the cursor is, in seconds: the slider and the waveform move it, and playing starts from it
+const position = ref(0);
 const isPlaying = ref(false);
 const isSending = ref(false);
 const sendError = ref(null);
@@ -143,6 +171,9 @@ function createWaveform() {
     surfer.on('pause', function () {
         isPlaying.value = false;
     });
+    surfer.on('timeupdate', function (seconds) {
+        position.value = seconds;
+    });
     regions.on('region-update', readRegion);
     regions.on('region-updated', readRegion);
 }
@@ -154,11 +185,39 @@ function destroyWaveform() {
     surfer = null;
     region = null;
     isPlaying.value = false;
+    position.value = 0;
 }
 
 function readRegion() {
     start.value = region.start;
     end.value = region.end;
+}
+
+//The slider moves the cursor; while it plays, it goes on from there
+function seek(event) {
+    surfer.setTime(Number(event.target.value));
+}
+
+//Plays from the cursor to the end of the song
+function playHere() {
+    surfer.play();
+}
+
+//The part that stays begins or ends at the cursor; an edge past the other one is not moved
+function setStartHere() {
+    if (position.value >= end.value - PACKET_SECONDS) {
+        return;
+    }
+    region.setOptions({ start: position.value });
+    readRegion();
+}
+
+function setEndHere() {
+    if (position.value <= start.value + PACKET_SECONDS) {
+        return;
+    }
+    region.setOptions({ end: position.value });
+    readRegion();
 }
 
 //Plays the part that stays, and stops at its end

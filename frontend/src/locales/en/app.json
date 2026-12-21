@@ -170,11 +170,15 @@
     },
     "cut": {
         "title": "Cut «{title}»",
-        "text": "Drag the edges of the light area: what is outside goes from the file, which is replaced without a copy.",
+        "text": "Drag the edges of the light area, or move the bar below and set the start or the end there: what is outside goes from the file, which is replaced without a copy.",
         "loading": "Reading the file…",
         "loadError": "The file could not be read: {error}",
         "range": "{start} → {end} ({length})",
-        "play": "Listen",
+        "play": "Listen to the cut",
+        "playHere": "Listen from here",
+        "position": "Position",
+        "startHere": "Start here",
+        "endHere": "End here",
         "stop": "Stop",
         "confirm": "Cut",
         "cancel": "Cancel"

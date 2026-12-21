@@ -35,6 +35,21 @@
     font-variant-numeric: tabular-nums;
 }
 
+.song-cut-seek {
+    width: 100%;
+    margin-bottom: 8px;
+}
+
+.song-cut-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.song-cut-bar + .song-cut-bar {
+    margin-top: 8px;
+}
+
 //The modules the redownload dialog offers, one per line: each radio is a toggle of the theme
 .redownload-options {
     display: flex;
