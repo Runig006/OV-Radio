@@ -12,8 +12,8 @@ from ov_radio.services.auth_service import SESSION_COOKIE_NAME, AuthService
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.testing.http_test_case import PASSWORD, HttpTestCase
 
-# The routes that only ask for the session: the user's own profile
-SESSION_ONLY_PATHS = {"/auth/logout", "/auth/me"}
+# The routes that only ask for the session: the user's own profile and the texts of the modules
+SESSION_ONLY_PATHS = {"/auth/logout", "/auth/me", "/modules/texts"}
 LOGIN_PATH = "/auth/login"
 
 

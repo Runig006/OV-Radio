@@ -28,25 +28,57 @@ class MusicbrainzModule(Module):
     # Identifies the songs with their MusicBrainz recording
     EXTERNAL_KEYS = {
         "musicbrainz.org": {
-            "patterns": [
-                "^https?://(?:www\\.)?musicbrainz\\.org/(?P<kind>recording|release-group|release|artist|genre)/(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#].*)?$",
-            ],
-            "url": "https://musicbrainz.org/{kind}/{id}",
+            "key_types": {
+                "recording": {
+                    "entities": ["songs"],
+                    "fields": ["id"],
+                    "url": "https://musicbrainz.org/recording/{id}",
+                },
+                "release-group": {
+                    "entities": ["albums"],
+                    "fields": ["id"],
+                    "url": "https://musicbrainz.org/release-group/{id}",
+                },
+                "artist": {
+                    "entities": ["artists"],
+                    "fields": ["id"],
+                    "url": "https://musicbrainz.org/artist/{id}",
+                },
+                "genre": {
+                    "entities": ["genres"],
+                    "fields": ["id"],
+                    "url": "https://musicbrainz.org/genre/{id}",
+                },
+            },
         },
         "spotify.com": {
-            "patterns": [
-                "^https?://open\\.spotify\\.com/(?:intl-[a-z-]+/)?(?P<kind>track|album|artist)/(?P<id>[0-9A-Za-z]{22})(?:[/?#].*)?$",
-            ],
-            "url": "https://open.spotify.com/{kind}/{id}",
+            "key_types": {
+                "track": {
+                    "entities": ["songs"],
+                    "fields": ["id"],
+                    "url": "https://open.spotify.com/track/{id}",
+                },
+                "album": {
+                    "entities": ["albums"],
+                    "fields": ["id"],
+                    "url": "https://open.spotify.com/album/{id}",
+                },
+                "artist": {
+                    "entities": ["artists"],
+                    "fields": ["id"],
+                    "url": "https://open.spotify.com/artist/{id}",
+                },
+            },
             "icon": "fa-brands fa-spotify",
         },
         "youtube.com": {
-            "patterns": [
-                "^https?://(?:www\\.|m\\.|music\\.)?youtube\\.com/watch\\?(?:.*&)?v=(?P<id>[A-Za-z0-9_-]{11})(?:[&#].*)?$",
-                "^https?://youtu\\.be/(?P<id>[A-Za-z0-9_-]{11})(?:[/?#].*)?$",
-                "^https?://(?:www\\.)?youtube\\.com/shorts/(?P<id>[A-Za-z0-9_-]{11})(?:[/?#].*)?$",
-            ],
-            "url": "https://www.youtube.com/watch?v={id}",
+            "key_types": {
+                "id": {
+                    "entities": ["songs"],
+                    "fields": ["id"],
+                    "url": "https://www.youtube.com/watch?v={id}",
+                },
+            },
             "icon": "fa-brands fa-youtube",
         },
     }
@@ -88,10 +120,18 @@ class MusicbrainzModule(Module):
                 raise InvalidInputError(str(error)) from error
         return CandidateBuilder().build_candidates(search.recordings, search.chosen)
 
+    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
+        # Every id of the keys of this module is the plain id of the service
+        return values["id"]
+
+    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
+        return {"id": external_id}
+
     async def pick_song_candidate(
         self,
         song: Song,
         provider: str,
+        key_type: str,
         external_id: str,
         session: AsyncSession,
         settings: dict[str, Any],
@@ -99,9 +139,9 @@ class MusicbrainzModule(Module):
         # A variant cannot have the recording of its original, that one is the original's: the info is read now and
         # written without the ids, and the song is left TAGGED
         if song.variant is not None:
-            await self.tag_variant(song, provider, external_id, session, settings)
+            await self.tag_variant(song, provider, key_type, external_id, session, settings)
             return
-        await CandidatePicker(session).pick_recording(song, provider, external_id)
+        await CandidatePicker(session).pick_recording(song, provider, key_type, external_id)
 
     # endregion
 
@@ -109,11 +149,12 @@ class MusicbrainzModule(Module):
         self,
         song: Song,
         provider: str,
+        key_type: str,
         external_id: str,
         session: AsyncSession,
         settings: dict[str, Any],
     ) -> None:
-        recording_id = CandidatePicker(session).read_recording_id(provider, external_id)
+        recording_id = CandidatePicker(session).read_recording_id(provider, key_type, external_id)
         contact = settings["contact"]
         if contact is None or contact.strip() == "":
             raise InvalidInputError(NO_CONTACT_TEXT)

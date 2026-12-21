@@ -83,7 +83,7 @@ class UploadController(HttpController):
         router = APIRouter(
             prefix=f"/{self.PREFIX}",
             tags=[self.PREFIX],
-            dependencies=[Depends(require_permission(Permission.PLAYLISTS_MANAGE))],
+            dependencies=[Depends(require_permission(Permission.LIBRARY_ADD))],
         )
         router.add_api_route("", self.read_capabilities, methods=["OPTIONS"], name="options")
         router.add_api_route("", self.start_upload, methods=["POST"], name="create")

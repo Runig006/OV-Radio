@@ -14,7 +14,7 @@ from .tool_access import (
     build_page,
     check_edit_items,
     find_all_by_ids,
-    require_library_manage,
+    require_library_edit,
     save_edited_items,
 )
 
@@ -41,7 +41,7 @@ async def search_artists(
 
 
 async def update_artists(artists: list[dict[str, Any]]) -> dict[str, Any]:
-    require_library_manage()
+    require_library_edit()
     check_edit_items(artists, ARTIST_EDIT_KEYS, ARTIST_LABEL)
     service = ArtistService(get_caller_session())
     saved = await save_edited_items(service, artists, ARTIST_LABEL)
@@ -52,7 +52,7 @@ async def update_artists(artists: list[dict[str, Any]]) -> dict[str, Any]:
 
 async def merge_artists(into: int, ids: list[int]) -> dict[str, Any]:
     # Each artist of ids goes into the one of into: its songs, albums and external ids, and then it is gone
-    require_library_manage()
+    require_library_edit()
     if into in ids:
         raise ToolError(f"Artist {into} cannot be merged into itself")
     service = ArtistService(get_caller_session())

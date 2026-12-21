@@ -36,7 +36,7 @@ class SongController(BasicCrudController):
     SERVICE_CLASS: type[BasicCrudService] = SongService
 
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
-    MANAGE_PERMISSION: Permission = Permission.LIBRARY_MANAGE
+    MANAGE_PERMISSION: Permission = Permission.LIBRARY_EDIT
 
     async def scrape_songs(
         self,
@@ -80,10 +80,11 @@ class SongController(BasicCrudController):
         id: int = Body(embed=True),
         module: str = Body(embed=True),
         provider: str = Body(embed=True),
+        key_type: str = Body(embed=True),
         external_id: str = Body(embed=True),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, int]:
-        await song_candidates.pick_song_candidate(session, id, module, provider, external_id)
+        await song_candidates.pick_song_candidate(session, id, module, provider, key_type, external_id)
         return {"queued": 1}
 
     # endregion

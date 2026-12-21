@@ -125,6 +125,7 @@ import { Form } from 'vee-validate';
 import AppSheet from '../components/AppSheet.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
+import { moduleLabel, textOr } from '../i18n.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useModulesStore } from '../stores/modules.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -136,7 +137,7 @@ const CORE_NAME = 'core';
 //Every module logs to a file of its own, <name>.log
 const LOG_SUFFIX = '.log';
 
-const { t, te } = useI18n();
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const store = useModulesStore();
@@ -204,9 +205,9 @@ const sections = computed(function () {
         const definitions = store.listModuleDefinitions(module.name);
         list.push({
             name: module.name,
-            menuTitle: module.name,
-            title: module.name,
-            intro: te('moduleSettings.' + module.name + '.intro') ? t('moduleSettings.' + module.name + '.intro') : null,
+            menuTitle: moduleLabel(module.name),
+            title: moduleLabel(module.name),
+            intro: textOr(module.name + '.intro', null),
             note: t('radio.settings.state.' + module.state),
             module: module,
             logFile: module.name + LOG_SUFFIX,

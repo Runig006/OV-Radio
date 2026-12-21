@@ -7,10 +7,14 @@ from ov_radio.models.base import Entity
 
 
 class Permission(StrEnum):
+    # See the library and play it, with the playlists shared with the user and the public ones
     LIBRARY_VIEW = "library.view"
-    LIBRARY_MANAGE = "library.manage"
-    DOWNLOADS_MANAGE = "downloads.manage"
-    PLAYLISTS_MANAGE = "playlists.manage"
+    # Change, cut, download again and delete what the library has
+    LIBRARY_EDIT = "library.edit"
+    # Bring new songs: downloads, uploads and the sources of the playlists the user edits
+    LIBRARY_ADD = "library.add"
+    # Make new playlists; what a user may edit in one is decided by who it is shared with
+    PLAYLISTS_CREATE = "playlists.create"
     USERS_MANAGE = "users.manage"
 
 

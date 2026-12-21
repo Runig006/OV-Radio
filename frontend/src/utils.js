@@ -80,6 +80,25 @@ export function refText(ref) {
     return parts.join(' ');
 }
 
+//The external ids as the save takes them: the values of an editable row, the external id of the others
+export function externalIdsPayload(rows) {
+    const payload = [];
+    for (const row of rows) {
+        const item = {
+            provider: row.provider,
+            key_type: row.key_type,
+            source: row.source
+        };
+        if (row.editable) {
+            item.values = row.values;
+        } else {
+            item.external_id = row.external_id;
+        }
+        payload.push(item);
+    }
+    return payload;
+}
+
 //The most rows a search of the library gives at once
 const MAX_SUGGESTIONS = 20;
 

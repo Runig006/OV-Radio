@@ -21,7 +21,7 @@ export function redownloadSongs(ids, module) {
 
 //Searches one song by hand in every module that finds songs: [{module, candidates, error}], one per module, the one
 //with more weight first; error is the text of its failure, null when it searched. candidates are [{provider,
-//external_id, title, artists, album, year, duration, note}] best first. query is {title, artist_ids, artist, album_id, album};
+//key_type, external_id, url, title, artists, album, year, duration, note}] best first. query is {title, artist_ids, artist, album_id, album};
 //all empty is the automatic search
 export function findSongCandidates(id, query) {
     return callApi('QUERY', '/api/songs/candidates', {
@@ -52,11 +52,12 @@ export function cutSongFile(id, startMs, endMs) {
 }
 
 //The candidate the user chose: the module writes it into the song and meta looks at it again. 202 {queued}
-export function pickSongCandidate(id, module, provider, externalId) {
+export function pickSongCandidate(id, module, provider, keyType, externalId) {
     const body = {
         id: id,
         module: module,
         provider: provider,
+        key_type: keyType,
         external_id: externalId
     };
     return callApi('POST', '/api/songs/pick', body);

@@ -12,7 +12,7 @@
                 </span>
                 <div v-if="canEdit" class="actions">
                     <button
-                        v-if="playlist.sources.length > 0"
+                        v-if="playlist.sources.length > 0 && auth.can('library.add')"
                         type="button"
                         class="btn btn-secondary"
                         :disabled="isSyncing"
@@ -120,7 +120,7 @@ const listing = computed(function () {
 });
 
 const canEdit = computed(function () {
-    return auth.can('playlists.manage') && playlist.value.user_id === auth.user.id;
+    return playlist.value.can_edit;
 });
 
 //{source, error} of each source whose last sync failed

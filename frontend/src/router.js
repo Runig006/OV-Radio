@@ -154,7 +154,7 @@ const ROUTES = [
         component: AddView,
         meta: {
             section: 'add',
-            permission: 'downloads.manage'
+            permission: 'library.add'
         }
     },
     {

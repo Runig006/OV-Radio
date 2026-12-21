@@ -104,6 +104,13 @@
                 />
             </FieldRow>
 
+            <FieldRow label="app.songEditor.fields.externalIds" name="externalIds" wide>
+                <ExternalIdsEditor
+                    v-model="externalIds"
+                    entity="songs"
+                />
+            </FieldRow>
+
             <SaveBar
                 :text="barText"
                 :is-lit="isChanged"
@@ -127,8 +134,9 @@ import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
+import ExternalIdsEditor from './ExternalIdsEditor.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
-import { sameArray, formRows, makeSearch } from '../utils.js';
+import { sameArray, sameJSON, formRows, makeSearch, externalIdsPayload } from '../utils.js';
 import { INFO_STATUS } from '../infoStatus.js';
 import { useToastStore } from '../stores/toasts.js';
 
@@ -159,6 +167,7 @@ const genres = ref([]);
 const variant = ref('original');
 const infoStatus = ref(INFO_STATUS.PENDING);
 const blockMeta = ref(false);
+const externalIds = ref([]);
 const isSaving = ref(false);
 
 //The suggestions of each select: the rows of the library that match the text typed
@@ -204,6 +213,11 @@ const hasAlbumChanged = computed(function () {
     return albumId !== props.song.album_id || textToNumber(track.value) !== props.song.track || textToNumber(disc.value) !== props.song.disc;
 });
 
+//The whole list goes at the save, so any difference in it counts
+const hasExternalIdsChanged = computed(function () {
+    return !sameJSON(externalIdsPayload(externalIds.value), externalIdsPayload(props.song.external_ids));
+});
+
 //Whether the form differs from the song: the bar is lit then
 const isChanged = computed(function () {
     const variantValue = variant.value === 'original' ? null : variant.value;
@@ -214,7 +228,8 @@ const isChanged = computed(function () {
         hasAlbumChanged.value ||
         variantValue !== props.song.variant ||
         infoStatus.value !== props.song.info_status ||
-        blockMeta.value !== props.song.block_meta
+        blockMeta.value !== props.song.block_meta ||
+        hasExternalIdsChanged.value
     );
 });
 
@@ -243,6 +258,7 @@ function fill() {
     variant.value = song.variant === null ? 'original' : song.variant;
     infoStatus.value = song.info_status;
     blockMeta.value = song.block_meta;
+    externalIds.value = song.external_ids;
 }
 
 //The id's of the song and only the fields that differ from the song as the store has it
@@ -278,6 +294,9 @@ function buildItem() {
     }
     if (blockMeta.value !== song.block_meta) {
         item.block_meta = blockMeta.value;
+    }
+    if (hasExternalIdsChanged.value) {
+        item.external_ids = externalIdsPayload(externalIds.value);
     }
     return item;
 }

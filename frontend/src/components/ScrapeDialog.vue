@@ -16,7 +16,7 @@
                     :disabled="isSending"
                     @change="toggleModule(entry.name)"
                 >
-                {{ entry.name }}
+                {{ moduleLabel(entry.name) }}
             </label>
         </template>
 
@@ -43,6 +43,7 @@ import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import { getModules } from '../api/modules.js';
 import { scrapeSongs } from '../api/songs.js';
+import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
 
 const props = defineProps({

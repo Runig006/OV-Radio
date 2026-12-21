@@ -12,7 +12,7 @@ import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.playlist_controller import PlaylistController
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
-from ov_radio.models.user import User
+from ov_radio.models.user import Permission, User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_registry import get_module_registry
@@ -65,7 +65,7 @@ def source_entry(**fields: Any) -> dict[str, Any]:
 
 def playlist_item(sources: list[dict[str, Any]], user_id: int) -> dict[str, Any]:
     return {
-        "user_id": user_id,
+        "users": [{"user_id": user_id, "can_edit": True}],
         "name": "Playlist",
         "public": False,
         "sources": sources,
@@ -94,10 +94,15 @@ class TestSyncSchedule(DatabaseTestCase):
 
     # region Helpers
 
+    def build_caller(self) -> User:
+        # The owner as the controller gets it from the session: one that makes playlists and brings songs
+        permissions = [Permission.LIBRARY_VIEW.value, Permission.LIBRARY_ADD.value, Permission.PLAYLISTS_CREATE.value]
+        return User(id=self.user_id, name="owner", password="test", permissions=permissions)
+
     async def save_playlist(self, item: dict[str, Any]) -> int:
         # Saved the way the API saves it, so the works of its sources follow as the app does them
         async with session_factory() as session:
-            saved = await PlaylistController().save_models(items=[item], session=session)
+            saved = await PlaylistController().save_models(items=[item], session=session, user=self.build_caller())
         return saved[0]["id"]
 
     async def read_source(self, playlist_id: int, source_id: str) -> dict[str, Any]:
@@ -118,7 +123,8 @@ class TestSyncSchedule(DatabaseTestCase):
 
     async def sync_now(self, playlist_id: int) -> None:
         async with session_factory() as session:
-            await PlaylistController().queue_playlist_sync(playlist_id=playlist_id, source_id=None, session=session)
+            await PlaylistController().queue_playlist_sync(playlist_id=playlist_id, source_id=None, session=session,
+                                                           user=self.build_caller())
 
     async def set_max_attempts(self, value: int) -> None:
         async with session_factory() as session:

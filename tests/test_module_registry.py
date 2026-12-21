@@ -1,18 +1,24 @@
 from ov_radio.testing.test_environment import TEMP_DIR
 
+import json
 import shutil
 import unittest
+from pathlib import Path
 
 from ov_radio.database import session_factory
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module_capability import ModuleCapability
-from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.module_registry import FRONT_TEXT_GROUPS, get_module_registry
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
 # Fake modules written as folders, loaded by the registry as it loads the ones of modules/
 MODULES_DIR = TEMP_DIR / "registry-modules"
+
+REPO_DIR = Path(__file__).resolve().parents[1]
+FRONT_LOCALES_ES_DIR = REPO_DIR / "frontend" / "src" / "locales" / "es"
+DMSC_LOCALES_ES_DIR = REPO_DIR / "frontend" / "src" / "dmsc" / "locales" / "es"
 
 DOWNLOADER_CODE = """from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
@@ -96,6 +102,8 @@ def write_modules() -> None:
         "fake_downloader.py": DOWNLOADER_CODE,
         "helpers/__init__.py": "",
         "helpers/texts.py": 'LABEL = "From a subpackage"\n',
+        "locales/es.json": json.dumps({"module_name": "Descargador de prueba"}),
+        "locales/en.json": json.dumps({"module_name": "Test downloader"}),
     })
     write_module("regmeta", 'name = "regmeta"\nversion = "1.0.0"\nentry = "fake_meta:FakeMeta"\npriority = 10\n', {
         "fake_meta.py": META_CODE,
@@ -104,6 +112,8 @@ def write_modules() -> None:
         "fake_shared.py": SHARED_CODE,
     })
     write_module("regnoentry", 'name = "regnoentry"\nversion = "1.0.0"\n', {})
+    # A module cannot be named as a group of texts of the front
+    write_module("regapp", 'name = "app"\nversion = "1.0.0"\nentry = "fake_app:FakeApp"\n', {})
     write_module("regnotmodule", 'name = "regnotmodule"\nversion = "1.0.0"\nentry = "not_module:NotAModule"\n', {
         "not_module.py": NOT_A_MODULE_CODE,
     })
@@ -148,11 +158,37 @@ class TestModuleRegistry(DatabaseTestCase):
         self.assertEqual(errors["regnotmodule"], "not_module:NotAModule is not a subclass of Module")
         self.assertIn("a_package_that_is_not_there", errors["regbroken"])
 
+    def test_a_module_named_as_a_group_of_texts_of_the_front_stays_listed_with_its_error(self) -> None:
+        loaded = self.registry.modules_by_name["regapp"]
+        self.assertEqual(loaded.state, "error")
+        self.assertIsNone(loaded.instance)
+        self.assertEqual(loaded.error, "The module name app is a group of texts of the front")
+
     def test_modules_are_listed_by_priority_then_name(self) -> None:
         names = []
         for loaded in self.registry.list_loaded_modules():
             names.append(loaded.name)
-        self.assertEqual(names, ["regmeta", "regdownloader", "regshared", "regbroken", "regnoentry", "regnotmodule"])
+        self.assertEqual(names, [
+            "regmeta",
+            "regdownloader",
+            "regshared",
+            "regapp",
+            "regbroken",
+            "regnoentry",
+            "regnotmodule",
+        ])
+
+    def test_the_texts_of_every_module_go_under_its_name(self) -> None:
+        texts = self.registry.build_texts_by_locale()
+        self.assertEqual(texts["es"]["regdownloader"], {"module_name": "Descargador de prueba"})
+        self.assertEqual(texts["en"]["regdownloader"], {"module_name": "Test downloader"})
+
+    def test_the_names_of_the_front_texts_are_the_groups_of_texts_of_the_front(self) -> None:
+        names = set()
+        for folder in (FRONT_LOCALES_ES_DIR, DMSC_LOCALES_ES_DIR):
+            for path in folder.glob("*.json"):
+                names.add(path.stem)
+        self.assertEqual(names, set(FRONT_TEXT_GROUPS))
 
     def test_the_capabilities_come_from_what_the_class_overrides(self) -> None:
         downloads = []

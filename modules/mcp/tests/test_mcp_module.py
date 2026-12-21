@@ -63,7 +63,7 @@ class McpModuleTestCase(ModuleTestCase):
         self.addAsyncCleanup(self.module.stop_module)
         self.user_ids = {
             VIEWER: await create_user(VIEWER, [Permission.LIBRARY_VIEW]),
-            EDITOR: await create_user(EDITOR, [Permission.LIBRARY_VIEW, Permission.LIBRARY_MANAGE]),
+            EDITOR: await create_user(EDITOR, [Permission.LIBRARY_VIEW, Permission.LIBRARY_EDIT]),
             BLIND: await create_user(BLIND, []),
             OUTSIDER: await create_user(OUTSIDER, [Permission.LIBRARY_VIEW]),
         }

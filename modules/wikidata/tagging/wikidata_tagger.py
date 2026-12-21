@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.models.artist import Artist
 from ov_radio.models.base import Entity
 from ov_radio.models.song import Song
-from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.crud.song_service import SongService
@@ -160,12 +159,8 @@ class WikidataTagger:
         return mbids_by_row_id
 
     def find_musicbrainz_id(self, row: Entity) -> str | None:
-        # The MusicBrainz id of the row, read back from its stored id
-        stored_id = self.find_external_id(row, MUSICBRAINZ_PROVIDER)
-        if stored_id is None:
-            return None
-        musicbrainz = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
-        return musicbrainz.split_external_id(stored_id)["id"]
+        # The MusicBrainz id of the row
+        return self.find_external_id(row, MUSICBRAINZ_PROVIDER)
 
     def find_external_id(self, row: Entity, provider: str) -> str | None:
         for external_id in row.external_ids:

@@ -72,6 +72,13 @@
         },
         "bitrate": "{rate} kbps"
     },
+    "externalIds": {
+        "empty": "No external ids",
+        "key": "Service",
+        "keyType": "Type",
+        "add": "Add",
+        "remove": "Remove"
+    },
     "songEditor": {
         "title": "Edit «{title}»",
         "fields": {
@@ -85,6 +92,7 @@
             "variant": "Version",
             "infoStatus": "Tagging",
             "blockMeta": "Lock metadata",
+            "externalIds": "External ids",
             "blockMetaHint": "MusicBrainz and Wikidata stop changing the title, artists, album and genres. What you set by hand stays."
         },
         "variants": {
@@ -217,24 +225,6 @@
         "cancel": "Cancel",
         "close": "Close"
     },
-    "links": {
-        "wikipedia.org": "Wikipedia",
-        "official_website": "Official website",
-        "spotify.com": "Spotify",
-        "deezer.com": "Deezer",
-        "music.apple.com": "Apple Music",
-        "tidal.com": "TIDAL",
-        "music.amazon.com": "Amazon Music",
-        "amazon.com": "Amazon",
-        "youtube.com": "YouTube",
-        "bandcamp.com": "Bandcamp",
-        "soundcloud.com": "SoundCloud",
-        "discogs.com": "Discogs",
-        "allmusic.com": "AllMusic",
-        "last.fm": "Last.fm",
-        "wikidata.org": "Wikidata",
-        "musicbrainz.org": "MusicBrainz"
-    },
     "login": {
         "name": "User name",
         "password": "Password",
@@ -293,6 +283,13 @@
         "addSource": "Add source",
         "removeSource": "Remove source",
         "noSources": "No sources: the playlist will only have what you add by hand.",
+        "users": "Sharing",
+        "userTotal": "{total} person | {total} people",
+        "usersHint": "Editors change it, share it and delete it; the others only listen to it.",
+        "addUser": "Add someone",
+        "canEdit": "Edits",
+        "removeUser": "Remove",
+        "you": "{name} (you)",
         "save": "Save",
         "cancel": "Cancel",
         "sync": "Sync",
@@ -420,13 +417,11 @@
     "permissions": {
         "library": {
             "view": "View library",
-            "manage": "Manage library"
-        },
-        "downloads": {
-            "manage": "Manage downloads"
+            "edit": "Edit library",
+            "add": "Add songs"
         },
         "playlists": {
-            "manage": "Manage playlists"
+            "create": "Create playlists"
         },
         "users": {
             "manage": "Manage users"
@@ -731,15 +726,6 @@
             "running": "Running",
             "disabled": "Off",
             "failed": "Failed"
-        },
-        "names": {
-            "acoustid": "AcoustID",
-            "musicbrainz": "MusicBrainz",
-            "coverartarchive": "Cover Art Archive",
-            "deezer": "Deezer",
-            "wikidata": "Wikidata",
-            "wikipedia": "Wikipedia",
-            "loudness": "Loudness"
         }
     }
 }

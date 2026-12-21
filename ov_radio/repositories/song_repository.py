@@ -32,18 +32,20 @@ class SongRepository(BasicRepository):
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Song)
 
-    async def find_id_by_external_id(self, provider: str, external_id: str) -> int | None:
-        # The song that has the external id, if any (provider and external id are unique together)
+    async def find_id_by_external_id(self, provider: str, key_type: str, external_id: str) -> int | None:
+        # The song that has the external id, if any (provider, key_type and external_id are unique together)
         statement = select(SongExternalId.song_id).where(
             SongExternalId.provider == provider,
+            SongExternalId.key_type == key_type,
             SongExternalId.external_id == external_id,
         )
         return await self.session.scalar(statement)
 
-    async def find_songs_by_external_ids(self, provider: str, external_ids: list[str]) -> list[Song]:
-        # Songs that have an external id of the provider in the list, with the relations of their detail loaded
+    async def find_songs_by_external_ids(self, provider: str, key_type: str, external_ids: list[str]) -> list[Song]:
+        # Songs that have an external id of the provider and key_type in the list, with the relations of their detail loaded
         id_statement = select(SongExternalId.song_id).where(
             SongExternalId.provider == provider,
+            SongExternalId.key_type == key_type,
             SongExternalId.external_id.in_(external_ids),
         )
         statement = self.build_detail_query()
@@ -60,9 +62,10 @@ class SongRepository(BasicRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
-    async def find_external_id_rows(self, provider: str, external_ids: list[str]) -> list[SongExternalId]:
+    async def find_external_id_rows(self, provider: str, key_type: str, external_ids: list[str]) -> list[SongExternalId]:
         statement = select(SongExternalId)
         statement = statement.where(SongExternalId.provider == provider)
+        statement = statement.where(SongExternalId.key_type == key_type)
         statement = statement.where(SongExternalId.external_id.in_(external_ids))
         result = await self.session.scalars(statement)
         return list(result.all())

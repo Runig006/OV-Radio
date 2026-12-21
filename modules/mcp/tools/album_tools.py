@@ -9,7 +9,7 @@ from .tool_access import (
     PageLimit,
     build_page,
     check_edit_items,
-    require_library_manage,
+    require_library_edit,
     save_edited_items,
 )
 
@@ -38,7 +38,7 @@ async def search_albums(
 
 
 async def update_albums(albums: list[dict[str, Any]]) -> dict[str, Any]:
-    require_library_manage()
+    require_library_edit()
     check_edit_items(albums, ALBUM_EDIT_KEYS, ALBUM_LABEL)
     service = AlbumService(get_caller_session())
     saved = await save_edited_items(service, albums, ALBUM_LABEL)

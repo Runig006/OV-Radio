@@ -1,10 +1,8 @@
 from typing import Any
 
-from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs.song_candidate import SongCandidate
 
-from .recording_finder import RECORDING_KIND
-from .recording_info import MUSICBRAINZ_PROVIDER, choose_album_release, cut_text, parse_year
+from .recording_info import MUSICBRAINZ_PROVIDER, RECORDING_KEY_TYPE, choose_album_release, cut_text, parse_year
 
 # The candidates answered at most, so a search of a common title does not send hundreds
 CANDIDATES_LIMIT = 25
@@ -42,15 +40,11 @@ class CandidateBuilder:
         return candidates
 
     def build_candidate(self, recording: dict[str, Any]) -> SongCandidate:
-        key = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
         length = recording.get("length")
-        recording_ref = {
-            "kind": RECORDING_KIND,
-            "id": recording["id"],
-        }
         return SongCandidate(
             provider=MUSICBRAINZ_PROVIDER,
-            external_id=key.build_external_id(recording_ref),
+            key_type=RECORDING_KEY_TYPE,
+            external_id=recording["id"],
             title=cut_text(recording["title"]),
             artists=build_credit_names(recording),
             album=build_album_name(recording),

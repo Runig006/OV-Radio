@@ -17,9 +17,12 @@ class LocalModule(Module):
     SINGLE_SOURCE_TYPES = ("local",)
     EXTERNAL_KEYS = {
         "local": {
-            "patterns": [
-                "^(?P<md5>[0-9a-f]{32})$",
-            ],
+            "key_types": {
+                "id": {
+                    "entities": ["songs"],
+                    "fields": ["md5"],
+                },
+            },
         },
     }
 
@@ -27,6 +30,13 @@ class LocalModule(Module):
         self.reference = LocalReference()
 
     # region Module
+
+    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
+        # The id is the md5 of the file
+        return values["md5"]
+
+    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
+        return {"md5": external_id}
 
     def list_ref_fields(self, source_type: str) -> list[dict[str, Any]]:
         files_field = {

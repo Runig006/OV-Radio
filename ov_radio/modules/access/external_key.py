@@ -1,114 +1,74 @@
 import re
 from typing import Any
 
-from ov_radio.errors.invalid_input_error import InvalidInputError
+ENTITIES = ("songs", "albums", "artists", "genres")
+PLACEHOLDER_PATTERN = re.compile(r"\{(\w+)\}")
 
 
 class ExternalKey:
-    # One external id of a domain, as a module declares it in EXTERNAL_KEYS; patterns are tried in order
+    # What a module declares about one provider: its icon and its key types, each with the entities that can carry it, the
+    # fields the module needs to build and read its ids, and the optional url of the link. The id text itself belongs to the module
     def __init__(self, name: str, definition: dict[str, Any]) -> None:
         self.name = name
-        self.definition = definition
-        self.patterns = self.compile_patterns(definition)
-        self.groups = self.read_groups(self.patterns)
-        self.url = self.read_url(definition)
         self.icon = definition.get("icon")
+        self.key_types = self.read_key_types(definition)
 
-    def compile_patterns(self, definition: dict[str, Any]) -> list[re.Pattern[str]]:
-        pattern_texts = definition.get("patterns")
-        if not pattern_texts:
-            raise ValueError(f"External key {self.name} has no patterns")
-        patterns = []
-        for pattern_text in pattern_texts:
-            try:
-                patterns.append(re.compile(pattern_text))
-            except re.error as error:
-                raise ValueError(f"External key {self.name} has a pattern that does not compile: {error}") from error
-        return patterns
+    def read_key_types(self, definition: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        declared = definition.get("key_types")
+        if not isinstance(declared, dict) or not declared:
+            raise ValueError(f"External key {self.name} has no key_types")
+        key_types = {}
+        for key_type, key_type_definition in declared.items():
+            key_types[key_type] = self.read_key_type(key_type, key_type_definition)
+        return key_types
 
-    def read_groups(self, patterns: list[re.Pattern[str]]) -> list[str]:
-        # The names of the groups in order, the same for every pattern of the key
-        groups = self.list_group_names(patterns[0])
-        if not groups:
-            raise ValueError(f"External key {self.name} has a pattern without named groups")
-        for pattern in patterns:
-            if self.list_group_names(pattern) != groups:
-                raise ValueError(f"External key {self.name} has patterns with different groups")
-        return groups
+    def read_key_type(self, key_type: str, definition: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(definition, dict):
+            raise ValueError(f"External key {self.name} key type {key_type} is not a dict")
 
-    def list_group_names(self, pattern: re.Pattern[str]) -> list[str]:
-        return sorted(pattern.groupindex, key=pattern.groupindex.get)
+        # Entities, a non-empty subset of the four that have external ids
+        entities = definition.get("entities")
+        if not isinstance(entities, list) or not entities:
+            raise ValueError(f"External key {self.name} key type {key_type} needs a non-empty list of entities")
+        for entity in entities:
+            if entity not in ENTITIES:
+                raise ValueError(f"External key {self.name} key type {key_type} has the unknown entity {entity}")
 
-    def read_url(self, definition: dict[str, Any]) -> str | None:
+        # Fields, the names of the object the module builds the id from
+        fields = definition.get("fields")
+        if not isinstance(fields, list) or not fields:
+            raise ValueError(f"External key {self.name} key type {key_type} needs a non-empty list of fields")
+
+        # Url, every placeholder is a field
         url = definition.get("url")
-        if url is None:
-            return None
-        placeholders = re.findall(r"\{(\w+)\}", url)
-        for placeholder in placeholders:
-            if placeholder not in self.groups:
-                raise ValueError(f"External key {self.name} has a url with the unknown placeholder {placeholder}")
-        return url
+        if url is not None:
+            for placeholder in PLACEHOLDER_PATTERN.findall(url):
+                if placeholder not in fields:
+                    raise ValueError(
+                        f"External key {self.name} key type {key_type} has the url placeholder {placeholder} that is no field"
+                    )
 
-    def parse_external_id(self, text: str) -> str | None:
-        # The first pattern that matches the whole text gives the external id
-        for pattern in self.patterns:
-            match = pattern.fullmatch(text)
-            if match is not None:
-                values = {}
-                for group in self.groups:
-                    values[group] = match.group(group)
-                return self.join_values(values)
-        return None
-
-    def build_external_id(self, values: dict[str, str]) -> str:
-        for group in self.groups:
-            if group not in values:
-                raise InvalidInputError(f"External key {self.name} misses the value of {group}")
-        return self.join_values(values)
-
-    def join_values(self, values: dict[str, str]) -> str:
-        # Only the last value may hold a colon, so the id can be split back
-        parts = []
-        for index, group in enumerate(self.groups):
-            value = values[group]
-            is_last = index == len(self.groups) - 1
-            if not is_last and ":" in value:
-                raise InvalidInputError(f"External key {self.name} has a colon in {group}")
-            parts.append(value)
-        return ":".join(parts)
-
-    def split_external_id(self, external_id: str) -> dict[str, str]:
-        # Cuts at the first colons; the last group takes the rest
-        colons = len(self.groups) - 1
-        parts = []
-        rest = external_id
-        for _ in range(colons):
-            position = rest.find(":")
-            if position == -1:
-                raise InvalidInputError(f"External id {external_id} of {self.name} has fewer than {colons} colons")
-            parts.append(rest[:position])
-            rest = rest[position + 1:]
-        parts.append(rest)
-        values = {}
-        for index, group in enumerate(self.groups):
-            values[group] = parts[index]
-        return values
-
-    def build_external_url(self, external_id: str) -> str | None:
-        if self.url is None:
-            return None
-        values = self.split_external_id(external_id)
-        return self.url.format(**values)
+        return {
+            "entities": entities,
+            "fields": fields,
+            "url": url,
+        }
 
     def has_same_definition(self, other: "ExternalKey") -> bool:
-        own_patterns = [pattern.pattern for pattern in self.patterns]
-        other_patterns = [pattern.pattern for pattern in other.patterns]
-        return own_patterns == other_patterns and self.url == other.url and self.icon == other.icon
+        return self.icon == other.icon and self.key_types == other.key_types
+
+    def build_external_url(self, key_type: str, values: dict[str, str]) -> str | None:
+        url = self.key_types[key_type]["url"]
+        if url is None:
+            return None
+        return url.format(**values)
+
+    def is_for_entity(self, key_type: str, entity: str) -> bool:
+        return entity in self.key_types[key_type]["entities"]
 
     def serialize_external_key(self) -> dict[str, Any]:
         return {
             "name": self.name,
-            "groups": list(self.groups),
-            "url": self.url,
             "icon": self.icon,
+            "key_types": self.key_types,
         }

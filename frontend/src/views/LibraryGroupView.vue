@@ -121,7 +121,7 @@ const hasLoadFailed = ref(false);
 let openedKeys = [];
 
 const canManage = computed(function () {
-    return auth.can('library.manage');
+    return auth.can('library.edit');
 });
 
 const store = computed(function () {

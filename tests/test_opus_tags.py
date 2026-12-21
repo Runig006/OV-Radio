@@ -41,7 +41,7 @@ class TagsCase(DatabaseTestCase):
 
     async def make_song(self, title: str = "Song title", artists: tuple[str, ...] = ("Ada", "Bo"),
                         album: tuple[str, int | None, int | None, int | None] | None = ("Album", 2020, 1, 3),
-                        info_hint: dict[str, Any] | None = None, external_ids: tuple[tuple[str, str], ...] = (),
+                        info_hint: dict[str, Any] | None = None, external_ids: tuple[tuple[str, str, str], ...] = (),
                         file: str | None = None, file_status: int = FileStatus.PLACED) -> int:
         # album is (name, year, disc, track); the first artist is the primary one and the artist of the album
         async with session_factory() as session:
@@ -57,8 +57,8 @@ class TagsCase(DatabaseTestCase):
             }
             artist_entries.append(artist_entry)
         id_entries = []
-        for provider, external_id in external_ids:
-            id_entries.append(make_external_id(provider, external_id))
+        for provider, key_type, external_id in external_ids:
+            id_entries.append(make_external_id(provider, key_type, external_id))
         item = {
             "title": title,
             "file": file,
@@ -106,7 +106,7 @@ class TestBuildComments(TagsCase):
     async def test_every_comment_comes_from_the_database(self) -> None:
         song_id = await self.make_song(
             info_hint={"release_date": "2020-05-17", "isrc": "ES1234567890"},
-            external_ids=(("youtube", "abc"), ("musicbrainz", "mbid")),
+            external_ids=(("youtube", "id", "abc"), ("musicbrainz", "recording", "mbid")),
         )
 
         comments = self.tags.build_comments(await self.load_for_tags(song_id))
@@ -121,9 +121,6 @@ class TestBuildComments(TagsCase):
             ("DISCNUMBER", "1"),
             ("DATE", "2020-05-17"),
             ("ISRC", "ES1234567890"),
-            ("OV_RADIO_ID", str(song_id)),
-            ("YOUTUBE_ID", "abc"),
-            ("MUSICBRAINZ_ID", "mbid"),
         ])
 
     async def test_the_date_falls_back_to_the_year_of_the_album(self) -> None:
@@ -139,7 +136,7 @@ class TestBuildComments(TagsCase):
 
         comments = self.tags.build_comments(await self.load_for_tags(song_id))
 
-        self.assertEqual(comments, [("TITLE", "Song title"), ("ARTIST", "Ada"), ("OV_RADIO_ID", str(song_id))])
+        self.assertEqual(comments, [("TITLE", "Song title"), ("ARTIST", "Ada")])
 
     async def test_an_album_without_disc_or_track_writes_neither(self) -> None:
         song_id = await self.make_song(album=("Album", None, None, None))
@@ -162,15 +159,7 @@ class TestBuildComments(TagsCase):
             ("TITLE", "Song title"),
             ("ARTIST", "Ada"),
             ("R128_TRACK_GAIN", "-2163"),
-            ("OV_RADIO_ID", str(song_id)),
         ])
-
-    async def test_the_name_of_a_provider_is_made_a_valid_comment_name(self) -> None:
-        song_id = await self.make_song(external_ids=(("last.fm", "x"),))
-
-        comments = self.tags.build_comments(await self.load_for_tags(song_id))
-
-        self.assertIn(("LAST_FM_ID", "x"), comments)
 
 
 @unittest.skipIf(FFMPEG is None, NO_FFMPEG_REASON)
@@ -191,7 +180,7 @@ class TestWriteIntoRealOpus(TagsCase):
     async def test_the_comments_replace_everything_the_file_had(self) -> None:
         path = self.make_opus("a.opus", "title=Old title", "comment=Old comment", "genre=Old genre")
         before = probe(path)
-        comments = [("TITLE", "New title"), ("ARTIST", "Ada"), ("ARTIST", "Bo"), ("OV_RADIO_ID", "7")]
+        comments = [("TITLE", "New title"), ("ARTIST", "Ada"), ("ARTIST", "Bo")]
 
         self.tags.write(path, comments)
 
@@ -230,7 +219,7 @@ class TestWriteIntoRealOpus(TagsCase):
 
         # First placement with the real tags and a real file: staged, tagged, placed
         staged_ref = await staging.stage(self.make_opus("first.opus", "title=From the source"))
-        song_id = await self.make_song(info_hint={"release_date": "2020"}, external_ids=(("youtube", "abc"),),
+        song_id = await self.make_song(info_hint={"release_date": "2020"}, external_ids=(("youtube", "id", "abc"),),
                                        file=staged_ref, file_status=FileStatus.PENDING)
 
         await worker.process({("Song", song_id)})

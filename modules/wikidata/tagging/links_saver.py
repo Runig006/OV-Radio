@@ -94,9 +94,9 @@ class LinksSaver:
         for existing in row.external_ids:
             external_ids.append({
                 "provider": existing.provider,
+                "key_type": existing.key_type,
                 "external_id": existing.external_id,
                 "source": existing.source,
-                "extras": existing.extras,
             })
         return external_ids
 
@@ -106,13 +106,13 @@ class LinksSaver:
             provider = wanted["provider"]
             if provider in ONE_PER_ROW_PROVIDERS and self.row_has_provider(row, provider):
                 continue
-            if self.row_has_pair(row, provider, wanted["external_id"]):
+            if self.row_has_triple(row, provider, wanted["key_type"], wanted["external_id"]):
                 continue
             missing.append({
                 "provider": provider,
+                "key_type": wanted["key_type"],
                 "external_id": wanted["external_id"],
                 "source": self.module_name,
-                "extras": dict(wanted["extras"]),
             })
         return missing
 
@@ -122,8 +122,8 @@ class LinksSaver:
                 return True
         return False
 
-    def row_has_pair(self, row: Entity, provider: str, external_id: str) -> bool:
+    def row_has_triple(self, row: Entity, provider: str, key_type: str, external_id: str) -> bool:
         for existing in row.external_ids:
-            if existing.provider == provider and existing.external_id == external_id:
+            if existing.provider == provider and existing.key_type == key_type and existing.external_id == external_id:
                 return True
         return False

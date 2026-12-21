@@ -3,7 +3,7 @@
     "removeButton": "Quitar de la lista",
     "addTitle": "Añadir 1 canción a una playlist | Añadir {count} canciones a una playlist",
     "loading": "Cargando playlists…",
-    "noPlaylists": "No tienes playlists propias.",
+    "noPlaylists": "No hay ninguna playlist que puedas editar.",
     "newPlaylist": "Crear una playlist",
     "temporary": "temporal",
     "songCount": "Ninguna canción | {count} canción | {count} canciones",

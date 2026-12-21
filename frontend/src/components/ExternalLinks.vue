@@ -18,7 +18,7 @@
 <script setup>
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { linksOf } from '../externalLinks.js';
+import { linksOf, providerLabel } from '../externalLinks.js';
 import { useExternalKeysStore } from '../stores/externalKeys.js';
 
 //A row of icons, one per service an entity is on; the address of each is in its external id
@@ -26,7 +26,7 @@ const props = defineProps({
     externalIds: { type: Array, required: true }
 });
 
-const { t, locale } = useI18n();
+const { locale } = useI18n();
 const externalKeys = useExternalKeysStore();
 externalKeys.loadExternalKeys();
 
@@ -34,8 +34,8 @@ const links = computed(function () {
     return linksOf(props.externalIds, locale.value, externalKeys.keys ?? []);
 });
 
-//The name of a service; its key is a domain, so it goes in brackets
+//The name of a service in the current locale, from the texts of the module its key belongs to
 function getProviderLabel(provider) {
-    return t("app.links['" + provider + "']");
+    return providerLabel(externalKeys.keys ?? [], provider);
 }
 </script>

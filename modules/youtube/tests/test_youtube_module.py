@@ -316,8 +316,8 @@ class TestYoutubeDownloads(ModuleTestCase):
         # One finished and fixed by hand, one the user deleted
         manual = {
             "provider": "youtube.com",
+            "key_type": "id",
             "source": "manual",
-            "extras": {},
         }
         async with session_factory() as session:
             song_service = SongService(session)
@@ -386,9 +386,9 @@ class TestYoutubeDownloads(ModuleTestCase):
     async def save_requested_song(self) -> None:
         external_id = {
             "provider": "youtube.com",
+            "key_type": "id",
             "source": "youtube",
             "external_id": "aaaaaaaaaa1",
-            "extras": {},
         }
         async with session_factory() as session:
             item = {
@@ -401,7 +401,7 @@ class TestYoutubeDownloads(ModuleTestCase):
             await SongService(session).save([item])
 
     async def test_build_song_source_makes_a_source_of_the_video(self) -> None:
-        source = self.module.build_song_source("youtube.com", "aaaaaaaaaa1")
+        source = self.module.build_song_source("youtube.com", "id", "aaaaaaaaaa1")
 
         expected = {
             "type": "youtube.com",

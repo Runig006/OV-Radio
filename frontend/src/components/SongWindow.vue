@@ -260,6 +260,7 @@ import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
 import { songsDownloadUrl } from '../api/songs.js';
+import { moduleLabel } from '../i18n.js';
 import ExternalLinks from './ExternalLinks.vue';
 import AppDialog from './AppDialog.vue';
 import SongEditor from './SongEditor.vue';
@@ -290,7 +291,7 @@ const LOG_SUFFIX = '.log';
 //ReplayGain 2.0 measures the gain against this loudness
 const REPLAYGAIN_REFERENCE_LUFS = -18;
 
-const { t, te, locale } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
 const windowStore = useSongWindowStore();
 const selection = useSongSelectionStore();
@@ -395,10 +396,9 @@ const moduleNotes = computed(function () {
     }
     const comments = song.value.module_comments ?? {};
     for (const name of Object.keys(comments)) {
-        const key = 'app.modules.names.' + name;
         notes.push({
             name: name,
-            label: te(key) ? t(key) : name,
+            label: moduleLabel(name),
             comment: comments[name]
         });
     }
@@ -419,16 +419,16 @@ const infoStatusText = computed(function () {
 });
 
 const canEdit = computed(function () {
-    return auth.can('library.manage');
+    return auth.can('library.edit');
 });
 
 const canDelete = computed(function () {
-    return DELETE_STATUSES.includes(song.value.status) && auth.can('library.manage');
+    return DELETE_STATUSES.includes(song.value.status) && auth.can('library.edit');
 });
 
 //Only a file that is in the catalog is cut
 const canCut = computed(function () {
-    return auth.can('library.manage') && CATALOG_FILE_STATUSES.includes(song.value.file_status);
+    return auth.can('library.edit') && CATALOG_FILE_STATUSES.includes(song.value.file_status);
 });
 
 //Whoever sees the library keeps a copy of a song that has its file in the catalog
@@ -442,12 +442,12 @@ const downloadUrl = computed(function () {
 
 //A person marks a song as ready when it is not tagged yet, e.g. one the module did not know
 const canMarkTagged = computed(function () {
-    return auth.can('library.manage') && song.value.info_status !== INFO_STATUS.TAGGED;
+    return auth.can('library.edit') && song.value.info_status !== INFO_STATUS.TAGGED;
 });
 
 //The comments of the modules go by hand, when a module left one wrong
 const canCleanComments = computed(function () {
-    return auth.can('library.manage') && song.value.module_comments !== null;
+    return auth.can('library.edit') && song.value.module_comments !== null;
 });
 
 //A window of a list can pick its song

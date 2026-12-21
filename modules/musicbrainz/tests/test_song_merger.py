@@ -33,15 +33,14 @@ class TestSongMerger(ModuleTestCase):
         self.assertIs(removed, older)
 
     async def test_two_blocked_songs_are_not_merged(self) -> None:
-        stored_id = "recording:" + RECORDING_ID
-        recording = make_external_id(MUSICBRAINZ_PROVIDER, stored_id)
+        recording = make_external_id(MUSICBRAINZ_PROVIDER, "recording", RECORDING_ID)
         holder_id = await create_song("Holder", self.artist_id, external_ids=[recording])
         song_id = await create_song("Blocked Copy", self.artist_id)
         await save_song_values(holder_id, {"block_meta": True})
         await save_song_values(song_id, {"block_meta": True})
 
         async with session_factory() as session:
-            await SongMerger(session, "musicbrainz", self.module.module_comments).merge_song(song_id, stored_id)
+            await SongMerger(session, "musicbrainz", self.module.module_comments).merge_song(song_id, RECORDING_ID)
 
         song = await find_song(song_id)
         self.assertIsNone(song.module_comments)

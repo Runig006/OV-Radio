@@ -1,5 +1,6 @@
 import importlib
 import importlib.util
+import json
 import logging
 import sys
 import tomllib
@@ -21,6 +22,21 @@ from ov_radio.services.crud.setting_service import SettingService
 logger = logging.getLogger(__name__)
 
 PARENT_PACKAGE = "ov_radio_loaded_modules"
+LOCALES_FOLDER = "locales"
+# The groups of texts the front has of its own: the texts of a module go under its name, which cannot be one of them
+FRONT_TEXT_GROUPS = (
+    "actions",
+    "apiKeys",
+    "app",
+    "browse",
+    "crud",
+    "fields",
+    "groups",
+    "moduleSettings",
+    "playlistsongs",
+    "radio",
+    "validations",
+)
 DEFAULT_PRIORITY = 100
 
 
@@ -54,6 +70,7 @@ class ModuleRegistry:
             if loaded.instance is None:
                 continue
             try:
+                self.check_external_id_methods(loaded.name, loaded.instance)
                 keys = self.build_external_keys(loaded.instance)
             except ValueError as error:
                 self.fail_module_at_load(loaded, error)
@@ -73,6 +90,14 @@ class ModuleRegistry:
             if loaded.instance is None or key.name in self.external_keys_by_name:
                 continue
             self.external_keys_by_name[key.name] = key
+
+    def check_external_id_methods(self, name: str, instance: Module) -> None:
+        # A module that declares keys must say how its ids are built and read
+        if not instance.EXTERNAL_KEYS:
+            return
+        for method_name in ("build_external_id", "read_external_id"):
+            if getattr(type(instance), method_name) is getattr(Module, method_name):
+                raise ValueError(f"Module {name} declares EXTERNAL_KEYS but does not override {method_name}")
 
     def build_external_keys(self, instance: Module) -> list[ExternalKey]:
         keys = []
@@ -113,6 +138,36 @@ class ModuleRegistry:
     def list_external_keys(self) -> list[ExternalKey]:
         return list(self.external_keys_by_name.values())
 
+    def has_external_key_for_entity(self, provider: str, key_type: str, entity: str) -> bool:
+        # True when a loaded module declares the provider and the key type is one of that entity
+        if provider not in self.external_keys_by_name:
+            return False
+        key = self.external_keys_by_name[provider]
+        if key_type not in key.key_types:
+            return False
+        return key.is_for_entity(key_type, entity)
+
+    def find_external_key_module(self, provider: str) -> Module:
+        # The first loaded module that declares the provider builds and reads its ids
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is not None and provider in loaded.instance.EXTERNAL_KEYS:
+                return loaded.instance
+        raise LookupError(f"No module declares the external key {provider}")
+
+    def find_external_id_module(self, provider: str, key_type: str) -> Module:
+        module = self.find_external_key_module(provider)
+        if key_type not in self.find_external_key(provider).key_types:
+            raise ValueError(f"The external key {provider} has no key type {key_type}")
+        return module
+
+    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
+        module = self.find_external_id_module(provider, key_type)
+        return module.build_external_id(provider, key_type, values)
+
+    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
+        module = self.find_external_id_module(provider, key_type)
+        return module.read_external_id(provider, key_type, external_id)
+
     # endregion
 
     def make_parent_package(self) -> None:
@@ -130,6 +185,8 @@ class ModuleRegistry:
                 raise ValueError(f"manifest.toml of {module_folder.name} has no {key}")
 
         name = manifest["name"]
+        if name in FRONT_TEXT_GROUPS:
+            raise ValueError(f"The module name {name} is a group of texts of the front")
         module_name, class_name = manifest["entry"].split(":")
 
         # The folder is imported as a package
@@ -152,9 +209,28 @@ class ModuleRegistry:
         instance = module_class()
         instance.name = name
         instance.version = manifest["version"]
+        instance.locales = self.read_locales(module_folder)
         priority = manifest.get("priority", DEFAULT_PRIORITY)
         logger.info(f"Module {name} {instance.version} loaded")
         return LoadedModule(name, instance.version, priority, "loaded", None, instance)
+
+    def build_texts_by_locale(self) -> dict[str, dict[str, Any]]:
+        # The texts of every loaded module by locale, each under the name of its module
+        texts_by_locale: dict[str, dict[str, Any]] = {}
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is None:
+                continue
+            for locale, module_texts in loaded.instance.locales.items():
+                texts_by_locale.setdefault(locale, {})
+                texts_by_locale[locale][loaded.name] = module_texts
+        return texts_by_locale
+
+    def read_locales(self, module_folder: Path) -> dict[str, dict[str, Any]]:
+        # The texts of the module by locale, from the json files of its locales folder
+        locales: dict[str, dict[str, Any]] = {}
+        for path in sorted((module_folder / LOCALES_FOLDER).glob("*.json")):
+            locales[path.stem] = json.loads(path.read_text(encoding="utf-8"))
+        return locales
 
     def sort_module_key(self, loaded: LoadedModule) -> tuple[int, str]:
         return (loaded.priority, loaded.name)
@@ -216,6 +292,7 @@ class ModuleRegistry:
                     download = {
                         "module": loaded.name,
                         "provider": external_id.provider,
+                        "key_type": external_id.key_type,
                         "external_id": external_id.external_id,
                     }
                     downloads.append(download)

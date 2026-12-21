@@ -36,7 +36,7 @@ class SongTagger:
         song_by_id = {}
         for song in songs:
             song_by_id[song.id] = song
-        owner_by_pair = await self.find_pair_owners(infos_by_song_id)
+        owner_by_triple = await self.find_triple_owners(infos_by_song_id)
 
         items = []
         merge_by_song_id = {}
@@ -48,7 +48,7 @@ class SongTagger:
                 continue
             info = infos_by_song_id[song_id]
             genre_ids = genre_ids_by_recording_id[info.recording_id]
-            item = self.build_song_item(song, info, artist_ids, album_ids, genre_ids, owner_by_pair, merge_by_song_id)
+            item = self.build_song_item(song, info, artist_ids, album_ids, genre_ids, owner_by_triple, merge_by_song_id)
             items.append(item)
 
         await self.save_or_release(items)
@@ -91,21 +91,22 @@ class SongTagger:
             return
         await self.session.commit()
 
-    async def find_pair_owners(self, infos_by_song_id: dict[int, RecordingInfo]) -> dict[tuple[str, str], Song]:
+    async def find_triple_owners(self, infos_by_song_id: dict[int, RecordingInfo]) -> dict[tuple[str, str, str], Song]:
         # The song that has each external id of the infos, deleted ones too: an id is unique among all songs
-        ids_by_provider: dict[str, list[str]] = {}
+        ids_by_key: dict[tuple[str, str], list[str]] = {}
         for info in infos_by_song_id.values():
             for external_id in info.external_ids:
-                ids_by_provider.setdefault(external_id["provider"], []).append(external_id["external_id"])
+                key = (external_id["provider"], external_id["key_type"])
+                ids_by_key.setdefault(key, []).append(external_id["external_id"])
 
-        owner_by_pair = {}
-        for provider in ids_by_provider:
-            songs = await self.song_service.find_songs_by_external_ids(provider, ids_by_provider[provider])
+        owner_by_triple = {}
+        for (provider, key_type), external_ids in ids_by_key.items():
+            songs = await self.song_service.find_songs_by_external_ids(provider, key_type, external_ids)
             for song in songs:
                 for song_external_id in song.external_ids:
-                    if song_external_id.provider == provider:
-                        owner_by_pair[(provider, song_external_id.external_id)] = song
-        return owner_by_pair
+                    if song_external_id.provider == provider and song_external_id.key_type == key_type:
+                        owner_by_triple[(provider, key_type, song_external_id.external_id)] = song
+        return owner_by_triple
 
     def build_song_item(
         self,
@@ -114,7 +115,7 @@ class SongTagger:
         artist_ids: dict[str, int],
         album_ids: dict[str, int],
         genre_ids: list[int],
-        owner_by_pair: dict[tuple[str, str], Song],
+        owner_by_triple: dict[tuple[str, str, str], Song],
         merge_by_song_id: dict[int, str],
     ) -> dict[str, Any]:
         item: dict[str, Any] = {
@@ -125,7 +126,7 @@ class SongTagger:
         if song.variant is not None:
             item["module_comments"] = self.comment_access.build_module_comments(song, None)
             return item
-        comment = self.fill_external_ids(item, song, info, owner_by_pair, merge_by_song_id)
+        comment = self.fill_external_ids(item, song, info, owner_by_triple, merge_by_song_id)
         item["module_comments"] = self.comment_access.build_module_comments(song, comment)
         return item
 
@@ -165,24 +166,24 @@ class SongTagger:
         item: dict[str, Any],
         song: Song,
         info: RecordingInfo,
-        owner_by_pair: dict[tuple[str, str], Song],
+        owner_by_triple: dict[tuple[str, str, str], Song],
         merge_by_song_id: dict[int, str],
     ) -> str | None:
         # The ids the song has, and the missing ones of the info that no song has yet. Returns the comment for the song
         external_ids = self.build_existing_external_ids(song)
-        own_pairs = set()
+        own_triples = set()
         for external_id in external_ids:
-            own_pairs.add((external_id["provider"], external_id["external_id"]))
+            own_triples.add((external_id["provider"], external_id["key_type"], external_id["external_id"]))
 
         comment = None
         for wanted in info.external_ids:
-            pair = (wanted["provider"], wanted["external_id"])
-            if pair in own_pairs:
+            triple = (wanted["provider"], wanted["key_type"], wanted["external_id"])
+            if triple in own_triples:
                 continue
-            owner = owner_by_pair.get(pair)
+            owner = owner_by_triple.get(triple)
             # The song itself may own it, from a former match that it lost: the id is added again
             if owner is None or owner.id == song.id:
-                owner_by_pair[pair] = song
+                owner_by_triple[triple] = song
                 external_ids.append(self.build_external_id(wanted))
                 continue
             if wanted["provider"] != MUSICBRAINZ_PROVIDER:
@@ -204,9 +205,9 @@ class SongTagger:
                 continue
             entry = {
                 "provider": external_id.provider,
+                "key_type": external_id.key_type,
                 "external_id": external_id.external_id,
                 "source": external_id.source,
-                "extras": external_id.extras,
             }
             external_ids.append(entry)
         return external_ids
@@ -214,7 +215,7 @@ class SongTagger:
     def build_external_id(self, wanted: dict[str, Any]) -> dict[str, Any]:
         return {
             "provider": wanted["provider"],
+            "key_type": wanted["key_type"],
             "external_id": wanted["external_id"],
             "source": self.module_name,
-            "extras": dict(wanted["extras"]),
         }

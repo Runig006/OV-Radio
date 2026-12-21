@@ -26,12 +26,13 @@ class YoutubeModule(Module):
     SOURCE_TYPES = ("youtube.com",)
     EXTERNAL_KEYS = {
         "youtube.com": {
-            "patterns": [
-                "^https?://(?:www\\.|m\\.|music\\.)?youtube\\.com/watch\\?(?:.*&)?v=(?P<id>[A-Za-z0-9_-]{11})(?:[&#].*)?$",
-                "^https?://youtu\\.be/(?P<id>[A-Za-z0-9_-]{11})(?:[/?#].*)?$",
-                "^https?://(?:www\\.)?youtube\\.com/shorts/(?P<id>[A-Za-z0-9_-]{11})(?:[/?#].*)?$",
-            ],
-            "url": "https://www.youtube.com/watch?v={id}",
+            "key_types": {
+                "id": {
+                    "entities": ["songs"],
+                    "fields": ["id"],
+                    "url": "https://www.youtube.com/watch?v={id}",
+                },
+            },
             "icon": "fa-brands fa-youtube",
         },
     }
@@ -88,8 +89,15 @@ class YoutubeModule(Module):
         songs = YoutubeSongs(self.client, session, cache_dir, settings, self.name, self.module_comments)
         return songs.iterate_songs(url, origin)
 
-    def build_song_source(self, provider: str, external_id: str) -> dict[str, Any]:
-        url = self.EXTERNAL_KEYS[provider]["url"].format(id=external_id)
+    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
+        # The id is the plain video id
+        return values["id"]
+
+    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
+        return {"id": external_id}
+
+    def build_song_source(self, provider: str, key_type: str, external_id: str) -> dict[str, Any]:
+        url = self.EXTERNAL_KEYS[provider]["key_types"][key_type]["url"].format(id=external_id)
         ref = {
             "url": url,
         }

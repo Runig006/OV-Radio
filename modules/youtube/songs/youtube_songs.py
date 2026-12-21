@@ -15,8 +15,9 @@ from ..ytdlp.ytdlp_client import YtdlpClient
 from ..ytdlp.ytdlp_sign_in_error import YtdlpSignInError
 from .youtube_entry import YoutubeEntry
 
-# Provider of the external ids of the videos
+# Provider and key type of the external ids of the videos
 PROVIDER = "youtube.com"
+KEY_TYPE = "id"
 
 
 class YoutubeSongs:
@@ -63,7 +64,7 @@ class YoutubeSongs:
             yield song, is_downloaded
 
     async def find_song(self, video_id: str) -> Song | None:
-        songs = await self.song_service.find_songs_by_external_ids(PROVIDER, [video_id])
+        songs = await self.song_service.find_songs_by_external_ids(PROVIDER, KEY_TYPE, [video_id])
         if not songs:
             return None
         return songs[0]
@@ -71,9 +72,9 @@ class YoutubeSongs:
     async def reserve_song(self, entry: YoutubeEntry, video_id: str, origin: int) -> Song:
         external_id = {
             "provider": PROVIDER,
+            "key_type": KEY_TYPE,
             "external_id": video_id,
             "source": self.module_name,
-            "extras": {},
         }
         item = {
             "title": entry.build_title(),

@@ -15,6 +15,7 @@ from ov_radio.controllers.auth import current_user
 from ov_radio.controllers.http import find_http_controllers
 from ov_radio.controllers.ws.ws_controller import WsController
 from ov_radio.database import session_factory
+from ov_radio.errors.forbidden_error import ForbiddenError
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.modules.module_registry import get_module_registry
@@ -43,6 +44,10 @@ async def handle_not_found(request: Request, exception: NotFoundError) -> JSONRe
 
 async def handle_invalid_input(request: Request, exception: InvalidInputError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(exception)})
+
+
+async def handle_forbidden(request: Request, exception: ForbiddenError) -> JSONResponse:
+    return JSONResponse(status_code=403, content={"detail": str(exception)})
 
 
 async def handle_integrity_error(request: Request, exception: IntegrityError) -> JSONResponse:
@@ -143,6 +148,7 @@ def create_app() -> FastAPI:
         app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     app.add_exception_handler(NotFoundError, handle_not_found)
     app.add_exception_handler(InvalidInputError, handle_invalid_input)
+    app.add_exception_handler(ForbiddenError, handle_forbidden)
     app.add_exception_handler(IntegrityError, handle_integrity_error)
     return app
 

@@ -3,7 +3,6 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.base import Entity
-from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
@@ -12,8 +11,8 @@ from ov_radio.services.crud.genre_service import GenreService
 from ..matching.recording_info import RecordingInfo
 
 MUSICBRAINZ_PROVIDER = "musicbrainz.org"
-ARTIST_KIND = "artist"
-RELEASE_GROUP_KIND = "release-group"
+ARTIST_KEY_TYPE = "artist"
+RELEASE_GROUP_KEY_TYPE = "release-group"
 
 MAX_GENRES = 3
 MAX_GENRE_LENGTH = 100
@@ -35,7 +34,7 @@ class CatalogSaver:
         for musicbrainz_id in musicbrainz_ids:
             items.append({
                 "name": artists_by_id[musicbrainz_id]["name"],
-                "external_ids": [self.build_external_id(ARTIST_KIND, musicbrainz_id)],
+                "external_ids": [self.build_external_id(ARTIST_KEY_TYPE, musicbrainz_id)],
             })
         models = await self.artist_service.save(items)
 
@@ -45,7 +44,7 @@ class CatalogSaver:
             row_id = models[position].id
             artist_ids[musicbrainz_id] = row_id
             if row_id not in wanted_by_row:
-                wanted_by_row[row_id] = {"kind": ARTIST_KIND, "musicbrainz_id": musicbrainz_id}
+                wanted_by_row[row_id] = {"key_type": ARTIST_KEY_TYPE, "musicbrainz_id": musicbrainz_id}
         await self.add_missing_musicbrainz_ids(self.artist_service, wanted_by_row)
         return artist_ids
 
@@ -59,7 +58,7 @@ class CatalogSaver:
                 "name": album["name"],
                 "artist_ids": self.build_album_artist_ids(album, artist_ids),
                 "year": album["year"],
-                "external_ids": [self.build_external_id(RELEASE_GROUP_KIND, musicbrainz_id)],
+                "external_ids": [self.build_external_id(RELEASE_GROUP_KEY_TYPE, musicbrainz_id)],
             })
         models = await self.album_service.save(items)
 
@@ -70,7 +69,7 @@ class CatalogSaver:
             album_ids[musicbrainz_id] = row_id
             if row_id not in wanted_by_row:
                 wanted_by_row[row_id] = {
-                    "kind": RELEASE_GROUP_KIND,
+                    "key_type": RELEASE_GROUP_KEY_TYPE,
                     "musicbrainz_id": musicbrainz_id,
                     "year": albums_by_id[musicbrainz_id]["year"],
                 }
@@ -139,13 +138,12 @@ class CatalogSaver:
             cleaned.append(name)
         return cleaned
 
-    def build_external_id(self, kind: str, musicbrainz_id: str) -> dict[str, Any]:
-        musicbrainz = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
+    def build_external_id(self, key_type: str, musicbrainz_id: str) -> dict[str, Any]:
         return {
             "provider": MUSICBRAINZ_PROVIDER,
-            "external_id": musicbrainz.build_external_id({"kind": kind, "id": musicbrainz_id}),
+            "key_type": key_type,
+            "external_id": musicbrainz_id,
             "source": self.module_name,
-            "extras": {},
         }
 
     async def add_missing_musicbrainz_ids(
@@ -177,11 +175,11 @@ class CatalogSaver:
             for existing in row.external_ids:
                 external_ids.append({
                     "provider": existing.provider,
+                    "key_type": existing.key_type,
                     "external_id": existing.external_id,
                     "source": existing.source,
-                    "extras": existing.extras,
                 })
-            external_ids.append(self.build_external_id(wanted["kind"], wanted["musicbrainz_id"]))
+            external_ids.append(self.build_external_id(wanted["key_type"], wanted["musicbrainz_id"]))
             item["external_ids"] = external_ids
         if "year" in wanted and row.year is None and wanted["year"] is not None:
             item["year"] = wanted["year"]
@@ -190,9 +188,7 @@ class CatalogSaver:
         return item
 
     def find_musicbrainz_id(self, row: Entity) -> str | None:
-        # The MusicBrainz id itself, read back from the stored id of the row
-        musicbrainz = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
         for existing in row.external_ids:
             if existing.provider == MUSICBRAINZ_PROVIDER:
-                return musicbrainz.split_external_id(existing.external_id)["id"]
+                return existing.external_id
         return None

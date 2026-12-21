@@ -1,86 +1,97 @@
-//The group that holds the language of an article, and the language taken when the user's one has no article
-const LANGUAGE_GROUP = 'language';
+import { textOr } from './i18n.js';
+
+const LANGUAGE_FIELD = 'language';
 const FALLBACK_LANGUAGE = 'en';
 
 //The links of an entity, in the order of the keys; a key without icon or url gives no link. Of a key with a language
-//group, the id in the language, else the English one, else the first
+//field, the row in the user's language, else the English one, else the first
 export function linksOf(externalIds, language, keys) {
     const links = [];
     for (const key of keys) {
-        if (!key.url || !key.icon) {
+        if (!key.icon) {
             continue;
         }
-        const externalId = chooseExternalId(externalIds, key, language);
-        if (externalId !== null) {
+        const row = chooseExternalIdRow(externalIds, key, language);
+        if (row !== null && row.url) {
             links.push({
                 provider: key.name,
                 icon: key.icon,
-                url: buildUrl(key, externalId.external_id)
+                url: row.url
             });
         }
     }
     return links;
 }
 
-//The address of one external id, or null when no key of the provider has a url
-export function buildExternalUrl(keys, provider, externalId) {
+//The key of a provider by its name, or null when there is none
+function findKey(keys, provider) {
     for (const key of keys) {
-        if (key.name === provider && key.url) {
-            return buildUrl(key, externalId);
+        if (key.name === provider) {
+            return key;
         }
     }
     return null;
 }
 
-//The first id of the key, or the one that ranks better when it has a language group
-function chooseExternalId(externalIds, key, language) {
+//The name of a provider in the current locale, or the provider itself when there is no key or no text
+export function providerLabel(keys, provider) {
+    const key = findKey(keys, provider);
+    if (key === null) {
+        return provider;
+    }
+    return textOr(key.module + ".externalKeys['" + provider + "'].name", provider);
+}
+
+//The label of a key type of a provider in the current locale, or the key type itself
+export function keyTypeLabel(keys, provider, keyType) {
+    const key = findKey(keys, provider);
+    if (key === null) {
+        return keyType;
+    }
+    return textOr(key.module + ".externalKeys['" + provider + "'].key_types['" + keyType + "'].label", keyType);
+}
+
+//The label of a field of a key type of a provider in the current locale, or the field itself
+export function fieldLabel(keys, provider, keyType, field) {
+    const key = findKey(keys, provider);
+    if (key === null) {
+        return field;
+    }
+    return textOr(key.module + ".externalKeys['" + provider + "'].key_types['" + keyType + "'].fields['" + field + "']", field);
+}
+
+//The first row of the key, or the one that ranks better when it has a language field
+function chooseExternalIdRow(externalIds, key, language) {
     let chosen = null;
-    for (const externalId of externalIds) {
-        if (externalId.provider !== key.name) {
+    for (const row of externalIds) {
+        if (row.provider !== key.name) {
             continue;
         }
-        if (chosen === null || rankOf(externalId, key, language) > rankOf(chosen, key, language)) {
-            chosen = externalId;
+        if (chosen === null || rankOf(row, key, language) > rankOf(chosen, key, language)) {
+            chosen = row;
         }
     }
     return chosen;
 }
 
-//2 for the language of the user, 1 for English, else 0; every id ranks 0 when the key has no language group
-function rankOf(externalId, key, language) {
-    const languageIndex = key.groups.indexOf(LANGUAGE_GROUP);
-    if (languageIndex === -1) {
+//2 for the language of the user, 1 for English, else 0; every row ranks 0 when no language field
+function rankOf(row, key, language) {
+    if (row.values === null) {
         return 0;
     }
-    const articleLanguage = splitValues(externalId.external_id, key.groups.length)[languageIndex];
-    if (articleLanguage === language) {
+    const keyType = key.key_types[row.key_type];
+    if (keyType === undefined) {
+        return 0;
+    }
+    if (!keyType.fields.includes(LANGUAGE_FIELD)) {
+        return 0;
+    }
+    const rowLanguage = row.values[LANGUAGE_FIELD];
+    if (rowLanguage === language) {
         return 2;
     }
-    if (articleLanguage === FALLBACK_LANGUAGE) {
+    if (rowLanguage === FALLBACK_LANGUAGE) {
         return 1;
     }
     return 0;
-}
-
-//The address of the key with each {group} replaced by its value
-function buildUrl(key, externalId) {
-    const values = splitValues(externalId, key.groups.length);
-    let url = key.url;
-    for (let i = 0; i < key.groups.length; i++) {
-        url = url.replaceAll('{' + key.groups[i] + '}', values[i]);
-    }
-    return url;
-}
-
-//The value of each group: the external id is cut at its colons, only the last value keeps the colons it has
-function splitValues(externalId, groupCount) {
-    const values = [];
-    let rest = externalId;
-    for (let i = 0; i < groupCount - 1; i++) {
-        const cut = rest.indexOf(':');
-        values.push(rest.slice(0, cut));
-        rest = rest.slice(cut + 1);
-    }
-    values.push(rest);
-    return values;
 }

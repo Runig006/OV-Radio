@@ -1,6 +1,7 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
 from typing import Any
+from unittest.mock import patch
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,6 +9,7 @@ from ov_radio.controllers.http.song_controller import SongController
 from ov_radio.database import session_factory
 from ov_radio.models.song import Song
 from ov_radio.models.work import Work, WorkType
+from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
@@ -26,19 +28,31 @@ class FakeFindModule(Module):
     # Finds songs: answers one candidate of its key and remembers the songs it was given
     EXTERNAL_KEYS = {
         FAKE_KEY: {
-            "patterns": ["^(?P<id>[a-z]+)$"],
-            "url": "https://fake.test/{id}",
+            "key_types": {
+                "id": {
+                    "entities": ["songs"],
+                    "fields": ["id"],
+                    "url": "https://fake.test/{id}",
+                },
+            },
         },
     }
 
     def __init__(self) -> None:
         self.searched: list[Song] = []
-        self.picks: list[tuple[int, str, str]] = []
+        self.picks: list[tuple[int, str, str, str]] = []
+
+    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
+        return values["id"]
+
+    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
+        return {"id": external_id}
 
     async def find_song_candidates(self, song: Song, settings: dict[str, Any]) -> list[SongCandidate]:
         self.searched.append(song)
         candidate = SongCandidate(
             provider=FAKE_KEY,
+            key_type="id",
             external_id="abc",
             title="Song",
             artists=[],
@@ -49,9 +63,9 @@ class FakeFindModule(Module):
         )
         return [candidate]
 
-    async def pick_song_candidate(self, song: Song, provider: str, external_id: str, session: AsyncSession,
-                                  settings: dict[str, Any]) -> None:
-        self.picks.append((song.id, provider, external_id))
+    async def pick_song_candidate(self, song: Song, provider: str, key_type: str, external_id: str,
+                                  session: AsyncSession, settings: dict[str, Any]) -> None:
+        self.picks.append((song.id, provider, key_type, external_id))
 
 
 class FailingFindModule(FakeFindModule):
@@ -70,6 +84,10 @@ class TestSongCandidates(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
+        keys = {FAKE_KEY: ExternalKey(FAKE_KEY, FakeFindModule.EXTERNAL_KEYS[FAKE_KEY])}
+        patcher = patch.dict(get_module_registry().external_keys_by_name, keys)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.first = FakeFindModule()
         self.second = FakeFindModule()
         self.first_loaded = self.add_module(FIRST_NAME, self.first, priority=10)
@@ -91,10 +109,11 @@ class TestSongCandidates(DatabaseTestCase):
                                                                artist_ids=artist_ids, artist=artist, album_id=album_id,
                                                                album=album, session=session)
 
-    async def pick(self, song_id: int, module: str, provider: str, external_id: str) -> dict[str, int]:
+    async def pick(self, song_id: int, module: str, provider: str, key_type: str, external_id: str) -> dict[str, int]:
         async with session_factory() as session:
             return await SongController().pick_song_candidate(id=song_id, module=module, provider=provider,
-                                                              external_id=external_id, session=session)
+                                                              key_type=key_type, external_id=external_id,
+                                                              session=session)
 
     async def find_meta_works(self) -> list[Work]:
         async with session_factory() as session:
@@ -149,8 +168,13 @@ class TestSongCandidates(DatabaseTestCase):
         answer = await self.find(self.song_id)
 
         self.assertEqual(sorted(answer[0]["candidates"][0].keys()), [
-            "album", "artists", "duration", "external_id", "note", "provider", "title", "year",
+            "album", "artists", "duration", "external_id", "key_type", "note", "provider", "title", "url", "year",
         ])
+
+    async def test_a_candidate_has_the_url_its_key_builds_from_its_id(self) -> None:
+        answer = await self.find(self.song_id)
+
+        self.assertEqual(answer[0]["candidates"][0]["url"], "https://fake.test/abc")
 
     async def test_nothing_written_searches_the_song_as_it_is(self) -> None:
         await self.find(self.song_id)
@@ -220,10 +244,10 @@ class TestSongCandidates(DatabaseTestCase):
         self.assertEqual(self.first.searched, [])
 
     async def test_a_pick_goes_to_its_module_with_the_song_and_to_meta(self) -> None:
-        answer = await self.pick(self.song_id, FIRST_NAME, FAKE_KEY, "abc")
+        answer = await self.pick(self.song_id, FIRST_NAME, FAKE_KEY, "id", "abc")
 
         self.assertEqual(answer, {"queued": 1})
-        self.assertEqual(self.first.picks, [(self.song_id, FAKE_KEY, "abc")])
+        self.assertEqual(self.first.picks, [(self.song_id, FAKE_KEY, "id", "abc")])
         works = await self.find_meta_works()
         self.assertEqual(len(works), 1)
         self.assertEqual(works[0].payload, {"song_ids": [self.song_id], "modules": []})
@@ -232,12 +256,18 @@ class TestSongCandidates(DatabaseTestCase):
         await save_song_values(self.song_id, {"block_meta": True})
 
         with self.assertRaisesRegex(ValueError, "has its metadata blocked"):
-            await self.pick(self.song_id, FIRST_NAME, FAKE_KEY, "abc")
+            await self.pick(self.song_id, FIRST_NAME, FAKE_KEY, "id", "abc")
         self.assertEqual(self.first.picks, [])
 
     async def test_a_pick_of_a_key_the_module_does_not_have_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "fakefinder does not write other.test ids"):
-            await self.pick(self.song_id, FIRST_NAME, "other.test", "abc")
+            await self.pick(self.song_id, FIRST_NAME, "other.test", "id", "abc")
+        self.assertEqual(self.first.picks, [])
+        self.assertEqual(await self.find_meta_works(), [])
+
+    async def test_a_pick_of_a_key_type_the_key_does_not_have_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "fakefinder does not write fakefinder.test ids of the type other"):
+            await self.pick(self.song_id, FIRST_NAME, FAKE_KEY, "other", "abc")
         self.assertEqual(self.first.picks, [])
         self.assertEqual(await self.find_meta_works(), [])
 

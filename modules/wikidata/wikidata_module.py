@@ -12,36 +12,77 @@ class WikidataModule(Module):
     # Completes the artists and albums of MusicBrainz with their links, gives genres and photos to them
     EXTERNAL_KEYS = {
         "wikidata.org": {
-            "patterns": [
-                "^https?://(?:www\\.)?wikidata\\.org/wiki/(?P<id>Q[0-9]+)$",
-            ],
-            "url": "https://www.wikidata.org/wiki/{id}",
+            "key_types": {
+                "id": {
+                    "entities": ["artists", "albums"],
+                    "fields": ["id"],
+                    "url": "https://www.wikidata.org/wiki/{id}",
+                },
+            },
             "icon": "fa-solid fa-barcode",
         },
         "wikipedia.org": {
-            "patterns": [
-                "^https?://(?P<language>[a-z][a-z0-9-]*)\\.wikipedia\\.org/wiki/(?P<title>.+)$",
-            ],
-            "url": "https://{language}.wikipedia.org/wiki/{title}",
+            "key_types": {
+                "id": {
+                    "entities": ["artists", "albums"],
+                    "fields": ["language", "title"],
+                    "url": "https://{language}.wikipedia.org/wiki/{title}",
+                },
+            },
             "icon": "fa-brands fa-wikipedia-w",
         },
         "spotify.com": {
-            "patterns": [
-                "^https?://open\\.spotify\\.com/(?:intl-[a-z-]+/)?(?P<kind>track|album|artist)/(?P<id>[0-9A-Za-z]{22})(?:[/?#].*)?$",
-            ],
-            "url": "https://open.spotify.com/{kind}/{id}",
+            "key_types": {
+                "track": {
+                    "entities": ["songs"],
+                    "fields": ["id"],
+                    "url": "https://open.spotify.com/track/{id}",
+                },
+                "album": {
+                    "entities": ["albums"],
+                    "fields": ["id"],
+                    "url": "https://open.spotify.com/album/{id}",
+                },
+                "artist": {
+                    "entities": ["artists"],
+                    "fields": ["id"],
+                    "url": "https://open.spotify.com/artist/{id}",
+                },
+            },
             "icon": "fa-brands fa-spotify",
         },
         "official_website": {
-            "patterns": [
-                "^(?P<url>https?://.+)$",
-            ],
-            "url": "{url}",
+            "key_types": {
+                "id": {
+                    "entities": ["artists"],
+                    "fields": ["url"],
+                    "url": "{url}",
+                },
+            },
             "icon": "fa-solid fa-globe",
         },
     }
 
     # region Module
+
+    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
+        # A Wikipedia page is "language:title"; every other id is one plain value
+        if provider == "wikipedia.org":
+            return values["language"] + ":" + values["title"]
+        if provider == "official_website":
+            return values["url"]
+        return values["id"]
+
+    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
+        if provider == "wikipedia.org":
+            language, _, title = external_id.partition(":")
+            return {
+                "language": language,
+                "title": title,
+            }
+        if provider == "official_website":
+            return {"url": external_id}
+        return {"id": external_id}
 
     async def register_module_settings(self, setting_service: SettingService) -> None:
         await setting_service.register(self.name + ".contact", "string", None, {})

@@ -1,18 +1,14 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
 import unittest
-from pathlib import Path
 from typing import Any
 from unittest import mock
 
 import httpx
 
-from ov_radio.testing.module_folders import register_external_keys
-
 from ..clients import wikidata_client
 from ..clients.wikidata_client import WikidataClient, read_values
 
-MODULE_DIR = Path(__file__).resolve().parents[1]
 ARTIST_MBID = "11111111-1111-1111-1111-111111111111"
 ALBUM_MBID = "22222222-2222-2222-2222-222222222222"
 
@@ -53,8 +49,6 @@ class TestWikidataClient(unittest.IsolatedAsyncioTestCase):
     # The API is a fake that answers by the action and the statement asked; the waits are recorded, not slept
 
     async def asyncSetUp(self) -> None:
-        # The links are built with the keys of the module, as the registry gives them
-        register_external_keys(MODULE_DIR)
         self.requests: list[httpx.Request] = []
         self.busy_answers: list[httpx.Response] = []
         self.delays: list[float] = []
@@ -91,10 +85,10 @@ class TestWikidataClient(unittest.IsolatedAsyncioTestCase):
                 entities["Q11399"] = {"labels": {"en": {"value": "rock music"}}}
         return httpx.Response(200, json={"entities": entities})
 
-    def list_ids(self, entry: Any) -> list[tuple[str, str, dict]]:
+    def list_ids(self, entry: Any) -> list[tuple[str, str, str]]:
         found = []
         for external_id in entry.external_ids:
-            found.append((external_id["provider"], external_id["external_id"], external_id["extras"]))
+            found.append((external_id["provider"], external_id["key_type"], external_id["external_id"]))
         return found
 
     async def test_the_links_and_genres_of_an_artist_and_an_album(self) -> None:
@@ -102,14 +96,14 @@ class TestWikidataClient(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(set(entries), {ARTIST_MBID, ALBUM_MBID})
         self.assertEqual(self.list_ids(entries[ARTIST_MBID]), [
-            ("wikidata.org", "Q1", {}),
-            ("spotify.com", "artist:spotifyartist", {}),
-            ("official_website", "https://band.example", {}),
-            ("wikipedia.org", "es:Banda", {}),
-            ("wikipedia.org", "en:Band", {}),
+            ("wikidata.org", "id", "Q1"),
+            ("spotify.com", "artist", "spotifyartist"),
+            ("official_website", "id", "https://band.example"),
+            ("wikipedia.org", "id", "es:Banda"),
+            ("wikipedia.org", "id", "en:Band"),
         ])
         self.assertEqual(entries[ARTIST_MBID].genres, ["rock music"])
-        self.assertEqual(self.list_ids(entries[ALBUM_MBID]), [("wikidata.org", "Q2", {})])
+        self.assertEqual(self.list_ids(entries[ALBUM_MBID]), [("wikidata.org", "id", "Q2")])
         self.assertEqual(entries[ALBUM_MBID].genres, [])
         for request in self.requests:
             self.assertEqual(request.url.params["format"], "json")

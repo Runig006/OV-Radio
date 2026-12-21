@@ -116,7 +116,6 @@ class FilePlacementWorker:
                 .options(
                     selectinload(Song.album_songs).selectinload(AlbumSong.album).selectinload(Album.album_artists).selectinload(AlbumArtist.artist),
                     selectinload(Song.artist_songs).selectinload(ArtistSong.artist),
-                    selectinload(Song.external_ids),
                 )
             )
             song = await session.scalar(query)

@@ -1,0 +1,4 @@
+{
+    "module_name": "Cover Art Archive",
+    "intro": "Downloads the covers of the albums that have none from the Cover Art Archive. Starts from the MusicBrainz id."
+}

@@ -8,7 +8,12 @@
         <p v-if="isLoading" class="message">{{ t('playlistsongs.loading') }}</p>
         <template v-else-if="listing.error === null && ownPlaylists.length === 0">
             <p class="message">{{ t('playlistsongs.noPlaylists') }}</p>
-            <RouterLink :to="{ name: 'playlist-new' }" class="btn btn-primary" @click="setOpen(false)">
+            <RouterLink
+                v-if="auth.can('playlists.create')"
+                :to="{ name: 'playlist-new' }"
+                class="btn btn-primary"
+                @click="setOpen(false)"
+            >
                 <i class="fa-solid fa-plus"></i> {{ t('playlistsongs.newPlaylist') }}
             </RouterLink>
         </template>
@@ -58,13 +63,13 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
+import { addPlaylistSongs } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useListingsStore } from '../stores/listings.js';
-import { usePlaylistsStore } from '../stores/library.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useToastStore } from '../stores/toasts.js';
 
-//The listing of the playlists the user owns
+//The listing of the playlists the user edits
 const OWN_PLAYLISTS_KEY = 'own-playlists';
 
 const props = defineProps({
@@ -86,7 +91,6 @@ const emit = defineEmits(['update:modelValue']);
 const { t } = useI18n();
 const auth = useAuthStore();
 const listings = useListingsStore();
-const playlists = usePlaylistsStore();
 const selection = useSongSelectionStore();
 const toasts = useToastStore();
 const listing = computed(function () {
@@ -95,7 +99,7 @@ const listing = computed(function () {
 const isLoading = computed(function () {
     return listing.value.total === null && listing.value.error === null;
 });
-//The playlists the user owns, in the order of the listing
+//The playlists the user edits, in the order of the listing
 const ownPlaylists = computed(function () {
     return listings.rowsOf(OWN_PLAYLISTS_KEY);
 });
@@ -129,11 +133,11 @@ function start() {
     load();
 }
 
-//Only the playlists the user made: the others are read only
+//Only the playlists the user edits: the others are read only for it
 function load() {
     listings.open(OWN_PLAYLISTS_KEY, 'playlists', {
         filters: {
-            user_id: auth.user.id
+            editor_id: auth.user.id
         }
     });
 }
@@ -151,19 +155,8 @@ async function send() {
     isSending.value = true;
     let added = 0;
     try {
-        const found = await playlists.fetch([playlistId]);
-        const playlist = found[0];
-        const entries = [];
-        for (const entry of playlist.entries) {
-            entries.push({ song_id: entry.song_id, source_id: entry.source_id });
-        }
-        for (const songId of props.songIds) {
-            if (!playlist.song_ids.includes(songId)) {
-                entries.push({ song_id: songId, source_id: null });
-                added += 1;
-            }
-        }
-        await playlists.save([{ id: playlistId, songs: entries }]);
+        const answer = await addPlaylistSongs(playlistId, props.songIds);
+        added = answer.added;
     } catch (error) {
         toasts.showError(error);
         return;

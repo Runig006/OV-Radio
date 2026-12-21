@@ -84,19 +84,19 @@
         <template v-else>
             <template v-for="result in results" :key="result.module">
                 <p v-if="result.error !== null" class="find-module find-module-head">
-                    <span class="find-module-name">{{ result.module }}</span>
+                    <span class="find-module-name">{{ moduleLabel(result.module) }}</span>
                     <span class="find-module-error">{{ result.error }}</span>
                 </p>
                 <details v-else class="find-module" open>
                     <summary class="find-module-head">
-                        <span class="find-module-name">{{ result.module }}</span>
+                        <span class="find-module-name">{{ moduleLabel(result.module) }}</span>
                         <span>{{ t('app.find.from', { count: result.candidates.length }, result.candidates.length) }}</span>
                     </summary>
                     <div
                         v-if="result.candidates.length > 0"
                         class="find-candidates"
                         role="radiogroup"
-                        :aria-label="result.module"
+                        :aria-label="moduleLabel(result.module)"
                     >
                         <label v-for="candidate in result.candidates" :key="candidateKey(result.module, candidate)" class="candidate">
                             <input
@@ -151,7 +151,7 @@ import { useI18n } from 'vue-i18n';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import AppDialog from './AppDialog.vue';
 import { findSongCandidates, pickSongCandidate } from '../api/songs.js';
-import { buildExternalUrl } from '../externalLinks.js';
+import { moduleLabel } from '../i18n.js';
 import { useAlbumsStore, useArtistsStore } from '../stores/library.js';
 import { useExternalKeysStore } from '../stores/externalKeys.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -246,11 +246,11 @@ function setOpen(value) {
 
 //Two modules may answer the same id: the module is part of the key
 function candidateKey(moduleName, candidate) {
-    return moduleName + ' ' + candidate.provider + ' ' + candidate.external_id;
+    return moduleName + ' ' + candidate.provider + ' ' + candidate.key_type + ' ' + candidate.external_id;
 }
 
 function candidateUrl(candidate) {
-    return buildExternalUrl(externalKeys.keys ?? [], candidate.provider, candidate.external_id);
+    return candidate.url;
 }
 
 //Artists, album, year and length, the ones it has
@@ -323,7 +323,7 @@ async function pickCandidate() {
     const candidate = picked.value.candidate;
     isSending.value = true;
     try {
-        await pickSongCandidate(openedId.value, picked.value.module, candidate.provider, candidate.external_id);
+        await pickSongCandidate(openedId.value, picked.value.module, candidate.provider, candidate.key_type, candidate.external_id);
     } catch (error) {
         toasts.showError(error);
         return;

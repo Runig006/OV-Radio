@@ -12,9 +12,12 @@ class ExternalKeyController(HttpController):
     PREFIX: str = "external-keys"
 
     async def list_external_keys(self) -> list[dict[str, Any]]:
+        registry = get_module_registry()
         keys = []
-        for key in get_module_registry().list_external_keys():
-            keys.append(key.serialize_external_key())
+        for key in registry.list_external_keys():
+            item = key.serialize_external_key()
+            item["module"] = registry.find_external_key_module(key.name).name
+            keys.append(item)
         return keys
 
     def build_router(self) -> APIRouter:

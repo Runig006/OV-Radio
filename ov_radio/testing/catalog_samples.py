@@ -13,12 +13,12 @@ SAMPLE_DURATION = 200
 SAMPLE_SOURCE = "test"
 
 
-def make_external_id(provider: str, external_id: str) -> dict[str, Any]:
+def make_external_id(provider: str, key_type: str, external_id: str) -> dict[str, Any]:
     return {
         "provider": provider,
+        "key_type": key_type,
         "external_id": external_id,
         "source": SAMPLE_SOURCE,
-        "extras": {},
     }
 
 

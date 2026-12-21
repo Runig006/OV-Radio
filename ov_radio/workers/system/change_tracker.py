@@ -7,7 +7,6 @@ from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.workers.system.change_queue import get_change_queue
 
 # Key of session.info holding the changes of the open transaction
@@ -20,7 +19,7 @@ TRASH_KEY = "ov_radio_trash_refs"
 BATCH_SIZE = 100
 
 # Entities whose changes can make a song file or a picture old
-TRACKED_MODELS = (Song, Artist, Album, AlbumSong, ArtistSong, AlbumArtist, SongExternalId)
+TRACKED_MODELS = (Song, Artist, Album, AlbumSong, ArtistSong, AlbumArtist)
 
 # The columns that go into the tags or the path of song files. A change of another one (the comments of the modules, an
 # expiry) leaves the files as they are; a link row has none of its own, any change of it counts
@@ -119,7 +118,7 @@ def is_file_change(entity: object) -> bool:
 
 def record_change(changes: set[tuple[str, int]], entity: object, is_whole_row: bool) -> None:
     # Tracked entities only. A new or deleted row counts whole; a changed one only by the columns of FILE_ATTRIBUTES, or
-    # as a picture by the ones of PICTURE_ATTRIBUTES. AlbumSong, ArtistSong and SongExternalId also record their song,
+    # as a picture by the ones of PICTURE_ATTRIBUTES. AlbumSong and ArtistSong also record their song,
     # and AlbumArtist its album, directly, because a deleted link row cannot be looked up afterwards
     if not isinstance(entity, TRACKED_MODELS):
         return
@@ -131,7 +130,7 @@ def record_change(changes: set[tuple[str, int]], entity: object, is_whole_row: b
         return
 
     changes.add((model.__name__, entity.id))
-    if isinstance(entity, (AlbumSong, ArtistSong, SongExternalId)):
+    if isinstance(entity, (AlbumSong, ArtistSong)):
         changes.add(("Song", entity.song_id))
     if isinstance(entity, AlbumArtist):
         changes.add(("Album", entity.album_id))

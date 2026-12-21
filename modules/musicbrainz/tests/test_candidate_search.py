@@ -132,21 +132,21 @@ class TestCandidateSearch(ModuleTestCase):
             song = (await SongService(session).find_by_ids([song_id]))[0]
             return await self.module.find_song_candidates(song, SETTINGS)
 
-    async def pick(self, song_id: int, provider: str, external_id: str) -> None:
+    async def pick(self, song_id: int, provider: str, key_type: str, external_id: str) -> None:
         async with session_factory() as session:
             song = (await SongService(session).find_by_ids([song_id]))[0]
-            await self.module.pick_song_candidate(song, provider, external_id, session, SETTINGS)
+            await self.module.pick_song_candidate(song, provider, key_type, external_id, session, SETTINGS)
 
     async def process(self, song_id: int) -> dict[int, str]:
         async with session_factory() as session:
             return await self.module.process_songs([song_id], session, SETTINGS)
 
-    async def list_external_ids(self, song_id: int) -> list[tuple[str, str, str | None]]:
+    async def list_external_ids(self, song_id: int) -> list[tuple[str, str, str, str | None]]:
         async with session_factory() as session:
             songs = await SongService(session).find_by_ids([song_id])
             pairs = []
             for external_id in songs[0].external_ids:
-                pairs.append((external_id.provider, external_id.external_id, external_id.source))
+                pairs.append((external_id.provider, external_id.key_type, external_id.external_id, external_id.source))
             return sorted(pairs)
 
     async def test_the_match_comes_first_then_the_rest_in_the_order_musicbrainz_answered(self) -> None:
@@ -159,10 +159,11 @@ class TestCandidateSearch(ModuleTestCase):
         ids = []
         for candidate in candidates:
             ids.append(candidate.external_id)
-        self.assertEqual(ids, ["recording:" + MATCH_ID, "recording:" + OTHER_ID, "recording:" + LONG_ID])
+        self.assertEqual(ids, [MATCH_ID, OTHER_ID, LONG_ID])
         self.assertEqual(asdict(candidates[0]), {
             "provider": MUSICBRAINZ_PROVIDER,
-            "external_id": "recording:" + MATCH_ID,
+            "key_type": "recording",
+            "external_id": MATCH_ID,
             "title": "Song",
             "artists": ["Ada"],
             "album": "First Album",
@@ -182,7 +183,7 @@ class TestCandidateSearch(ModuleTestCase):
         ids = []
         for candidate in candidates:
             ids.append(candidate.external_id)
-        self.assertEqual(ids, ["recording:" + OTHER_ID, "recording:" + LONG_ID, "recording:" + MATCH_ID])
+        self.assertEqual(ids, [OTHER_ID, LONG_ID, MATCH_ID])
 
     async def test_an_album_that_is_not_found_is_dropped_and_the_artist_searched(self) -> None:
         album_id = await create_album("First Album", self.artist_id, [])
@@ -195,7 +196,7 @@ class TestCandidateSearch(ModuleTestCase):
         queries = self.list_queries()
         self.assertIn(ALBUM_PART, queries[0])
         self.assertNotIn(ALBUM_PART, queries[1])
-        self.assertEqual(candidates[0].external_id, "recording:" + MATCH_ID)
+        self.assertEqual(candidates[0].external_id, MATCH_ID)
 
     async def test_an_artist_that_is_not_found_is_dropped_and_the_title_searched_alone(self) -> None:
         song_id = await create_song("Song", self.artist_id)
@@ -207,7 +208,7 @@ class TestCandidateSearch(ModuleTestCase):
         queries = self.list_queries()
         self.assertIn(ARTIST_PART, queries[0])
         self.assertEqual(queries[-1], 'recording:"Song"')
-        self.assertEqual(candidates[0].external_id, "recording:" + MATCH_ID)
+        self.assertEqual(candidates[0].external_id, MATCH_ID)
 
     async def test_a_song_without_artists_is_searched_by_its_title_and_nothing_is_matched(self) -> None:
         song_id = await create_song("Song")
@@ -219,7 +220,7 @@ class TestCandidateSearch(ModuleTestCase):
         ids = []
         for candidate in candidates:
             ids.append(candidate.external_id)
-        self.assertEqual(ids, ["recording:" + OTHER_ID, "recording:" + LONG_ID, "recording:" + MATCH_ID])
+        self.assertEqual(ids, [OTHER_ID, LONG_ID, MATCH_ID])
 
     async def test_the_album_the_downloader_guessed_is_searched_as_a_guess(self) -> None:
         song_id = await create_song("Song", None, info_hint={"artists": ["Ada"], "album": "First Album"})
@@ -228,7 +229,7 @@ class TestCandidateSearch(ModuleTestCase):
         candidates = await self.find(song_id)
 
         self.assertIn('release:"First Album"', self.list_queries()[0])
-        self.assertEqual(candidates[0].external_id, "recording:" + MATCH_ID)
+        self.assertEqual(candidates[0].external_id, MATCH_ID)
 
     async def test_the_candidates_have_no_is_match(self) -> None:
         song_id = await create_song("Song", self.artist_id)
@@ -236,7 +237,7 @@ class TestCandidateSearch(ModuleTestCase):
         candidates = await self.find(song_id)
 
         self.assertEqual(sorted(asdict(candidates[0]).keys()), [
-            "album", "artists", "duration", "external_id", "note", "provider", "title", "year",
+            "album", "artists", "duration", "external_id", "key_type", "note", "provider", "title", "year",
         ])
 
     async def test_a_song_without_contact_is_refused(self) -> None:
@@ -257,7 +258,7 @@ class TestCandidateSearch(ModuleTestCase):
         self.assertEqual((await find_song(song_id)).info_status, InfoStatus.TAGGED)
         pairs = await self.list_external_ids(song_id)
         self.assertEqual(len(pairs), 1)
-        self.assertEqual(pairs[0][1], "recording:" + MATCH_ID)
+        self.assertEqual(pairs[0][1:3], ("recording", MATCH_ID))
 
     async def test_the_automatic_search_of_a_song_without_artists_searches_its_title_and_stays_unsure(self) -> None:
         song_id = await create_song("Song")
@@ -272,10 +273,10 @@ class TestCandidateSearch(ModuleTestCase):
 
     async def test_a_picked_recording_is_read_and_not_searched(self) -> None:
         song_id = await create_song("Song", self.artist_id)
-        await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording:" + LONG_ID)
+        await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording", LONG_ID)
 
         self.assertEqual((await find_song(song_id)).info_status, InfoStatus.PENDING)
-        self.assertEqual(await self.list_external_ids(song_id), [(MUSICBRAINZ_PROVIDER, "recording:" + LONG_ID, "manual")])
+        self.assertEqual(await self.list_external_ids(song_id), [(MUSICBRAINZ_PROVIDER, "recording", LONG_ID, "manual")])
 
         error_by_song_id = await self.process(song_id)
 
@@ -283,28 +284,28 @@ class TestCandidateSearch(ModuleTestCase):
         # The length does not match, but the user chose it: it is read, never searched
         self.assertEqual(self.list_queries(), [])
         self.assertEqual((await find_song(song_id)).info_status, InfoStatus.TAGGED)
-        self.assertEqual(await self.list_external_ids(song_id), [(MUSICBRAINZ_PROVIDER, "recording:" + LONG_ID, "manual")])
+        self.assertEqual(await self.list_external_ids(song_id), [(MUSICBRAINZ_PROVIDER, "recording", LONG_ID, "manual")])
 
     async def test_a_pick_replaces_the_former_recording(self) -> None:
-        former = make_external_id(MUSICBRAINZ_PROVIDER, "recording:" + FORMER_ID)
+        former = make_external_id(MUSICBRAINZ_PROVIDER, "recording", FORMER_ID)
         former["source"] = "musicbrainz"
-        youtube = make_external_id("youtube.com", "dQw4w9WgXcQ")
+        youtube = make_external_id("youtube.com", "id", "dQw4w9WgXcQ")
         song_id = await create_song("Song", self.artist_id, external_ids=[former, youtube])
 
-        await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID)
+        await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording", MATCH_ID)
 
         self.assertEqual(await self.list_external_ids(song_id), [
-            (MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID, "manual"),
-            ("youtube.com", "dQw4w9WgXcQ", "test"),
+            (MUSICBRAINZ_PROVIDER, "recording", MATCH_ID, "manual"),
+            ("youtube.com", "id", "dQw4w9WgXcQ", "test"),
         ])
 
     async def test_a_recording_of_another_song_is_not_picked(self) -> None:
-        holder = make_external_id(MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID)
+        holder = make_external_id(MUSICBRAINZ_PROVIDER, "recording", MATCH_ID)
         holder_id = await create_song("Holder", self.artist_id, external_ids=[holder])
         song_id = await create_song("Song", self.artist_id)
 
         with self.assertRaisesRegex(ValueError, f"Song {holder_id} already has that recording"):
-            await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID)
+            await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording", MATCH_ID)
         self.assertEqual(await self.list_external_ids(song_id), [])
 
     async def test_the_automatic_search_of_a_variant_searches_nothing_and_asks_for_the_original(self) -> None:
@@ -321,12 +322,12 @@ class TestCandidateSearch(ModuleTestCase):
 
     async def test_a_variant_takes_the_info_of_the_picked_original_but_none_of_its_ids(self) -> None:
         # The original is in the library with that recording: the variant cannot have it, and is not merged with it
-        holder = make_external_id(MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID)
+        holder = make_external_id(MUSICBRAINZ_PROVIDER, "recording", MATCH_ID)
         original_id = await create_song("Song", self.artist_id, external_ids=[holder])
         song_id = await create_song("Nightcore title")
         await save_song_values(song_id, {"variant": "nightcore", "module_comments": {self.module.name: "A doubt"}})
 
-        await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording:" + MATCH_ID)
+        await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording", MATCH_ID)
 
         self.assertEqual(self.list_queries(), [])
         async with session_factory() as session:
@@ -343,11 +344,11 @@ class TestCandidateSearch(ModuleTestCase):
         song_id = await create_song("Song", self.artist_id)
 
         with self.assertRaisesRegex(ValueError, "is not a recording"):
-            await self.pick(song_id, MUSICBRAINZ_PROVIDER, "release-group:" + MATCH_ID)
+            await self.pick(song_id, MUSICBRAINZ_PROVIDER, "release-group", MATCH_ID)
         with self.assertRaisesRegex(ValueError, "is not a recording"):
-            await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording:not-an-id")
-        with self.assertRaisesRegex(ValueError, "Only a musicbrainz.org recording"):
-            await self.pick(song_id, "spotify.com", "track:0123456789012345678901")
+            await self.pick(song_id, MUSICBRAINZ_PROVIDER, "recording", "not-an-id")
+        with self.assertRaisesRegex(ValueError, "is not a recording"):
+            await self.pick(song_id, "spotify.com", "track", "0123456789012345678901")
 
 
 if __name__ == "__main__":

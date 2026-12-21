@@ -18,8 +18,8 @@ MAXIMUM_LIMIT = 100
 PageLimit = Annotated[int, Field(ge=1, le=MAXIMUM_LIMIT)]
 
 
-def require_library_manage() -> None:
-    if not get_caller_user().can(Permission.LIBRARY_MANAGE):
+def require_library_edit() -> None:
+    if not get_caller_user().can(Permission.LIBRARY_EDIT):
         raise ToolError("The user of this API key cannot edit the library")
 
 

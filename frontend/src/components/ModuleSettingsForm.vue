@@ -16,8 +16,9 @@ import CheckboxesInput from './form/CheckboxesInput.vue';
 //                 maximum, choices }]
 //  modelValue:  { [key]: value }, the full key as the definition has it
 //  moduleName:  the section, 'core' when it is not given; its texts are read from the locales of the front at
-//               moduleSettings.<moduleName>.<group>.<key>.label, .help and .choices.<choice>, <key> being the key
-//               without the <moduleName>. prefix
+//               moduleSettings.core.<group>.<key>.label, .help and .choices.<choice> for the system ones, and at
+//               <moduleName>.<group>.<key>.label, .help and .choices.<choice> for a module (texts the API gives),
+//               <key> being the key without the <moduleName>. prefix
 //  group:       'settings', or 'refs' for the fields of the ref of a source
 //  namePrefix:  goes before the names of the fields, so two forms inside one vee-validate form do not share them
 const props = defineProps({
@@ -61,8 +62,12 @@ function fieldName(definition) {
     return props.namePrefix + 'f_' + definition.key.replace(/[^a-zA-Z0-9_]/g, '_');
 }
 
+//The key of a text: the system ones live under moduleSettings.core, a module's under its own name
 function textKey(definition, suffix) {
-    return 'moduleSettings.' + namespace.value + '.' + props.group + '.' + localKey(definition) + '.' + suffix;
+    if (namespace.value === 'core') {
+        return 'moduleSettings.core.' + props.group + '.' + localKey(definition) + '.' + suffix;
+    }
+    return namespace.value + '.' + props.group + '.' + localKey(definition) + '.' + suffix;
 }
 
 //The model of the form: a value per field, the default where the model has none

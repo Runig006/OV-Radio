@@ -17,6 +17,7 @@
     "songs": "Ninguna canción | {count} canción | {count} canciones",
     "variousArtists": "Varios artistas",
     "fields": {
+        "externalIds": "Ids externos",
         "name": "Nombre",
         "mbid": "MusicBrainz ID",
         "mbidHint": "Opcional: el ID de MusicBrainz de este artista.",

@@ -111,11 +111,12 @@ import { useApiKeysStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
 import { createApiKey } from '../api/apiKeys.js';
 import { getModules } from '../api/modules.js';
+import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
 //The listing of the keys of the logged in user
 const OWN_API_KEYS_KEY = 'own-api-keys';
 
-const { t, te, locale } = useI18n();
+const { t, locale } = useI18n();
 const auth = useAuthStore();
 const listings = useListingsStore();
 const keysStore = useApiKeysStore();
@@ -209,11 +210,6 @@ async function loadKeyModules() {
 
 function opensModule(apiKey, moduleName) {
     return (apiKey.modules ?? []).includes(moduleName);
-}
-
-//The name the texts give the module, or the module name itself
-function moduleLabel(moduleName) {
-    return te('apiKeys.modules.' + moduleName) ? t('apiKeys.modules.' + moduleName) : moduleName;
 }
 
 //A key opens a module only once its switch is on, also a module that is off now: it opens it when it starts

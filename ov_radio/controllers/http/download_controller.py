@@ -51,7 +51,7 @@ class DownloadController(HttpController):
         router = APIRouter(
             prefix=f"/{self.PREFIX}",
             tags=[self.PREFIX],
-            dependencies=[Depends(require_permission(Permission.PLAYLISTS_MANAGE))],
+            dependencies=[Depends(require_permission(Permission.LIBRARY_ADD))],
         )
         router.add_api_route("/types", self.list_download_types, methods=["QUERY"], name="types")
         router.add_api_route("/add", self.queue_download, methods=["POST"], status_code=202, name="add")

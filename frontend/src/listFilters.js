@@ -420,12 +420,17 @@ export const LIST_FILTERS = {
                 isOpen: true,
                 items: [
                     {
-                        name: 'user_id',
+                        name: 'editor_id',
                         value: readUserId,
                         label: 'browse.mine'
                     },
                     {
-                        name: 'not_user_id',
+                        name: 'reader_id',
+                        value: readUserId,
+                        label: 'browse.shared'
+                    },
+                    {
+                        name: 'not_member_id',
                         value: readUserId,
                         label: 'browse.others'
                     }
@@ -460,8 +465,9 @@ export const LIST_FILTERS = {
             }
         ],
         opposites: {
-            user_id: ['not_user_id'],
-            not_user_id: ['user_id']
+            editor_id: ['reader_id', 'not_member_id'],
+            reader_id: ['editor_id', 'not_member_id'],
+            not_member_id: ['editor_id', 'reader_id']
         }
     }
 };

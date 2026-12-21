@@ -26,8 +26,8 @@ class SongService(BasicCrudService):
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, repository=SongRepository(session))
 
-    async def find_songs_by_external_ids(self, provider: str, external_ids: list[str]) -> list[Song]:
-        return await self.repository.find_songs_by_external_ids(provider, external_ids)
+    async def find_songs_by_external_ids(self, provider: str, key_type: str, external_ids: list[str]) -> list[Song]:
+        return await self.repository.find_songs_by_external_ids(provider, key_type, external_ids)
 
     async def find_meta_songs(self, ids: list[int]) -> list[Song]:
         # The songs a metadata module may write into: not deleted and not blocked by the user
@@ -43,40 +43,43 @@ class SongService(BasicCrudService):
         if not item.get("external_ids"):
             return None
         first_external_id = item["external_ids"][0]
-        return (first_external_id["provider"], first_external_id["external_id"])
+        return (first_external_id["provider"], first_external_id["key_type"], first_external_id["external_id"])
 
     async def fill_existing_ids(self, items: list[dict[str, Any]]) -> None:
         # A new song with an external id some song already has, deleted or not, is that song, untouched: the first one in
         # the order of its external ids
-        song_id_by_pair = await self.find_song_ids_by_external_id_pairs(items)
+        song_id_by_triple = await self.find_song_ids_by_external_id_triples(items)
         for item in items:
             if "id" in item:
                 continue
-            song_id = self.find_existing_song_id(item, song_id_by_pair)
+            song_id = self.find_existing_song_id(item, song_id_by_triple)
             if song_id is not None:
                 self.keep_existing_row(item, song_id)
 
-    def find_existing_song_id(self, item: dict[str, Any], song_id_by_pair: dict[tuple[str, str], int]) -> int | None:
+    def find_existing_song_id(self, item: dict[str, Any], song_id_by_triple: dict[tuple[str, str, str], int]) -> int | None:
         for external_id in item.get("external_ids", []):
-            pair = (external_id["provider"], external_id["external_id"])
-            if pair in song_id_by_pair:
-                return song_id_by_pair[pair]
+            triple = (external_id["provider"], external_id["key_type"], external_id["external_id"])
+            if triple in song_id_by_triple:
+                return song_id_by_triple[triple]
         return None
 
-    async def find_song_ids_by_external_id_pairs(self, items: list[dict[str, Any]]) -> dict[tuple[str, str], int]:
-        external_ids_by_provider = {}
+    async def find_song_ids_by_external_id_triples(self, items: list[dict[str, Any]]) -> dict[tuple[str, str, str], int]:
+        external_ids_by_provider_key_type = {}
         for item in items:
             if "id" in item:
                 continue
             for external_id in item.get("external_ids", []):
-                external_ids_by_provider.setdefault(external_id["provider"], []).append(external_id["external_id"])
+                provider = external_id["provider"]
+                key_type = external_id["key_type"]
+                key = (provider, key_type)
+                external_ids_by_provider_key_type.setdefault(key, []).append(external_id["external_id"])
 
-        song_id_by_pair = {}
-        for provider, external_ids in external_ids_by_provider.items():
-            for song_external_id in await self.repository.find_external_id_rows(provider, external_ids):
-                pair = (song_external_id.provider, song_external_id.external_id)
-                song_id_by_pair[pair] = song_external_id.song_id
-        return song_id_by_pair
+        song_id_by_triple = {}
+        for (provider, key_type), external_ids in external_ids_by_provider_key_type.items():
+            for song_external_id in await self.repository.find_external_id_rows(provider, key_type, external_ids):
+                triple = (song_external_id.provider, song_external_id.key_type, song_external_id.external_id)
+                song_id_by_triple[triple] = song_external_id.song_id
+        return song_id_by_triple
 
     # endregion
 

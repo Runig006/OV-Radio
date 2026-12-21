@@ -10,6 +10,7 @@ from ov_radio.database import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.base import Entity
 from ov_radio.models.user import Permission
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 
 MAXIMUM_PAGE_SIZE = 500
@@ -74,6 +75,8 @@ class BasicCrudController(HttpController):
         session: AsyncSession = Depends(get_session),
     ) -> list[dict[str, Any]]:
         service = self.SERVICE_CLASS(session)
+        for item in items:
+            self.translate_external_ids(item)
         models = await service.save(items)
         return self.serialize_models(models)
 
@@ -90,7 +93,39 @@ class BasicCrudController(HttpController):
     # region Serialization
 
     def serialize_model(self, model: Entity) -> dict[str, Any]:
-        return serialize_model(model)
+        values = serialize_model(model)
+        if "external_ids" in values:
+            self.add_external_id_values(values["external_ids"])
+        return values
+
+    def add_external_id_values(self, external_ids: list[dict[str, Any]]) -> None:
+        # Each row tells whether it can be edited, and then its fields and link; the others are shown as they are
+        registry = get_module_registry()
+        for external_id in external_ids:
+            provider = external_id["provider"]
+            key_type = external_id["key_type"]
+            external_id["editable"] = registry.has_external_key_for_entity(provider, key_type, self.PREFIX)
+            external_id["values"] = None
+            external_id["url"] = None
+            if external_id["editable"]:
+                values = registry.read_external_id(provider, key_type, external_id["external_id"])
+                external_id["values"] = values
+                external_id["url"] = registry.find_external_key(provider).build_external_url(key_type, values)
+
+    def translate_external_ids(self, item: dict[str, Any]) -> None:
+        # A row that carries values instead of external_id is built by the module that declares its provider
+        registry = get_module_registry()
+        for external_id in item.get("external_ids", []):
+            values = external_id.pop("values", None)
+            external_id.pop("url", None)
+            external_id.pop("editable", None)
+            if values is None:
+                continue
+            provider = external_id["provider"]
+            key_type = external_id["key_type"]
+            if not registry.has_external_key_for_entity(provider, key_type, self.PREFIX):
+                raise InvalidInputError(f"No module declares {provider} ids of the type {key_type} for {self.PREFIX}")
+            external_id["external_id"] = registry.build_external_id(provider, key_type, values)
 
     def serialize_models(self, models: list[Entity]) -> list[dict[str, Any]]:
         result = []

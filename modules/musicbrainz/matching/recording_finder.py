@@ -2,17 +2,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from ov_radio.models.song import Song
-from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs.song_hint import SongHint
 
 from ..clients.musicbrainz_client import MusicbrainzClient
 from .clue_builder import build_song_clues
 from .name_cleaner import build_artist_variants, clean_title, fold_name, remove_plain_version
-from .recording_info import MUSICBRAINZ_PROVIDER, RecordingInfo
+from .recording_info import MUSICBRAINZ_PROVIDER, RECORDING_KEY_TYPE, RecordingInfo
 from .recording_matcher import RecordingMatcher
 from .song_clue import SongClue
 
-RECORDING_KIND = "recording"
 NO_FILE_TEXT = "The song has no file to measure: its length cannot be matched"
 
 
@@ -37,13 +35,11 @@ def build_search_artists(artists: list[str]) -> list[str]:
 
 def find_given_recording_id(song: Song, module_name: str) -> str | None:
     # A recording the user or another module gave the song; the ones of this module come from a match that may be wrong
-    key = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
     for external_id in song.external_ids:
         if external_id.provider != MUSICBRAINZ_PROVIDER or external_id.source == module_name:
             continue
-        values = key.split_external_id(external_id.external_id)
-        if values["kind"] == RECORDING_KIND:
-            return values["id"]
+        if external_id.key_type == RECORDING_KEY_TYPE:
+            return external_id.external_id
     return None
 
 

@@ -411,19 +411,19 @@ class TestSubsonicEndpoints(ModuleTestCase):
         items = [
             {
                 "name": "Mine",
-                "user_id": self.user_ids[LISTENER],
+                "users": [{"user_id": self.user_ids[LISTENER], "can_edit": True}],
                 "public": False,
                 "songs": make_playlist_songs([self.golpe_id, self.cuarteles_id]),
             },
             {
                 "name": "Shared",
-                "user_id": self.user_ids[OTHER],
+                "users": [{"user_id": self.user_ids[OTHER], "can_edit": True}],
                 "public": True,
                 "songs": make_playlist_songs([self.lagunas_song_id]),
             },
             {
                 "name": "Hidden",
-                "user_id": self.user_ids[OTHER],
+                "users": [{"user_id": self.user_ids[OTHER], "can_edit": True}],
                 "public": False,
                 "songs": make_playlist_songs([self.cuarteles_id]),
             },

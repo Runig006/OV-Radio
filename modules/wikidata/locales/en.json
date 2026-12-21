@@ -1,0 +1,69 @@
+{
+    "module_name": "Wikidata",
+    "intro": "Completes artists and albums with their links (Wikipedia, Spotify, official website), gives a genre to the songs that have none and a photo to the artists that have none (Wikimedia Commons). Starts from the MusicBrainz id.",
+    "settings": {
+        "contact": {
+            "label": "Contact",
+            "help": "A website or an e-mail. Wikidata asks for it to know who makes the requests; without it nothing is searched."
+        }
+    },
+    "externalKeys": {
+        "wikidata.org": {
+            "name": "Wikidata",
+            "key_types": {
+                "id": {
+                    "label": "Item",
+                    "fields": {
+                        "id": "Item ID"
+                    }
+                }
+            }
+        },
+        "wikipedia.org": {
+            "name": "Wikipedia",
+            "key_types": {
+                "id": {
+                    "label": "Article",
+                    "fields": {
+                        "language": "Language",
+                        "title": "Title"
+                    }
+                }
+            }
+        },
+        "spotify.com": {
+            "name": "Spotify",
+            "key_types": {
+                "track": {
+                    "label": "Track",
+                    "fields": {
+                        "id": "Track ID"
+                    }
+                },
+                "album": {
+                    "label": "Album",
+                    "fields": {
+                        "id": "Album ID"
+                    }
+                },
+                "artist": {
+                    "label": "Artist",
+                    "fields": {
+                        "id": "Artist ID"
+                    }
+                }
+            }
+        },
+        "official_website": {
+            "name": "Official website",
+            "key_types": {
+                "id": {
+                    "label": "Website",
+                    "fields": {
+                        "url": "Web address"
+                    }
+                }
+            }
+        }
+    }
+}

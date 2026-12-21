@@ -43,8 +43,13 @@ class FakeSongModule(Module):
     SOURCE_TYPES = (FAKE_SOURCE_TYPE,)
     EXTERNAL_KEYS = {
         FAKE_KEY: {
-            "patterns": ["^(?P<id>[a-z]+)$"],
-            "url": "https://fake.test/{id}",
+            "key_types": {
+                "id": {
+                    "entities": ["songs"],
+                    "fields": ["id"],
+                    "url": "https://fake.test/{id}",
+                },
+            },
             "icon": "fa-solid fa-music",
         },
     }
@@ -55,7 +60,13 @@ class FakeSongModule(Module):
         self.failure_class: type[Exception] = RuntimeError
         self.started = asyncio.Event()
 
-    def build_song_source(self, provider: str, external_id: str) -> dict[str, Any]:
+    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
+        return values["id"]
+
+    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
+        return {"id": external_id}
+
+    def build_song_source(self, provider: str, key_type: str, external_id: str) -> dict[str, Any]:
         ref = {
             "id": external_id,
         }
@@ -73,7 +84,7 @@ class FakeSongModule(Module):
         return self.yield_requested_song(source["ref"]["id"], session)
 
     async def yield_requested_song(self, external_id: str, session: AsyncSession) -> AsyncIterator[tuple[Song, bool]]:
-        songs = await SongService(session).find_songs_by_external_ids(FAKE_KEY, [external_id])
+        songs = await SongService(session).find_songs_by_external_ids(FAKE_KEY, "id", [external_id])
         song = songs[0]
         self.calls.append((song.id, FAKE_KEY, external_id))
         if self.mode == HANGS:
@@ -114,7 +125,7 @@ class TestRedownload(DatabaseTestCase):
         self.loaded = self.add_module(FAKE_NAME, self.module)
         await get_module_registry().start_module(self.loaded)
         await self.register_settings()
-        external_ids = [make_external_id(OTHER_KEY, "other"), make_external_id(FAKE_KEY, FAKE_ID)]
+        external_ids = [make_external_id(OTHER_KEY, "id", "other"), make_external_id(FAKE_KEY, "id", FAKE_ID)]
         self.song_id = await create_song("Song", external_ids=external_ids)
         await save_song_values(self.song_id, {"file": PLACED_REF})
 
@@ -140,7 +151,7 @@ class TestRedownload(DatabaseTestCase):
     # endregion
 
     async def test_the_running_module_with_a_key_of_a_song_is_offered_with_its_count(self) -> None:
-        other_id = await create_song("Other", external_ids=[make_external_id(OTHER_KEY, "another")])
+        other_id = await create_song("Other", external_ids=[make_external_id(OTHER_KEY, "id", "another")])
 
         downloads = await self.list_downloads([self.song_id, other_id])
 
@@ -161,7 +172,7 @@ class TestRedownload(DatabaseTestCase):
         self.assertEqual(await self.queue_redownload([self.song_id], FAKE_NAME), {"queued": 0, "skipped": 1})
 
     async def test_the_songs_the_module_cannot_download_are_skipped(self) -> None:
-        other_id = await create_song("Other", external_ids=[make_external_id(OTHER_KEY, "another")])
+        other_id = await create_song("Other", external_ids=[make_external_id(OTHER_KEY, "id", "another")])
 
         answer = await self.queue_redownload([self.song_id, other_id], FAKE_NAME)
 

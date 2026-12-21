@@ -13,7 +13,7 @@ from ov_radio.controllers.http.playlist_controller import PlaylistController
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song
-from ov_radio.models.user import User
+from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
@@ -58,7 +58,7 @@ class FakeListingModule(Module):
                 "origin": origin,
                 "file_status": FileStatus.PENDING,
                 "info_status": InfoStatus.PENDING,
-                "external_ids": [make_external_id(FAKE_TYPE, key)],
+                "external_ids": [make_external_id(FAKE_TYPE, "id", key)],
             }
             songs = await SongService(session).save([item])
             is_downloaded = key not in self.downloaded
@@ -93,16 +93,21 @@ class TestDownloadFlow(DatabaseTestCase):
 
     # region Helpers
 
+    def build_caller(self) -> User:
+        # The owner as the controller gets it from the session: one that makes playlists and brings songs
+        permissions = [Permission.LIBRARY_VIEW.value, Permission.LIBRARY_ADD.value, Permission.PLAYLISTS_CREATE.value]
+        return User(id=self.user_id, name="owner", password="test", permissions=permissions)
+
     async def save_playlist(self, sources: list[dict[str, Any]], songs: list[dict[str, Any]]) -> int:
         item = {
-            "user_id": self.user_id,
+            "users": [{"user_id": self.user_id, "can_edit": True}],
             "name": "Playlist",
             "public": False,
             "sources": sources,
             "songs": songs,
         }
         async with session_factory() as session:
-            saved = await PlaylistController().save_models(items=[item], session=session)
+            saved = await PlaylistController().save_models(items=[item], session=session, user=self.build_caller())
         return saved[0]["id"]
 
     async def sync_source(self, playlist_id: int, source: dict[str, Any]) -> None:
@@ -110,7 +115,7 @@ class TestDownloadFlow(DatabaseTestCase):
             work = await WorkService(session).find_source_work(playlist_id, source["id"])
             if work is None:
                 await PlaylistController().queue_playlist_sync(playlist_id=playlist_id, source_id=source["id"],
-                                                               session=session)
+                                                               session=session, user=self.build_caller())
                 work = await WorkService(session).find_source_work(playlist_id, source["id"])
         await get_download_worker().run_work(work.id)
 

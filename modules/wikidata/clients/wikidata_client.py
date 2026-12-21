@@ -5,8 +5,6 @@ from urllib.parse import quote
 
 import httpx
 
-from ov_radio.modules.module_registry import get_module_registry
-
 from .wikidata_entry import WikidataEntry
 
 WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
@@ -25,9 +23,9 @@ ALBUM_ID_PROPERTY = "P436"
 # Wikidata properties that hold the links and genres
 ARTIST_SPOTIFY_PROPERTY = "P1902"
 ALBUM_SPOTIFY_PROPERTY = "P2205"
-# The kind of the Spotify id in the key spotify.com, by property
-ARTIST_SPOTIFY_KIND = "artist"
-ALBUM_SPOTIFY_KIND = "album"
+# The key type of the Spotify id, by property
+ARTIST_SPOTIFY_KEY_TYPE = "artist"
+ALBUM_SPOTIFY_KEY_TYPE = "album"
 ARTIST_WEBSITE_PROPERTY = "P856"
 GENRE_PROPERTY = "P136"
 PICTURE_PROPERTY = "P18"
@@ -45,6 +43,10 @@ BATCH_SIZE = 50
 # Wikipedia sites read from the items, the Spanish one first
 SITE_FILTER = "eswiki|enwiki"
 WIKIPEDIA_SITES = ("eswiki", "enwiki")
+
+# The id of a Wikipedia page is its language and title; the website of an artist is any http link
+WIKIPEDIA_URL_PATTERN = re.compile(r"^https?://(?P<language>[a-z][a-z0-9-]*)\.wikipedia\.org/wiki/(?P<title>.+)$")
+WEBSITE_URL_PATTERN = re.compile(r"^https?://.+$")
 
 UUID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
@@ -157,39 +159,32 @@ def read_links(
     item_id: str,
     entity: dict[str, Any],
     spotify_property: str,
-    spotify_kind: str,
+    spotify_key_type: str,
     website_property: str | None,
-) -> list[tuple[str, Any, dict[str, str]]]:
-    # The ids are built with the keys of the modules: a value that matches none of them is left out
-    registry = get_module_registry()
-    links: list[tuple[str, Any, dict[str, str]]] = []
-    wikidata = registry.find_external_key("wikidata.org")
-    links.append(("wikidata.org", wikidata.build_external_id({"id": item_id}), {}))
-    spotify = registry.find_external_key("spotify.com")
+) -> list[tuple[str, str, str]]:
+    # Each link is (provider, key_type, external_id); a value that is no link of its provider is left out
+    links: list[tuple[str, str, str]] = []
+    links.append(("wikidata.org", "id", item_id))
     for spotify_id in read_values(entity, spotify_property):
-        values = {"kind": spotify_kind, "id": spotify_id}
-        links.append(("spotify.com", spotify.build_external_id(values), {}))
+        links.append(("spotify.com", spotify_key_type, spotify_id))
     if website_property is not None:
-        official_website = registry.find_external_key("official_website")
         for url in read_values(entity, website_property):
-            official_website_id = official_website.parse_external_id(url)
-            if official_website_id is not None:
-                links.append(("official_website", official_website_id, {}))
-    wikipedia = registry.find_external_key("wikipedia.org")
+            if WEBSITE_URL_PATTERN.fullmatch(url) is not None:
+                links.append(("official_website", "id", url))
     for site in WIKIPEDIA_SITES:
         url = read_sitelink_url(entity, site)
         if url is None:
             continue
-        wikipedia_id = wikipedia.parse_external_id(url)
-        if wikipedia_id is not None:
-            links.append(("wikipedia.org", wikipedia_id, {}))
+        found = WIKIPEDIA_URL_PATTERN.fullmatch(url)
+        if found is not None:
+            links.append(("wikipedia.org", "id", found.group("language") + ":" + found.group("title")))
     return links
 
 
-def add_link(entry: WikidataEntry, provider: str, value: Any, extras: dict[str, str]) -> None:
+def add_link(entry: WikidataEntry, provider: str, key_type: str, value: str) -> None:
     if len(value) > VALUE_MAX_LENGTH:
         return
-    entry.add_external_id(provider, value, extras)
+    entry.add_external_id(provider, key_type, value)
 
 
 def read_english_label(labels: dict[str, dict[str, Any]], item_id: str) -> str | None:
@@ -226,7 +221,7 @@ class WikidataClient:
             valid_artist_ids,
             ARTIST_ID_PROPERTY,
             ARTIST_SPOTIFY_PROPERTY,
-            ARTIST_SPOTIFY_KIND,
+            ARTIST_SPOTIFY_KEY_TYPE,
             ARTIST_WEBSITE_PROPERTY,
             PICTURE_PROPERTY,
         )
@@ -236,7 +231,7 @@ class WikidataClient:
             valid_album_ids,
             ALBUM_ID_PROPERTY,
             ALBUM_SPOTIFY_PROPERTY,
-            ALBUM_SPOTIFY_KIND,
+            ALBUM_SPOTIFY_KEY_TYPE,
             None,
             None,
         )
@@ -250,7 +245,7 @@ class WikidataClient:
         asked_mbids: list[str],
         id_property: str,
         spotify_property: str,
-        spotify_kind: str,
+        spotify_key_type: str,
         website_property: str | None,
         picture_property: str | None,
     ) -> None:
@@ -260,7 +255,7 @@ class WikidataClient:
             held_mbids = find_held_mbids(entity, id_property, asked_mbids)
             if not held_mbids:
                 continue
-            links = read_links(item_id, entity, spotify_property, spotify_kind, website_property)
+            links = read_links(item_id, entity, spotify_property, spotify_key_type, website_property)
             genre_ids = read_genre_ids(entity)
             picture_url = read_photo_url(entity, picture_property)
             for mbid in held_mbids:
@@ -271,15 +266,15 @@ class WikidataClient:
         entries: dict[str, WikidataEntry],
         genre_ids_by_mbid: dict[str, list[str]],
         mbid: str,
-        links: list[tuple[str, Any, dict[str, str]]],
+        links: list[tuple[str, str, str]],
         genre_ids: list[str],
         picture_url: str | None,
     ) -> None:
         if mbid not in entries:
             entries[mbid] = WikidataEntry()
         entry = entries[mbid]
-        for provider, value, extras in links:
-            add_link(entry, provider, value, extras)
+        for provider, key_type, value in links:
+            add_link(entry, provider, key_type, value)
         # The first picture found for an artist stays
         if entry.picture_url is None:
             entry.picture_url = picture_url

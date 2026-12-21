@@ -76,7 +76,7 @@ import { useUsersStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
 
 //Every Permission value, in the order the rows show them
-const PERMISSIONS = ['library.view', 'library.manage', 'downloads.manage', 'playlists.manage', 'users.manage'];
+const PERMISSIONS = ['library.view', 'library.edit', 'library.add', 'playlists.create', 'users.manage'];
 
 const props = defineProps({
     //null creates a user

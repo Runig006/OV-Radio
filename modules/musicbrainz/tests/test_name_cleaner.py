@@ -1,9 +1,6 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
 import unittest
-from pathlib import Path
-
-from ov_radio.testing.module_folders import register_external_keys
 
 from ..matching.name_cleaner import (
     build_artist_variants,
@@ -14,8 +11,6 @@ from ..matching.name_cleaner import (
     split_artists,
 )
 from ..matching.recording_info import build_link, parse_year
-
-MODULE_DIR = Path(__file__).resolve().parents[1]
 
 
 class TestNameCleaner(unittest.TestCase):
@@ -60,10 +55,6 @@ class TestNameCleaner(unittest.TestCase):
 
 class TestRecordingInfoHelpers(unittest.TestCase):
 
-    def setUp(self) -> None:
-        # The links are read with the keys of the module, as the registry gives them
-        register_external_keys(MODULE_DIR)
-
     def test_the_year_is_the_first_four_digits(self) -> None:
         self.assertEqual(parse_year("2010-05-01"), 2010)
         self.assertIsNone(parse_year(None))
@@ -72,14 +63,14 @@ class TestRecordingInfoHelpers(unittest.TestCase):
     def test_links_give_the_ids_of_their_sites(self) -> None:
         self.assertEqual(build_link("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), {
             "provider": "youtube.com",
+            "key_type": "id",
             "external_id": "dQw4w9WgXcQ",
-            "extras": {},
         })
         self.assertEqual(build_link("https://youtu.be/dQw4w9WgXcQ")["external_id"], "dQw4w9WgXcQ")
         self.assertEqual(build_link("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"), {
             "provider": "spotify.com",
-            "external_id": "track:4uLU6hMCjMI75M1A2tKUQC",
-            "extras": {},
+            "key_type": "track",
+            "external_id": "4uLU6hMCjMI75M1A2tKUQC",
         })
         self.assertIsNone(build_link("https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC"))
         self.assertIsNone(build_link("https://vimeo.com/1"))

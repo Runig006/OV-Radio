@@ -68,6 +68,7 @@ import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
 import FoldedText from '../components/FoldedText.vue';
 import { getWorkerStatus, pauseWorker } from '../api/works.js';
+import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
 import { useWsStore } from '../stores/ws.js';
 import { refText } from '../utils.js';
@@ -215,7 +216,11 @@ function describeWork(work) {
     }
     if (work.type === 'meta') {
         if (work.modules.length > 0) {
-            parts.push(work.modules.join(', '));
+            const labels = [];
+            for (const name of work.modules) {
+                labels.push(moduleLabel(name));
+            }
+            parts.push(labels.join(', '));
         }
         parts.push(t('radio.works.songs', { count: work.song_count }, work.song_count));
     }

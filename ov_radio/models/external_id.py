@@ -1,15 +1,14 @@
-from typing import Any
-
-from sqlalchemy import JSON, String
+from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
 
 class ExternalIdColumns:
-    # Provider, the domain of the service (youtube.com) or a plain name when it has none, and its own id; a whole URL only
-    # where it has nothing shorter. The link is never stored, the front builds it
+    # Provider: service domain (youtube.com) or plain name. Key type: how the module categorizes the id (e.g. "recording", "id").
+    # External id: the plain text value. Each module that declares a provider builds and parses the text from an object of fields,
+    # and the registry compares the whole triple (provider, key_type, external_id) for uniqueness and searches.
     provider: Mapped[str] = mapped_column(String(50))
+    key_type: Mapped[str] = mapped_column(String(50))
     external_id: Mapped[str] = mapped_column(String(512))
 
-    # Module that gave it or "manual"; extras like {"language": "es"} for Wikipedia, {"type": "master"} for Discogs
+    # Module that gave it or "manual".
     source: Mapped[str | None] = mapped_column(String(50))
-    extras: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

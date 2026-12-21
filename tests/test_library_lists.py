@@ -5,14 +5,17 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.exc import InvalidRequestError
 
 import ov_radio.models  # noqa: F401
 from ov_radio.casts.searchable import fold_for_search
 from ov_radio.database import session_factory
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import Base
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.playlist_song import PlaylistSong
+from ov_radio.models.playlist_user import PlaylistUser
 from ov_radio.models.song import Song
 from ov_radio.models.user import User
 from ov_radio.services.crud.album_service import AlbumService
@@ -100,9 +103,10 @@ class TestLibraryLists(DatabaseTestCase):
                               song_ids: list[int]) -> int:
         # Straight into the session: its sources are only listed, never checked or synced
         async with session_factory() as session:
-            playlist = Playlist(user_id=user_id, name=name, public=public, sources=sources)
+            playlist = Playlist(name=name, public=public, sources=sources)
             session.add(playlist)
             await session.flush()
+            session.add(PlaylistUser(playlist_id=playlist.id, user_id=user_id, can_edit=True))
             for position, song_id in enumerate(song_ids):
                 session.add(PlaylistSong(playlist_id=playlist.id, song_id=song_id, sort=position))
             await session.commit()
@@ -179,7 +183,7 @@ class TestLibraryLists(DatabaseTestCase):
     async def test_playlists_and_external_ids_of_the_songs(self) -> None:
         user_id = await self.create_user("owner")
         playlist_id = await self.create_playlist(user_id, "Rock", False, None, [self.entre_id])
-        identified_id = await create_song("Identified", external_ids=[make_external_id("test.org", "1")])
+        identified_id = await create_song("Identified", external_ids=[make_external_id("test.org", "id", "1")])
         self.assertEqual((await self.scroll_songs(filters={"playlist_ids": [playlist_id]}))[0], [self.entre_id])
         without_playlist = (await self.scroll_songs(filters={"without_playlist": True}))[0]
         self.assertNotIn(self.entre_id, without_playlist)
@@ -192,7 +196,7 @@ class TestLibraryLists(DatabaseTestCase):
         async with session_factory() as session:
             genres = await GenreService(session).save([{"name": "Rock"}])
         await save_song_values(self.entre_id, {"genre_ids": [genres[0].id]})
-        other_album_id = await create_album("Radical Sonora", self.bunbury_id, [make_external_id("test.org", "2")])
+        other_album_id = await create_album("Radical Sonora", self.bunbury_id, [make_external_id("test.org", "id", "2")])
 
         by_genre = await self.list_rows(ArtistService, "", {"genre_ids": [genres[0].id]}, None, "asc")
         one_song = await self.list_rows(ArtistService, "", {"min_song_count": 1, "max_song_count": 1}, None, "asc")
@@ -230,12 +234,16 @@ class TestLibraryLists(DatabaseTestCase):
         public = await self.list_rows(PlaylistService, "", {"public": True}, None, "asc")
         private = await self.list_rows(PlaylistService, "", {"public": False}, "name", "asc")
         synced = await self.list_rows(PlaylistService, "", {"synced": True}, None, "asc")
-        not_mine = await self.list_rows(PlaylistService, "", {"not_user_id": owner_id}, None, "asc")
+        not_mine = await self.list_rows(PlaylistService, "", {"not_member_id": owner_id}, None, "asc")
+        mine = await self.list_rows(PlaylistService, "", {"editor_id": owner_id}, "name", "asc")
+        visible = await self.list_rows(PlaylistService, "", {"visible_to_user_id": other_id}, "name", "asc")
         self.assertEqual(self.read_ids(found), [hits_id])
         self.assertEqual(self.read_ids(public), [hits_id])
         self.assertEqual(self.read_ids(private), [others_id, synced_id])
         self.assertEqual(self.read_ids(synced), [synced_id])
         self.assertEqual(self.read_ids(not_mine), [others_id])
+        self.assertEqual(self.read_ids(mine), [hits_id, synced_id])
+        self.assertEqual(self.read_ids(visible), [hits_id, others_id])
 
     async def test_a_genre_takes_its_songs_out_of_without_genre(self) -> None:
         async with session_factory() as session:
@@ -280,6 +288,59 @@ class TestLibraryLists(DatabaseTestCase):
         for album in every:
             names.append(album.name)
         self.assertEqual(names, ["Radical Sonora", "Senderos de traición"])
+
+    async def read_entries(self, playlist_id: int) -> list[tuple[int, str | None]]:
+        # (song, source) of each entry, in playlist order
+        async with session_factory() as session:
+            statement = select(PlaylistSong).where(PlaylistSong.playlist_id == playlist_id)
+            statement = statement.order_by(PlaylistSong.sort, PlaylistSong.id)
+            entries = (await session.scalars(statement)).all()
+        found = []
+        for entry in entries:
+            found.append((entry.song_id, entry.source_id))
+        return found
+
+    async def test_songs_added_to_a_playlist_go_to_the_end_once_and_by_hand(self) -> None:
+        user_id = await self.create_user("owner")
+        playlist_id = await self.create_playlist(user_id, "Rock", False, None, [self.entre_id])
+        async with session_factory() as session:
+            added = await PlaylistService(session).add_songs(playlist_id, [self.lady_id, self.entre_id, self.alone_id,
+                                                                           self.lady_id])
+        self.assertEqual(added, 2)
+        expected = [(self.entre_id, None), (self.lady_id, None), (self.alone_id, None)]
+        self.assertEqual(await self.read_entries(playlist_id), expected)
+        async with session_factory() as session:
+            self.assertEqual(await PlaylistService(session).add_songs(playlist_id, [self.entre_id]), 0)
+
+    async def test_songs_removed_from_a_playlist_lose_every_entry_and_the_others_keep_their_order(self) -> None:
+        user_id = await self.create_user("owner")
+        song_ids = [self.entre_id, self.maldito_id, self.entre_id, self.lady_id]
+        playlist_id = await self.create_playlist(user_id, "Rock", False, None, song_ids)
+        async with session_factory() as session:
+            removed = await PlaylistService(session).remove_songs(playlist_id, [self.entre_id, self.alone_id])
+        self.assertEqual(removed, 2)
+        self.assertEqual(await self.read_entries(playlist_id), [(self.maldito_id, None), (self.lady_id, None)])
+        self.assertEqual((await self.scroll_songs(search="tierras"))[0], [self.entre_id])
+
+        # The next one still goes after the last, over the gap the removed left
+        async with session_factory() as session:
+            await PlaylistService(session).add_songs(playlist_id, [self.entre_id])
+        expected = [(self.maldito_id, None), (self.lady_id, None), (self.entre_id, None)]
+        self.assertEqual(await self.read_entries(playlist_id), expected)
+
+    async def test_songs_of_a_missing_playlist_and_missing_or_deleted_songs_are_refused(self) -> None:
+        user_id = await self.create_user("owner")
+        playlist_id = await self.create_playlist(user_id, "Rock", False, None, [])
+        await save_song_values(self.maldito_id, {"deleted_at": datetime(2026, 1, 1)})
+        async with session_factory() as session:
+            service = PlaylistService(session)
+            with self.assertRaisesRegex(NotFoundError, "Playlist 999999 does not exist"):
+                await service.add_songs(999999, [self.entre_id])
+            with self.assertRaisesRegex(NotFoundError, "Playlist 999999 does not exist"):
+                await service.remove_songs(999999, [self.entre_id])
+            with self.assertRaisesRegex(NotFoundError, r"Songs \[\d+, 999999\] do not exist"):
+                await service.add_songs(playlist_id, [self.entre_id, self.maldito_id, 999999])
+        self.assertEqual(await self.read_entries(playlist_id), [])
 
     async def test_a_relation_that_was_not_loaded_raises(self) -> None:
         async with session_factory() as session:

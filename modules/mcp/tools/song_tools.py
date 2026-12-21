@@ -15,7 +15,7 @@ from .tool_access import (
     build_page,
     check_edit_items,
     find_all_by_ids,
-    require_library_manage,
+    require_library_edit,
     save_edited_items,
 )
 
@@ -53,7 +53,7 @@ async def get_songs(ids: list[int]) -> dict[str, Any]:
 
 
 async def update_songs(songs: list[dict[str, Any]]) -> dict[str, Any]:
-    require_library_manage()
+    require_library_edit()
     check_edit_items(songs, SONG_EDIT_KEYS, SONG_LABEL)
     service = SongService(get_caller_session())
     saved = await save_edited_items(service, songs, SONG_LABEL)
@@ -71,7 +71,7 @@ async def find_song_candidates(
     album_id: int | None = None,
     album: str | None = None,
 ) -> list[dict[str, Any]]:
-    require_library_manage()
+    require_library_edit()
     session = get_caller_session()
     try:
         return await song_candidates.find_song_candidates(session, id, module, title, artist_ids, artist, album_id,
@@ -81,11 +81,11 @@ async def find_song_candidates(
         raise ToolError(str(error)) from None
 
 
-async def pick_song_candidate(id: int, module: str, provider: str, external_id: str) -> dict[str, Any]:
-    require_library_manage()
+async def pick_song_candidate(id: int, module: str, provider: str, key_type: str, external_id: str) -> dict[str, Any]:
+    require_library_edit()
     session = get_caller_session()
     try:
-        await song_candidates.pick_song_candidate(session, id, module, provider, external_id)
+        await song_candidates.pick_song_candidate(session, id, module, provider, key_type, external_id)
     except (InvalidInputError, NotFoundError) as error:
         await session.rollback()
         raise ToolError(str(error)) from None
@@ -127,14 +127,14 @@ SONG_TOOLS: list[dict[str, Any]] = [
                        "module is the name of one module, every running one when empty. Answers one entry per module, "
                        "the one with more weight first: module, error (the text of its failure, null when it searched; "
                        "a module that fails does not fail the others) and candidates: the match of the automatic search "
-                       "first when there is one, then the rest, at most 25; each has provider, external_id, title, "
-                       "artists, album, year, duration in seconds and note. Saves nothing. Needs a user that can manage the library.",
+                       "first when there is one, then the rest, at most 25; each has provider, key_type, external_id, "
+                       "url, title, artists, album, year, duration in seconds and note. Saves nothing. Needs a user that can manage the library.",
     },
     {
         "name": "pick_song_candidate",
         "function": pick_song_candidate,
-        "description": "Choose one candidate of find_song_candidates for the song: pass the module, provider and "
-                       "external_id of the candidate. The module writes it into the song and the metadata modules do "
+        "description": "Choose one candidate of find_song_candidates for the song: pass the module, provider, key_type "
+                       "and external_id of the candidate. The module writes it into the song and the metadata modules do "
                        "the song again from it. Needs a user that can manage the library.",
     },
 ]

@@ -16,7 +16,7 @@ class TestErrorAnswers(HttpTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        await self.log_in_with("manager", [Permission.LIBRARY_VIEW, Permission.LIBRARY_MANAGE])
+        await self.log_in_with("manager", [Permission.LIBRARY_VIEW, Permission.LIBRARY_EDIT])
 
     async def test_a_row_that_does_not_exist_is_404(self) -> None:
         response = await self.client.post("/albums/save", json=[{"id": 999999, "name": "Nada"}])

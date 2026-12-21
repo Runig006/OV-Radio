@@ -9,4 +9,4 @@ class AlbumController(BasicCrudController):
     SERVICE_CLASS: type[BasicCrudService] = AlbumService
 
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
-    MANAGE_PERMISSION: Permission = Permission.LIBRARY_MANAGE
+    MANAGE_PERMISSION: Permission = Permission.LIBRARY_EDIT

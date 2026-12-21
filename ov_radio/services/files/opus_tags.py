@@ -1,5 +1,4 @@
 import os
-import re
 import shutil
 import uuid
 from decimal import Decimal
@@ -9,9 +8,6 @@ from mutagen.oggopus import OggOpus
 
 from ov_radio.models.song import Song
 from ov_radio.modules.songs.song_hint import SongHint
-
-# What is not a letter, digit or underscore cannot be in the name of a comment made from a provider
-INVALID_NAME_CHARS = re.compile(r"[^A-Z0-9_]")
 
 # Folder beside the file where the copy is written; the backends skip it
 WORK_FOLDER = ".tmp"
@@ -26,7 +22,8 @@ R128_STEPS_PER_DB = 256
 
 class OpusTags:
     # The Vorbis comments of an Ogg Opus file, written from the database: the file reflects the song, so every comment
-    # that is not built here is removed. No cover; the gain goes the way Opus wants it, R128_TRACK_GAIN, never REPLAYGAIN_*
+    # that is not built here is removed. No cover; the gain goes the way Opus wants it, R128_TRACK_GAIN, never REPLAYGAIN_*.
+    # No id is written: the ids live in the database.
 
     def add_comment(self, comments: list[tuple[str, str]], name: str, value: object) -> None:
         # What is not known is not written
@@ -35,8 +32,7 @@ class OpusTags:
         comments.append((name, str(value)))
 
     def build_comments(self, song: Song) -> list[tuple[str, str]]:
-        # The song needs album_songs (with album and its album_artists, with artist), artist_songs (with artist) and
-        # external_ids loaded.
+        # The song needs album_songs (with album and its album_artists, with artist) and artist_songs (with artist) loaded.
         # info_hint is the JSON of SongHint; it gives what has no column.
         hint = SongHint.from_info_hint(song.info_hint)
         comments: list[tuple[str, str]] = []
@@ -70,12 +66,6 @@ class OpusTags:
 
         # The gain the players add to the output gain of the header, so the song plays at the same loudness as the rest
         self.add_comment(comments, "R128_TRACK_GAIN", self.build_r128_gain(song.replaygain_track_gain))
-
-        # The ids of the song, ours and the ones of the providers
-        self.add_comment(comments, "OV_RADIO_ID", song.id)
-        for external_id in song.external_ids:
-            provider = INVALID_NAME_CHARS.sub("_", external_id.provider.upper())
-            self.add_comment(comments, f"{provider}_ID", external_id.external_id)
         return comments
 
     def build_r128_gain(self, replaygain: Decimal | None) -> int | None:

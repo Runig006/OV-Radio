@@ -1,0 +1,22 @@
+{
+    "module_name": "Archivos locales",
+    "refs": {
+        "files": {
+            "label": "Archivos",
+            "help": "Archivos de audio de tu equipo, sueltos o en un ZIP, RAR o 7z sin contraseña. El título, el artista y el álbum salen de las etiquetas de cada canción. Se guardan en Opus."
+        }
+    },
+    "externalKeys": {
+        "local": {
+            "name": "Archivo local",
+            "key_types": {
+                "id": {
+                    "label": "Archivo",
+                    "fields": {
+                        "md5": "MD5 del archivo"
+                    }
+                }
+            }
+        }
+    }
+}

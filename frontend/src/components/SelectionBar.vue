@@ -190,6 +190,7 @@ import SongBatchEditor from './SongBatchEditor.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import ScrapeDialog from './ScrapeDialog.vue';
 import RedownloadDialog from './RedownloadDialog.vue';
+import { removePlaylistSongs } from '../api/playlists.js';
 import { songsDownloadUrl } from '../api/songs.js';
 import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
 import { INFO_STATUS } from '../infoStatus.js';
@@ -230,12 +231,12 @@ const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 
 const canManage = computed(function () {
-    return auth.can('library.manage');
+    return auth.can('library.edit');
 });
 
-//Adding to a playlist is for whoever may manage them
+//Anyone can be an editor of a playlist shared with them: the dialog lists the ones the user edits
 const canAddToPlaylist = computed(function () {
-    return auth.can('playlists.manage');
+    return auth.can('library.view');
 });
 
 //The playlist of the page, when the page is one playlist
@@ -250,13 +251,10 @@ const currentPlaylistName = computed(function () {
     return currentPlaylist.value?.name ?? '';
 });
 
-//Only on a playlist of the user himself: the songs come out of it
+//Only on a playlist the user edits: the songs come out of it
 const canRemoveFromPlaylist = computed(function () {
     const playlist = currentPlaylist.value;
-    if (!auth.can('playlists.manage') || playlist === undefined) {
-        return false;
-    }
-    return playlist.user_id === auth.user.id;
+    return playlist !== undefined && playlist.can_edit;
 });
 
 //The rows of the picked songs the store has, in the order they were picked
@@ -387,20 +385,12 @@ function openRemove() {
     isRemoveOpen.value = true;
 }
 
-//The songs leave the playlist of the page and stay in the library: the playlist is saved with the songs it keeps
+//The songs leave the playlist of the page and stay in the library
 async function confirmRemove() {
     const ids = [...selection.ids];
     isRemoving.value = true;
     try {
-        const found = await playlists.fetch([currentPlaylist.value.id]);
-        const playlist = found[0];
-        const kept = [];
-        for (const entry of playlist.entries) {
-            if (!ids.includes(entry.song_id)) {
-                kept.push({ song_id: entry.song_id, source_id: entry.source_id });
-            }
-        }
-        await playlists.save([{ id: playlist.id, songs: kept }]);
+        await removePlaylistSongs(currentPlaylist.value.id, ids);
         selection.clear();
     } catch (error) {
         toasts.showError(error);

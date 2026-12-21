@@ -1,8 +1,6 @@
 import re
 from typing import Any
 
-from ov_radio.modules.module_registry import get_module_registry
-
 # Genres kept, and the length of the genre column
 GENRES_LIMIT = 3
 GENRE_MAX_LENGTH = 100
@@ -31,7 +29,19 @@ NO_ALBUM_RANK = 8
 MUSICBRAINZ_PROVIDER = "musicbrainz.org"
 YOUTUBE_PROVIDER = "youtube.com"
 SPOTIFY_PROVIDER = "spotify.com"
-SPOTIFY_TRACK_KIND = "track"
+RECORDING_KEY_TYPE = "recording"
+YOUTUBE_KEY_TYPE = "id"
+SPOTIFY_TRACK_KEY_TYPE = "track"
+
+# The links of a recording that give an id: the video of a youtube link, the track of a spotify link
+YOUTUBE_URL_PATTERNS = (
+    re.compile(r"^https?://(?:www\.|m\.|music\.)?youtube\.com/watch\?(?:.*&)?v=(?P<id>[A-Za-z0-9_-]{11})(?:[&#].*)?$"),
+    re.compile(r"^https?://youtu\.be/(?P<id>[A-Za-z0-9_-]{11})(?:[/?#].*)?$"),
+    re.compile(r"^https?://(?:www\.)?youtube\.com/shorts/(?P<id>[A-Za-z0-9_-]{11})(?:[/?#].*)?$"),
+)
+SPOTIFY_TRACK_URL_PATTERN = re.compile(
+    r"^https?://open\.spotify\.com/(?:intl-[a-z-]+/)?track/(?P<id>[0-9A-Za-z]{22})(?:[/?#].*)?$"
+)
 YEAR_PATTERN = re.compile(r"[0-9]{4}")
 
 
@@ -51,24 +61,21 @@ def parse_year(date: str | None) -> int | None:
 
 def build_link(url: str) -> dict[str, Any] | None:
     # A youtube link gives its video; a spotify link gives its track only, albums and artists are left out
-    registry = get_module_registry()
-    video_id = registry.find_external_key(YOUTUBE_PROVIDER).parse_external_id(url)
-    if video_id is not None:
-        return {
-            "provider": YOUTUBE_PROVIDER,
-            "external_id": video_id,
-            "extras": {},
-        }
-    spotify = registry.find_external_key(SPOTIFY_PROVIDER)
-    spotify_id = spotify.parse_external_id(url)
-    if spotify_id is None:
-        return None
-    if spotify.split_external_id(spotify_id)["kind"] != SPOTIFY_TRACK_KIND:
+    for pattern in YOUTUBE_URL_PATTERNS:
+        found = pattern.fullmatch(url)
+        if found is not None:
+            return {
+                "provider": YOUTUBE_PROVIDER,
+                "key_type": YOUTUBE_KEY_TYPE,
+                "external_id": found.group("id"),
+            }
+    found = SPOTIFY_TRACK_URL_PATTERN.fullmatch(url)
+    if found is None:
         return None
     return {
         "provider": SPOTIFY_PROVIDER,
-        "external_id": spotify_id,
-        "extras": {},
+        "key_type": SPOTIFY_TRACK_KEY_TYPE,
+        "external_id": found.group("id"),
     }
 
 
@@ -256,12 +263,11 @@ class RecordingInfo:
         return names
 
     def build_external_ids(self, recording: dict[str, Any]) -> list[dict[str, Any]]:
-        musicbrainz = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
         external_ids = [
             {
                 "provider": MUSICBRAINZ_PROVIDER,
-                "external_id": musicbrainz.build_external_id({"kind": "recording", "id": recording["id"]}),
-                "extras": {},
+                "key_type": RECORDING_KEY_TYPE,
+                "external_id": recording["id"],
             }
         ]
         for relation in recording.get("relations") or []:

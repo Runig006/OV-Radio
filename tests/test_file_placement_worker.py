@@ -23,6 +23,7 @@ from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.base import Base
 from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio
 from ov_radio.workers.system.change_queue import ChangeQueue
@@ -459,6 +460,22 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
         self.assertEqual(self.queue.drain(), {("AlbumPicture", 1)})
+
+    async def test_a_new_external_id_leaves_the_file_of_the_song(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        async with self.tracked() as session:
+            session.add(SongExternalId(
+                song_id=song_id,
+                provider="youtube.com",
+                key_type="id",
+                external_id="dQw4w9WgXcQ",
+                source="manual",
+            ))
+            await session.commit()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+        self.assertEqual(self.queue.drain(), set())
 
     async def test_api_file_change_waits_for_worker_move(self) -> None:
         ref = await self.stage_file("one.tmp.opus", CONTENT)

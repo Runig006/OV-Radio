@@ -1,0 +1,75 @@
+{
+    "module_name": "YouTube",
+    "settings": {
+        "timeout_seconds": {
+            "label": "Time limit (seconds)",
+            "help": "How long yt-dlp may take to list a source or download a video before it is stopped."
+        },
+        "cookies": {
+            "label": "Cookies",
+            "help": "Optional. The content of a Netscape cookies.txt exported from a browser signed in to YouTube, pasted as it is. Lets yt-dlp download age-restricted videos and get past the bot check."
+        },
+        "update_interval_hours": {
+            "label": "Hours between updates",
+            "help": "How often yt-dlp looks for a newer version of itself, before a call."
+        },
+        "js_runtime_enabled": {
+            "label": "JavaScript runtime",
+            "help": "Downloads deno and gives it to yt-dlp, which needs a JavaScript runtime for the challenges of YouTube. Turn it off only if yt-dlp finds one of its own."
+        },
+        "pot_provider": {
+            "label": "PO token provider",
+            "help": "Where yt-dlp gets the PO tokens YouTube asks for when it suspects a bot.",
+            "choices": {
+                "none": "None",
+                "local": "Local: the module runs bgutil-ytdlp-pot-provider on this machine",
+                "external": "External: a server you run, at its URL"
+            }
+        },
+        "pot_provider_url": {
+            "label": "PO token provider URL",
+            "help": "External provider only. Base URL of a bgutil-ytdlp-pot-provider server, e.g. http://127.0.0.1:4416."
+        },
+        "pot_local_port": {
+            "label": "Local PO token server port",
+            "help": "Local provider only. Port of the server the module runs; it only listens on 127.0.0.1."
+        },
+        "cut_silence": {
+            "label": "Cut the silence",
+            "help": "Removes the silence at the start and at the end of each download, the end card of a video say. The silence inside the song stays. The audio is encoded again."
+        },
+        "sponsorblock_categories": {
+            "label": "Cut SponsorBlock segments",
+            "help": "The segments of these SponsorBlock categories are cut out of each download by yt-dlp. The first time, the module downloads ffmpeg into its bin/. None checked cuts nothing.",
+            "choices": {
+                "sponsor": "Sponsor",
+                "intro": "Intro",
+                "outro": "Outro and end cards",
+                "selfpromo": "Self promotion",
+                "preview": "Preview and recap",
+                "filler": "Filler and jokes",
+                "interaction": "Reminders to like and subscribe",
+                "music_offtopic": "Non-music part of a music video"
+            }
+        }
+    },
+    "refs": {
+        "url": {
+            "label": "Link",
+            "help": "A video or a playlist of YouTube or YouTube Music, as the browser shows it, e.g. https://music.youtube.com/playlist?list=PL…"
+        }
+    },
+    "externalKeys": {
+        "youtube.com": {
+            "name": "YouTube",
+            "key_types": {
+                "id": {
+                    "label": "Video",
+                    "fields": {
+                        "id": "Video ID"
+                    }
+                }
+            }
+        }
+    }
+}

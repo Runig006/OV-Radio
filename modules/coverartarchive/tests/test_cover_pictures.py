@@ -35,10 +35,10 @@ class TestCoverPictures(ModuleTestCase):
         self.status_by_mbid: dict[str, int] = {}
         self.saved: list[tuple[int, str]] = []
         artist_id = await create_artist("Artist")
-        first_stored_id = "release-group:" + FIRST_MBID
-        second_stored_id = "release-group:" + SECOND_MBID
-        self.first_album_id = await create_album("First", artist_id, [make_external_id(MUSICBRAINZ_PROVIDER, first_stored_id)])
-        self.second_album_id = await create_album("Second", artist_id, [make_external_id(MUSICBRAINZ_PROVIDER, second_stored_id)])
+        first_external_id = make_external_id(MUSICBRAINZ_PROVIDER, "release-group", FIRST_MBID)
+        second_external_id = make_external_id(MUSICBRAINZ_PROVIDER, "release-group", SECOND_MBID)
+        self.first_album_id = await create_album("First", artist_id, [first_external_id])
+        self.second_album_id = await create_album("Second", artist_id, [second_external_id])
         self.first_song_id = await create_song("Song of first", artist_id, self.first_album_id)
         self.second_song_id = await create_song("Song of second", artist_id, self.second_album_id)
 

@@ -57,6 +57,13 @@
                 />
             </FieldRow>
 
+            <FieldRow label="groups.fields.externalIds" name="externalIds" wide>
+                <ExternalIdsEditor
+                    v-model="externalIds"
+                    :entity="kind"
+                />
+            </FieldRow>
+
             <SaveBar
                 :text="barText"
                 :is-lit="isChanged"
@@ -79,8 +86,9 @@ import FieldRow from './form/FieldRow.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import NumberInput from '@doubledot/dmsc/components/form/inputs/numberInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
+import ExternalIdsEditor from './ExternalIdsEditor.vue';
 import { useArtistsStore, useEntityStore } from '../stores/library.js';
-import { sameArray, formRows } from '../utils.js';
+import { sameArray, sameJSON, formRows, externalIdsPayload } from '../utils.js';
 import { useToastStore } from '../stores/toasts.js';
 
 //Suggestions of the artist select at most
@@ -105,6 +113,7 @@ const year = ref('');
 const artists = ref([]);
 const aliases = ref([]);
 const aliasOptions = ref([]);
+const externalIds = ref([]);
 const isSaving = ref(false);
 
 const isNew = computed(function () {
@@ -154,10 +163,12 @@ function fill() {
         artists.value = [];
         aliases.value = [];
         aliasOptions.value = [];
+        externalIds.value = [];
         return;
     }
     const group = props.group;
     name.value = group.name;
+    externalIds.value = group.external_ids;
     if (props.kind === 'albums') {
         year.value = numberToText(group.year);
         artists.value = formRows(artistsStore.byId, group.artist_ids);
@@ -194,13 +205,17 @@ function buildItem() {
             item.aliases = aliases.value;
         }
     }
+    if (!sameJSON(externalIdsPayload(externalIds.value), externalIdsPayload(group.external_ids))) {
+        item.external_ids = externalIdsPayload(externalIds.value);
+    }
     return item;
 }
 
 //The fields of a new item: no id, the name trimmed and the kind's own fields
 function newItem() {
     const item = {
-        name: name.value.trim()
+        name: name.value.trim(),
+        external_ids: externalIdsPayload(externalIds.value)
     };
     if (props.kind === 'albums') {
         item.year = textToNumber(year.value);

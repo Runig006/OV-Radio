@@ -121,6 +121,7 @@ class DownloadFlow:
             first_external_id = song.external_ids[0]
             external_id_by_song_id[song.id] = {
                 "provider": first_external_id.provider,
+                "key_type": first_external_id.key_type,
                 "external_id": first_external_id.external_id,
             }
 
@@ -137,12 +138,12 @@ class DownloadFlow:
                 for song_id in stretch:
                     item = {"external_ids": [external_id_by_song_id[song_id]]}
                     items.append(item)
-                song_id_by_pair = await SongService(session).find_song_ids_by_external_id_pairs(items)
+                song_id_by_triple = await SongService(session).find_song_ids_by_external_id_triples(items)
                 for song_id in stretch:
                     external_id = external_id_by_song_id[song_id]
-                    pair = (external_id["provider"], external_id["external_id"])
-                    if pair in song_id_by_pair:
-                        current_id_by_song_id[song_id] = song_id_by_pair[pair]
+                    triple = (external_id["provider"], external_id["key_type"], external_id["external_id"])
+                    if triple in song_id_by_triple:
+                        current_id_by_song_id[song_id] = song_id_by_triple[triple]
 
         current_ids = []
         for song_id in ordered_ids:
@@ -221,7 +222,8 @@ class DownloadFlow:
             await PlaylistService(session).save([item])
 
     async def find_playlist(self, session: AsyncSession, playlist_id: int) -> Playlist | None:
-        playlists = await PlaylistService(session).find_by_ids([playlist_id])
+        # Locked until the save: songs added or removed by hand meanwhile are not lost when its entries are written again
+        playlists = await PlaylistService(session).find_locked_by_ids([playlist_id])
         if not playlists:
             return None
         return playlists[0]

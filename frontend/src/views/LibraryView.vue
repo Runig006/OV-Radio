@@ -142,7 +142,7 @@ const isGroupMode = computed(function () {
 });
 
 const canCreate = computed(function () {
-    return isGroupMode.value && auth.can('library.manage');
+    return isGroupMode.value && auth.can('library.edit');
 });
 
 const isCreating = ref(false);

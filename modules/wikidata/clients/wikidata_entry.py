@@ -12,7 +12,7 @@ class WikidataEntry:
         self.genres: list[str] = []
         self.picture_url: str | None = None
 
-    def add_external_id(self, provider: str, external_id: str, extras: dict[str, Any]) -> None:
+    def add_external_id(self, provider: str, key_type: str, external_id: str) -> None:
         for existing in self.external_ids:
             if existing["provider"] != provider:
                 continue
@@ -23,8 +23,8 @@ class WikidataEntry:
         self.external_ids.append(
             {
                 "provider": provider,
+                "key_type": key_type,
                 "external_id": external_id,
-                "extras": extras,
             }
         )
 

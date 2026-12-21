@@ -24,8 +24,9 @@ from ov_radio.services.uploads.upload_store import get_upload_store
 from .archive_reader import ArchiveReader
 from .file_tags import FileTags
 
-# Provider of the external ids of the files: the md5 of the file
+# Provider and key type of the external ids of the files: the md5 of the file
 PROVIDER = "local"
+KEY_TYPE = "id"
 
 # Size of the blocks read to hash a file
 HASH_BLOCK_SIZE = 1024 * 1024
@@ -168,7 +169,7 @@ class LocalSongs:
         return staged_song, True, True
 
     async def find_song(self, md5: str) -> Song | None:
-        songs = await self.song_service.find_songs_by_external_ids(PROVIDER, [md5])
+        songs = await self.song_service.find_songs_by_external_ids(PROVIDER, KEY_TYPE, [md5])
         if not songs:
             return None
         return songs[0]
@@ -178,9 +179,9 @@ class LocalSongs:
         relations = await self.build_relations(tags)
         external_id = {
             "provider": PROVIDER,
+            "key_type": KEY_TYPE,
             "external_id": md5,
             "source": self.module_name,
-            "extras": {},
         }
         item = {
             "title": tags.build_title(),

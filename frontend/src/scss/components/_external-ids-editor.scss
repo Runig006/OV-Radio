@@ -1,0 +1,29 @@
+//The external ids of an entity: one row per id, and the form to add one
+.external-ids-editor {
+    .rows {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        margin: 0 0 1rem;
+        padding: 0;
+        list-style: none;
+    }
+
+    .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .provider {
+        font-weight: bold;
+    }
+
+    .add {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+}

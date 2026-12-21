@@ -9,4 +9,4 @@ class GenreController(BasicCrudController):
     SERVICE_CLASS: type[BasicCrudService] = GenreService
 
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
-    MANAGE_PERMISSION: Permission = Permission.LIBRARY_MANAGE
+    MANAGE_PERMISSION: Permission = Permission.LIBRARY_EDIT

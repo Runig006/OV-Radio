@@ -18,6 +18,16 @@ class UserRepository(BasicRepository):
         statement = select(User).where(User.name == name)
         return await self.session.scalar(statement)
 
+    async def search_names(self, text: str, limit: int) -> list[tuple[int, str]]:
+        # Only the id and the name: the rest of a user is for whoever manages them
+        statement = select(User.id, User.name)
+        if text != "":
+            statement = statement.where(User.name.contains(text, autoescape=True))
+        statement = statement.order_by(User.name, User.id)
+        statement = statement.limit(limit)
+        result = await self.session.execute(statement)
+        return list(result.tuples().all())
+
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
         if name == "name":
             return User.name

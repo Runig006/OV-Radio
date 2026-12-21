@@ -107,6 +107,13 @@ class TestApiKeyModules(HttpTestCase):
         self.assertTrue(accepts_by_name["subsonic"])
         self.assertFalse(accepts_by_name["youtube"])
 
+    async def test_a_user_who_only_views_the_library_reads_the_texts_but_not_the_module_list(self) -> None:
+        await self.log_in_with("viewer", [Permission.LIBRARY_VIEW])
+        texts = await self.client.request("QUERY", "/modules/texts", json={})
+        self.assertEqual(texts.status_code, 200, texts.text)
+        modules = await self.client.request("QUERY", "/modules/list", json={})
+        self.assertEqual(modules.status_code, 403, modules.text)
+
 
 if __name__ == "__main__":
     unittest.main()

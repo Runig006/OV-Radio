@@ -19,14 +19,21 @@ class Module:
     name: str
     version: str
 
+    # The texts of the module by locale, read by the registry from locales/<locale>.json of its folder; the front has
+    # them under the name of the module. The keys: module_name, intro, settings.<key>, refs.<key> (label, help and
+    # choices.<choice>) and externalKeys.<provider> (name, and key_types.<key_type> with label and fields.<field>)
+    locales: dict[str, dict[str, Any]] = {}
+
     # Source types this module downloads, listed by /downloads/types; named by domain, e.g. ("youtube.com",)
     SOURCE_TYPES: tuple[str, ...] = ()
 
     # The ones that are only single downloads: there is nothing to sync in them, so playlists do not offer them
     SINGLE_SOURCE_TYPES: tuple[str, ...] = ()
 
-    # The external ids the module writes, by domain (local and official_website have none): name -> {patterns, url, icon}, see
-    # ExternalKey. Two modules declaring one key must declare it the same way, or both are switched off
+    # The external ids the module declares, by provider name: each entry is {key_types: {<type>: {entities, fields, url}}, icon}.
+    # Two modules declaring one provider must declare it the same way, or both are switched off.
+    # Modules that declare EXTERNAL_KEYS must override both build_external_id and read_external_id.
+    # Their texts are in the locales of the module.
     EXTERNAL_KEYS: dict[str, dict[str, Any]] = {}
 
     # A module that takes API keys: each key gets a switch for it, and self.api_keys finds the user of a key only when
@@ -72,7 +79,7 @@ class Module:
     # The fields of the ref of a source type, drawn by the front like the settings: [{key, type, default, required,
     # choices, minimum, maximum}], type being string, int, float, bool, list or files (a list of {id, name} of finished
     # uploads, see /uploads). Their texts are in the locales of the
-    # front at moduleSettings.<module>.refs.<key>
+    # module at refs.<key>
     def list_ref_fields(self, source_type: str) -> list[dict[str, Any]]:
         return []
 
@@ -105,9 +112,19 @@ class Module:
     async def process_songs(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> dict[int, str]:
         raise NotImplementedError
 
+    # Build an external id text from an object of fields for the given provider and key_type.
+    # The module knows how to assemble the text from the dict values.
+    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
+        raise NotImplementedError
+
+    # Read an external id text back into a dict of fields for the given provider and key_type.
+    # Must return a dict with exactly the fields declared for this key_type.
+    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
+        raise NotImplementedError
+
     # The source (type, ref, options) that downloads again the song of that external id, one of the EXTERNAL_KEYS of the
     # module; the module finds that song REQUESTED and downloads it again
-    def build_song_source(self, provider: str, external_id: str) -> dict[str, Any]:
+    def build_song_source(self, provider: str, key_type: str, external_id: str) -> dict[str, Any]:
         raise NotImplementedError
 
     # The search of one song by hand, for when the automatic one is not trusted. It is the same search and the same rules
@@ -120,7 +137,7 @@ class Module:
     # The user chose one of the candidates of find_song_candidates: the module writes that external id into the song its
     # own way and leaves its info_status PENDING, so meta does the song again from it. The song is locked by the caller.
     # It raises ValueError when the external id cannot be the song's
-    async def pick_song_candidate(self, song: Song, provider: str, external_id: str, session: AsyncSession,
+    async def pick_song_candidate(self, song: Song, provider: str, key_type: str, external_id: str, session: AsyncSession,
                                   settings: dict[str, Any]) -> None:
         raise NotImplementedError
 

@@ -24,7 +24,7 @@ class TestUploads(HttpTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        await self.log_in_with("uploader", [Permission.PLAYLISTS_MANAGE])
+        await self.log_in_with("uploader", [Permission.LIBRARY_ADD])
 
     async def create_upload(self, size: int, name: str = FILE_NAME) -> str:
         headers = dict(TUS_HEADERS)

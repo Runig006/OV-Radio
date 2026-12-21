@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.album import Album
 from ov_radio.modules.module_log import LogSeverity, log
-from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.song_service import SongService
@@ -77,11 +76,10 @@ class CoverSaver:
         self.add_unique_id(song_ids_by_row_id[row_id], song_id)
 
     def find_musicbrainz_id(self, album: Album) -> str | None:
-        # The release group id, read back from the stored id of the album
-        musicbrainz = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
+        # The release group id of the album
         for external_id in album.external_ids:
             if external_id.provider == MUSICBRAINZ_PROVIDER:
-                return musicbrainz.split_external_id(external_id.external_id)["id"]
+                return external_id.external_id
         return None
 
     def add_song_errors(

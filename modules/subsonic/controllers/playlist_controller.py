@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import Song
 from ov_radio.services.crud.playlist_service import PlaylistService
-from ov_radio.services.crud.user_service import UserService
 
 from ..protocol.subsonic_call import BATCH_SIZE, SubsonicCall
 from ..protocol.subsonic_error import ERROR_NOT_FOUND, SubsonicError
@@ -21,7 +20,7 @@ from ..resources.subsonic_resource import (
 
 
 async def handle_get_playlists(call: SubsonicCall) -> dict[str, Any]:
-    # The playlists of the user and the public ones of the others
+    # The playlists shared with the user and the public ones of the others
     list_filter = {
         "filters": {
             "visible_to_user_id": call.get_user().id,
@@ -29,11 +28,9 @@ async def handle_get_playlists(call: SubsonicCall) -> dict[str, Any]:
         "sort": "name",
     }
     visible_playlists = await list_all_models(PlaylistService(call.session), list_filter)
-    owner_names = await read_owner_names(call.session, visible_playlists)
     playlists: list[dict[str, Any]] = []
     for playlist in visible_playlists:
-        owner_name = owner_names[playlist.user_id]
-        playlists.append(get_playlist_resource(playlist, owner_name, playlist.song_count))
+        playlists.append(get_playlist_resource(playlist, read_owner_name(playlist), playlist.song_count))
     return {
         "playlists": {
             "playlist": playlists,
@@ -42,16 +39,14 @@ async def handle_get_playlists(call: SubsonicCall) -> dict[str, Any]:
 
 
 async def handle_get_playlist(call: SubsonicCall) -> dict[str, Any]:
-    # The entries in playlist order; a private playlist of another user is not found
+    # The entries in playlist order; a private playlist not shared with the user is not found
     user = call.get_user()
     playlist_id = parse_id_of_kind(call.get_required_param("id"), PLAYLIST_KIND)
     playlist = await load_playlist(call.session, playlist_id)
-    if playlist.user_id != user.id and not playlist.public:
+    if not playlist.public and not is_shared_with(playlist, user.id):
         raise SubsonicError(ERROR_NOT_FOUND, f"Playlist {playlist_id} not found")
     songs = await list_playlist_songs(call.session, playlist.id)
-    owner_names = await read_owner_names(call.session, [playlist])
-    owner_name = owner_names[playlist.user_id]
-    values = get_playlist_resource(playlist, owner_name, len(songs))
+    values = get_playlist_resource(playlist, read_owner_name(playlist), len(songs))
     values["duration"] = sum_song_durations(songs)
     values["entry"] = []
     for song in songs:
@@ -59,18 +54,19 @@ async def handle_get_playlist(call: SubsonicCall) -> dict[str, Any]:
     return {"playlist": values}
 
 
-async def read_owner_names(session: AsyncSession, playlists: list[Playlist]) -> dict[int, str]:
-    # The name of the user of each playlist, by user id
-    user_ids: list[int] = []
-    for playlist in playlists:
-        if playlist.user_id not in user_ids:
-            user_ids.append(playlist.user_id)
-    user_service = UserService(session)
-    users = await user_service.find_by_ids(user_ids)
-    names_by_id: dict[int, str] = {}
-    for user in users:
-        names_by_id[user.id] = user.name
-    return names_by_id
+def is_shared_with(playlist: Playlist, user_id: int) -> bool:
+    for playlist_user in playlist.playlist_users:
+        if playlist_user.user_id == user_id:
+            return True
+    return False
+
+
+def read_owner_name(playlist: Playlist) -> str:
+    # Subsonic has one owner: the first editor; a playlist always has one
+    for playlist_user in playlist.playlist_users:
+        if playlist_user.can_edit:
+            return playlist_user.user_name or ""
+    return ""
 
 
 async def list_playlist_songs(session: AsyncSession, playlist_id: int) -> list[Song]:

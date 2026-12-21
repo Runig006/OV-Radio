@@ -82,16 +82,16 @@ class ArtistRepository(BasicRepository):
         statement = select(ArtistExternalId)
         statement = statement.where(ArtistExternalId.artist_id == to_artist_id)
         result = await self.session.scalars(statement)
-        kept_pairs = set()
+        kept_triples = set()
         for external_id in result.all():
-            kept_pairs.add((external_id.provider, external_id.external_id))
+            kept_triples.add((external_id.provider, external_id.key_type, external_id.external_id))
 
         statement = select(ArtistExternalId)
         statement = statement.where(ArtistExternalId.artist_id == from_artist_id)
         statement = statement.order_by(ArtistExternalId.id)
         result = await self.session.scalars(statement)
         for external_id in result.all():
-            if (external_id.provider, external_id.external_id) in kept_pairs:
+            if (external_id.provider, external_id.key_type, external_id.external_id) in kept_triples:
                 await self.session.delete(external_id)
                 continue
             external_id.artist_id = to_artist_id

@@ -1,0 +1,22 @@
+{
+    "module_name": "Local files",
+    "refs": {
+        "files": {
+            "label": "Files",
+            "help": "Audio files from your computer, loose or in a ZIP, RAR or 7z without a password. The title, the artist and the album come from the tags of each song. They are saved as Opus."
+        }
+    },
+    "externalKeys": {
+        "local": {
+            "name": "Local file",
+            "key_types": {
+                "id": {
+                    "label": "File",
+                    "fields": {
+                        "md5": "MD5 of the file"
+                    }
+                }
+            }
+        }
+    }
+}

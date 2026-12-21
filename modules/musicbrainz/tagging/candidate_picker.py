@@ -1,15 +1,17 @@
+import re
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.song import InfoStatus, Song
-from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.song_service import SongService
 
-from ..matching.recording_finder import RECORDING_KIND
-from ..matching.recording_info import MUSICBRAINZ_PROVIDER
+from ..matching.recording_info import MUSICBRAINZ_PROVIDER, RECORDING_KEY_TYPE
 
 # The recording the user chose is the user's, as one written by hand: the tagging reads it and never drops it
 PICKED_SOURCE = "manual"
+
+RECORDING_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 class CandidatePicker:
@@ -20,32 +22,26 @@ class CandidatePicker:
         self.session = session
         self.song_service = SongService(session)
 
-    async def pick_recording(self, song: Song, provider: str, external_id: str) -> None:
-        recording_id = self.read_recording_id(provider, external_id)
-        key = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
-        recording_ref = {
-            "kind": RECORDING_KIND,
-            "id": recording_id,
-        }
-        picked_id = key.build_external_id(recording_ref)
-        await self.check_owner(song, picked_id)
+    async def pick_recording(self, song: Song, provider: str, key_type: str, external_id: str) -> None:
+        recording_id = self.read_recording_id(provider, key_type, external_id)
+        await self.check_owner(song, recording_id)
 
         external_ids = []
         for current in song.external_ids:
-            if self.is_recording(current.provider, current.external_id):
+            if self.is_recording(current.provider, current.key_type):
                 continue
             entry = {
                 "provider": current.provider,
+                "key_type": current.key_type,
                 "external_id": current.external_id,
                 "source": current.source,
-                "extras": current.extras,
             }
             external_ids.append(entry)
         external_ids.append({
             "provider": MUSICBRAINZ_PROVIDER,
-            "external_id": picked_id,
+            "key_type": RECORDING_KEY_TYPE,
+            "external_id": recording_id,
             "source": PICKED_SOURCE,
-            "extras": {},
         })
         item = {
             "id": song.id,
@@ -54,25 +50,17 @@ class CandidatePicker:
         }
         await self.song_service.save([item])
 
-    def read_recording_id(self, provider: str, external_id: str) -> str:
-        if provider != MUSICBRAINZ_PROVIDER:
-            raise InvalidInputError(f"Only a {MUSICBRAINZ_PROVIDER} recording can be picked")
-        key = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
-        # Only an id the patterns of the key give back from its own link, as one written by hand
-        is_valid = key.parse_external_id(key.build_external_url(external_id)) == external_id
-        if not is_valid or not self.is_recording(provider, external_id):
+    def read_recording_id(self, provider: str, key_type: str, external_id: str) -> str:
+        if not self.is_recording(provider, key_type) or RECORDING_ID_PATTERN.fullmatch(external_id) is None:
             raise InvalidInputError(f"{external_id} is not a recording of {MUSICBRAINZ_PROVIDER}")
-        return key.split_external_id(external_id)["id"]
+        return external_id
 
-    def is_recording(self, provider: str, external_id: str) -> bool:
-        if provider != MUSICBRAINZ_PROVIDER:
-            return False
-        key = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
-        return key.split_external_id(external_id)["kind"] == RECORDING_KIND
+    def is_recording(self, provider: str, key_type: str) -> bool:
+        return provider == MUSICBRAINZ_PROVIDER and key_type == RECORDING_KEY_TYPE
 
-    async def check_owner(self, song: Song, picked_id: str) -> None:
+    async def check_owner(self, song: Song, recording_id: str) -> None:
         # An id is unique among all songs, deleted ones too
-        owners = await self.song_service.find_songs_by_external_ids(MUSICBRAINZ_PROVIDER, [picked_id])
+        owners = await self.song_service.find_songs_by_external_ids(MUSICBRAINZ_PROVIDER, RECORDING_KEY_TYPE, [recording_id])
         for owner in owners:
             if owner.id == song.id:
                 continue

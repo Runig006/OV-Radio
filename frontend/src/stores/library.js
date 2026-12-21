@@ -111,9 +111,12 @@ function normalizeGenre(row) {
 }
 
 function normalizePlaylist(row) {
+    //users: who it is shared with, {user_id, user_name, can_edit}; can_edit: whether the user logged in may change it
     const normalized = {
         ...row,
         sources: row.sources ?? [],
+        users: row.playlist_users ?? [],
+        can_edit: row.can_edit === true,
         song_count: row.song_count
     };
     //A row of a list has no entries; the row of one playlist has them

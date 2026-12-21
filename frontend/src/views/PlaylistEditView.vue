@@ -27,6 +27,55 @@
                 </AppSheet>
 
                 <AppSheet
+                    class="users"
+                    :title="t('app.playlists.users')"
+                    icon="person"
+                    :note="t('app.playlists.userTotal', { total: users.length }, users.length)"
+                    :intro="t('app.playlists.usersHint')"
+                >
+                    <ul class="user-list">
+                        <li v-for="(user, index) in users" :key="user.user_id" class="user">
+                            <span class="user-name">{{ getUserLabel(user) }}</span>
+                            <span v-if="isLockedEditor(user)" class="lcd-tag">{{ t('app.playlists.canEdit') }}</span>
+                            <div v-else class="user-edit">
+                                <span class="sync-name">{{ t('app.playlists.canEdit') }}</span>
+                                <CheckBoxInput
+                                    v-model="user.can_edit"
+                                    :name="'users.' + index + '.can_edit'"
+                                    switch
+                                    :aria-label="t('app.playlists.canEdit')"
+                                />
+                            </div>
+                            <button
+                                v-if="user.user_id !== auth.user.id"
+                                type="button"
+                                class="btn btn-danger btn-icon"
+                                :title="t('app.playlists.removeUser')"
+                                :aria-label="t('app.playlists.removeUser')"
+                                @click="removeUser(index)"
+                            >
+                                <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                            </button>
+                        </li>
+                    </ul>
+                    <div class="body">
+                        <FieldRow label="app.playlists.addUser" name="add_user" wide>
+                            <SelectInput
+                                v-model="pickedUser"
+                                name="add_user"
+                                allow-empty
+                                :simple-value="false"
+                                value-by="id"
+                                text-by="name"
+                                :options="searchUsers"
+                                :aria-label="t('app.playlists.addUser')"
+                            />
+                        </FieldRow>
+                    </div>
+                </AppSheet>
+
+                <AppSheet
+                    v-if="canAddSongs"
                     class="sources"
                     :title="t('app.playlists.sources')"
                     icon="disc"
@@ -142,7 +191,7 @@ import FieldRow from '../components/form/FieldRow.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { getDownloadTypes } from '../api/downloads.js';
-import { syncPlaylist } from '../api/playlists.js';
+import { searchUserNames, syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -168,6 +217,10 @@ const isPublic = ref(false);
 //{key, id, type, ref, sync_deletes, interval, options, synced_at, attempted_at, last_error}: key keeps each
 //row its inputs when one above is removed; id null for a new source
 const sources = ref([]);
+//Who it is shared with, {user_id, user_name, can_edit}, in the order they were added
+const users = ref([]);
+//The user just picked in the search, before it joins the list
+const pickedUser = ref(null);
 //The types of source the enabled downloaders handle with the fields of their ref, from QUERY /downloads/types
 const types = ref([]);
 const isReady = ref(false);
@@ -176,6 +229,11 @@ const syncingSourceId = ref(null);
 //The form as JSON when the playlist was loaded: the save bar lights up when the form differs from it
 const loadedData = ref('');
 let nextKey = 0;
+
+//Without LIBRARY_ADD the sources are not shown nor sent: they bring new songs
+const canAddSongs = computed(function () {
+    return auth.can('library.add');
+});
 
 const backRoute = computed(function () {
     if (props.id === null) {
@@ -211,22 +269,28 @@ watch(function () {
     return props.id;
 }, load, { immediate: true });
 
+//A user picked in the search joins the list, to read it until the switch says otherwise
+watch(pickedUser, function (picked) {
+    if (picked === null || picked === undefined) {
+        return;
+    }
+    if (!hasUser(picked.id)) {
+        users.value.push({ user_id: picked.id, user_name: picked.name, can_edit: false });
+    }
+    pickedUser.value = null;
+});
+
 async function load() {
     isReady.value = false;
     name.value = '';
     isPublic.value = false;
     sources.value = [];
+    users.value = [];
     try {
-        const loaded = await getDownloadTypes();
-        const sourceTypes = [];
-        for (const item of loaded) {
-            //A single download has nothing to sync
-            if (item.is_single !== true) {
-                sourceTypes.push(item);
-            }
-        }
-        types.value = sourceTypes;
+        types.value = canAddSongs.value ? await loadSourceTypes() : [];
         if (props.id === null) {
+            //Who makes it edits it
+            users.value = [{ user_id: auth.user.id, user_name: auth.user.name, can_edit: true }];
             loadedData.value = '';
             isReady.value = true;
             return;
@@ -237,14 +301,36 @@ async function load() {
         toasts.showError(error);
         return;
     }
-    fill(playlists.byId[props.id]);
+    const playlist = playlists.byId[props.id];
+    //Only its editors change it: the others go back to the playlist
+    if (!playlist.can_edit) {
+        router.replace({ name: 'playlist', params: { id: props.id } });
+        return;
+    }
+    fill(playlist);
     isReady.value = true;
+}
+
+//The types of source the enabled downloaders handle; a single download has nothing to sync
+async function loadSourceTypes() {
+    const loaded = await getDownloadTypes();
+    const sourceTypes = [];
+    for (const item of loaded) {
+        if (item.is_single !== true) {
+            sourceTypes.push(item);
+        }
+    }
+    return sourceTypes;
 }
 
 //The form from the playlist as the store has it
 function fill(playlist) {
     name.value = playlist.name;
     isPublic.value = playlist.public;
+    users.value = [];
+    for (const user of playlist.users) {
+        users.value.push({ user_id: user.user_id, user_name: user.user_name, can_edit: user.can_edit });
+    }
     sources.value = [];
     for (const source of playlist.sources) {
         sources.value.push({
@@ -281,6 +367,43 @@ function addSource() {
 
 function removeSource(index) {
     sources.value.splice(index, 1);
+}
+
+function removeUser(index) {
+    users.value.splice(index, 1);
+}
+
+function hasUser(userId) {
+    for (const user of users.value) {
+        if (user.user_id === userId) {
+            return true;
+        }
+    }
+    return false;
+}
+
+//The users whose name has the text, without the ones already in the list
+async function searchUsers(query) {
+    const found = await searchUserNames(query ?? '');
+    const options = [];
+    for (const row of found) {
+        if (!hasUser(row.id)) {
+            options.push({ id: row.id, name: row.name });
+        }
+    }
+    return options;
+}
+
+function getUserLabel(user) {
+    if (user.user_id === auth.user.id) {
+        return t('app.playlists.you', { name: user.user_name });
+    }
+    return user.user_name;
+}
+
+//Who makes a playlist edits it, whatever the switch would say
+function isLockedEditor(user) {
+    return props.id === null && user.user_id === auth.user.id;
 }
 
 //The type of a source with its module and the fields of its ref; null when no loaded module downloads it
@@ -352,6 +475,7 @@ function getFormData() {
     const data = {
         name: name.value,
         public: isPublic.value,
+        users: buildUsers(),
         sources: []
     };
     for (const source of sources.value) {
@@ -364,6 +488,15 @@ function getFormData() {
         });
     }
     return data;
+}
+
+//The users in the shape of POST /playlists/save
+function buildUsers() {
+    const built = [];
+    for (const user of users.value) {
+        built.push({ user_id: user.user_id, can_edit: user.can_edit });
+    }
+    return built;
 }
 
 //The sources in the shape of POST /playlists/save; the backend has the module check each new or changed ref
@@ -389,10 +522,11 @@ function buildSources() {
 async function submit() {
     isSubmitting.value = true;
     try {
-        const item = { name: name.value, public: isPublic.value, sources: buildSources() };
-        if (props.id === null) {
-            item.user_id = auth.user.id;
-        } else {
+        const item = { name: name.value, public: isPublic.value, users: buildUsers() };
+        if (canAddSongs.value) {
+            item.sources = buildSources();
+        }
+        if (props.id !== null) {
             item.id = props.id;
         }
         const saved = await playlists.save([item]);

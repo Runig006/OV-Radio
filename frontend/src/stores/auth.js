@@ -2,6 +2,8 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { getMe, login as postLogin, logout as postLogout, updateMe as patchMe } from '../api/auth.js';
 import { UNAUTHORIZED_STATUS } from '../api/client.js';
+import { getModuleTexts } from '../api/modules.js';
+import { addModuleTexts } from '../i18n.js';
 
 export const useAuthStore = defineStore('auth', function () {
     //{id, name, permissions}, or null when nobody is logged in
@@ -9,9 +11,20 @@ export const useAuthStore = defineStore('auth', function () {
     //False until /api/auth/me answers once: the router waits for it before choosing a page
     const isChecked = ref(false);
 
+    //The texts of the modules go into the messages before the user is set: a page drawn earlier would not see them
+    async function loadModuleTexts() {
+        try {
+            addModuleTexts(await getModuleTexts());
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
     async function loadUser() {
         try {
-            user.value = await getMe();
+            const me = await getMe();
+            await loadModuleTexts();
+            user.value = me;
         } catch (error) {
             user.value = null;
             if (error.statusCode !== UNAUTHORIZED_STATUS) {
@@ -23,7 +36,9 @@ export const useAuthStore = defineStore('auth', function () {
     }
 
     async function login(name, password) {
-        user.value = await postLogin(name, password);
+        const me = await postLogin(name, password);
+        await loadModuleTexts();
+        user.value = me;
         isChecked.value = true;
     }
 

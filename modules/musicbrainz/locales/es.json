@@ -1,0 +1,78 @@
+{
+    "module_name": "MusicBrainz",
+    "settings": {
+        "contact": {
+            "label": "Contacto",
+            "help": "Una web o un correo. MusicBrainz lo pide para saber quién hace las peticiones; sin él no se busca nada."
+        },
+        "merge_songs": {
+            "label": "Fusionar canciones repetidas",
+            "help": "Si dos canciones son la misma grabación se queda una, con los enlaces y las playlists de las dos; la otra va a la papelera. Nunca fusiona dos que hayas editado a mano."
+        }
+    },
+    "externalKeys": {
+        "musicbrainz.org": {
+            "name": "MusicBrainz",
+            "key_types": {
+                "recording": {
+                    "label": "Grabación",
+                    "fields": {
+                        "id": "ID de la grabación"
+                    }
+                },
+                "release-group": {
+                    "label": "Grupo de lanzamientos",
+                    "fields": {
+                        "id": "ID del grupo de lanzamientos"
+                    }
+                },
+                "artist": {
+                    "label": "Artista",
+                    "fields": {
+                        "id": "ID del artista"
+                    }
+                },
+                "genre": {
+                    "label": "Género",
+                    "fields": {
+                        "id": "ID del género"
+                    }
+                }
+            }
+        },
+        "spotify.com": {
+            "name": "Spotify",
+            "key_types": {
+                "track": {
+                    "label": "Canción",
+                    "fields": {
+                        "id": "ID de la canción"
+                    }
+                },
+                "album": {
+                    "label": "Álbum",
+                    "fields": {
+                        "id": "ID del álbum"
+                    }
+                },
+                "artist": {
+                    "label": "Artista",
+                    "fields": {
+                        "id": "ID del artista"
+                    }
+                }
+            }
+        },
+        "youtube.com": {
+            "name": "YouTube",
+            "key_types": {
+                "id": {
+                    "label": "Vídeo",
+                    "fields": {
+                        "id": "ID del vídeo"
+                    }
+                }
+            }
+        }
+    }
+}

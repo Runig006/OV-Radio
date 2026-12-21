@@ -35,7 +35,7 @@ class RedownloadFlow:
         song = songs[0]
         download = self.registry.find_song_download(song, module_name)
         module = self.registry.find_module(module_name)
-        source = module.build_song_source(download["provider"], download["external_id"])
+        source = module.build_song_source(download["provider"], download["key_type"], download["external_id"])
 
         # The status is read before the song changes; from REQUESTED on, whatever ends the download gives it back, a
         # cancel too

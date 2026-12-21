@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.controllers.auth import require_permission
+from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.http_controller import HttpController
 from ov_radio.database import get_session
 from ov_radio.models.user import Permission
@@ -39,6 +39,9 @@ class ModuleController(HttpController):
             await get_download_worker().unpark_works()
         return self.serialize_module(registry.modules_by_name[name])
 
+    async def list_texts(self) -> dict[str, dict[str, Any]]:
+        return get_module_registry().build_texts_by_locale()
+
     def serialize_module(self, loaded: LoadedModule) -> dict[str, Any]:
         capabilities = []
         source_types = []
@@ -67,11 +70,11 @@ class ModuleController(HttpController):
         return module
 
     def build_router(self) -> APIRouter:
-        router = APIRouter(
-            prefix=f"/{self.PREFIX}",
-            tags=[self.PREFIX],
-            dependencies=[Depends(require_permission(Permission.USERS_MANAGE))],
-        )
-        router.add_api_route("/list", self.list_modules, methods=["QUERY"], name="list")
-        router.add_api_route("/switch", self.switch_module, methods=["POST"], name="switch")
+        # The texts are for any logged in user; the list and the switches are for the users that manage
+        router = APIRouter(prefix=f"/{self.PREFIX}", tags=[self.PREFIX])
+        manage = [Depends(require_permission(Permission.USERS_MANAGE))]
+        router.add_api_route("/list", self.list_modules, methods=["QUERY"], name="list", dependencies=manage)
+        router.add_api_route("/switch", self.switch_module, methods=["POST"], name="switch", dependencies=manage)
+        logged_in = [Depends(current_user)]
+        router.add_api_route("/texts", self.list_texts, methods=["QUERY"], name="texts", dependencies=logged_in)
         return router

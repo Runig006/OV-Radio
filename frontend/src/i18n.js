@@ -43,6 +43,26 @@ export function applyLanguage(locale) {
   document.documentElement.setAttribute("lang", locale);
 }
 
+//Adds the texts of the modules to each locale, keeping the ones already there
+export function addModuleTexts(textsByLocale) {
+  for (const locale of Object.keys(textsByLocale)) {
+    i18n.global.mergeLocaleMessage(locale, textsByLocale[locale]);
+  }
+}
+
+//The text of a key in the current locale, or the fallback when there is none
+export function textOr(key, fallback) {
+  if (i18n.global.te(key)) {
+    return i18n.global.t(key);
+  }
+  return fallback;
+}
+
+//The name of a module as it is shown: its own name in the current locale, else the raw one
+export function moduleLabel(moduleName) {
+  return textOr(moduleName + '.module_name', moduleName);
+}
+
 export function loadLocaleMessages() {
   //The vendored DMSc texts first, the app's own over them
   //The default export: a key like "new" or "delete" has no export of its own

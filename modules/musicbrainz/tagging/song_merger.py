@@ -8,6 +8,7 @@ from ov_radio.services.crud.song_service import SongService
 from ..matching.recording_matcher import DURATION_TOLERANCE_SECONDS
 
 MUSICBRAINZ_PROVIDER = "musicbrainz.org"
+RECORDING_KEY_TYPE = "recording"
 
 
 class SongMerger:
@@ -21,7 +22,7 @@ class SongMerger:
 
     async def merge_song(self, song_id: int, recording_id: str) -> None:
         # Looked up now: an earlier merge of the same pack may have changed who has the recording
-        holders = await self.song_service.find_songs_by_external_ids(MUSICBRAINZ_PROVIDER, [recording_id])
+        holders = await self.song_service.find_songs_by_external_ids(MUSICBRAINZ_PROVIDER, RECORDING_KEY_TYPE, [recording_id])
         if not holders or holders[0].id == song_id:
             await self.session.commit()
             return

@@ -1,0 +1,4 @@
+{
+    "module_name": "Normalizar",
+    "intro": "Mide el volumen de cada canción (EBU R128) y le pone la ganancia ReplayGain que la lleva a -18 LUFS, para que todas suenen igual de fuerte. El fichero no cambia: la ganancia va en sus etiquetas y en la API de Subsonic, y la aplica el reproductor."
+}

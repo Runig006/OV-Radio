@@ -12,7 +12,7 @@
         </Teleport>
         <div class="header">
             <h1 class="title">{{ t('app.playlists.title') }}</h1>
-            <div v-if="auth.can('playlists.manage')" class="actions">
+            <div v-if="auth.can('playlists.create')" class="actions">
                 <RouterLink :to="{ name: 'playlist-new' }" class="btn btn-primary">
                     <i class="fa-solid fa-plus"></i> {{ t('app.playlists.new') }}
                 </RouterLink>

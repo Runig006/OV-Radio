@@ -10,7 +10,7 @@
         <div v-else-if="downloads.length > 0" class="redownload-options" role="radiogroup" :aria-label="t('app.redownload.text')">
             <div v-for="download in downloads" :key="download.module" class="dms-input-wrapper-toggle inline label-end">
                 <label :for="optionId(download)">
-                    {{ t('app.redownload.from', { module: download.module, count: download.count, total: openedIds.length }) }}
+                    {{ t('app.redownload.from', { module: moduleLabel(download.module), count: download.count, total: openedIds.length }) }}
                 </label>
                 <input
                     :id="optionId(download)"
@@ -46,6 +46,7 @@ import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import { listSongDownloads, redownloadSongs } from '../api/songs.js';
+import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
 
 const props = defineProps({

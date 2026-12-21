@@ -34,7 +34,7 @@ PHOTO_BYTES = b"fake photo"
 async def create_artist_with_mbid(name: str, mbid: str) -> int:
     item = {
         "name": name,
-        "external_ids": [make_external_id(MUSICBRAINZ_PROVIDER, "artist:" + mbid)],
+        "external_ids": [make_external_id(MUSICBRAINZ_PROVIDER, "artist", mbid)],
     }
     async with session_factory() as session:
         artists = await ArtistService(session).save([item])

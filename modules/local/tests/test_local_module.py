@@ -19,7 +19,7 @@ from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio
 from ov_radio.testing.module_test_case import ModuleTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
-from ..local_songs import PROVIDER
+from ..local_songs import KEY_TYPE, PROVIDER
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
 FILES_DIR = TEMP_DIR / "local-files"
@@ -115,8 +115,8 @@ class TestLocalModule(ModuleTestCase):
         self.assertEqual(song.get_primary_album_song().track, 3)
         external_ids = []
         for external_id in song.external_ids:
-            external_ids.append((external_id.provider, external_id.external_id))
-        self.assertEqual(external_ids, [(PROVIDER, hashlib.md5(content).hexdigest())])
+            external_ids.append((external_id.provider, external_id.key_type, external_id.external_id))
+        self.assertEqual(external_ids, [(PROVIDER, KEY_TYPE, hashlib.md5(content).hexdigest())])
 
         # The upload is done with, and the new song waits for meta
         with self.assertRaises(LookupError):

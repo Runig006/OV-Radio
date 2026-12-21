@@ -1,0 +1,69 @@
+{
+    "module_name": "Wikidata",
+    "intro": "Completa artistas y álbumes con sus enlaces (Wikipedia, Spotify, web oficial), pone género a las canciones que no tienen y foto a los artistas que no tienen (Wikimedia Commons). Parte del id de MusicBrainz.",
+    "settings": {
+        "contact": {
+            "label": "Contacto",
+            "help": "Una web o un correo. Wikidata lo pide para saber quién hace las peticiones; sin él no se busca nada."
+        }
+    },
+    "externalKeys": {
+        "wikidata.org": {
+            "name": "Wikidata",
+            "key_types": {
+                "id": {
+                    "label": "Elemento",
+                    "fields": {
+                        "id": "ID del elemento"
+                    }
+                }
+            }
+        },
+        "wikipedia.org": {
+            "name": "Wikipedia",
+            "key_types": {
+                "id": {
+                    "label": "Artículo",
+                    "fields": {
+                        "language": "Idioma",
+                        "title": "Título"
+                    }
+                }
+            }
+        },
+        "spotify.com": {
+            "name": "Spotify",
+            "key_types": {
+                "track": {
+                    "label": "Canción",
+                    "fields": {
+                        "id": "ID de la canción"
+                    }
+                },
+                "album": {
+                    "label": "Álbum",
+                    "fields": {
+                        "id": "ID del álbum"
+                    }
+                },
+                "artist": {
+                    "label": "Artista",
+                    "fields": {
+                        "id": "ID del artista"
+                    }
+                }
+            }
+        },
+        "official_website": {
+            "name": "Web oficial",
+            "key_types": {
+                "id": {
+                    "label": "Página web",
+                    "fields": {
+                        "url": "Dirección web"
+                    }
+                }
+            }
+        }
+    }
+}

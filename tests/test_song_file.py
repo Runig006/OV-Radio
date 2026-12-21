@@ -26,7 +26,7 @@ class TestSongFile(HttpTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        await self.log_in_with("manager", [Permission.LIBRARY_VIEW, Permission.LIBRARY_MANAGE])
+        await self.log_in_with("manager", [Permission.LIBRARY_VIEW, Permission.LIBRARY_EDIT])
         self.song_id = await create_song("Golpe maestro")
         self.key = f"songs-{uuid.uuid4().hex}/golpe.opus"
         self.path = STORAGE_DIR / self.key

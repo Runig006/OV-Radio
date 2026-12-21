@@ -1,0 +1,4 @@
+{
+    "module_name": "Loudness",
+    "intro": "Measures the loudness of every song (EBU R128) and gives it the ReplayGain that brings it to -18 LUFS, so they all sound as loud. The audio is not changed: the gain goes in its tags and in the Subsonic API, and the player applies it."
+}

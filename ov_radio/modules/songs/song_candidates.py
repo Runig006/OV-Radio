@@ -141,16 +141,23 @@ async def search_module(module: Module, song: Song, settings: dict[str, Any]) ->
         logger.warning("%s could not search song %s: %s", module.name, song.id, error)
         answer["error"] = str(error)
         return answer
+    registry = get_module_registry()
     for candidate in candidates:
-        answer["candidates"].append(asdict(candidate))
+        item = asdict(candidate)
+        values = registry.read_external_id(candidate.provider, candidate.key_type, candidate.external_id)
+        external_key = registry.find_external_key(candidate.provider)
+        item["url"] = external_key.build_external_url(candidate.key_type, values)
+        answer["candidates"].append(item)
     return answer
 
 
 async def pick_song_candidate(session: AsyncSession, song_id: int, module_name: str, provider: str,
-                              external_id: str) -> None:
+                              key_type: str, external_id: str) -> None:
     module = find_running_find_module(module_name)
     if provider not in module.EXTERNAL_KEYS:
         raise InvalidInputError(f"{module.name} does not write {provider} ids")
+    if key_type not in module.EXTERNAL_KEYS[provider]["key_types"]:
+        raise InvalidInputError(f"{module.name} does not write {provider} ids of the type {key_type}")
     # Locked until the module saves, so the song is decided as it is now
     songs = await SongService(session).find_locked_by_ids([song_id])
     if not songs or songs[0].deleted_at is not None:
@@ -159,7 +166,7 @@ async def pick_song_candidate(session: AsyncSession, song_id: int, module_name: 
     if song.block_meta:
         raise InvalidInputError(f"Song {song_id} has its metadata blocked")
     settings = await SettingService(session).get_values_by_prefix(module.name + ".")
-    await module.pick_song_candidate(song, provider, external_id, session, settings)
+    await module.pick_song_candidate(song, provider, key_type, external_id, session, settings)
     # The lock of the song ends here, so the meta worker can take its own
     await session.commit()
     # Every running meta module, as after a download: each one decides what to do with the song
