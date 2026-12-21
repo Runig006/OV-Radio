@@ -1,5 +1,6 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
+import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -32,12 +33,13 @@ FAILURE_TEXT = "Fake download failed"
 DOWNLOADS = "downloads"
 FAILS_QUIETLY = "fails quietly"
 RAISES = "raises"
+HANGS = "hangs"
 
 
 class FakeSongModule(Module):
     # Builds the source of a song from its key and downloads the song it finds REQUESTED: the new file is a staged ref;
     # or it saves the song FAILED with why in its comment, then yields it without a download or raises the error
-    # (a PermanentError when that is for good)
+    # (a PermanentError when that is for good); or it saves the song DOWNLOADING and waits until it is cancelled
     SOURCE_TYPES = (FAKE_SOURCE_TYPE,)
     EXTERNAL_KEYS = {
         FAKE_KEY: {
@@ -51,6 +53,7 @@ class FakeSongModule(Module):
         self.calls: list[tuple[int, str, str]] = []
         self.mode = DOWNLOADS
         self.failure_class: type[Exception] = RuntimeError
+        self.started = asyncio.Event()
 
     def build_song_source(self, provider: str, external_id: str) -> dict[str, Any]:
         ref = {
@@ -73,6 +76,10 @@ class FakeSongModule(Module):
         songs = await SongService(session).find_songs_by_external_ids(FAKE_KEY, [external_id])
         song = songs[0]
         self.calls.append((song.id, FAKE_KEY, external_id))
+        if self.mode == HANGS:
+            await SongService(session).save([{"id": song.id, "file_status": FileStatus.DOWNLOADING}])
+            self.started.set()
+            await asyncio.Event().wait()
         if self.mode == RAISES:
             item = {
                 "id": song.id,
@@ -188,7 +195,7 @@ class TestRedownload(DatabaseTestCase):
 
         song = await find_song(self.song_id)
         self.assertEqual(song.file, PLACED_REF)
-        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.file_status, FileStatus.ALTERED)
         self.assertEqual(song.module_comments, {FAKE_NAME: FAILURE_TEXT})
         works = await self.find_works(WorkType.REDOWNLOAD)
         self.assertEqual(works[0].last_error, f"Song {self.song_id} was not downloaded again")
@@ -201,7 +208,7 @@ class TestRedownload(DatabaseTestCase):
 
         song = await find_song(self.song_id)
         self.assertEqual(song.file, PLACED_REF)
-        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.file_status, FileStatus.ALTERED)
         self.assertEqual(song.module_comments, {FAKE_NAME: FAILURE_TEXT})
         works = await self.find_works(WorkType.REDOWNLOAD)
         self.assertEqual(works[0].last_error, FAILURE_TEXT)
@@ -216,6 +223,37 @@ class TestRedownload(DatabaseTestCase):
             await self.run_redownload()
 
         song = await find_song(self.song_id)
-        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.file_status, FileStatus.ALTERED)
         self.assertEqual(song.module_comments, {FAKE_NAME: FAILURE_TEXT})
         self.assertEqual(await self.find_works(WorkType.REDOWNLOAD), [])
+
+    async def test_a_cancelled_download_gives_the_song_its_file_and_its_status_back(self) -> None:
+        # The pause of the downloads cancels the running works; the song is not left REQUESTED for the clean to fail it
+        self.module.mode = HANGS
+        task = asyncio.create_task(self.run_redownload())
+        await asyncio.wait_for(self.module.started.wait(), 10)
+
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+
+        song = await find_song(self.song_id)
+        self.assertEqual(song.file, PLACED_REF)
+        self.assertEqual(song.file_status, FileStatus.ALTERED)
+        self.assertEqual(await get_download_worker().fail_downloading_songs("Download interrupted"), 0)
+        self.assertEqual((await find_song(self.song_id)).file_status, FileStatus.ALTERED)
+
+    async def test_the_clean_keeps_the_old_file_of_a_download_cut_short_and_fails_the_rest(self) -> None:
+        # What a stopped app leaves: the song downloaded again, with its old file, and a new one without any
+        await save_song_values(self.song_id, {"file_status": FileStatus.DOWNLOADING})
+        new_id = await create_song("New")
+        await save_song_values(new_id, {"file_status": FileStatus.REQUESTED})
+
+        with self.assertLogs("ov_radio", level="ERROR"):
+            failed = await get_download_worker().fail_downloading_songs("Download interrupted")
+
+        self.assertEqual(failed, 1)
+        song = await find_song(self.song_id)
+        self.assertEqual(song.file, PLACED_REF)
+        self.assertEqual(song.file_status, FileStatus.ALTERED)
+        self.assertEqual((await find_song(new_id)).file_status, FileStatus.FAILED)

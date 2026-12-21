@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import AsyncIterator
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.services.files.backends.base_backend import BaseBackend
 
 
@@ -57,11 +58,11 @@ class StagingFilesBackend:
         # Check extension and size, then put under a new uuid7 key (consumes local)
         suffix = local.suffix.lower()
         if suffix not in self.extensions:
-            raise ValueError(f"extension not allowed: {suffix}")
+            raise InvalidInputError(f"extension not allowed: {suffix}")
 
         stat = await asyncio.to_thread(local.stat)
         if stat.st_size > self.max_size:
-            raise ValueError(f"file too big: {stat.st_size} > {self.max_size}")
+            raise InvalidInputError(f"file too big: {stat.st_size} > {self.max_size}")
 
         key = f"{uuid.uuid7()}{suffix}"
         await self.inner.put(local, key)

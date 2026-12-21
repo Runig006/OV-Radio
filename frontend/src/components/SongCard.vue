@@ -93,7 +93,7 @@ import { useSongWindowStore } from '../stores/songWindow.js';
 import { useSongSelectionStore } from '../stores/songSelection.js';
 
 //Statuses whose file has its cover inside
-const SAVED_STATUSES = [SONG_STATUS.READY, SONG_STATUS.ALTERED, SONG_STATUS.PLACE_PENDING, SONG_STATUS.TAG_UNSURE];
+const SAVED_STATUSES = [SONG_STATUS.READY, SONG_STATUS.PLACE_PENDING, SONG_STATUS.TAG_UNSURE];
 //What the LCD tag on the cover window says while the song is not ready; the tone sets its colour and the card's motion
 const TAGS = {
     [SONG_STATUS.DOWNLOADING]: { text: 'app.songCard.tags.downloading', tone: 'busy', blink: true },

@@ -7,7 +7,7 @@ from ov_radio.models.album import Album
 from ov_radio.models.artist import Artist
 from ov_radio.models.base import Entity
 from ov_radio.models.playlist import Playlist
-from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.crud.playlist_service import PlaylistService
@@ -34,8 +34,8 @@ SONG_TYPE = "music"
 # region Visibility and lookups
 
 def is_song_visible(song: Song) -> bool:
-    # Only the placed songs that the user has not deleted are shown or streamed
-    return song.file_status == FileStatus.PLACED and song.deleted_at is None
+    # Only the songs in the catalog that the user has not deleted are shown or streamed
+    return song.file_status in CATALOG_FILE_STATUSES and song.deleted_at is None
 
 
 def take_found_model(models: list[ModelT], label: str, number: int) -> ModelT:

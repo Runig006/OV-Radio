@@ -5,6 +5,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.song import Song
@@ -32,13 +34,13 @@ def list_running_find_modules(name: str | None) -> list[Module]:
     # Without a name, every running one in the order of the registry: the one with more weight first
     modules = get_module_registry().get_running_modules_with(ModuleCapability.FIND)
     if not modules:
-        raise ValueError("No running module finds songs")
+        raise InvalidInputError("No running module finds songs")
     if name is None:
         return modules
     for module in modules:
         if module.name == name:
             return [module]
-    raise ValueError(f"{name} is not a running module that finds songs")
+    raise InvalidInputError(f"{name} is not a running module that finds songs")
 
 
 def is_written(text: str | None) -> bool:
@@ -51,8 +53,8 @@ async def load_song_for_search(session: AsyncSession, song_id: int) -> Song:
         return songs[0]
     existing = await SongService(session).find_by_ids([song_id])
     if not existing:
-        raise LookupError(f"Song {song_id} does not exist")
-    raise ValueError(f"Song {song_id} is deleted or has its metadata blocked")
+        raise NotFoundError(f"Song {song_id} does not exist")
+    raise InvalidInputError(f"Song {song_id} is deleted or has its metadata blocked")
 
 
 async def load_artist_songs(session: AsyncSession, artist_ids: list[int]) -> list[ArtistSong]:
@@ -64,7 +66,7 @@ async def load_artist_songs(session: AsyncSession, artist_ids: list[int]) -> lis
     artist_songs = []
     for index, artist_id in enumerate(artist_ids):
         if artist_id not in artist_by_id:
-            raise LookupError(f"Artist {artist_id} does not exist")
+            raise NotFoundError(f"Artist {artist_id} does not exist")
         artist_songs.append(ArtistSong(artist=artist_by_id[artist_id], is_primary=index == 0, sort=index))
     return artist_songs
 
@@ -72,7 +74,7 @@ async def load_artist_songs(session: AsyncSession, artist_ids: list[int]) -> lis
 async def load_album_songs(session: AsyncSession, album_id: int) -> list[AlbumSong]:
     albums = await AlbumService(session).find_by_ids([album_id])
     if not albums:
-        raise LookupError(f"Album {album_id} does not exist")
+        raise NotFoundError(f"Album {album_id} does not exist")
     return [AlbumSong(album=albums[0], is_primary=True)]
 
 
@@ -148,14 +150,14 @@ async def pick_song_candidate(session: AsyncSession, song_id: int, module_name: 
                               external_id: str) -> None:
     module = find_running_find_module(module_name)
     if provider not in module.EXTERNAL_KEYS:
-        raise ValueError(f"{module.name} does not write {provider} ids")
+        raise InvalidInputError(f"{module.name} does not write {provider} ids")
     # Locked until the module saves, so the song is decided as it is now
     songs = await SongService(session).find_locked_by_ids([song_id])
     if not songs or songs[0].deleted_at is not None:
-        raise LookupError(f"Song {song_id} does not exist")
+        raise NotFoundError(f"Song {song_id} does not exist")
     song = songs[0]
     if song.block_meta:
-        raise ValueError(f"Song {song_id} has its metadata blocked")
+        raise InvalidInputError(f"Song {song_id} has its metadata blocked")
     settings = await SettingService(session).get_values_by_prefix(module.name + ".")
     await module.pick_song_candidate(song, provider, external_id, session, settings)
     # The lock of the song ends here, so the meta worker can take its own

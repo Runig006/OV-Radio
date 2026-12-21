@@ -3,6 +3,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.base import Entity
@@ -103,7 +105,7 @@ class SongService(BasicCrudService):
             songs_by_id[song.id] = song
         for song_id in [kept_id, removed_id]:
             if song_id not in songs_by_id:
-                raise LookupError(f"Song {song_id} does not exist")
+                raise NotFoundError(f"Song {song_id} does not exist")
 
         # Read before the entries move, so the playlists of the removed song are the ones that change
         playlist_ids = await self.repository.find_playlist_ids_by_song_ids([removed_id])
@@ -126,7 +128,7 @@ class SongService(BasicCrudService):
             if entry.get("is_primary"):
                 primary_count = primary_count + 1
         if primary_count > 1:
-            raise ValueError(message)
+            raise InvalidInputError(message)
         if primary_count == 0 and len(entries) > 0:
             entries[0]["is_primary"] = True
 

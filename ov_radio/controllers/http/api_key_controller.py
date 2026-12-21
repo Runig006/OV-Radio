@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.basic_crud_controller import BasicCrudController
 from ov_radio.database import get_session
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.base import Entity
 from ov_radio.models.user import Permission
 from ov_radio.modules.module_registry import get_module_registry
@@ -19,7 +20,7 @@ def check_key_modules(modules: list[str]) -> None:
     for name in modules:
         loaded = registry.modules_by_name.get(name)
         if loaded is None or loaded.instance is None or not loaded.instance.ACCEPTS_API_KEYS:
-            raise ValueError(f"{name} is not a module that takes API keys")
+            raise InvalidInputError(f"{name} is not a module that takes API keys")
 
 
 class ApiKeyController(BasicCrudController):
@@ -53,7 +54,7 @@ class ApiKeyController(BasicCrudController):
         # server's
         for item in items:
             if "id" not in item:
-                raise ValueError("New API keys are made by POST /api-keys/create")
+                raise InvalidInputError("New API keys are made by POST /api-keys/create")
             if "modules" in item:
                 check_key_modules(item["modules"])
         return await super().save_models(items, session)

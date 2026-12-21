@@ -15,7 +15,7 @@ class PathBuilder:
     # Pure catalog layout functions - no I/O, no queries
 
     @staticmethod
-    def folder_name(name: str, entity_id: int) -> str:
+    def clean_name(name: str) -> str:
         # Remove forbidden characters and normalize
         result = []
         for char in name:
@@ -44,9 +44,12 @@ class PathBuilder:
         # Empty -> "_"
         if not result_str:
             result_str = "_"
+        return result_str
 
-        # Append " (<id>)"
-        return f"{result_str} ({entity_id})"
+    @staticmethod
+    def folder_name(name: str, entity_id: int) -> str:
+        # Cleaned name, then " (<id>)"
+        return f"{PathBuilder.clean_name(name)} ({entity_id})"
 
     @staticmethod
     def artist_dir(artist: Artist) -> str:
@@ -111,6 +114,16 @@ class PathBuilder:
         file_name = f"{prefix}{name}{extension}"
 
         return f"{files_dir}/{file_name}"
+
+    @staticmethod
+    def download_name(song: Song, extension: str) -> str:
+        # Name of a song file downloaded by the user, "<primary artist> - <title>", without the ids of the catalog; the
+        # artist_songs must be loaded
+        name = song.title
+        artist = song.get_primary_artist()
+        if artist is not None:
+            name = f"{artist.name} - {song.title}"
+        return f"{PathBuilder.clean_name(name)}{extension}"
 
     @staticmethod
     def song_images_dir(song: Song) -> str:

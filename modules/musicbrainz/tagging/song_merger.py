@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song import CATALOG_FILE_STATUSES, FileStatus, Song
 from ov_radio.modules.access.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_log import LogSeverity, log
 from ov_radio.services.crud.song_service import SongService
@@ -58,8 +58,8 @@ class SongMerger:
             return song, holder
         if holder.block_meta:
             return holder, song
-        song_placed = song.file_status == FileStatus.PLACED
-        holder_placed = holder.file_status == FileStatus.PLACED
+        song_placed = song.file_status in CATALOG_FILE_STATUSES
+        holder_placed = holder.file_status in CATALOG_FILE_STATUSES
         if song_placed and not holder_placed:
             return song, holder
         if holder_placed and not song_placed:

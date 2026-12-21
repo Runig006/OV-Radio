@@ -11,7 +11,7 @@ from ov_radio.models.album_external_id import AlbumExternalId
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.genre_song import GenreSong
-from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.repositories.basic_repository import (
     BasicRepository,
     check_list_filter,
@@ -82,7 +82,7 @@ class AlbumRepository(BasicRepository):
         # The album has a song whose file is in place and that the user did not delete
         statement = select(AlbumSong.id)
         statement = statement.join(Song, Song.id == AlbumSong.song_id)
-        statement = statement.where(AlbumSong.album_id == Album.id, Song.file_status == FileStatus.PLACED)
+        statement = statement.where(AlbumSong.album_id == Album.id, Song.file_status.in_(CATALOG_FILE_STATUSES))
         statement = statement.where(Song.deleted_at.is_(None))
         statement = statement.correlate(Album)
         return statement.exists()

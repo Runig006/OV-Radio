@@ -68,6 +68,16 @@
             >
                 <i class="fa-solid fa-list-check" aria-hidden="true"></i>
             </button>
+            <a
+                v-if="downloadIds.length > 0"
+                class="btn btn-secondary btn-icon"
+                :href="downloadUrl"
+                download
+                :title="t('app.selection.download', { count: downloadIds.length }, downloadIds.length)"
+                :aria-label="t('app.selection.download', { count: downloadIds.length }, downloadIds.length)"
+            >
+                <i class="fa-solid fa-download" aria-hidden="true"></i>
+            </a>
             <button
                 v-if="canAddToPlaylist"
                 type="button"
@@ -180,6 +190,8 @@ import SongBatchEditor from './SongBatchEditor.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import ScrapeDialog from './ScrapeDialog.vue';
 import RedownloadDialog from './RedownloadDialog.vue';
+import { songsDownloadUrl } from '../api/songs.js';
+import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import { useAuthStore } from '../stores/auth.js';
@@ -192,7 +204,6 @@ import { useToastStore } from '../stores/toasts.js';
 //The statuses a song can be deleted in
 const DELETE_STATUSES = [
     SONG_STATUS.READY,
-    SONG_STATUS.ALTERED,
     SONG_STATUS.FAILED,
     SONG_STATUS.TAG_FAILED,
     SONG_STATUS.TAG_UNSURE,
@@ -271,6 +282,15 @@ const markIds = computed(function () {
     return idsWhere(isNotTagged);
 });
 
+//Only the songs with their file in the catalog download; one is its file, more a zip
+const downloadIds = computed(function () {
+    return idsWhere(hasCatalogFile);
+});
+
+const downloadUrl = computed(function () {
+    return songsDownloadUrl(downloadIds.value);
+});
+
 //The picked songs of a kind that the batch action takes
 function idsWhere(test) {
     const ids = [];
@@ -292,6 +312,10 @@ function isDeletable(row) {
 
 function isNotTagged(row) {
     return row.info_status !== INFO_STATUS.TAGGED;
+}
+
+function hasCatalogFile(row) {
+    return CATALOG_FILE_STATUSES.includes(row.file_status);
 }
 
 //One request at a time: the buttons wait for it, and what it fails with goes to a toast

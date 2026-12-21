@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.http_controller import HttpController
 from ov_radio.database import get_session
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.user import Permission
 from ov_radio.services.works.worker_status_service import WorkerStatusService
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
@@ -26,7 +27,7 @@ class WorkController(HttpController):
             if worker.NAME == name:
                 found = worker
         if found is None:
-            raise LookupError(f"Unknown worker {name}")
+            raise NotFoundError(f"Unknown worker {name}")
         return found
 
     async def clean_works(self) -> dict[str, Any]:

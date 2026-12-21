@@ -10,6 +10,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.casts.searchable import fold_for_search
 from ov_radio.database import begin_immediate
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.base import Entity
 
 
@@ -21,43 +22,43 @@ DEFAULT_PAGE_SIZE = 50
 
 def read_direction(direction: str) -> str:
     if direction not in (ASCENDING, DESCENDING):
-        raise ValueError(f"Direction must be {ASCENDING} or {DESCENDING}")
+        raise InvalidInputError(f"Direction must be {ASCENDING} or {DESCENDING}")
     return direction
 
 
 def read_page_number(value: Any, key: str, minimum: int) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
-        raise ValueError(f"Page '{key}' must be a whole number from {minimum}")
+        raise InvalidInputError(f"Page '{key}' must be a whole number from {minimum}")
     return value
 
 
 # Checks of the values of the filters that more than one repository takes
 def check_list_filter(name: str, value: Any) -> list[Any]:
     if not isinstance(value, list):
-        raise ValueError(f"Filter '{name}' needs a list")
+        raise InvalidInputError(f"Filter '{name}' needs a list")
     return value
 
 
 def check_true_filter(name: str, value: Any) -> None:
     if value is not True:
-        raise ValueError(f"Filter '{name}' only takes true")
+        raise InvalidInputError(f"Filter '{name}' only takes true")
 
 
 def check_year_filter(name: str, value: Any) -> int:
     if type(value) is not int:
-        raise ValueError(f"Filter '{name}' needs a year")
+        raise InvalidInputError(f"Filter '{name}' needs a year")
     return value
 
 
 def check_count_filter(name: str, value: Any) -> int:
     if type(value) is not int or value < 0:
-        raise ValueError(f"Filter '{name}' needs a whole number from 0")
+        raise InvalidInputError(f"Filter '{name}' needs a whole number from 0")
     return value
 
 
 def check_bool_filter(name: str, value: Any) -> bool:
     if type(value) is not bool:
-        raise ValueError(f"Filter '{name}' needs true or false")
+        raise InvalidInputError(f"Filter '{name}' needs true or false")
     return value
 
 
@@ -87,10 +88,10 @@ class BasicRepository:
         return []
 
     def build_word_condition(self, word: str) -> ColumnElement[bool]:
-        raise ValueError(f"{self.model.__name__} has no search")
+        raise InvalidInputError(f"{self.model.__name__} has no search")
 
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
-        raise ValueError(f"{self.model.__name__} has no filter '{name}'")
+        raise InvalidInputError(f"{self.model.__name__} has no filter '{name}'")
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
         # Never null: the cursor compares with it. random is for offset and page only, a cursor needs a fixed order
@@ -98,7 +99,7 @@ class BasicRepository:
             return self.model.id
         if name == RANDOM_SORT:
             return func.random()
-        raise ValueError(f"{self.model.__name__} has no sort '{name}'")
+        raise InvalidInputError(f"{self.model.__name__} has no sort '{name}'")
 
     # endregion
 
@@ -177,7 +178,7 @@ class BasicRepository:
                 "last_page": max(1, (total + per_page - 1) // per_page),
             }
         if sort_name == RANDOM_SORT:
-            raise ValueError("The random sort has no cursor: cut it by offset or page")
+            raise InvalidInputError("The random sort has no cursor: cut it by offset or page")
         limit = read_page_number(page.get("limit", DEFAULT_PAGE_SIZE), "limit", 1)
         models, next_cursor = await self.find_rows_after_cursor(statement, sort_expression, direction,
                                                                page.get("cursor"), limit)
@@ -285,7 +286,7 @@ class BasicRepository:
                 sort_value = datetime.fromisoformat(sort_value)
             last_id = int(values[1])
         except (ValueError, TypeError, IndexError) as error:
-            raise ValueError("Invalid cursor") from error
+            raise InvalidInputError("Invalid cursor") from error
         return sort_value, last_id
 
     # endregion

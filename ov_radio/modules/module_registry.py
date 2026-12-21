@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.song import Song
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
@@ -106,7 +107,7 @@ class ModuleRegistry:
 
     def find_external_key(self, name: str) -> ExternalKey:
         if name not in self.external_keys_by_name:
-            raise LookupError(f"No module declares the external key {name}")
+            raise NotFoundError(f"No module declares the external key {name}")
         return self.external_keys_by_name[name]
 
     def list_external_keys(self) -> list[ExternalKey]:
@@ -226,7 +227,7 @@ class ModuleRegistry:
         for download in self.list_song_downloads(song):
             if download["module"] == module_name:
                 return download
-        raise LookupError(f"{module_name} is no running module that downloads song {song.id}")
+        raise NotFoundError(f"{module_name} is no running module that downloads song {song.id}")
 
     def find_module(self, name: str) -> Module:
         return self.modules_by_name[name].instance
@@ -287,7 +288,7 @@ class ModuleRegistry:
         # Saves the switch and starts or stops the module at once; True when it has just started
         loaded = self.modules_by_name.get(name)
         if loaded is None:
-            raise LookupError(f"Module {name} is not installed")
+            raise NotFoundError(f"Module {name} is not installed")
         await state_service.save_switch(name, is_enabled)
         loaded.is_enabled = is_enabled
         if loaded.instance is None:

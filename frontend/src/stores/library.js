@@ -19,15 +19,14 @@ export function coverUrl(kind, id, reference) {
     return '/api/images/' + kind + '/' + id + '/' + encodeURIComponent(fileName);
 }
 
-//The status the cards and windows draw, from the two statuses of the backend
+//The status the cards and windows draw, from the two statuses of the backend; an ALTERED file is in the catalog, as a
+//PLACED one, and the card shows its tagging
 function toCardStatus(row) {
     switch (row.file_status) {
         case FILE_STATUS.PENDING:
             return SONG_STATUS.PLACE_PENDING;
         case FILE_STATUS.DOWNLOADING:
             return SONG_STATUS.DOWNLOADING;
-        case FILE_STATUS.ALTERED:
-            return SONG_STATUS.ALTERED;
         case FILE_STATUS.FAILED:
             return SONG_STATUS.FAILED;
         case FILE_STATUS.MISSING:

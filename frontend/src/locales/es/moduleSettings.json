@@ -30,6 +30,12 @@
                     "label": "Intentos de meta",
                     "help": "Veces que se reintenta un paquete de canciones en meta antes de descartarlo."
                 }
+            },
+            "files": {
+                "missing_check_hours": {
+                    "label": "Buscar ficheros perdidos",
+                    "help": "Cada cuántas horas se mira que el fichero de cada canción siga en su almacenamiento. La que lo ha perdido queda como «Falta el fichero» y vuelve sola si el fichero reaparece. 0 lo apaga."
+                }
             }
         }
     },

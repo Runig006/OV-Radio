@@ -1,15 +1,17 @@
 from ov_radio.testing.test_environment import TEMP_DIR
 
 import hashlib
+import io
 import shutil
 import unittest
 import uuid
+import zipfile
 
 from mutagen.oggopus import OggOpus
 
 from ov_radio.models.user import Permission
 from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio
-from ov_radio.testing.catalog_samples import create_song, find_song, save_song_values
+from ov_radio.testing.catalog_samples import create_artist, create_song, find_song, save_song_values
 from ov_radio.testing.http_test_case import HttpTestCase
 
 # The local storage of the test environment
@@ -56,6 +58,52 @@ class TestSongFile(HttpTestCase):
         song_id = await create_song("Nada")
         self.assertEqual((await self.client.get(f"/songs/{song_id}/file")).status_code, 404)
         self.assertEqual((await self.client.get("/songs/999999/file")).status_code, 404)
+
+    async def save_song_file(self, song_id: int, name: str, content: bytes) -> None:
+        # A file of the song next to the one of the setup, so it goes with it
+        key = f"{self.path.parent.name}/{name}"
+        (STORAGE_DIR / key).write_bytes(content)
+        values = {
+            "file": "local://" + key,
+            "size": len(content),
+            "md5": hashlib.md5(content).hexdigest(),
+        }
+        await save_song_values(song_id, values)
+
+    async def test_one_song_downloads_as_its_file(self) -> None:
+        await self.log_in_with("listener", [Permission.LIBRARY_VIEW])
+        response = await self.client.get("/songs/download", params={"ids": [self.song_id]})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["content-type"], "audio/ogg")
+        self.assertEqual(response.headers["content-disposition"], "attachment; filename*=utf-8''Golpe%20maestro.opus")
+        self.assertEqual(response.content, self.content)
+
+    async def test_several_songs_download_in_one_zip_in_the_order_asked(self) -> None:
+        artist_id = await create_artist("Rogue")
+        credited_id = await create_song("Golpe maestro", artist_id)
+        await self.save_song_file(credited_id, "credited.opus", b"credited")
+        twin_id = await create_song("Golpe maestro")
+        await self.save_song_file(twin_id, "twin.opus", b"twin")
+
+        ids = [twin_id, self.song_id, credited_id, twin_id]
+        response = await self.client.get("/songs/download", params={"ids": ids})
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["content-type"], "application/zip")
+        self.assertEqual(response.headers["content-disposition"], 'attachment; filename="OV-Radio.zip"')
+        archive = zipfile.ZipFile(io.BytesIO(response.content))
+        self.assertIsNone(archive.testzip())
+        self.assertEqual(archive.namelist(), ["Golpe maestro.opus", "Golpe maestro (2).opus", "Rogue - Golpe maestro.opus"])
+        self.assertEqual(archive.read("Golpe maestro.opus"), b"twin")
+        self.assertEqual(archive.read("Golpe maestro (2).opus"), self.content)
+        self.assertEqual(archive.read("Rogue - Golpe maestro.opus"), b"credited")
+
+    async def test_a_song_without_its_file_in_the_catalog_does_not_download(self) -> None:
+        song_id = await create_song("Nada")
+        response = await self.client.get("/songs/download", params={"ids": [self.song_id, song_id]})
+        self.assertEqual(response.status_code, 422, response.text)
+        response = await self.client.get("/songs/download", params={"ids": [999999]})
+        self.assertEqual(response.status_code, 404, response.text)
 
     async def test_a_cut_leaves_only_its_part_and_measures_the_song_again(self) -> None:
         response = await self.client.post("/songs/cut", json={"id": self.song_id, "start_ms": 2000, "end_ms": 7500})

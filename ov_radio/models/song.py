@@ -25,13 +25,18 @@ class FileStatus(IntEnum):
     DOWNLOADING = 2
     # In the catalog
     PLACED = 3
-    # Changed from outside: its md5 no longer matches
+    # In the catalog, but saved with changes its file does not have yet (tags, path): the placement worker writes them and
+    # leaves it PLACED. Set in the transaction of the change, so a restart finds it
     ALTERED = 4
     FAILED = 5
     # Was placed but the file is gone
     MISSING = 6
     # A new download was asked for: the file it has stays until the new one is placed
     REQUESTED = 7
+
+
+# The statuses of a song whose file is in the catalog: it can be played, downloaded and cut
+CATALOG_FILE_STATUSES = (FileStatus.PLACED, FileStatus.ALTERED)
 
 
 class InfoStatus(IntEnum):

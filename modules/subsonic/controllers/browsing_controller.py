@@ -3,7 +3,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.album import Album
-from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.crud.song_service import SongService
@@ -105,11 +105,11 @@ async def list_artist_albums(session: AsyncSession, artist_id: int) -> list[Albu
 
 
 async def list_album_songs(session: AsyncSession, album_id: int) -> list[Song]:
-    # The placed songs of the album by track; the list already leaves the deleted ones out
+    # The songs of the album in the catalog by track; the list already leaves the deleted ones out
     list_filter = {
         "filters": {
             "album_ids": [album_id],
-            "file_statuses": [FileStatus.PLACED],
+            "file_statuses": list(CATALOG_FILE_STATUSES),
         },
         "sort": "track",
     }

@@ -1,6 +1,8 @@
 import re
 from typing import Any
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
+
 
 class ExternalKey:
     # One external id of a domain, as a module declares it in EXTERNAL_KEYS; patterns are tried in order
@@ -61,7 +63,7 @@ class ExternalKey:
     def build_external_id(self, values: dict[str, str]) -> str:
         for group in self.groups:
             if group not in values:
-                raise ValueError(f"External key {self.name} misses the value of {group}")
+                raise InvalidInputError(f"External key {self.name} misses the value of {group}")
         return self.join_values(values)
 
     def join_values(self, values: dict[str, str]) -> str:
@@ -71,7 +73,7 @@ class ExternalKey:
             value = values[group]
             is_last = index == len(self.groups) - 1
             if not is_last and ":" in value:
-                raise ValueError(f"External key {self.name} has a colon in {group}")
+                raise InvalidInputError(f"External key {self.name} has a colon in {group}")
             parts.append(value)
         return ":".join(parts)
 
@@ -83,7 +85,7 @@ class ExternalKey:
         for _ in range(colons):
             position = rest.find(":")
             if position == -1:
-                raise ValueError(f"External id {external_id} of {self.name} has fewer than {colons} colons")
+                raise InvalidInputError(f"External id {external_id} of {self.name} has fewer than {colons} colons")
             parts.append(rest[:position])
             rest = rest[position + 1:]
         parts.append(rest)

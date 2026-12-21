@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from pathlib import PurePosixPath
 
@@ -18,8 +19,12 @@ from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.workers.system.change_queue import ChangeQueue, get_change_queue
+from ov_radio.workers.system.change_tracker import ALBUM_PICTURE, ARTIST_PICTURE, build_song_id_queries
 
 logger = logging.getLogger(__name__)
+
+# How long the worker waits to try again after the database failed it
+RETRY_SECONDS = 30
 
 # Statuses whose file the worker places
 PLACEABLE_STATUSES = (FileStatus.PENDING, FileStatus.PLACED, FileStatus.ALTERED)
@@ -55,46 +60,11 @@ class FilePlacementWorker:
         return batches
 
     async def resolve_song_ids(self, session: AsyncSession, changes: set[tuple[str, int]]) -> set[int]:
-        # Ids grouped by model name
-        song_ids: set[int] = set()
-        ids_by_model: dict[str, list[int]] = {}
-        for model_name, entity_id in changes:
-            if model_name == "Song":
-                song_ids.add(entity_id)
-                continue
-            ids_by_model.setdefault(model_name, []).append(entity_id)
-
-        # Link rows: the song of each row that still exists, deleted ones come in as ("Song", id)
-        for batch in self.split_batches(ids_by_model.get("AlbumSong", [])):
-            result = await session.scalars(select(AlbumSong.song_id).where(AlbumSong.id.in_(batch)))
-            song_ids.update(result.all())
-        for batch in self.split_batches(ids_by_model.get("ArtistSong", [])):
-            result = await session.scalars(select(ArtistSong.song_id).where(ArtistSong.id.in_(batch)))
-            song_ids.update(result.all())
-
-        # Albums: songs whose primary album is one of them
-        for batch in self.split_batches(ids_by_model.get("Album", [])):
-            query = select(AlbumSong.song_id).where(AlbumSong.album_id.in_(batch), AlbumSong.is_primary.is_(True))
+        # The songs of the changes, found as the tracker finds them when it marks them ALTERED
+        song_ids, queries = build_song_id_queries(changes, self.batch_size)
+        for query in queries:
             result = await session.scalars(query)
             song_ids.update(result.all())
-
-        # Artists: songs without album folder, plus songs on primary albums the artist is credited on: their tags name it
-        for batch in self.split_batches(ids_by_model.get("Artist", [])):
-            direct_query = select(ArtistSong.song_id).where(
-                ArtistSong.artist_id.in_(batch),
-                ArtistSong.is_primary.is_(True),
-            )
-            direct_result = await session.scalars(direct_query)
-            song_ids.update(direct_result.all())
-
-            album_query = (
-                select(AlbumSong.song_id)
-                .join(AlbumArtist, AlbumArtist.album_id == AlbumSong.album_id)
-                .where(AlbumArtist.artist_id.in_(batch), AlbumSong.is_primary.is_(True))
-            )
-            album_result = await session.scalars(album_query)
-            song_ids.update(album_result.all())
-
         return song_ids
 
     async def resolve_picture_rows(self, session: AsyncSession, changes: set[tuple[str, int]]) -> tuple[list[int], list[int]]:
@@ -106,12 +76,14 @@ class FilePlacementWorker:
         album_ids: set[int] = set()
         artist_ids: set[int] = set()
 
-        # Changed albums and artists that have a picture
-        for batch in self.split_batches(ids_by_model.get("Album", [])):
+        # Changed albums and artists that have a picture, the ones whose picture alone changed too
+        changed_album_ids = ids_by_model.get("Album", []) + ids_by_model.get(ALBUM_PICTURE, [])
+        changed_artist_ids = ids_by_model.get("Artist", []) + ids_by_model.get(ARTIST_PICTURE, [])
+        for batch in self.split_batches(changed_album_ids):
             query = select(Album.id).where(Album.id.in_(batch), Album.cover.is_not(None))
             result = await session.scalars(query)
             album_ids.update(result.all())
-        for batch in self.split_batches(ids_by_model.get("Artist", [])):
+        for batch in self.split_batches(changed_artist_ids):
             query = select(Artist.id).where(Artist.id.in_(batch), Artist.image.is_not(None))
             result = await session.scalars(query)
             artist_ids.update(result.all())
@@ -173,25 +145,21 @@ class FilePlacementWorker:
                     return
                 replaces_old = True
 
-            # Tags, written where the file is now (a pending one is still in staging); an altered file is not touched.
-            # A failure leaves the file as it was and the song for the next time.
-            tagged = False
-            if song.file_status != FileStatus.ALTERED:
-                try:
-                    await self.file_service.write_tags(current_ref, song)
-                except Exception:
-                    logger.exception("Writing the tags of song %s into %s failed", song_id, current_ref)
-                    return
-                tagged = True
+            # Tags, written where the file is now (a pending one is still in staging). A failure leaves the file as it was
+            # and the song in its status, PENDING or ALTERED, for the next time
+            try:
+                await self.file_service.write_tags(current_ref, song)
+            except Exception:
+                logger.exception("Writing the tags of song %s into %s failed", song_id, current_ref)
+                return
 
             # Already in place; the tags changed the file, so its checksum and its duration are taken again
             if in_place:
-                if tagged or song.file_status == FileStatus.PENDING:
-                    song.md5, song.size = await self.file_service.checksum(target_ref)
-                    song.duration = await self.file_service.measure_duration(target_ref)
-                    song.file_status = FileStatus.PLACED
-                    await session.commit()
-                    get_ws_hub().publish_change("songs", [song_id], [])
+                song.md5, song.size = await self.file_service.checksum(target_ref)
+                song.duration = await self.file_service.measure_duration(target_ref)
+                song.file_status = FileStatus.PLACED
+                await session.commit()
+                get_ws_hub().publish_change("songs", [song_id], [])
                 return
 
             # Transfer first, the database follows
@@ -203,15 +171,12 @@ class FilePlacementWorker:
                 logger.exception("Transfer of song %s from %s to %s failed", song_id, current_ref, target_ref)
                 return
 
-            # Database update; a pending file or one without md5 gets its checksum and its duration
+            # Database update; the tags changed the file, so its checksum and its duration are taken again
             try:
-                was_pending = song.file_status == FileStatus.PENDING
                 song.file = target_ref
-                if tagged or was_pending or song.md5 is None:
-                    song.md5, song.size = await self.file_service.checksum(target_ref)
-                    song.duration = await self.file_service.measure_duration(target_ref)
-                if was_pending:
-                    song.file_status = FileStatus.PLACED
+                song.md5, song.size = await self.file_service.checksum(target_ref)
+                song.duration = await self.file_service.measure_duration(target_ref)
+                song.file_status = FileStatus.PLACED
                 await session.commit()
             except Exception:
                 logger.exception("Database update of song %s failed, moving the file back", song_id)
@@ -377,26 +342,51 @@ class FilePlacementWorker:
             self.queue.add(model_name, entity_id)
 
     async def enqueue_pending(self) -> None:
-        # Startup recovery: songs left PENDING and pictures left in staging by a previous run
+        # Startup recovery: songs left PENDING or ALTERED and pictures left in staging by a previous run
         async with self.session_factory() as session:
-            song_query = select(Song.id).where(Song.file_status == FileStatus.PENDING)
+            song_query = select(Song.id).where(Song.file_status.in_((FileStatus.PENDING, FileStatus.ALTERED)))
             await self.enqueue_query(session, song_query, "Song")
 
             album_query = select(Album.id).where(type_coerce(Album.cover, String).like(STAGED_PICTURE_PATTERN))
-            await self.enqueue_query(session, album_query, "Album")
+            await self.enqueue_query(session, album_query, ALBUM_PICTURE)
 
             artist_query = select(Artist.id).where(type_coerce(Artist.image, String).like(STAGED_PICTURE_PATTERN))
-            await self.enqueue_query(session, artist_query, "Artist")
+            await self.enqueue_query(session, artist_query, ARTIST_PICTURE)
+
+    async def enqueue_pending_or_retry(self) -> None:
+        # The worker does not start until it knows what a previous run left; while the database does not answer it tries
+        # again
+        while True:
+            try:
+                await self.enqueue_pending()
+                return
+            except Exception:
+                logger.exception("Looking for the files a previous run left failed, trying again in %s s", RETRY_SECONDS)
+            await asyncio.sleep(RETRY_SECONDS)
+
+    def requeue(self, changes: set[tuple[str, int]], trash_refs: set[str]) -> None:
+        # What a failed round took goes back, for the next one
+        for model_name, entity_id in changes:
+            self.queue.add(model_name, entity_id)
+        for ref in trash_refs:
+            self.queue.add_trash(ref)
 
     async def run(self) -> None:
-        # Cancellation propagates from the waits
-        await self.enqueue_pending()
+        # Cancellation propagates from the waits. A failure of the database does not end the worker: what the round took
+        # goes back to the queue and it tries again in a while; a song or a picture that fails alone is left for its next
+        # change, or for the next start when it stays PENDING or ALTERED
+        await self.enqueue_pending_or_retry()
         while True:
             await self.queue.wait()
             changes = self.queue.drain()
             trash_refs = self.queue.drain_trash()
-            await self.process(changes, frozenset(trash_refs))
-            await self.trash_refs(trash_refs)
+            try:
+                await self.process(changes, frozenset(trash_refs))
+                await self.trash_refs(trash_refs)
+            except Exception:
+                logger.exception("Placing the files of %s changes failed, trying again in %s s", len(changes), RETRY_SECONDS)
+                self.requeue(changes, trash_refs)
+                await asyncio.sleep(RETRY_SECONDS)
 
 
 def make_file_placement_worker() -> FilePlacementWorker:

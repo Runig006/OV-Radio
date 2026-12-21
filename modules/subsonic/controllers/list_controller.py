@@ -1,6 +1,6 @@
 from typing import Any
 
-from ov_radio.models.song import FileStatus
+from ov_radio.models.song import CATALOG_FILE_STATUSES
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.crud.genre_service import GenreService
@@ -25,9 +25,9 @@ UNTRACKED_ALBUM_LIST_TYPES: tuple[str, ...] = ("frequent", "recent", "highest", 
 
 
 def build_playable_song_filters() -> dict[str, Any]:
-    # The songs a player can play: placed; the lists already leave the deleted ones out
+    # The songs a player can play: the ones in the catalog; the lists already leave the deleted ones out
     return {
-        "file_statuses": [FileStatus.PLACED],
+        "file_statuses": list(CATALOG_FILE_STATUSES),
     }
 
 

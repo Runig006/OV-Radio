@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from ov_radio.config import get_settings
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.services.uploads.upload_conflict_error import UploadConflictError
 
 
@@ -41,7 +43,7 @@ class UploadStore:
     def read_upload(self, upload_id: str) -> dict[str, Any]:
         json_path = self.get_json_path(upload_id)
         if not json_path.exists():
-            raise LookupError(f"Upload {upload_id} does not exist")
+            raise NotFoundError(f"Upload {upload_id} does not exist")
         return json.loads(json_path.read_text(encoding="utf-8"))
 
     def get_path(self, upload_id: str) -> Path:
@@ -55,7 +57,7 @@ class UploadStore:
     def get_offset(self, upload_id: str) -> int:
         path = self.get_path(upload_id)
         if not path.exists():
-            raise LookupError(f"Upload {upload_id} does not exist")
+            raise NotFoundError(f"Upload {upload_id} does not exist")
         return path.stat().st_size
 
     async def append_stream(self, upload_id: str, offset: int, stream: AsyncIterator[bytes]) -> int:
@@ -78,7 +80,7 @@ class UploadStore:
                 if self.writers.get(upload_id) is not writer:
                     raise UploadConflictError(f"Upload {upload_id} was taken over by another request")
                 if offset + len(chunk) > size:
-                    raise ValueError("The upload is bigger than its declared size")
+                    raise InvalidInputError("The upload is bigger than its declared size")
                 await asyncio.to_thread(self.append_bytes, upload_id, chunk)
                 offset = offset + len(chunk)
         return offset
@@ -90,7 +92,7 @@ class UploadStore:
     def find_finished_upload(self, upload_id: str) -> dict[str, Any]:
         upload = self.read_upload(upload_id)
         if self.get_offset(upload_id) != upload["size"]:
-            raise ValueError(f"Upload {upload_id} is not finished")
+            raise InvalidInputError(f"Upload {upload_id} is not finished")
         return upload
 
     def delete_upload(self, upload_id: str) -> None:
@@ -107,7 +109,7 @@ class UploadStore:
     def check_upload_id(self, upload_id: str) -> None:
         # Ids come from outside: only the 32 hex characters of uuid4 build a path
         if re.fullmatch(r"[0-9a-f]{32}", upload_id) is None:
-            raise LookupError(f"Upload {upload_id} does not exist")
+            raise NotFoundError(f"Upload {upload_id} does not exist")
 
 
 @lru_cache

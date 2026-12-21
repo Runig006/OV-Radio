@@ -19,7 +19,7 @@ class GenreService(BasicCrudService):
 
     def build_unique_key(self, item: dict[str, Any]) -> Hashable | None:
         # One genre per folded name
-        return fold_for_search(item["name"])
+        return fold_for_search(self.read_new_name(item))
 
     async def find_ids_by_unique_keys(self, keys: list[Hashable]) -> dict[Hashable, int]:
         genres = await self.repository.find_genres_by_searchable_names(keys)

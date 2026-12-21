@@ -7,6 +7,7 @@ from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.http_controller import HttpController
 from ov_radio.controllers.serializer import serialize_model
 from ov_radio.database import get_session
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.base import Entity
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
@@ -20,7 +21,7 @@ PAGE_SIZE_KEYS = ("limit", "per_page")
 def check_page_size(page: dict[str, Any]) -> None:
     for key in PAGE_SIZE_KEYS:
         if key in page and isinstance(page[key], int) and page[key] > MAXIMUM_PAGE_SIZE:
-            raise ValueError(f"Page '{key}' is at most {MAXIMUM_PAGE_SIZE}")
+            raise InvalidInputError(f"Page '{key}' is at most {MAXIMUM_PAGE_SIZE}")
 
 
 class BasicCrudController(HttpController):

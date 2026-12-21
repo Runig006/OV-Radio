@@ -3,6 +3,8 @@ from typing import Any
 from mcp.server.mcpserver.exceptions import ToolError
 
 import ov_radio.modules.songs.song_candidates as song_candidates
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.services.crud.song_service import SongService
 
 from ..resources.library_resource import get_resources, get_song_resource
@@ -74,7 +76,7 @@ async def find_song_candidates(
     try:
         return await song_candidates.find_song_candidates(session, id, module, title, artist_ids, artist, album_id,
                                                           album)
-    except (ValueError, LookupError) as error:
+    except (InvalidInputError, NotFoundError) as error:
         await session.rollback()
         raise ToolError(str(error)) from None
 
@@ -84,7 +86,7 @@ async def pick_song_candidate(id: int, module: str, provider: str, external_id: 
     session = get_caller_session()
     try:
         await song_candidates.pick_song_candidate(session, id, module, provider, external_id)
-    except (ValueError, LookupError) as error:
+    except (InvalidInputError, NotFoundError) as error:
         await session.rollback()
         raise ToolError(str(error)) from None
     return {

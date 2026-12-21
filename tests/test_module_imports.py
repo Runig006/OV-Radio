@@ -12,6 +12,7 @@ ALLOWED_IMPORT_PREFIXES = (
     "ov_radio.services.crud.",
     "ov_radio.modules.",
     "ov_radio.casts.searchable",
+    "ov_radio.errors.",
     "ov_radio.services.files.backend_builder",
     "ov_radio.services.files.file_service",
     "ov_radio.services.files.image_saver",

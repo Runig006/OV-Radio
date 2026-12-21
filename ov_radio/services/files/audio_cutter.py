@@ -6,6 +6,7 @@ from pathlib import Path
 
 import av
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.services.files.opus_tags import WORK_FOLDER, OpusTags
 
 
@@ -23,7 +24,7 @@ class AudioCutter:
     def cut_sync(self, path: Path, start_ms: int, end_ms: int) -> None:
         # Written in a copy that replaces the file when it is complete: a failure leaves the audio as it was
         if start_ms < 0 or end_ms <= start_ms:
-            raise ValueError(f"Invalid cut from {start_ms} ms to {end_ms} ms")
+            raise InvalidInputError(f"Invalid cut from {start_ms} ms to {end_ms} ms")
         work_dir = path.parent / WORK_FOLDER
         work_dir.mkdir(exist_ok=True)
         copy = work_dir / f"{uuid.uuid4().hex}{path.suffix}"
@@ -53,4 +54,4 @@ class AudioCutter:
                 packet.stream = output
                 target.mux(packet)
         if offset is None:
-            raise ValueError(f"No audio from {start_ms} ms to {end_ms} ms in {source_path.name}")
+            raise InvalidInputError(f"No audio from {start_ms} ms to {end_ms} ms in {source_path.name}")

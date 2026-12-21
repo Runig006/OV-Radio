@@ -405,12 +405,60 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         ref = await self.stage_file("one.tmp.opus", CONTENT)
         artist_id = await self.create_artist("Artist")
         pending_id = await self.create_song("Pending", ref, FileStatus.PENDING, None, artist_id)
-        await self.create_song("Placed", "local://somewhere/placed.opus", FileStatus.PLACED, None, artist_id)
+        placed_id = await self.create_song("Placed", "local://somewhere/placed.opus", FileStatus.PLACED, None, artist_id)
+        altered_id = await self.create_song("Altered", "local://somewhere/altered.opus", FileStatus.ALTERED, None,
+                                            artist_id)
+        # A new row with a file is ALTERED until the worker places it; this one it placed already
+        async with self.plain() as session:
+            placed = await session.get(Song, placed_id)
+            placed.file_status = int(FileStatus.PLACED)
+            await session.commit()
         self.queue.drain()
 
         await self.worker.enqueue_pending()
 
-        self.assertEqual(self.queue.drain(), {("Song", pending_id)})
+        self.assertEqual(self.queue.drain(), {("Song", pending_id), ("Song", altered_id)})
+
+    async def test_a_change_of_the_file_marks_the_placed_song_altered_until_it_is_placed(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        await asyncio.wait_for(self.save_song({"id": song_id, "title": "New title"}), LOCK_TIMEOUT)
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+        await self.worker.process(self.queue.drain())
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.file, "local://Artist (1)/Album (1)/music/files/01 - New title (1).opus")
+
+    async def test_a_change_outside_the_file_leaves_the_song_placed_and_out_of_the_queue(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        await asyncio.wait_for(self.save_song({"id": song_id, "module_comments": {"meta": "seen"}}), LOCK_TIMEOUT)
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+        self.assertEqual(self.queue.drain(), set())
+
+    async def test_an_artist_renamed_marks_its_songs_altered(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        async with self.tracked() as session:
+            artist = await session.get(Artist, 1)
+            artist.name = "Renamed"
+            await session.commit()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+        self.assertIn(("Artist", 1), self.queue.drain())
+
+    async def test_a_new_cover_moves_the_picture_and_leaves_the_songs(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        async with self.tracked() as session:
+            album = await session.get(Album, 1)
+            album.cover = "local://elsewhere/cover.webp"
+            await session.commit()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+        self.assertEqual(self.queue.drain(), {("AlbumPicture", 1)})
 
     async def test_api_file_change_waits_for_worker_move(self) -> None:
         ref = await self.stage_file("one.tmp.opus", CONTENT)
@@ -614,14 +662,15 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(WORKER_LOGGER, level="ERROR"):
             await worker.process(self.queue.drain())
 
-        # Same file, same checksum: the audio is never lost
+        # Same file, same checksum: the audio is never lost, and the song waits ALTERED for the next time
         song = await self.load_song(song_id)
         self.assertEqual(song.file, placed_ref)
         self.assertEqual(song.md5, before.md5)
+        self.assertEqual(song.file_status, FileStatus.ALTERED)
         _, key = self.service.split_ref(placed_ref)
         self.assertEqual((self.root / "catalog" / key).read_bytes(), CONTENT)
 
-    async def test_an_altered_file_is_not_tagged(self) -> None:
+    async def test_an_altered_song_is_tagged_and_placed(self) -> None:
         song_id, placed_ref = await self.create_placed_song()
         tags = FakeOpusTags()
         worker = self.make_tagging_worker(tags)
@@ -632,7 +681,11 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
 
         await worker.process({("Song", song_id)})
 
-        self.assertEqual(tags.written, [])
+        self.assertEqual(len(tags.written), 1)
+        song = await self.load_song(song_id)
+        self.assertEqual(song.file, placed_ref)
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        self.assertEqual(song.md5, hashlib.md5(CONTENT + TAGS_MARK).hexdigest())
 
 
 if __name__ == "__main__":

@@ -67,23 +67,30 @@ class DownloadWorker(BasicPipelineWorker):
         return failed_count
 
     async def fail_downloading_songs(self, error: str) -> int:
-        # The songs asked for again and not started are orphans too
+        # The songs asked for again and not started are orphans too. One that still has a file is a download again cut
+        # short: it keeps its old file and goes back to the catalog, ALTERED so it is placed again; the others fail. The
+        # answer is how many failed
         async with session_factory() as session:
             song_service = SongService(session)
             song_ids = await song_service.find_song_ids_by_file_status(FileStatus.DOWNLOADING)
             requested_ids = await song_service.find_song_ids_by_file_status(FileStatus.REQUESTED)
             song_ids.extend(requested_ids)
             items = []
-            for song_id in song_ids:
+            failed_ids = []
+            for song in await song_service.find_by_ids(song_ids):
+                file_status = FileStatus.ALTERED
+                if song.file is None:
+                    file_status = FileStatus.FAILED
+                    failed_ids.append(song.id)
                 item = {
-                    "id": song_id,
-                    "file_status": FileStatus.FAILED,
+                    "id": song.id,
+                    "file_status": file_status,
                 }
                 items.append(item)
             await song_service.save(items)
-        if song_ids:
-            logger.error(f"Songs {song_ids} failed: {error}")
-        return len(song_ids)
+        if failed_ids:
+            logger.error(f"Songs {failed_ids} failed: {error}")
+        return len(failed_ids)
 
     async def seed_source_works(self) -> None:
         # Every playlist source gets the sync work its schedule asks for

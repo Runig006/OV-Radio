@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.album import Album
 from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
@@ -204,7 +205,7 @@ class SongRepository(BasicRepository):
                 return not_(self.build_has_external_id_condition())
             case "without_replaygain":
                 return Song.replaygain_track_gain.is_(None)
-        raise ValueError(f"Filter '{name}' has no condition")
+        raise InvalidInputError(f"Filter '{name}' has no condition")
 
     def build_artist_ids_condition(self, artist_ids: list[Any]) -> ColumnElement[bool]:
         statement = select(ArtistSong.id)
@@ -309,7 +310,7 @@ class SongRepository(BasicRepository):
     def get_single_album_id(self, filters: dict[str, Any]) -> int:
         album_ids = filters.get("album_ids")
         if not isinstance(album_ids, list) or len(album_ids) != 1:
-            raise ValueError("Sort 'track' needs one album in album_ids")
+            raise InvalidInputError("Sort 'track' needs one album in album_ids")
         return album_ids[0]
 
     def build_track_position(self, album_id: int) -> ColumnElement[Any]:

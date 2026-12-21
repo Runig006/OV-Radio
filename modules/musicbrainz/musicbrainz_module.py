@@ -3,6 +3,7 @@ from typing import Any
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.song import Song
 from ov_radio.modules.module import Module
 from ov_radio.modules.songs.song_candidate import SongCandidate
@@ -76,7 +77,7 @@ class MusicbrainzModule(Module):
     ) -> list[SongCandidate]:
         contact = settings["contact"]
         if contact is None or contact.strip() == "":
-            raise ValueError(NO_CONTACT_TEXT)
+            raise InvalidInputError(NO_CONTACT_TEXT)
         duration = await self.measure_song_duration(song)
         async with self.build_http_client(contact) as http_client:
             finder = RecordingFinder(MusicbrainzClient(http_client, self.pacer))
@@ -84,7 +85,7 @@ class MusicbrainzModule(Module):
                 search = await finder.search_song(song, duration)
             except MusicbrainzError as error:
                 # The user asked and waits: the reason goes back to the user
-                raise ValueError(str(error)) from error
+                raise InvalidInputError(str(error)) from error
         return CandidateBuilder().build_candidates(search.recordings, search.chosen)
 
     async def pick_song_candidate(
@@ -115,7 +116,7 @@ class MusicbrainzModule(Module):
         recording_id = CandidatePicker(session).read_recording_id(provider, external_id)
         contact = settings["contact"]
         if contact is None or contact.strip() == "":
-            raise ValueError(NO_CONTACT_TEXT)
+            raise InvalidInputError(NO_CONTACT_TEXT)
         song_id = song.id
         # No lock is held while MusicBrainz answers; the tagger locks the song again and skips it if it was blocked
         await session.commit()
@@ -125,7 +126,7 @@ class MusicbrainzModule(Module):
                 info = await finder.read_recording_info(recording_id)
             except MusicbrainzError as error:
                 # The user asked and waits: the reason goes back to the user
-                raise ValueError(str(error)) from error
+                raise InvalidInputError(str(error)) from error
         tagger = SongTagger(session, self.name, settings["merge_songs"], self.module_comments)
         await tagger.save_infos({song_id: info})
 

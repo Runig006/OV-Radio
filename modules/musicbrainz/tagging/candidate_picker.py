@@ -1,5 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.song import InfoStatus, Song
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.song_service import SongService
@@ -55,12 +56,12 @@ class CandidatePicker:
 
     def read_recording_id(self, provider: str, external_id: str) -> str:
         if provider != MUSICBRAINZ_PROVIDER:
-            raise ValueError(f"Only a {MUSICBRAINZ_PROVIDER} recording can be picked")
+            raise InvalidInputError(f"Only a {MUSICBRAINZ_PROVIDER} recording can be picked")
         key = get_module_registry().find_external_key(MUSICBRAINZ_PROVIDER)
         # Only an id the patterns of the key give back from its own link, as one written by hand
         is_valid = key.parse_external_id(key.build_external_url(external_id)) == external_id
         if not is_valid or not self.is_recording(provider, external_id):
-            raise ValueError(f"{external_id} is not a recording of {MUSICBRAINZ_PROVIDER}")
+            raise InvalidInputError(f"{external_id} is not a recording of {MUSICBRAINZ_PROVIDER}")
         return key.split_external_id(external_id)["id"]
 
     def is_recording(self, provider: str, external_id: str) -> bool:
@@ -76,5 +77,5 @@ class CandidatePicker:
             if owner.id == song.id:
                 continue
             if owner.deleted_at is not None:
-                raise ValueError(f"The deleted song {owner.id} already has that recording")
-            raise ValueError(f"Song {owner.id} already has that recording")
+                raise InvalidInputError(f"The deleted song {owner.id} already has that recording")
+            raise InvalidInputError(f"Song {owner.id} already has that recording")

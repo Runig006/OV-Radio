@@ -2,6 +2,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, BinaryIO, Iterator
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.services.logs.log_writer import LEVELS, LOG_SUFFIX, TIME_FORMAT
 
 # Fields of a line: time, level, logger, message
@@ -52,17 +54,17 @@ class LogReader:
             if file["name"] == name:
                 path = self.logs_dir / name
         if path is None:
-            raise LookupError(f"Log file {name} does not exist")
+            raise NotFoundError(f"Log file {name} does not exist")
         minimum = 0
         if level is not None:
             if level not in LEVELS:
-                raise ValueError(f"Unknown log level {level}")
+                raise InvalidInputError(f"Unknown log level {level}")
             minimum = LEVELS.index(level)
         size = path.stat().st_size
         end = size
         if cursor is not None:
             if cursor > size:
-                raise ValueError("Invalid cursor")
+                raise InvalidInputError("Invalid cursor")
             end = cursor
 
         chosen: list[dict[str, Any]] = []

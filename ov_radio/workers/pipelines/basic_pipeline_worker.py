@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 BACKOFF_BASE_SECONDS = 60
 BACKOFF_MAX_SECONDS = 6 * 3600
 
+# How long the loop waits to look again after it could not look at all: the database down, a wrong setting
+LOOP_RETRY_SECONDS = 30
+
 
 class BasicPipelineWorker:
     # Runs the works of its types, as many at once as it allows but never two of the same playlist; it sleeps on its event
@@ -55,12 +58,21 @@ class BasicPipelineWorker:
     # region Loop
 
     async def run_worker(self) -> None:
-        self.is_paused = await self.read_setting(self.PAUSED_KEY)
+        self.is_paused = await self.read_paused()
         # The works still running stop with the worker
         try:
             await self.loop_works()
         finally:
             await self.stop_running_works()
+
+    async def read_paused(self) -> bool:
+        # The worker does not start until it knows whether it is paused; while the database does not answer it tries again
+        while True:
+            try:
+                return await self.read_setting(self.PAUSED_KEY)
+            except Exception:
+                logger.exception(f"The {self.NAME} worker could not read its pause, trying again in {LOOP_RETRY_SECONDS} s")
+            await asyncio.sleep(LOOP_RETRY_SECONDS)
 
     async def loop_works(self) -> None:
         while True:
@@ -68,11 +80,20 @@ class BasicPipelineWorker:
             self.event.clear()
             seconds = None
             if not self.is_paused:
-                seconds = await self.start_due_works()
+                seconds = await self.start_due_works_or_retry()
             try:
                 await asyncio.wait_for(self.event.wait(), timeout=seconds)
             except TimeoutError:
                 pass
+
+    async def start_due_works_or_retry(self) -> float | None:
+        # A failure while looking (the database down, a lock timeout, a setting with a wrong value) does not end the loop:
+        # it is logged and the loop looks again in a while
+        try:
+            return await self.start_due_works()
+        except Exception:
+            logger.exception(f"The {self.NAME} worker could not start its works, trying again in {LOOP_RETRY_SECONDS} s")
+            return LOOP_RETRY_SECONDS
 
     async def start_due_works(self) -> float | None:
         # Starts the due works while there are free slots; returns the seconds to the next due one
@@ -101,6 +122,12 @@ class BasicPipelineWorker:
         tracker.track_work(work_id)
         try:
             await self.run_work(work_id)
+        except Exception:
+            # run_work keeps the failures of the work itself; this is one of the database while reading the work or saving
+            # its failure. The row stays as it was and runs again: its slot stays taken a while, so it is not started again
+            # at once
+            logger.exception(f"Work {work_id} could not be run, trying again in {LOOP_RETRY_SECONDS} s")
+            await asyncio.sleep(LOOP_RETRY_SECONDS)
         finally:
             tracker.forget_work(work_id)
             del self.running_tasks[work_id]

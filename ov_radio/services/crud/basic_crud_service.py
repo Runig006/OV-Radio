@@ -4,6 +4,8 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.database import lock_for_save
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import Entity
 from ov_radio.repositories.basic_repository import BasicRepository
 from ov_radio.services.ws.ws_hub import get_ws_hub
@@ -68,6 +70,13 @@ class BasicCrudService:
     def build_unique_key(self, item: dict[str, Any]) -> Hashable | None:
         # What makes two new items the same row, e.g. the folded name of an artist; None keeps every item apart
         return None
+
+    def read_new_name(self, item: dict[str, Any]) -> str:
+        # A new row of a table of names is its name: without one there is no row to make
+        name = item.get("name")
+        if not isinstance(name, str) or name.strip() == "":
+            raise InvalidInputError(f"A new {self.repository.model.__name__} needs a name")
+        return name
 
     async def find_ids_by_unique_keys(self, keys: list[Hashable]) -> dict[Hashable, int]:
         # The rows that already have those keys
@@ -138,7 +147,7 @@ class BasicCrudService:
         for item in items:
             if "id" in item:
                 if item["id"] not in existing_by_id:
-                    raise LookupError(f"{self.repository.model.__name__} {item['id']} does not exist")
+                    raise NotFoundError(f"{self.repository.model.__name__} {item['id']} does not exist")
                 model = existing_by_id[item["id"]]
             else:
                 model = self.repository.model()
@@ -146,7 +155,7 @@ class BasicCrudService:
                 if key == "id":
                     continue
                 if key not in column_names:
-                    raise ValueError(f"{self.repository.model.__name__} has no field '{key}'")
+                    raise InvalidInputError(f"{self.repository.model.__name__} has no field '{key}'")
                 setattr(model, key, value)
             models.append(model)
         return models

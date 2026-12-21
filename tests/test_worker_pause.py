@@ -180,6 +180,28 @@ class TestWorkerPause(DatabaseTestCase):
         self.assertEqual(self.module.calls, [])
         self.assertEqual(len(await self.find_meta_works()), 1)
 
+    async def test_a_look_that_fails_does_not_end_the_loop(self) -> None:
+        # The database fails the first look: the loop logs it and goes on, and the next wake-up starts the work
+        worker = MetaWorker()
+        failures = []
+        original_start = worker.start_due_works
+
+        async def fail_the_first_look() -> float | None:
+            if not failures:
+                failures.append(True)
+                raise RuntimeError("The database is gone")
+            return await original_start()
+
+        worker.start_due_works = fail_the_first_look
+        with self.assertLogs("ov_radio.workers.pipelines.basic_pipeline_worker", level="ERROR") as logs:
+            await self.start_loop(worker)
+        self.assertIn("could not start its works", logs.output[0])
+
+        song_ids = await self.save_songs(1)
+        await worker.queue_songs(song_ids, [])
+        await asyncio.wait_for(self.module.started.wait(), TIMEOUT_SECONDS)
+        self.assertEqual(self.module.calls, [song_ids])
+
     async def test_pause_survives_a_restart(self) -> None:
         await MetaWorker().pause_worker()
 

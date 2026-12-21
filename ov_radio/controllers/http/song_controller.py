@@ -1,14 +1,16 @@
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, Request
+from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.basic_crud_controller import MAXIMUM_PAGE_SIZE, BasicCrudController
 from ov_radio.database import get_session
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import utc_now
-from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.models.user import Permission
 from ov_radio.models.work import WorkType
 from ov_radio.modules.module_capability import ModuleCapability
@@ -18,7 +20,12 @@ from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.files.backend_builder import get_file_service
-from ov_radio.services.files.song_stream import SONG_MEDIA_TYPE, build_stream_response
+from ov_radio.services.files.song_stream import (
+    SONG_MEDIA_TYPE,
+    build_download_entries,
+    build_download_response,
+    build_stream_response,
+)
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
@@ -41,12 +48,12 @@ class SongController(BasicCrudController):
         for module in get_module_registry().get_running_modules_with(ModuleCapability.META):
             running_names.append(module.name)
         if not running_names:
-            raise ValueError("No module looks for the metadata of songs")
+            raise InvalidInputError("No module looks for the metadata of songs")
 
         # Empty modules: every running meta module runs; the songs themselves are left as they are
         for name in modules:
             if name not in running_names:
-                raise ValueError(f"{name} is not a running meta module")
+                raise InvalidInputError(f"{name} is not a running meta module")
         await get_meta_worker().queue_songs(ids, modules)
         return {"queued": len(ids)}
 
@@ -149,7 +156,7 @@ class SongController(BasicCrudController):
             found_ids.add(song.id)
         missing_ids = sorted(set(song_ids) - found_ids)
         if missing_ids:
-            raise LookupError(f"Songs {missing_ids} do not exist")
+            raise NotFoundError(f"Songs {missing_ids} do not exist")
         return songs
 
     # endregion
@@ -161,13 +168,40 @@ class SongController(BasicCrudController):
         songs = await self.find_songs(session, [id])
         song = songs[0]
         if song.file is None or song.size is None:
-            raise LookupError(f"Song {id} has no file")
+            raise NotFoundError(f"Song {id} has no file")
         ref = song.file
         size = song.size
 
         # The database is not needed while the file is read
         await session.commit()
         return await build_stream_response(get_file_service(), ref, size, request, SONG_MEDIA_TYPE)
+
+    async def download_song_files(
+        self,
+        request: Request,
+        ids: list[int] = Query(min_length=1, max_length=MAXIMUM_PAGE_SIZE),
+        session: AsyncSession = Depends(get_session),
+    ) -> Response:
+        # The files of the songs for the user to keep: one song is its file, more go in one zip, in the order asked. Only a
+        # song in the catalog has a file to give
+        song_ids = list(dict.fromkeys(ids))
+        songs_by_id = {}
+        for song in await self.find_songs(session, song_ids):
+            songs_by_id[song.id] = song
+        songs = []
+        without_file_ids = []
+        for song_id in song_ids:
+            song = songs_by_id[song_id]
+            if song.file_status not in CATALOG_FILE_STATUSES or song.file is None or song.size is None:
+                without_file_ids.append(song_id)
+            songs.append(song)
+        if without_file_ids:
+            raise InvalidInputError(f"Songs {without_file_ids} have no file in the catalog")
+        entries = build_download_entries(songs)
+
+        # The database is not needed while the files are read
+        await session.commit()
+        return await build_download_response(get_file_service(), entries, request)
 
     async def cut_song_file(
         self,
@@ -180,10 +214,10 @@ class SongController(BasicCrudController):
         # nothing places or tags the file at the same time, and its checksum and its duration are taken again
         songs = await SongService(session).find_locked_by_ids([id])
         if not songs:
-            raise LookupError(f"Song {id} does not exist")
+            raise NotFoundError(f"Song {id} does not exist")
         song = songs[0]
-        if song.file_status != FileStatus.PLACED or song.file is None:
-            raise ValueError(f"Song {id} has no placed file to cut")
+        if song.file_status not in CATALOG_FILE_STATUSES or song.file is None:
+            raise InvalidInputError(f"Song {id} has no file in the catalog to cut")
 
         file_service = get_file_service()
         await file_service.cut(song.file, start_ms, end_ms)
@@ -208,4 +242,5 @@ class SongController(BasicCrudController):
                              dependencies=manage)
         router.add_api_route("/cut", self.cut_song_file, methods=["POST"], status_code=204, name="cut", dependencies=manage)
         router.add_api_route("/{id}/file", self.stream_song_file, methods=["GET"], name="file", dependencies=view)
+        router.add_api_route("/download", self.download_song_files, methods=["GET"], name="download", dependencies=view)
         return router

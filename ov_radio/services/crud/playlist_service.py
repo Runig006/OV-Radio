@@ -3,6 +3,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import Entity
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
@@ -34,7 +35,7 @@ class PlaylistService(BasicCrudService):
         # The songs of one stretch of the playlist, in playlist order; a song that is twice comes twice
         playlists = await self.repository.find_models_by_ids([playlist_id])
         if not playlists:
-            raise LookupError(f"Playlist {playlist_id} does not exist")
+            raise NotFoundError(f"Playlist {playlist_id} does not exist")
         entries, next_cursor, total = await self.repository.scroll_entries(playlist_id, cursor, limit)
         song_ids = []
         for entry in entries:

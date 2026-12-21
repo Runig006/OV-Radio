@@ -25,7 +25,7 @@ class AlbumService(BasicCrudService):
         first_artist_id = None
         if item.get("artist_ids"):
             first_artist_id = item["artist_ids"][0]
-        return (first_artist_id, fold_for_search(item["name"]))
+        return (first_artist_id, fold_for_search(self.read_new_name(item)))
 
     async def find_ids_by_unique_keys(self, keys: list[Hashable]) -> dict[Hashable, int]:
         names = [key[1] for key in keys]

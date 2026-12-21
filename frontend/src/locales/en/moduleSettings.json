@@ -30,6 +30,12 @@
                     "label": "Meta attempts",
                     "help": "Times a pack of songs is retried in meta before it is dropped."
                 }
+            },
+            "files": {
+                "missing_check_hours": {
+                    "label": "Look for lost files",
+                    "help": "Every how many hours the file of each song is checked to still be in its storage. A song that lost it shows its file as missing, and comes back by itself when the file is back. 0 switches it off."
+                }
             }
         }
     },

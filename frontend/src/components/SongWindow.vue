@@ -215,6 +215,9 @@
             <button v-if="canCut" type="button" class="btn btn-secondary" @click="isCutOpen = true">
                 <i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ t('app.songWindow.cut') }}
             </button>
+            <a v-if="canDownload" class="btn btn-secondary" :href="downloadUrl" download>
+                <i class="fa-solid fa-download" aria-hidden="true"></i> {{ t('app.songWindow.download') }}
+            </a>
             <button v-if="canDelete" type="button" class="btn btn-danger" @click="openDelete">
                 <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.delete') }}
             </button>
@@ -255,7 +258,8 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
-import { FILE_STATUS } from '../fileStatus.js';
+import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
+import { songsDownloadUrl } from '../api/songs.js';
 import ExternalLinks from './ExternalLinks.vue';
 import AppDialog from './AppDialog.vue';
 import SongEditor from './SongEditor.vue';
@@ -274,7 +278,6 @@ import { useToastStore } from '../stores/toasts.js';
 //Statuses the delete button shows on
 const DELETE_STATUSES = [
     SONG_STATUS.READY,
-    SONG_STATUS.ALTERED,
     SONG_STATUS.FAILED,
     SONG_STATUS.TAG_FAILED,
     SONG_STATUS.TAG_UNSURE,
@@ -423,9 +426,18 @@ const canDelete = computed(function () {
     return DELETE_STATUSES.includes(song.value.status) && auth.can('library.manage');
 });
 
-//Only a file that is in its place is cut
+//Only a file that is in the catalog is cut
 const canCut = computed(function () {
-    return auth.can('library.manage') && song.value.file_status === FILE_STATUS.PLACED;
+    return auth.can('library.manage') && CATALOG_FILE_STATUSES.includes(song.value.file_status);
+});
+
+//Whoever sees the library keeps a copy of a song that has its file in the catalog
+const canDownload = computed(function () {
+    return CATALOG_FILE_STATUSES.includes(song.value.file_status);
+});
+
+const downloadUrl = computed(function () {
+    return songsDownloadUrl([song.value.id]);
 });
 
 //A person marks a song as ready when it is not tagged yet, e.g. one the module did not know
@@ -458,7 +470,7 @@ const isPicked = computed(function () {
 });
 
 const hasActions = computed(function () {
-    return canEdit.value || canMarkTagged.value || canDelete.value;
+    return canEdit.value || canMarkTagged.value || canDelete.value || canDownload.value;
 });
 
 //Another song starts on the data tab

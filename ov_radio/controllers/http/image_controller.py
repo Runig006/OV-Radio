@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.http_controller import HttpController
 from ov_radio.database import get_session
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
@@ -40,13 +41,13 @@ class ImageController(HttpController):
         file_service = get_file_service()
         ref = await self.find_picture_ref(session, kind, row_id)
         if ref is None:
-            raise LookupError(f"No picture for {kind} {row_id}")
+            raise NotFoundError(f"No picture for {kind} {row_id}")
 
         _, key = file_service.split_ref(ref)
         if PurePosixPath(key).name != file_name:
-            raise LookupError(f"No picture {file_name} for {kind} {row_id}")
+            raise NotFoundError(f"No picture {file_name} for {kind} {row_id}")
         if not await file_service.exists(ref):
-            raise LookupError(f"The picture {ref} does not exist")
+            raise NotFoundError(f"The picture {ref} does not exist")
 
         # The database is not needed while the file is read
         await session.commit()

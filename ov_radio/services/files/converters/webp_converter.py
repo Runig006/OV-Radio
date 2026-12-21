@@ -4,6 +4,8 @@ from pathlib import Path
 
 import av
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
+
 # Pixel format given to libwebp, keeps the alpha of the images that have it
 WEBP_PIXEL_FORMAT = "bgra"
 
@@ -24,7 +26,7 @@ class WebpConverter:
 
         with av.open(str(path)) as source:
             if not source.streams.video:
-                raise ValueError(f"{path.name} has no image")
+                raise InvalidInputError(f"{path.name} has no image")
             stream = source.streams.video[0]
             if stream.codec_context.name == "webp":
                 return path
@@ -35,7 +37,7 @@ class WebpConverter:
                 frame = decoded
                 break
             if frame is None:
-                raise ValueError(f"{path.name} has no image")
+                raise InvalidInputError(f"{path.name} has no image")
 
             try:
                 with av.open(str(converting), mode="w", format="webp") as target:

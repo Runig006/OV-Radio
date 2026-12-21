@@ -3,6 +3,8 @@ from typing import Annotated, Any
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import Entity
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
@@ -64,7 +66,7 @@ async def save_edited_items(service: BasicCrudService, items: list[dict[str, Any
         ids.append(item["id"])
     try:
         await service.save(items)
-    except (ValueError, LookupError) as error:
+    except (InvalidInputError, NotFoundError) as error:
         await service.session.rollback()
         raise ToolError(str(error)) from None
     return await find_all_by_ids(service, ids, label)

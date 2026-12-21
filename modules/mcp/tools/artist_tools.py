@@ -2,6 +2,8 @@ from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.services.crud.artist_service import ArtistService
 
 from ..resources.library_resource import get_artist_resource, get_resources
@@ -60,7 +62,7 @@ async def merge_artists(into: int, ids: list[int]) -> dict[str, Any]:
     for removed_id in ids:
         try:
             await service.merge_artists(into, removed_id)
-        except (ValueError, LookupError) as error:
+        except (InvalidInputError, NotFoundError) as error:
             await service.session.rollback()
             raise ToolError(str(error)) from None
     kept = await find_all_by_ids(service, [into], ARTIST_LABEL)

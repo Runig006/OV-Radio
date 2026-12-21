@@ -1,4 +1,4 @@
-import { callApi } from './client.js';
+import { buildQuery, callApi } from './client.js';
 
 //The songs are read and saved with api/crud.js; these are the routes they have of their own
 
@@ -37,6 +37,12 @@ export function findSongCandidates(id, query) {
 //The URL of the file of the song, streamed by the backend with ranges: for an audio element or the waveform
 export function songFileUrl(id) {
     return '/api/songs/' + id + '/file';
+}
+
+//The URL that downloads the files of the songs, for a link: one song is its file, more a zip with all of them. Only songs
+//in the catalog; a 422 when one has no file there
+export function songsDownloadUrl(ids) {
+    return '/api/songs/download?' + buildQuery({ ids: ids });
 }
 
 //Only the audio from startMs to endMs stays in the file of the song; the old file is gone. 204, a 422 when the song has no

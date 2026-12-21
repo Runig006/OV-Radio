@@ -8,7 +8,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from ov_radio.models.genre import Genre
 from ov_radio.models.genre_external_id import GenreExternalId
 from ov_radio.models.genre_song import GenreSong
-from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.repositories.basic_repository import BasicRepository, check_true_filter
 
 
@@ -36,7 +36,7 @@ class GenreRepository(BasicRepository):
         # The genre has a song whose file is in place and that the user did not delete
         statement = select(GenreSong.id)
         statement = statement.join(Song, Song.id == GenreSong.song_id)
-        statement = statement.where(GenreSong.genre_id == Genre.id, Song.file_status == FileStatus.PLACED)
+        statement = statement.where(GenreSong.genre_id == Genre.id, Song.file_status.in_(CATALOG_FILE_STATUSES))
         statement = statement.where(Song.deleted_at.is_(None))
         statement = statement.correlate(Genre)
         return statement.exists()

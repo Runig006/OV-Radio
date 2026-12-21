@@ -6,6 +6,8 @@ import av
 from av.audio.stream import AudioStream
 from av.container import InputContainer, OutputContainer
 
+from ov_radio.errors.invalid_input_error import InvalidInputError
+
 # Encoding, bits per second and the only rate Opus works at
 OPUS_BITRATE = 128_000
 OPUS_RATE = 48_000
@@ -50,7 +52,7 @@ class OggConverter:
         # First audio stream, the one that is kept
         for stream in source.streams.audio:
             return stream
-        raise ValueError(f"{path.name} has no audio stream")
+        raise InvalidInputError(f"{path.name} has no audio stream")
 
     def is_ogg(self, source: InputContainer) -> bool:
         # format name lists the names of the container, e.g. "matroska,webm" or "ogg"
