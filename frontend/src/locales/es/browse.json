@@ -37,7 +37,7 @@
     "withoutReplaygain": "Sin ReplayGain",
     "withoutImage": "Sin imagen",
     "playable": "Solo con canciones que suenan",
-    "oneSong": "Con una sola canción",
+    "songCount": "Con canciones",
     "mine": "Mías",
     "others": "De otros",
     "public": "Públicas",

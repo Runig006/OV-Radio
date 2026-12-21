@@ -37,7 +37,7 @@
     "withoutReplaygain": "Without ReplayGain",
     "withoutImage": "Without image",
     "playable": "Only with songs that play",
-    "oneSong": "With a single song",
+    "songCount": "With songs",
     "mine": "Mine",
     "others": "Someone else's",
     "public": "Public",

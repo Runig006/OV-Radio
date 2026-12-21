@@ -12,6 +12,8 @@
             <div class="scroll">
                 <div class="picks">
                     <GeneralInput v-model="searchText" name="search" label="app.library.search" />
+                    <!-- What the page puts under the search, its sort -->
+                    <slot />
                     <button v-if="count > 0" type="button" class="btn btn-danger" @click="clearFilters">
                         <i class="fa-solid fa-xmark" aria-hidden="true"></i> {{ t('browse.clearFilters') }}
                     </button>

@@ -244,23 +244,12 @@
         padding: 14px 16px 0;
     }
 
-    //The keys of the actions tab share the row
+    //The keys of the actions tab, one under the other, each across the whole tab
     .actions {
         display: flex;
-        flex-wrap: wrap;
+        flex-direction: column;
         gap: 8px;
         padding: 14px 16px 16px;
-
-        //The text of a key stays on one line, at 340px wide too
-        .btn {
-            flex: 1 1 130px;
-            white-space: nowrap;
-        }
-
-        //The first key takes its own row
-        .btn.wide {
-            flex: 1 1 100%;
-        }
     }
 
     //The actions have a tab of their own at every width: only the block of the tab on show is drawn

@@ -1,6 +1,6 @@
 <template>
     <div class="library-view container-xxl">
-        <!-- The search and the filters, in the left side of the page; each kind starts its own -->
+        <!-- The search, the sort and the filters, in the left side of the page; each kind starts its own -->
         <Teleport defer to="#left-side">
             <ListFilters
                 :key="mode"
@@ -9,7 +9,20 @@
                 :search="state.search"
                 @change="viewStore.setFilters(mode, $event)"
                 @search="viewStore.setSearch(mode, $event)"
-            />
+            >
+                <div class="sort">
+                    <SelectInput v-model="sort" name="sort" label="app.library.sort" :options="sortOptions" />
+                    <button
+                        type="button"
+                        class="btn btn-secondary btn-icon"
+                        :title="isAscending ? t('app.library.ascending') : t('app.library.descending')"
+                        :aria-label="isAscending ? t('app.library.ascending') : t('app.library.descending')"
+                        @click="toggleDirection"
+                    >
+                        <i :class="isAscending ? 'fa-solid fa-arrow-down-short-wide' : 'fa-solid fa-arrow-down-wide-short'"></i>
+                    </button>
+                </div>
+            </ListFilters>
         </Teleport>
         <section class="page">
             <div class="header">
@@ -34,19 +47,6 @@
                 </button>
             </div>
             <p v-if="mode === 'songs'" class="help">{{ t('radio.library.autoRefresh') }}</p>
-
-            <div class="filters">
-                <SelectInput v-model="sort" name="sort" label="app.library.sort" :options="sortOptions" />
-                <button
-                    type="button"
-                    class="btn btn-secondary btn-icon"
-                    :title="isAscending ? t('app.library.ascending') : t('app.library.descending')"
-                    :aria-label="isAscending ? t('app.library.ascending') : t('app.library.descending')"
-                    @click="toggleDirection"
-                >
-                    <i :class="isAscending ? 'fa-solid fa-arrow-down-short-wide' : 'fa-solid fa-arrow-down-wide-short'"></i>
-                </button>
-            </div>
 
             <div v-if="mode === 'songs'" class="card-grid">
                 <SongCard v-for="song in rows" :key="song.id" :song="song" :listing="listing" />

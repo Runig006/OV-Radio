@@ -61,6 +61,23 @@ function formatMinutes(seconds) {
     return String(seconds / 60);
 }
 
+//A whole count from 0: 0 to 0 is none at all
+function parseCount(text) {
+    const trimmed = String(text).trim();
+    const pattern = /^\d+$/;
+    if (!pattern.test(trimmed)) {
+        return null;
+    }
+    return Number(trimmed);
+}
+
+function formatCount(count) {
+    if (count === null || count === undefined) {
+        return '';
+    }
+    return String(count);
+}
+
 //The playlists of the user who is logged in
 function readUserId() {
     const auth = useAuthStore();
@@ -319,20 +336,21 @@ export const LIST_FILTERS = {
     },
     artists: {
         picks: [PICK_GENRES],
-        ranges: [],
+        ranges: [
+            {
+                from: 'min_song_count',
+                to: 'max_song_count',
+                label: 'browse.songCount',
+                parse: parseCount,
+                format: formatCount
+            }
+        ],
         choices: [],
         groups: [
             {
                 label: 'browse.groups.content',
                 isOpen: true,
-                items: [
-                    PLAYABLE,
-                    {
-                        name: 'one_song',
-                        value: true,
-                        label: 'browse.oneSong'
-                    }
-                ]
+                items: [PLAYABLE]
             },
             {
                 label: 'browse.groups.missing',
@@ -437,11 +455,6 @@ export const LIST_FILTERS = {
                         name: 'synced',
                         value: true,
                         label: 'browse.synced'
-                    },
-                    {
-                        name: 'temporary',
-                        value: true,
-                        label: 'browse.temporary'
                     }
                 ]
             }

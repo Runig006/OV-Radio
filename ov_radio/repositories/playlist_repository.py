@@ -80,9 +80,6 @@ class PlaylistRepository(BasicRepository):
         if name == "synced":
             check_true_filter(name, value)
             return self.build_synced_condition()
-        if name == "temporary":
-            check_true_filter(name, value)
-            return Playlist.expires_at.is_not(None)
         if name == "visible_to_user_id":
             # The playlists of the user and the public ones of everybody
             return or_(Playlist.user_id == value, Playlist.public.is_(True))

@@ -162,6 +162,7 @@
             "actions": "Actions"
         },
         "modulesWaiting": "Waiting: the modules have yet to look at it again.",
+        "noModuleComments": "No module left anything about this song.",
         "loudness": "Loudness",
         "loudnessValue": "{lufs} LUFS · gain {gain} dB",
         "playlistsLoading": "Loading the playlists…",

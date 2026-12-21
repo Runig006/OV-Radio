@@ -7,19 +7,4 @@
         font-size: 15px;
         color: var(--ov-muted);
     }
-
-    //The sort under the title, at the right, then the grid of cards; the search is in the filters of the left side
-    .filters {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        align-items: flex-end;
-        gap: 14px 18px;
-        margin-bottom: 34px;
-
-        > .dms-input-wrapper {
-            flex: 0 1 220px;
-            min-width: 180px;
-        }
-    }
 }

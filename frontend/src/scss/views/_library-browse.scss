@@ -21,6 +21,18 @@
         padding: 16px 18px;
     }
 
+    //The sort of the page: its options take the line, the key of the direction stays at the end, level with them
+    .sort {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+
+        > .dms-input-wrapper {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+    }
+
     //A from and a to under the title of the range, which takes its own line and looks like the labels
     .range {
         display: grid;

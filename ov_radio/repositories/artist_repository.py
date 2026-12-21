@@ -11,7 +11,7 @@ from ov_radio.models.artist_external_id import ArtistExternalId
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.repositories.basic_repository import BasicRepository, check_list_filter, check_true_filter
+from ov_radio.repositories.basic_repository import BasicRepository, check_count_filter, check_list_filter, check_true_filter
 
 
 class ArtistRepository(BasicRepository):
@@ -150,9 +150,10 @@ class ArtistRepository(BasicRepository):
         if name == "without_external_id":
             check_true_filter(name, value)
             return not_(self.build_has_external_id_condition())
-        if name == "one_song":
-            check_true_filter(name, value)
-            return self.build_song_count() == 1
+        if name == "min_song_count":
+            return self.build_song_count() >= check_count_filter(name, value)
+        if name == "max_song_count":
+            return self.build_song_count() <= check_count_filter(name, value)
         return super().build_filter_condition(name, value)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:

@@ -86,7 +86,6 @@
                 {{ t('app.songWindow.tabs.playlists') }}
             </button>
             <button
-                v-if="hasModuleComments"
                 type="button"
                 role="tab"
                 class="tab"
@@ -170,6 +169,7 @@
 
         <div v-if="activeTab === 'modules'" class="tab-modules">
             <p v-if="song.info_status === INFO_STATUS.PENDING" class="message">{{ t('app.songWindow.modulesWaiting') }}</p>
+            <p v-else-if="!hasModuleComments" class="message">{{ t('app.songWindow.noModuleComments') }}</p>
             <section v-for="note in moduleNotes" :key="note.name" class="module-note">
                 <h3 class="module-name">{{ note.label }}</h3>
                 <p class="module-comment">{{ note.comment }}</p>
@@ -193,7 +193,7 @@
             <button
                 v-if="canMarkTagged"
                 type="button"
-                class="btn btn-secondary wide"
+                class="btn btn-secondary"
                 :class="{ loading: isMarking }"
                 :disabled="isMarking"
                 @click="markTagged"
@@ -466,13 +466,6 @@ watch(function () {
     return windowStore.songId;
 }, function () {
     activeTab.value = 'data';
-});
-
-//The comments gone, their tab goes too: the data is shown
-watch(hasModuleComments, function (hasComments) {
-    if (!hasComments && activeTab.value === 'modules') {
-        activeTab.value = 'data';
-    }
 });
 
 //The playlists are read only while their tab is shown for an open song

@@ -195,11 +195,17 @@ class TestLibraryLists(DatabaseTestCase):
         other_album_id = await create_album("Radical Sonora", self.bunbury_id, [make_external_id("test.org", "2")])
 
         by_genre = await self.list_rows(ArtistService, "", {"genre_ids": [genres[0].id]}, None, "asc")
-        one_song = await self.list_rows(ArtistService, "", {"one_song": True}, None, "asc")
+        one_song = await self.list_rows(ArtistService, "", {"min_song_count": 1, "max_song_count": 1}, None, "asc")
+        two_songs = await self.list_rows(ArtistService, "", {"min_song_count": 2}, None, "asc")
         without_image = await self.list_rows(ArtistService, "", {"without_image": True}, None, "asc")
         self.assertEqual(self.read_ids(by_genre), [self.heroes_id])
         self.assertEqual(self.read_ids(one_song), [self.bunbury_id])
+        self.assertEqual(self.read_ids(two_songs), [self.heroes_id])
         self.assertEqual(len(without_image), 2)
+
+        silent_id = await create_artist("Silent")
+        no_songs = await self.list_rows(ArtistService, "", {"min_song_count": 0, "max_song_count": 0}, None, "asc")
+        self.assertEqual(self.read_ids(no_songs), [silent_id])
 
         by_artist = await self.list_rows(AlbumService, "", {"artist_ids": [self.bunbury_id]}, None, "asc")
         without_external_id = await self.list_rows(AlbumService, "", {"without_external_id": True}, None, "asc")
