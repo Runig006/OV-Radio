@@ -6,26 +6,41 @@
             <span class="count">{{ modelValue.length }}</span>
         </summary>
         <ul v-if="modelValue.length > 0" class="rows">
-            <li v-for="(row, index) in modelValue" :key="index" class="row" :class="{ readonly: !row.editable }">
-                <span class="provider">{{ providerLabel(externalKeys.keys ?? [], row.provider) }}</span>
-                <span class="key-type">{{ keyTypeLabel(externalKeys.keys ?? [], row.provider, row.key_type) }}</span>
-                <template v-if="row.editable">
-                    <div v-for="field in Object.keys(row.values)" :key="field" class="dms-input-wrapper">
-                        <input
-                            type="text"
-                            class="dms-input"
-                            :value="row.values[field]"
-                            :placeholder="fieldLabel(externalKeys.keys ?? [], row.provider, row.key_type, field)"
-                            :aria-label="fieldLabel(externalKeys.keys ?? [], row.provider, row.key_type, field)"
-                            @input="editValue(index, field, $event.target.value)"
-                        >
+            <!-- The name across the top; under it the boxes take the width and the bin stays on their right -->
+            <li
+                v-for="(row, index) in modelValue"
+                :key="index"
+                class="row"
+                :class="{ readonly: !row.editable, labelled: row.editable && hasManyFields(row) }"
+            >
+                <span class="name">
+                    <span class="provider">{{ providerLabel(externalKeys.keys ?? [], row.provider) }}</span>
+                    <span class="key-type">
+                        {{ keyTypeLabel(externalKeys.keys ?? [], row.provider, row.key_type) }}
+                    </span>
+                </span>
+                <div v-if="row.editable" class="values">
+                    <div v-for="field in Object.keys(row.values)" :key="field" class="field">
+                        <span v-if="hasManyFields(row)" class="field-name">
+                            {{ fieldLabel(externalKeys.keys ?? [], row.provider, row.key_type, field) }}
+                        </span>
+                        <div class="dms-input-wrapper">
+                            <input
+                                type="text"
+                                class="dms-input"
+                                :value="row.values[field]"
+                                :placeholder="fieldLabel(externalKeys.keys ?? [], row.provider, row.key_type, field)"
+                                :aria-label="fieldLabel(externalKeys.keys ?? [], row.provider, row.key_type, field)"
+                                @input="editValue(index, field, $event.target.value)"
+                            >
+                        </div>
                     </div>
-                </template>
+                </div>
                 <span v-else class="external-id">{{ row.external_id }}</span>
                 <!-- A row no module reads cannot be edited, but it can go -->
                 <button
                     type="button"
-                    class="btn btn-danger btn-icon"
+                    class="btn btn-danger btn-icon remove"
                     :title="t('app.externalIds.remove')"
                     :aria-label="t('app.externalIds.remove')"
                     @click="removeRow(index)"
@@ -36,7 +51,9 @@
         </ul>
         <p v-else class="notice">{{ t('app.externalIds.empty') }}</p>
 
+        <!-- Adding: the service, its type when it has more than one, and the boxes once both are known -->
         <div class="add">
+            <span class="add-title">{{ t('app.externalIds.addTitle') }}</span>
             <SelectInput
                 v-model="newKey"
                 name="externalIdKey"
@@ -53,16 +70,27 @@
                 :placeholder="t('app.externalIds.keyType')"
                 :aria-label="t('app.externalIds.keyType')"
             />
-            <div v-for="field in newFields" :key="field" class="dms-input-wrapper">
-                <input
-                    v-model="newValues[field]"
-                    type="text"
-                    class="dms-input"
-                    :placeholder="fieldLabel(externalKeys.keys ?? [], newKey, newKeyType, field)"
-                    :aria-label="fieldLabel(externalKeys.keys ?? [], newKey, newKeyType, field)"
-                >
+            <div v-for="field in newFields" :key="field" class="field">
+                <span v-if="newFields.length > 1" class="field-name">
+                    {{ fieldLabel(externalKeys.keys ?? [], newKey, newKeyType, field) }}
+                </span>
+                <div class="dms-input-wrapper">
+                    <input
+                        v-model="newValues[field]"
+                        type="text"
+                        class="dms-input"
+                        :placeholder="fieldLabel(externalKeys.keys ?? [], newKey, newKeyType, field)"
+                        :aria-label="fieldLabel(externalKeys.keys ?? [], newKey, newKeyType, field)"
+                    >
+                </div>
             </div>
-            <button type="button" class="btn btn-primary" :disabled="!canAdd" @click="addRow">
+            <button
+                v-if="newFields.length > 0"
+                type="button"
+                class="btn btn-primary add-button"
+                :disabled="!canAdd"
+                @click="addRow"
+            >
                 <i class="fa-solid fa-plus" aria-hidden="true"></i> {{ t('app.externalIds.add') }}
             </button>
         </div>
@@ -188,6 +216,11 @@ watch(newKey, function () {
 watch(newKeyType, function () {
     newValues.value = {};
 });
+
+//A key type with more than one field names each box: the placeholder goes once something is typed
+function hasManyFields(row) {
+    return Object.keys(row.values).length > 1;
+}
 
 //An edited row is a manual one
 function editValue(index, field, text) {

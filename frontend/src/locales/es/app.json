@@ -84,6 +84,7 @@
         "empty": "Sin ids externos",
         "key": "Servicio",
         "keyType": "Tipo",
+        "addTitle": "Añadir un id",
         "add": "Añadir",
         "remove": "Quitar"
     },
