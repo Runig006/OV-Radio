@@ -13,6 +13,6 @@
     "close": "Cerrar",
     "cancel": "Cancelar",
     "removeTitle": "¿Quitar 1 canción de «{name}»? | ¿Quitar {count} canciones de «{name}»?",
-    "removeText": "Siguen en la biblioteca. Las que vienen de una fuente no volverán al sincronizar; para recuperarlas, añádelas a mano.",
+    "removeText": "Siguen en la biblioteca. Las que vienen de una fuente vuelven en la siguiente sincronización si la fuente aún las tiene.",
     "confirmRemove": "Quitar"
 }

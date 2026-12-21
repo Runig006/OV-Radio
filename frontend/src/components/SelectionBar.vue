@@ -136,7 +136,7 @@
 
     <!-- Outside the bar: an open dialog stays up when the selection empties -->
     <SongBatchEditor v-model="isEditorOpen" :song-ids="selection.ids" />
-    <AddToPlaylistDialog v-model="isPlaylistOpen" :song-ids="selection.ids" />
+    <AddToPlaylistDialog v-model="isPlaylistOpen" :song-ids="selection.ids" @added="selection.clear()" />
     <ScrapeDialog v-model="isScrapeOpen" :song-ids="selection.ids" @sent="selection.clear()" />
     <RedownloadDialog v-model="isRedownloadOpen" :song-ids="selection.ids" />
     <AppDialog

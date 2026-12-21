@@ -15,17 +15,18 @@
                             @input="editValue(index, field, $event.target.value)"
                         >
                     </div>
-                    <button
-                        type="button"
-                        class="btn btn-danger btn-icon"
-                        :title="t('app.externalIds.remove')"
-                        :aria-label="t('app.externalIds.remove')"
-                        @click="removeRow(index)"
-                    >
-                        <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                    </button>
                 </template>
                 <span v-else class="external-id">{{ row.external_id }}</span>
+                <!-- A row no module reads cannot be edited, but it can go -->
+                <button
+                    type="button"
+                    class="btn btn-danger btn-icon"
+                    :title="t('app.externalIds.remove')"
+                    :aria-label="t('app.externalIds.remove')"
+                    @click="removeRow(index)"
+                >
+                    <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                </button>
             </li>
         </ul>
         <p v-else class="notice">{{ t('app.externalIds.empty') }}</p>

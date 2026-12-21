@@ -6,6 +6,8 @@ from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
+from ov_radio.models.genre import Genre
+from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.workers.system.change_queue import get_change_queue
 
@@ -19,17 +21,19 @@ TRASH_KEY = "ov_radio_trash_refs"
 BATCH_SIZE = 100
 
 # Entities whose changes can make a song file or a picture old
-TRACKED_MODELS = (Song, Artist, Album, AlbumSong, ArtistSong, AlbumArtist)
+TRACKED_MODELS = (Song, Artist, Album, Genre, AlbumSong, ArtistSong, AlbumArtist, GenreSong)
 
 # The columns that go into the tags or the path of song files. A change of another one (the comments of the modules, an
 # expiry) leaves the files as they are; a link row has none of its own, any change of it counts
 FILE_ATTRIBUTES = {
-    Song: ("title", "info_hint", "replaygain_track_gain", "file"),
+    Song: ("title", "info_hint", "replaygain_track_gain", "file", "cover"),
     Album: ("name", "year"),
     Artist: ("name",),
+    Genre: ("name",),
 }
 
-# The columns of the picture of a row: their change moves the picture and leaves the songs
+# The columns of the picture of a row: their change moves the picture; the songs that show an album cover follow it in
+# build_song_id_queries, an artist image leaves the songs alone
 PICTURE_ATTRIBUTES = {
     Album: ("cover",),
     Artist: ("image",),
@@ -65,8 +69,8 @@ def split_batches(ids: list[int], batch_size: int) -> list[list[int]]:
 
 
 def build_song_id_queries(changes: set[tuple[str, int]], batch_size: int) -> tuple[set[int], list[Select]]:
-    # The songs whose files the changes make old: the ids given as songs, and the queries that find the rest. A change
-    # of only a picture finds no song
+    # The songs whose files the changes make old: the ids given as songs, and the queries that find the rest. The cover
+    # of an album finds the songs that show it, the image of an artist finds none
     song_ids: set[int] = set()
     ids_by_model: dict[str, list[int]] = {}
     for model_name, entity_id in changes:
@@ -81,10 +85,25 @@ def build_song_id_queries(changes: set[tuple[str, int]], batch_size: int) -> tup
         queries.append(select(AlbumSong.song_id).where(AlbumSong.id.in_(batch)))
     for batch in split_batches(ids_by_model.get("ArtistSong", []), batch_size):
         queries.append(select(ArtistSong.song_id).where(ArtistSong.id.in_(batch)))
+    for batch in split_batches(ids_by_model.get("GenreSong", []), batch_size):
+        queries.append(select(GenreSong.song_id).where(GenreSong.id.in_(batch)))
 
     # Albums: songs whose primary album is one of them
     for batch in split_batches(ids_by_model.get("Album", []), batch_size):
         queries.append(select(AlbumSong.song_id).where(AlbumSong.album_id.in_(batch), AlbumSong.is_primary.is_(True)))
+
+    # Album covers: the primary songs of the album that have no cover of their own, they show the one of the album
+    for batch in split_batches(ids_by_model.get(ALBUM_PICTURE, []), batch_size):
+        cover_query = (
+            select(AlbumSong.song_id)
+            .join(Song, Song.id == AlbumSong.song_id)
+            .where(AlbumSong.album_id.in_(batch), AlbumSong.is_primary.is_(True), Song.cover.is_(None))
+        )
+        queries.append(cover_query)
+
+    # Genres: songs with the genre, their tags name it
+    for batch in split_batches(ids_by_model.get("Genre", []), batch_size):
+        queries.append(select(GenreSong.song_id).where(GenreSong.genre_id.in_(batch)))
 
     # Artists: songs without album folder, plus songs on primary albums the artist is credited on: their tags name it
     for batch in split_batches(ids_by_model.get("Artist", []), batch_size):
@@ -118,7 +137,7 @@ def is_file_change(entity: object) -> bool:
 
 def record_change(changes: set[tuple[str, int]], entity: object, is_whole_row: bool) -> None:
     # Tracked entities only. A new or deleted row counts whole; a changed one only by the columns of FILE_ATTRIBUTES, or
-    # as a picture by the ones of PICTURE_ATTRIBUTES. AlbumSong and ArtistSong also record their song,
+    # as a picture by the ones of PICTURE_ATTRIBUTES. AlbumSong, ArtistSong and GenreSong also record their song,
     # and AlbumArtist its album, directly, because a deleted link row cannot be looked up afterwards
     if not isinstance(entity, TRACKED_MODELS):
         return
@@ -130,7 +149,7 @@ def record_change(changes: set[tuple[str, int]], entity: object, is_whole_row: b
         return
 
     changes.add((model.__name__, entity.id))
-    if isinstance(entity, (AlbumSong, ArtistSong)):
+    if isinstance(entity, (AlbumSong, ArtistSong, GenreSong)):
         changes.add(("Song", entity.song_id))
     if isinstance(entity, AlbumArtist):
         changes.add(("Album", entity.album_id))

@@ -78,17 +78,32 @@ class PlaylistRepository(BasicRepository):
             flags[playlist_id] = can_edit
         return flags
 
-    async def find_ids_edited_only_by(self, user_ids: list[int]) -> list[int]:
-        # The playlists where one of the users is the only editor
-        single_editor = select(PlaylistUser.playlist_id)
-        single_editor = single_editor.where(PlaylistUser.can_edit.is_(True))
-        single_editor = single_editor.group_by(PlaylistUser.playlist_id)
-        single_editor = single_editor.having(func.count(PlaylistUser.id) == 1)
-
-        statement = select(PlaylistUser.playlist_id)
-        statement = statement.where(PlaylistUser.user_id.in_(user_ids), PlaylistUser.can_edit.is_(True))
-        statement = statement.where(PlaylistUser.playlist_id.in_(single_editor))
+    async def find_ids_shared_with(self, user_ids: list[int]) -> list[int]:
+        # The playlists shared with any of the users, to edit or to read
+        statement = select(PlaylistUser.playlist_id).distinct()
+        statement = statement.where(PlaylistUser.user_id.in_(user_ids))
         statement = statement.order_by(PlaylistUser.playlist_id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def find_ids_left_without_editor(self, user_ids: list[int]) -> list[int]:
+        # The playlists whose editors are all among the users: without them nobody would edit them
+        other_editors = select(PlaylistUser.playlist_id)
+        other_editors = other_editors.where(PlaylistUser.can_edit.is_(True), PlaylistUser.user_id.not_in(user_ids))
+
+        statement = select(PlaylistUser.playlist_id).distinct()
+        statement = statement.where(PlaylistUser.user_id.in_(user_ids), PlaylistUser.can_edit.is_(True))
+        statement = statement.where(PlaylistUser.playlist_id.not_in(other_editors))
+        statement = statement.order_by(PlaylistUser.playlist_id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def find_readers_but(self, playlist_ids: list[int], user_ids: list[int]) -> list[PlaylistUser]:
+        # The users that only read the playlists, leaving out the given ones
+        statement = select(PlaylistUser)
+        statement = statement.where(PlaylistUser.playlist_id.in_(playlist_ids), PlaylistUser.can_edit.is_(False))
+        statement = statement.where(PlaylistUser.user_id.not_in(user_ids))
+        statement = statement.order_by(PlaylistUser.id)
         result = await self.session.scalars(statement)
         return list(result.all())
 

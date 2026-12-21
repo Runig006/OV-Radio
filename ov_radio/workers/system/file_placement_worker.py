@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from functools import lru_cache
 from pathlib import PurePosixPath
 
 from sqlalchemy import Select, String, select, type_coerce
@@ -17,6 +18,7 @@ from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
+from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.workers.system.change_queue import ChangeQueue, get_change_queue
 from ov_radio.workers.system.change_tracker import ALBUM_PICTURE, ARTIST_PICTURE, build_song_id_queries
@@ -116,6 +118,7 @@ class FilePlacementWorker:
                 .options(
                     selectinload(Song.album_songs).selectinload(AlbumSong.album).selectinload(Album.album_artists).selectinload(AlbumArtist.artist),
                     selectinload(Song.artist_songs).selectinload(ArtistSong.artist),
+                    selectinload(Song.genre_songs).selectinload(GenreSong.genre),
                 )
             )
             song = await session.scalar(query)
@@ -334,11 +337,14 @@ class FilePlacementWorker:
             except Exception:
                 logger.exception("Placing the picture of artist %s failed", artist_id)
 
-    async def enqueue_query(self, session: AsyncSession, query: Select, model_name: str) -> None:
-        # Ids of the query into the queue, streamed by batches
+    async def enqueue_query(self, session: AsyncSession, query: Select, model_name: str) -> int:
+        # Ids of the query into the queue, streamed by batches; returns how many
+        queued: int = 0
         result = await session.stream_scalars(query.execution_options(yield_per=self.batch_size))
         async for entity_id in result:
             self.queue.add(model_name, entity_id)
+            queued += 1
+        return queued
 
     async def enqueue_pending(self) -> None:
         # Startup recovery: songs left PENDING or ALTERED and pictures left in staging by a previous run
@@ -351,6 +357,13 @@ class FilePlacementWorker:
 
             artist_query = select(Artist.id).where(type_coerce(Artist.image, String).like(STAGED_PICTURE_PATTERN))
             await self.enqueue_query(session, artist_query, ARTIST_PICTURE)
+
+    async def enqueue_placed(self) -> int:
+        # Every song in the catalog to have its file written again: tags, cover and path. The ALTERED ones are already on
+        # their way
+        async with self.session_factory() as session:
+            query = select(Song.id).where(Song.file_status == FileStatus.PLACED, Song.file.is_not(None))
+            return await self.enqueue_query(session, query, "Song")
 
     async def enqueue_pending_or_retry(self) -> None:
         # The worker does not start until it knows what a previous run left; while the database does not answer it tries
@@ -388,7 +401,8 @@ class FilePlacementWorker:
                 await asyncio.sleep(RETRY_SECONDS)
 
 
-def make_file_placement_worker() -> FilePlacementWorker:
+@lru_cache
+def get_file_placement_worker() -> FilePlacementWorker:
     # Worker wired to the plain session factory and the cached services
     return FilePlacementWorker(
         worker_session_factory,

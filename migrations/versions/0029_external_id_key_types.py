@@ -113,11 +113,13 @@ def upgrade() -> None:
         with op.batch_alter_table(table_name) as batch_op:
             batch_op.alter_column('key_type', existing_type=sa.String(length=50), nullable=False)
             batch_op.drop_column('extras')
-            batch_op.drop_constraint(op.f(build_old_unique_name(table_name)), type_='unique')
+            # The new unique first: in MariaDB the foreign key of the owner uses the old one as its index, and an index
+            # a foreign key needs cannot be dropped while it has no other
             batch_op.create_unique_constraint(
                 op.f(build_new_unique_name(table_name)),
                 build_new_unique_columns(table_name),
             )
+            batch_op.drop_constraint(op.f(build_old_unique_name(table_name)), type_='unique')
         if table_name != 'song_external_ids':
             op.create_index(
                 op.f(build_index_name(table_name)),
@@ -139,10 +141,11 @@ def downgrade() -> None:
         if table_name != 'song_external_ids':
             op.drop_index(op.f(build_index_name(table_name)), table_name=table_name)
         with op.batch_alter_table(table_name) as batch_op:
-            batch_op.drop_constraint(op.f(build_new_unique_name(table_name)), type_='unique')
-            batch_op.drop_column('key_type')
+            # The old unique first, for the same foreign key as in the upgrade
             batch_op.create_unique_constraint(
                 op.f(build_old_unique_name(table_name)),
                 build_old_unique_columns(table_name),
             )
+            batch_op.drop_constraint(op.f(build_new_unique_name(table_name)), type_='unique')
+            batch_op.drop_column('key_type')
             batch_op.alter_column('extras', existing_type=sa.JSON(), existing_nullable=False, server_default=None)

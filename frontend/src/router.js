@@ -127,7 +127,8 @@ const ROUTES = [
         name: 'playlist-new',
         component: PlaylistEditView,
         meta: {
-            section: 'playlists'
+            section: 'playlists',
+            permission: 'playlists.create'
         }
     },
     {

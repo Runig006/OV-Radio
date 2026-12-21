@@ -1,19 +1,25 @@
 from ov_radio.testing.test_environment import TEMP_DIR
 
+import base64
 import hashlib
 import shutil
+import subprocess
 import unittest
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from mutagen import MutagenError
+from mutagen.flac import Picture
+from mutagen.id3 import PictureType
 
 from ov_radio.database import session_factory, worker_session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
+from ov_radio.services.crud.genre_service import GenreService
 from ov_radio.services.crud.song_service import SongService
+from ov_radio.services.files.audio_cutter import AudioCutter
 from ov_radio.services.files.backends.local_backend import LocalBackend
 from ov_radio.services.files.backends.staging_files_backend import StagingFilesBackend
 from ov_radio.services.files.file_service import FileService
@@ -100,6 +106,18 @@ class TagsCase(DatabaseTestCase):
             names.append(name)
         return names
 
+    def make_opus(self, name: str, *metadata: str) -> Path:
+        args = ["-c:a", "libopus"]
+        for item in metadata:
+            args += ["-metadata", item]
+        return make_audio(self.work_dir / name, args, seconds=2)
+
+    def read_pairs(self, path: Path) -> list[tuple[str, str]]:
+        pairs = []
+        for name, value in self.tags.read(path):
+            pairs.append((name.upper(), value))
+        return pairs
+
 
 class TestBuildComments(TagsCase):
 
@@ -109,7 +127,7 @@ class TestBuildComments(TagsCase):
             external_ids=(("youtube", "id", "abc"), ("musicbrainz", "recording", "mbid")),
         )
 
-        comments = self.tags.build_comments(await self.load_for_tags(song_id))
+        comments = self.tags.build_comments(await self.load_for_tags(song_id), None)
 
         self.assertEqual(comments, [
             ("TITLE", "Song title"),
@@ -126,7 +144,7 @@ class TestBuildComments(TagsCase):
     async def test_the_date_falls_back_to_the_year_of_the_album(self) -> None:
         song_id = await self.make_song(info_hint={"title": "Song title"})
 
-        comments = self.tags.build_comments(await self.load_for_tags(song_id))
+        comments = self.tags.build_comments(await self.load_for_tags(song_id), None)
 
         self.assertIn(("DATE", "2020"), comments)
         self.assertNotIn("ISRC", self.names_of(comments))
@@ -134,14 +152,29 @@ class TestBuildComments(TagsCase):
     async def test_what_is_not_known_is_not_written(self) -> None:
         song_id = await self.make_song(artists=("Ada",), album=None)
 
-        comments = self.tags.build_comments(await self.load_for_tags(song_id))
+        comments = self.tags.build_comments(await self.load_for_tags(song_id), None)
 
         self.assertEqual(comments, [("TITLE", "Song title"), ("ARTIST", "Ada")])
+
+    async def test_the_genres_are_written_in_their_order(self) -> None:
+        song_id = await self.make_song(artists=("Ada",), album=None)
+        async with session_factory() as session:
+            genres = await GenreService(session).save([{"name": "Rock"}, {"name": "Jazz"}])
+        await save_song_values(song_id, {"genre_ids": [genres[1].id, genres[0].id]})
+
+        comments = self.tags.build_comments(await self.load_for_tags(song_id), None)
+
+        self.assertEqual(comments, [
+            ("TITLE", "Song title"),
+            ("ARTIST", "Ada"),
+            ("GENRE", "Jazz"),
+            ("GENRE", "Rock"),
+        ])
 
     async def test_an_album_without_disc_or_track_writes_neither(self) -> None:
         song_id = await self.make_song(album=("Album", None, None, None))
 
-        names = self.names_of(self.tags.build_comments(await self.load_for_tags(song_id)))
+        names = self.names_of(self.tags.build_comments(await self.load_for_tags(song_id), None))
 
         self.assertIn("ALBUM", names)
         self.assertNotIn("TRACKNUMBER", names)
@@ -153,7 +186,7 @@ class TestBuildComments(TagsCase):
         song_id = await self.make_song(artists=("Ada",), album=None)
         await save_song_values(song_id, {"replaygain_track_gain": Decimal("-3.45")})
 
-        comments = self.tags.build_comments(await self.load_for_tags(song_id))
+        comments = self.tags.build_comments(await self.load_for_tags(song_id), None)
 
         self.assertEqual(comments, [
             ("TITLE", "Song title"),
@@ -163,19 +196,120 @@ class TestBuildComments(TagsCase):
 
 
 @unittest.skipIf(FFMPEG is None, NO_FFMPEG_REASON)
+class TestCover(TagsCase):
+
+    def make_picture(self, name: str, size: str) -> Path:
+        # A real tiny WebP of the size, a plain colour
+        path = self.work_dir / name
+        command = [
+            FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=red:s={size}:d=1",
+            "-frames:v", "1", "-c:v", "libwebp", str(path),
+        ]
+        subprocess.run(command, check=True, capture_output=True)
+        return path
+
+    def decode_picture(self, comments: list[tuple[str, str]]) -> Picture:
+        # The METADATA_BLOCK_PICTURE of the comments, read back as a FLAC picture block
+        values = []
+        for name, value in comments:
+            if name == "METADATA_BLOCK_PICTURE":
+                values.append(value)
+        self.assertEqual(len(values), 1)
+        return Picture(base64.b64decode(values[0]))
+
+    async def test_a_cover_is_the_last_comment_as_a_picture_block(self) -> None:
+        song_id = await self.make_song(artists=("Ada",), album=None)
+        cover = self.make_picture("cover.webp", "32x24").read_bytes()
+
+        comments = self.tags.build_comments(await self.load_for_tags(song_id), cover)
+
+        self.assertEqual(comments[-1][0], "METADATA_BLOCK_PICTURE")
+        picture = self.decode_picture(comments)
+        self.assertEqual(picture.data, cover)
+        self.assertEqual(picture.type, PictureType.COVER_FRONT)
+        self.assertEqual(picture.mime, "image/webp")
+        self.assertEqual(picture.width, 32)
+        self.assertEqual(picture.height, 24)
+        self.assertEqual(picture.depth, 24)
+
+    async def test_without_cover_there_is_no_picture_block(self) -> None:
+        song_id = await self.make_song(artists=("Ada",), album=None)
+
+        comments = self.tags.build_comments(await self.load_for_tags(song_id), None)
+
+        self.assertNotIn("METADATA_BLOCK_PICTURE", self.names_of(comments))
+
+    async def test_the_placement_worker_writes_the_cover_of_the_album_while_it_is_staged(self) -> None:
+        worker, service, staging = self.make_worker()
+        cover_ref = await staging.stage(self.make_picture("album.webp", "32x24"))
+        song_id = await self.make_placed_song_with_cover(worker, service, staging, cover_ref, None)
+
+        song = await self.load_for_tags(song_id)
+        placed = ROOT_DIR / "catalog" / service.split_ref(song.file)[1]
+        self.assertEqual(self.decode_picture(self.read_pairs(placed)).data, (ROOT_DIR / "temp" / service.split_ref(cover_ref)[1]).read_bytes())
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+
+    async def test_the_cover_of_the_song_wins_over_the_one_of_its_album(self) -> None:
+        worker, service, staging = self.make_worker()
+        album_cover = await staging.stage(self.make_picture("album.webp", "32x24"))
+        song_cover = await staging.stage(self.make_picture("song.webp", "16x16"))
+        song_id = await self.make_placed_song_with_cover(worker, service, staging, album_cover, song_cover)
+
+        song = await self.load_for_tags(song_id)
+        placed = ROOT_DIR / "catalog" / service.split_ref(song.file)[1]
+        picture = self.decode_picture(self.read_pairs(placed))
+        self.assertEqual(picture.width, 16)
+        self.assertEqual(picture.height, 16)
+
+    async def test_a_cover_whose_file_is_gone_leaves_the_song_without_cover(self) -> None:
+        worker, service, staging = self.make_worker()
+        gone_ref = "temp://gone-cover.webp"
+        song_id = await self.make_placed_song_with_cover(worker, service, staging, gone_ref, None)
+
+        with self.assertLogs("ov_radio.services.files.file_service", level="WARNING") as logs:
+            await worker.process({("Song", song_id)})
+
+        self.assertIn("gone-cover.webp", logs.output[0])
+        song = await self.load_for_tags(song_id)
+        self.assertEqual(song.file_status, FileStatus.PLACED)
+        placed = ROOT_DIR / "catalog" / service.split_ref(song.file)[1]
+        self.assertNotIn("METADATA_BLOCK_PICTURE", self.names_of(self.read_pairs(placed)))
+
+    async def test_the_cut_keeps_the_picture_block(self) -> None:
+        path = make_audio(self.work_dir / "cut.opus", ["-c:a", "libopus"], seconds=3)
+        cover = self.make_picture("cut.webp", "32x24").read_bytes()
+        self.tags.write(path, self.tags.build_comments(await self.load_for_tags(await self.make_song(album=None)), cover))
+
+        await AudioCutter().cut(path, 0, 1000)
+
+        self.assertEqual(self.decode_picture(self.read_pairs(path)).data, cover)
+
+    def make_worker(self) -> tuple[FilePlacementWorker, FileService, StagingFilesBackend]:
+        # The worker of the placement, with a catalog and a staging storage of the test folder
+        catalog = LocalBackend(ROOT_DIR / "catalog", self.work_dir)
+        staging = StagingFilesBackend(LocalBackend(ROOT_DIR / "temp", self.work_dir), "temp", STAGING_MAX_BYTES,
+                                      frozenset({".opus", ".webp"}))
+        service = FileService({"local": catalog, "temp": staging}, self.work_dir)
+        worker = FilePlacementWorker(worker_session_factory, service, "local", ChangeQueue())
+        return worker, service, staging
+
+    async def make_placed_song_with_cover(self, worker: FilePlacementWorker, service: FileService,
+                                          staging: StagingFilesBackend, album_cover: str,
+                                          song_cover: str | None) -> int:
+        # A pending song with a real opus, in the album whose cover is album_cover (staged), placed by the worker
+        file_ref = await staging.stage(self.make_opus("song.opus", "title=From the source"))
+        song_id = await self.make_song(file=file_ref, file_status=FileStatus.PENDING)
+        song = await self.load_for_tags(song_id)
+        async with session_factory() as session:
+            await AlbumService(session).save([{"id": song.album_songs[0].album_id, "cover": album_cover}])
+        if song_cover is not None:
+            await save_song_values(song_id, {"cover": song_cover})
+        await worker.process({("Song", song_id)})
+        return song_id
+
+
+@unittest.skipIf(FFMPEG is None, NO_FFMPEG_REASON)
 class TestWriteIntoRealOpus(TagsCase):
-
-    def make_opus(self, name: str, *metadata: str) -> Path:
-        args = ["-c:a", "libopus"]
-        for item in metadata:
-            args += ["-metadata", item]
-        return make_audio(self.work_dir / name, args, seconds=2)
-
-    def read_pairs(self, path: Path) -> list[tuple[str, str]]:
-        pairs = []
-        for name, value in self.tags.read(path):
-            pairs.append((name.upper(), value))
-        return pairs
 
     async def test_the_comments_replace_everything_the_file_had(self) -> None:
         path = self.make_opus("a.opus", "title=Old title", "comment=Old comment", "genre=Old genre")
@@ -228,7 +362,7 @@ class TestWriteIntoRealOpus(TagsCase):
         self.assertEqual(song.file_status, FileStatus.PLACED)
         _, key = service.split_ref(song.file)
         placed = ROOT_DIR / "catalog" / key
-        self.assertEqual(self.read_pairs(placed), self.tags.build_comments(song))
+        self.assertEqual(self.read_pairs(placed), self.tags.build_comments(song, None))
         self.assertEqual(song.md5, hashlib.md5(placed.read_bytes()).hexdigest())
         self.assertEqual(song.size, placed.stat().st_size)
 
@@ -241,7 +375,7 @@ class TestWriteIntoRealOpus(TagsCase):
         _, key = service.split_ref(song.file)
         placed = ROOT_DIR / "catalog" / key
         self.assertIn("Other title", key)
-        self.assertEqual(self.read_pairs(placed), self.tags.build_comments(song))
+        self.assertEqual(self.read_pairs(placed), self.tags.build_comments(song, None))
         self.assertIn(("TITLE", "Other title"), self.read_pairs(placed))
         self.assertEqual(song.md5, hashlib.md5(placed.read_bytes()).hexdigest())
 

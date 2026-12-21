@@ -32,7 +32,12 @@
         "loading": "Cargando…",
         "noModules": "No hay módulos.",
         "works": "Workers",
-        "logs": "Logs"
+        "logs": "Logs",
+        "retag": {
+            "text": "Vuelve a escribir el fichero de cada canción con lo que hay en la base de datos: etiquetas, carátula y ruta. Puede tardar un rato; las canciones se actualizan solas.",
+            "button": "Reescribir ficheros",
+            "queued": "No hay canciones que reescribir | {count} canción en cola | {count} canciones en cola"
+        }
     },
     "add": {
         "title": "Añadir canciones",

@@ -1,9 +1,14 @@
+import base64
+import io
 import os
 import shutil
 import uuid
 from decimal import Decimal
 from pathlib import Path
 
+import av
+from mutagen.flac import Picture
+from mutagen.id3 import PictureType
 from mutagen.oggopus import OggOpus
 
 from ov_radio.models.song import Song
@@ -19,11 +24,16 @@ VARIOUS_ARTISTS = "Various Artists"
 R128_FROM_REPLAYGAIN_DB = Decimal(-5)
 R128_STEPS_PER_DB = 256
 
+# The cover is the WebP of the song as it is; its colour depth is 32 bits with alpha, 24 without
+COVER_MEDIA_TYPE = "image/webp"
+PICTURE_DEPTH_WITH_ALPHA = 32
+PICTURE_DEPTH_WITHOUT_ALPHA = 24
+
 
 class OpusTags:
     # The Vorbis comments of an Ogg Opus file, written from the database: the file reflects the song, so every comment
-    # that is not built here is removed. No cover; the gain goes the way Opus wants it, R128_TRACK_GAIN, never REPLAYGAIN_*.
-    # No id is written: the ids live in the database.
+    # that is not built here is removed. The cover goes as METADATA_BLOCK_PICTURE; the gain goes the way Opus wants it,
+    # R128_TRACK_GAIN, never REPLAYGAIN_*. No id is written: the ids live in the database.
 
     def add_comment(self, comments: list[tuple[str, str]], name: str, value: object) -> None:
         # What is not known is not written
@@ -31,9 +41,10 @@ class OpusTags:
             return
         comments.append((name, str(value)))
 
-    def build_comments(self, song: Song) -> list[tuple[str, str]]:
-        # The song needs album_songs (with album and its album_artists, with artist) and artist_songs (with artist) loaded.
-        # info_hint is the JSON of SongHint; it gives what has no column.
+    def build_comments(self, song: Song, cover: bytes | None) -> list[tuple[str, str]]:
+        # The song needs album_songs (with album and its album_artists, with artist), artist_songs (with artist) and
+        # genre_songs (with genre) loaded. info_hint is the JSON of SongHint; it gives what has no column. cover is the
+        # WebP of the song, or None when it has none
         hint = SongHint.from_info_hint(song.info_hint)
         comments: list[tuple[str, str]] = []
 
@@ -64,8 +75,16 @@ class OpusTags:
         self.add_comment(comments, "DATE", date)
         self.add_comment(comments, "ISRC", hint.isrc)
 
+        # One genre per genre of the song, in order
+        for genre_song in song.genre_songs:
+            self.add_comment(comments, "GENRE", genre_song.genre.name)
+
         # The gain the players add to the output gain of the header, so the song plays at the same loudness as the rest
         self.add_comment(comments, "R128_TRACK_GAIN", self.build_r128_gain(song.replaygain_track_gain))
+
+        # The cover last, only when there is one
+        if cover is not None:
+            comments.append(("METADATA_BLOCK_PICTURE", self.build_picture(cover)))
         return comments
 
     def build_r128_gain(self, replaygain: Decimal | None) -> int | None:
@@ -73,6 +92,26 @@ class OpusTags:
         if replaygain is None:
             return None
         return round((replaygain + R128_FROM_REPLAYGAIN_DB) * R128_STEPS_PER_DB)
+
+    def build_picture(self, cover: bytes) -> str:
+        # The picture block of FLAC in base64, as Vorbis comments carry covers; the sizes are informative
+        picture = Picture()
+        picture.type = PictureType.COVER_FRONT
+        picture.mime = COVER_MEDIA_TYPE
+        with av.open(io.BytesIO(cover)) as source:
+            codec_context = source.streams.video[0].codec_context
+            picture.width = codec_context.width
+            picture.height = codec_context.height
+            has_alpha = False
+            for component in codec_context.format.components:
+                if component.is_alpha:
+                    has_alpha = True
+            if has_alpha:
+                picture.depth = PICTURE_DEPTH_WITH_ALPHA
+            else:
+                picture.depth = PICTURE_DEPTH_WITHOUT_ALPHA
+        picture.data = cover
+        return base64.b64encode(picture.write()).decode("ascii")
 
     def write(self, path: Path, comments: list[tuple[str, str]]) -> None:
         # Written in a copy that replaces the file when it is complete: a failure leaves the audio as it was

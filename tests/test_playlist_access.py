@@ -7,7 +7,8 @@ import httpx
 
 from ov_radio.database import session_factory
 from ov_radio.models.playlist import Playlist
-from ov_radio.models.user import Permission
+from ov_radio.models.user import Permission, User
+from ov_radio.repositories.playlist_repository import PlaylistRepository
 from ov_radio.testing.catalog_samples import create_song
 from ov_radio.testing.http_test_case import HttpTestCase
 
@@ -177,21 +178,69 @@ class TestPlaylistAccess(HttpTestCase):
         self.assertEqual(len(response.json()), 4)
         self.assertEqual((await self.client.request("QUERY", "/users/list", json={})).status_code, 403)
 
-    async def test_the_only_editor_is_not_deleted_and_a_reader_leaves_its_playlists(self) -> None:
-        playlist_id = await self.make_playlist(False)
+    async def delete_users(self, user_ids: list[int]) -> httpx.Response:
         await self.log_in("admin")
-        response = await self.client.request("DELETE", "/users/delete", json={"ids": [self.maker_id]})
-        self.assertEqual(response.status_code, 422)
-        self.assertIn(f"only editor of the playlists [{playlist_id}]", response.json()["detail"])
-        response = await self.client.request("DELETE", "/users/delete", json={"ids": [self.friend_id]})
-        self.assertEqual(response.status_code, 204, msg=response.text)
+        return await self.client.request("DELETE", "/users/delete", json={"ids": user_ids})
 
-        await self.log_in("maker")
-        response = await self.client.request("QUERY", "/playlists/find", json={"ids": [playlist_id]})
-        user_ids = []
-        for playlist_user in response.json()[0]["playlist_users"]:
-            user_ids.append(playlist_user["user_id"])
-        self.assertEqual(user_ids, [self.maker_id])
+    async def shares_of(self, playlist_id: int) -> dict[int, bool]:
+        # Who the playlist is shared with and whether each edits it, read straight from the database
+        async with session_factory() as session:
+            rows = await PlaylistRepository(session).find_detailed_models_by_ids([playlist_id])
+            shares = {}
+            for playlist_user in rows[0].playlist_users:
+                shares[playlist_user.user_id] = playlist_user.can_edit
+            return shares
+
+    async def test_a_reader_leaves_its_playlists(self) -> None:
+        playlist_id = await self.make_playlist(False)
+        response = await self.delete_users([self.friend_id])
+        self.assertEqual(response.status_code, 204, msg=response.text)
+        self.assertEqual(await self.shares_of(playlist_id), {self.maker_id: True})
+
+    async def test_an_editor_with_another_editor_leaves_it_to_that_one(self) -> None:
+        playlist_id = await self.make_playlist(True)
+        response = await self.delete_users([self.maker_id])
+        self.assertEqual(response.status_code, 204, msg=response.text)
+        self.assertEqual(await self.shares_of(playlist_id), {self.friend_id: True})
+
+    async def test_the_only_reader_takes_the_playlist_of_its_last_editor(self) -> None:
+        playlist_id = await self.make_playlist(False)
+        response = await self.delete_users([self.maker_id])
+        self.assertEqual(response.status_code, 204, msg=response.text)
+        self.assertEqual(await self.shares_of(playlist_id), {self.friend_id: True})
+
+    async def test_the_last_editor_stays_with_nobody_to_take_the_playlist(self) -> None:
+        # Nobody else; only a reader that goes too; two readers to choose from; public, read by everybody
+        alone_id = await self.make_playlist(None)
+        public_id = await self.make_playlist(None, public=True)
+        reader_id = await self.make_playlist(False)
+        item = {
+            "name": "Two readers",
+            "users": [{"user_id": self.friend_id, "can_edit": False}, {"user_id": self.stranger_id, "can_edit": False}],
+        }
+        two_readers_id = (await self.save([item])).json()[0]["id"]
+
+        response = await self.delete_users([self.maker_id])
+        self.assertEqual(response.status_code, 422)
+        blocked_ids = [alone_id, public_id, two_readers_id]
+        self.assertIn(f"playlists {blocked_ids} would have no editor", response.json()["detail"])
+        response = await self.delete_users([self.maker_id, self.friend_id])
+        self.assertEqual(response.status_code, 422)
+        blocked_ids = [alone_id, public_id, reader_id]
+        self.assertIn(f"playlists {blocked_ids} would have no editor", response.json()["detail"])
+
+        # Nothing changed: the users are there and the reader still only reads
+        async with session_factory() as session:
+            self.assertIsNotNone(await session.get(User, self.maker_id))
+            self.assertIsNotNone(await session.get(User, self.friend_id))
+        self.assertEqual(await self.shares_of(reader_id), {self.maker_id: True, self.friend_id: False})
+
+    async def test_every_editor_at_once_is_refused_like_one(self) -> None:
+        playlist_id = await self.make_playlist(True)
+        response = await self.delete_users([self.maker_id, self.friend_id])
+        self.assertEqual(response.status_code, 422)
+        self.assertIn(f"playlists [{playlist_id}] would have no editor", response.json()["detail"])
+        self.assertEqual(await self.shares_of(playlist_id), {self.maker_id: True, self.friend_id: True})
 
 
 if __name__ == "__main__":

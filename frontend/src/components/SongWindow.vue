@@ -203,6 +203,9 @@
             <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isEditorOpen = true">
                 <i class="fa-solid fa-pen" aria-hidden="true"></i> {{ t('app.songWindow.edit') }}
             </button>
+            <button v-if="canAddToPlaylist" type="button" class="btn btn-secondary" @click="isPlaylistOpen = true">
+                <i class="fa-solid fa-list-ul" aria-hidden="true"></i> {{ t('playlistsongs.addButton') }}
+            </button>
             <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isRedownloadOpen = true">
                 <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.redownload') }}
             </button>
@@ -227,6 +230,7 @@
     <SongEditor v-if="song !== null" v-model="isEditorOpen" :song="song" />
     <ScrapeDialog v-if="song !== null" v-model="isScrapeOpen" :song-ids="[song.id]" />
     <RedownloadDialog v-if="song !== null" v-model="isRedownloadOpen" :song-ids="[song.id]" />
+    <AddToPlaylistDialog v-if="song !== null" v-model="isPlaylistOpen" :song-ids="[song.id]" />
     <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
     <SongCutDialog v-if="song !== null" v-model="isCutOpen" :song="song" />
     <AppDialog
@@ -266,6 +270,7 @@ import AppDialog from './AppDialog.vue';
 import SongEditor from './SongEditor.vue';
 import ScrapeDialog from './ScrapeDialog.vue';
 import RedownloadDialog from './RedownloadDialog.vue';
+import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import FindDialog from './FindDialog.vue';
 import SongCutDialog from './SongCutDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
@@ -311,6 +316,7 @@ const isMarking = ref(false);
 const isCoverLoaded = ref(false);
 const isScrapeOpen = ref(false);
 const isRedownloadOpen = ref(false);
+const isPlaylistOpen = ref(false);
 const isFindOpen = ref(false);
 const isCutOpen = ref(false);
 const isCleaning = ref(false);
@@ -422,6 +428,11 @@ const canEdit = computed(function () {
     return auth.can('library.edit');
 });
 
+//Anyone can be an editor of a playlist shared with them: the dialog lists the ones the user edits
+const canAddToPlaylist = computed(function () {
+    return auth.can('library.view');
+});
+
 const canDelete = computed(function () {
     return DELETE_STATUSES.includes(song.value.status) && auth.can('library.edit');
 });
@@ -470,7 +481,7 @@ const isPicked = computed(function () {
 });
 
 const hasActions = computed(function () {
-    return canEdit.value || canMarkTagged.value || canDelete.value || canDownload.value;
+    return canEdit.value || canAddToPlaylist.value || canMarkTagged.value || canDelete.value || canDownload.value;
 });
 
 //Another song starts on the data tab

@@ -13,6 +13,6 @@
     "close": "Close",
     "cancel": "Cancel",
     "removeTitle": "Remove 1 song from «{name}»? | Remove {count} songs from «{name}»?",
-    "removeText": "They stay in the library. Songs that come from a source will not come back on the next sync; to get one back, add it by hand.",
+    "removeText": "They stay in the library. Songs that come from a source come back on the next sync if the source still has them.",
     "confirmRemove": "Remove"
 }

@@ -118,4 +118,12 @@
         flex-direction: column;
         gap: 4px;
     }
+
+    //The button that writes the files of every song again, under the system settings
+    .retag {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
 }

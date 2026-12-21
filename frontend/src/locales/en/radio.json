@@ -32,7 +32,12 @@
         "loading": "Loading…",
         "noModules": "No modules.",
         "works": "Workers",
-        "logs": "Logs"
+        "logs": "Logs",
+        "retag": {
+            "text": "Writes the file of every song again with what the database has: tags, cover and path. It may take a while; the songs update by themselves.",
+            "button": "Rewrite files",
+            "queued": "No songs to rewrite | {count} song queued | {count} songs queued"
+        }
     },
     "add": {
         "title": "Add songs",

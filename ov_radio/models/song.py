@@ -139,6 +139,15 @@ class Song(Entity):
             return None
         return album_song.album
 
+    # The cover shown for the song: its own, else the one of its primary album
+    def get_cover_ref(self) -> str | None:
+        if self.cover is not None:
+            return self.cover
+        album = self.get_primary_album()
+        if album is None:
+            return None
+        return album.cover
+
     def get_primary_artist(self) -> Artist | None:
         for artist_song in self.artist_songs:
             if artist_song.is_primary:

@@ -14,7 +14,7 @@ class FakeOpusTags:
         self.mark = mark
         self.written: list[tuple[str, list[tuple[str, str]]]] = []
 
-    def build_comments(self, song: Song) -> list[tuple[str, str]]:
+    def build_comments(self, song: Song, cover: bytes | None) -> list[tuple[str, str]]:
         return [("TITLE", song.title)]
 
     def write(self, path: Path, comments: list[tuple[str, str]]) -> None:

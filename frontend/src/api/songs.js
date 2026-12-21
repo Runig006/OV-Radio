@@ -62,3 +62,9 @@ export function pickSongCandidate(id, module, provider, keyType, externalId) {
     };
     return callApi('POST', '/api/songs/pick', body);
 }
+
+//Writes again the file of every song in the catalog with its tags, its cover and its path: 202 {queued: n}.
+//The songs change one by one, as the ws says
+export function retagSongs() {
+    return callApi('POST', '/api/songs/retag', {});
+}

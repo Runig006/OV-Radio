@@ -56,12 +56,7 @@ async def find_cover_ref(session: AsyncSession, cover_id: SubsonicId) -> str:
 
 async def find_song_cover_ref(session: AsyncSession, song_id: int) -> str:
     song = await load_visible_song(session, song_id)
-    if song.cover is not None:
-        return song.cover
-    album_song = song.get_primary_album_song()
-    if album_song is None:
-        raise SubsonicError(ERROR_NOT_FOUND, f"No cover art for song {song_id}")
-    return require_cover_ref(album_song.album.cover, "song", song_id)
+    return require_cover_ref(song.get_cover_ref(), "song", song_id)
 
 
 def require_cover_ref(ref: str | None, label: str, number: int) -> str:

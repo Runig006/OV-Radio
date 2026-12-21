@@ -109,6 +109,18 @@
                                 :save-text="t('radio.settings.save')"
                             />
                         </Form>
+                        <div v-if="activeSection.module === null" class="body retag">
+                            <p class="default">{{ t('radio.settings.retag.text') }}</p>
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                :class="{ loading: isRetagging }"
+                                :disabled="isRetagging"
+                                @click="sendRetag"
+                            >
+                                <i class="fa-solid fa-tags" aria-hidden="true"></i> {{ t('radio.settings.retag.button') }}
+                            </button>
+                        </div>
                     </AppSheet>
                 </template>
                 <p v-else class="message">{{ t('radio.settings.noModules') }}</p>
@@ -125,6 +137,7 @@ import { Form } from 'vee-validate';
 import AppSheet from '../components/AppSheet.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
+import { retagSongs } from '../api/songs.js';
 import { moduleLabel, textOr } from '../i18n.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useModulesStore } from '../stores/modules.js';
@@ -152,6 +165,8 @@ const hasLoadFailed = ref(false);
 const message = ref('');
 const isSaving = ref(false);
 const isSwitching = ref(false);
+//The button that writes the files of every song again is waiting for the answer
+const isRetagging = ref(false);
 
 const isOverview = computed(function () {
     return route.name === 'settings';
@@ -324,6 +339,19 @@ async function switchModule(module, isEnabled) {
         toasts.showError(error);
     } finally {
         isSwitching.value = false;
+    }
+}
+
+//Writes the files of every song again: 202 {queued}; the songs change one by one, as the ws says
+async function sendRetag() {
+    isRetagging.value = true;
+    try {
+        const answer = await retagSongs();
+        toasts.showSuccess(t('radio.settings.retag.queued', { count: answer.queued }, answer.queued));
+    } catch (error) {
+        toasts.showError(error);
+    } finally {
+        isRetagging.value = false;
     }
 }
 

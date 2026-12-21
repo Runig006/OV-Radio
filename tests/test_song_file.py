@@ -9,6 +9,8 @@ import zipfile
 
 from mutagen.oggopus import OggOpus
 
+from ov_radio.database import worker_session_factory
+from ov_radio.models.song import Song
 from ov_radio.models.user import Permission
 from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio
 from ov_radio.testing.catalog_samples import create_artist, create_song, find_song, save_song_values
@@ -133,6 +135,34 @@ class TestSongFile(HttpTestCase):
     async def test_a_listener_cannot_cut(self) -> None:
         await self.log_in_with("listener", [Permission.LIBRARY_VIEW])
         response = await self.client.post("/songs/cut", json={"id": self.song_id, "start_ms": 0, "end_ms": 1000})
+        self.assertEqual(response.status_code, 403, response.text)
+
+
+class TestRetagSongs(HttpTestCase):
+
+    async def create_placed_song(self, title: str) -> int:
+        # A song with a file in the catalog; the file is set without the tracker, so the song stays PLACED
+        song_id = await create_song(title)
+        async with worker_session_factory() as session:
+            song = await session.get(Song, song_id)
+            song.file = f"local://{title}.opus"
+            await session.commit()
+        return song_id
+
+    async def test_every_placed_song_with_a_file_is_queued_by_a_user_who_manages_users(self) -> None:
+        await self.log_in_with("retagger", [Permission.USERS_MANAGE])
+        await self.create_placed_song("First")
+        await self.create_placed_song("Second")
+        await create_song("Without file")
+
+        response = await self.client.post("/songs/retag")
+
+        self.assertEqual(response.status_code, 202, response.text)
+        self.assertEqual(response.json(), {"queued": 2})
+
+    async def test_retag_needs_the_manage_users_permission(self) -> None:
+        await self.log_in_with("editor", [Permission.LIBRARY_VIEW, Permission.LIBRARY_EDIT])
+        response = await self.client.post("/songs/retag")
         self.assertEqual(response.status_code, 403, response.text)
 
 

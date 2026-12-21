@@ -29,6 +29,7 @@ from ov_radio.services.files.song_stream import (
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
+from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
 
 
 class SongController(BasicCrudController):
@@ -227,6 +228,11 @@ class SongController(BasicCrudController):
         await session.commit()
         get_ws_hub().publish_change("songs", [id], [])
 
+    # Every placed song gets its file written again by the placement worker, which tells the front song by song
+    async def retag_songs(self) -> dict[str, int]:
+        queued = await get_file_placement_worker().enqueue_placed()
+        return {"queued": queued}
+
     # endregion
 
     def build_router(self) -> APIRouter:
@@ -242,6 +248,8 @@ class SongController(BasicCrudController):
         router.add_api_route("/pick", self.pick_song_candidate, methods=["POST"], status_code=202, name="pick",
                              dependencies=manage)
         router.add_api_route("/cut", self.cut_song_file, methods=["POST"], status_code=204, name="cut", dependencies=manage)
+        router.add_api_route("/retag", self.retag_songs, methods=["POST"], status_code=202, name="retag",
+                             dependencies=[Depends(require_permission(Permission.USERS_MANAGE))])
         router.add_api_route("/{id}/file", self.stream_song_file, methods=["GET"], name="file", dependencies=view)
         router.add_api_route("/download", self.download_song_files, methods=["GET"], name="download", dependencies=view)
         return router

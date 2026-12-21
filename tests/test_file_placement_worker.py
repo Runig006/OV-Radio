@@ -22,6 +22,8 @@ from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.base import Base
+from ov_radio.models.genre import Genre
+from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.services.crud.song_service import SongService
@@ -162,6 +164,14 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
             session.add(AlbumArtist(album_id=album.id, artist_id=artist_id, sort=0))
             await session.commit()
             return album.id
+
+    async def create_genre(self, name: str) -> int:
+        # Genre through a tracked session
+        async with self.tracked() as session:
+            genre = Genre(name=name)
+            session.add(genre)
+            await session.commit()
+            return genre.id
 
     async def create_song(
         self,
@@ -450,8 +460,23 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
         self.assertIn(("Artist", 1), self.queue.drain())
 
-    async def test_a_new_cover_moves_the_picture_and_leaves_the_songs(self) -> None:
+    async def test_a_new_album_cover_makes_its_songs_be_written_again(self) -> None:
         song_id, _ = await self.create_placed_song()
+
+        async with self.tracked() as session:
+            album = await session.get(Album, 1)
+            album.cover = "local://elsewhere/cover.webp"
+            await session.commit()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+        self.assertEqual(self.queue.drain(), {("AlbumPicture", 1)})
+
+    async def test_a_song_with_a_cover_of_its_own_stays_placed_on_a_new_album_cover(self) -> None:
+        song_id, _ = await self.create_placed_song()
+        async with self.plain() as session:
+            song = await session.get(Song, song_id)
+            song.cover = "local://own/song.webp"
+            await session.commit()
 
         async with self.tracked() as session:
             album = await session.get(Album, 1)
@@ -460,6 +485,73 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
         self.assertEqual(self.queue.drain(), {("AlbumPicture", 1)})
+
+    async def test_a_new_song_cover_makes_the_song_altered(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        await asyncio.wait_for(self.save_song({"id": song_id, "cover": "local://own/song.webp"}), LOCK_TIMEOUT)
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+        self.assertIn(("Song", song_id), self.queue.drain())
+
+    async def test_a_new_genre_of_the_song_makes_it_altered(self) -> None:
+        song_id, _ = await self.create_placed_song()
+        genre_id = await self.create_genre("Rock")
+        self.queue.drain()
+
+        async with self.tracked() as session:
+            session.add(GenreSong(song_id=song_id, genre_id=genre_id, sort=0))
+            await session.commit()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+        self.assertIn(("Song", song_id), self.queue.drain())
+
+    async def test_a_new_name_of_a_genre_of_the_song_makes_it_altered(self) -> None:
+        song_id, _ = await self.create_placed_song()
+        genre_id = await self.create_genre("Rock")
+        async with self.tracked() as session:
+            session.add(GenreSong(song_id=song_id, genre_id=genre_id, sort=0))
+            await session.commit()
+        await self.worker.process(self.queue.drain())
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+
+        async with self.tracked() as session:
+            genre = await session.get(Genre, genre_id)
+            genre.name = "Metal"
+            await session.commit()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+        self.assertIn(("Genre", genre_id), self.queue.drain())
+
+    async def test_an_artist_image_alone_leaves_the_songs_placed(self) -> None:
+        song_id, _ = await self.create_placed_song()
+
+        async with self.tracked() as session:
+            artist = await session.get(Artist, 1)
+            artist.image = "local://elsewhere/artist.webp"
+            await session.commit()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+        self.assertEqual(self.queue.drain(), {("ArtistPicture", 1)})
+
+    async def test_enqueue_placed_queues_only_the_placed_songs_with_a_file(self) -> None:
+        artist_id = await self.create_artist("Artist")
+        placed_id = await self.create_song("Placed", "local://somewhere/placed.opus", FileStatus.PLACED, None, artist_id)
+        await self.create_song("Pending", "temp://somewhere/pending.opus", FileStatus.PENDING, None, artist_id)
+        await self.create_song("Altered", "local://somewhere/altered.opus", FileStatus.ALTERED, None, artist_id)
+        await self.create_song("Failed", "local://somewhere/failed.opus", FileStatus.FAILED, None, artist_id)
+        await self.create_song("Without file", None, FileStatus.PLACED, None, artist_id)
+        # A new row with a file is ALTERED until the worker places it; this one is placed already
+        async with self.plain() as session:
+            placed = await session.get(Song, placed_id)
+            placed.file_status = int(FileStatus.PLACED)
+            await session.commit()
+        self.queue.drain()
+
+        queued = await self.worker.enqueue_placed()
+
+        self.assertEqual(queued, 1)
+        self.assertEqual(self.queue.drain(), {("Song", placed_id)})
 
     async def test_a_new_external_id_leaves_the_file_of_the_song(self) -> None:
         song_id, _ = await self.create_placed_song()

@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import logging
 import shutil
 import uuid
 from pathlib import Path
@@ -13,6 +14,8 @@ from ov_radio.services.files.backends.base_backend import BaseBackend
 from ov_radio.services.files.converters.ogg_converter import OggConverter
 from ov_radio.services.files.opus_tags import OpusTags
 from ov_radio.services.files.converters.webp_converter import WebpConverter
+
+logger = logging.getLogger(__name__)
 
 
 class FileService:
@@ -75,12 +78,23 @@ class FileService:
         return await self.backend("temp").stage(converted)
 
     async def write_tags(self, ref: str, song: Song) -> None:
-        # The comments of the song into the file of the ref, wherever it is; the song needs the relations of
-        # OpusTags.build_comments loaded
-        comments = self.tags.build_comments(song)
+        # The comments of the song, and its cover when it has one, into the file of the ref, wherever it is; the song
+        # needs the relations of OpusTags.build_comments loaded
+        cover = await self.read_cover(song)
+        comments = self.tags.build_comments(song, cover)
         name, key = self.split_ref(ref)
         async with self.backend(name).edit_local(key) as local:
             await asyncio.to_thread(self.tags.write, local, comments)
+
+    async def read_cover(self, song: Song) -> bytes | None:
+        # The cover shown for the song, read from wherever it is; a cover whose file is gone leaves the song without one
+        ref = song.get_cover_ref()
+        if ref is None:
+            return None
+        if not await self.exists(ref):
+            logger.warning("The cover %s of song %s is gone, its file goes without cover", ref, song.id)
+            return None
+        return await self.read_bytes(ref)
 
     async def cut(self, ref: str, start_ms: int, end_ms: int) -> None:
         # Only the audio between the two points stays in the file of the ref, wherever it is; the old file is gone

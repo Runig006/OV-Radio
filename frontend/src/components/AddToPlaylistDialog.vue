@@ -59,14 +59,13 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
 import { addPlaylistSongs } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useListingsStore } from '../stores/listings.js';
-import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useToastStore } from '../stores/toasts.js';
 
 //The listing of the playlists the user edits
@@ -78,7 +77,7 @@ const props = defineProps({
         type: Boolean,
         default: false
     },
-    //The ids of the selected songs
+    //The ids of the songs to add
     songIds: {
         type: Array,
         default: function () {
@@ -86,12 +85,11 @@ const props = defineProps({
         }
     }
 });
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'added']);
 
 const { t } = useI18n();
 const auth = useAuthStore();
 const listings = useListingsStore();
-const selection = useSongSelectionStore();
 const toasts = useToastStore();
 const listing = computed(function () {
     return listings.of(OWN_PLAYLISTS_KEY);
@@ -122,6 +120,13 @@ watch(function () {
     }
 });
 
+//The window of a song takes its dialog with it when the song goes, maybe while it is open
+onBeforeUnmount(function () {
+    if (props.modelValue) {
+        listings.close(OWN_PLAYLISTS_KEY);
+    }
+});
+
 function setOpen(value) {
     emit('update:modelValue', value);
 }
@@ -147,7 +152,7 @@ function pick(playlist) {
     pickedName.value = playlist.name;
 }
 
-//The songs go to the end of the picked playlist, the ones it has already are skipped; the selection clears, the dialog
+//The songs go to the end of the picked playlist, the ones it has already are skipped; the parent hears added, the dialog
 //closes and a toast says how many went
 async function send() {
     const playlistId = pickedId.value;
@@ -168,7 +173,7 @@ async function send() {
     if (skipped > 0) {
         text += ' ' + t('playlistsongs.skipped', { n: skipped }, skipped);
     }
-    selection.clear();
+    emit('added', added);
     toasts.showSuccess(text);
     setOpen(false);
 }
