@@ -1,9 +1,7 @@
-from collections.abc import Hashable
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.casts.searchable import fold_for_search
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import Entity
@@ -20,16 +18,8 @@ class ArtistService(BasicCrudService):
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, repository=ArtistRepository(session))
 
-    def build_unique_key(self, item: dict[str, Any]) -> Hashable | None:
-        # One artist per folded name
-        return fold_for_search(self.read_new_name(item))
-
-    async def find_ids_by_unique_keys(self, keys: list[Hashable]) -> dict[Hashable, int]:
-        artists = await self.repository.find_artists_by_searchable_names(keys)
-        id_by_key = {}
-        for artist in artists:
-            id_by_key[artist.name_searchable] = artist.id
-        return id_by_key
+    async def pre_save(self, items: list[dict[str, Any]], relations: list[dict[str, Any]]) -> None:
+        self.check_new_names(items)
 
     async def merge_artists(self, kept_id: int, removed_id: int) -> None:
         # The songs, albums and external ids of the removed artist go to the kept one, and the removed one is deleted.

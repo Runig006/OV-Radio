@@ -1,4 +1,3 @@
-from collections.abc import Hashable
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,34 +35,8 @@ class SongService(BasicCrudService):
     async def find_song_ids_by_file_status(self, file_status: int) -> list[int]:
         return await self.repository.find_song_ids_by_file_status(file_status)
 
-    # region Reuse by external id
-
-    def build_unique_key(self, item: dict[str, Any]) -> Hashable | None:
-        # Two new songs with the same first external id are one row
-        if not item.get("external_ids"):
-            return None
-        first_external_id = item["external_ids"][0]
-        return (first_external_id["provider"], first_external_id["key_type"], first_external_id["external_id"])
-
-    async def fill_existing_ids(self, items: list[dict[str, Any]]) -> None:
-        # A new song with an external id some song already has, deleted or not, is that song, untouched: the first one in
-        # the order of its external ids
-        song_id_by_triple = await self.find_song_ids_by_external_id_triples(items)
-        for item in items:
-            if "id" in item:
-                continue
-            song_id = self.find_existing_song_id(item, song_id_by_triple)
-            if song_id is not None:
-                self.keep_existing_row(item, song_id)
-
-    def find_existing_song_id(self, item: dict[str, Any], song_id_by_triple: dict[tuple[str, str, str], int]) -> int | None:
-        for external_id in item.get("external_ids", []):
-            triple = (external_id["provider"], external_id["key_type"], external_id["external_id"])
-            if triple in song_id_by_triple:
-                return song_id_by_triple[triple]
-        return None
-
     async def find_song_ids_by_external_id_triples(self, items: list[dict[str, Any]]) -> dict[tuple[str, str, str], int]:
+        # The song that has each external id of the items without id, deleted ones too
         external_ids_by_provider_key_type = {}
         for item in items:
             if "id" in item:
@@ -80,8 +53,6 @@ class SongService(BasicCrudService):
                 triple = (song_external_id.provider, song_external_id.key_type, song_external_id.external_id)
                 song_id_by_triple[triple] = song_external_id.song_id
         return song_id_by_triple
-
-    # endregion
 
     async def delete(self, ids: list[int]) -> None:
         # Soft delete: the rows and external ids stay, the file goes to trash through the change tracker
@@ -101,11 +72,15 @@ class SongService(BasicCrudService):
 
     async def merge_songs(self, kept_id: int, removed_id: int) -> None:
         # The external ids and the playlist places of the removed song go to the kept one; the removed one is deleted
-        # like delete does. The rows are locked and read fresh, so the decision holds until the commit
+        # like delete does. The rows are locked and read fresh, so the decision holds until the commit; a deleted song is
+        # one that does not exist
+        if kept_id == removed_id:
+            raise InvalidInputError(f"Song {kept_id} cannot be merged into itself")
         songs = await self.find_locked_by_ids([kept_id, removed_id])
         songs_by_id = {}
         for song in songs:
-            songs_by_id[song.id] = song
+            if song.deleted_at is None:
+                songs_by_id[song.id] = song
         for song_id in [kept_id, removed_id]:
             if song_id not in songs_by_id:
                 raise NotFoundError(f"Song {song_id} does not exist")

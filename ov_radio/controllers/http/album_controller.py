@@ -10,3 +10,10 @@ class AlbumController(BasicCrudController):
 
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
     MANAGE_PERMISSION: Permission = Permission.LIBRARY_EDIT
+
+    SAVE_FIELDS: frozenset[str] = frozenset({
+        "name",
+        "year",
+        "artist_ids",
+        "external_ids",
+    })

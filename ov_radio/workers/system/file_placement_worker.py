@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 from sqlalchemy import Select, String, select, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.interfaces import LoaderOption
 
 from ov_radio.config import get_settings
 from ov_radio.database import begin_immediate, worker_session_factory
@@ -59,6 +60,15 @@ WS_KINDS = {
     Song: "songs",
     Playlist: "playlists",
 }
+
+
+def build_song_layout_options() -> list[LoaderOption]:
+    # What the path and the tags of a song hang from: its albums with their artists, its artists and its genres
+    return [
+        selectinload(Song.album_songs).selectinload(AlbumSong.album).selectinload(Album.album_artists).selectinload(AlbumArtist.artist),
+        selectinload(Song.artist_songs).selectinload(ArtistSong.artist),
+        selectinload(Song.genre_songs).selectinload(GenreSong.genre),
+    ]
 
 
 class FilePlacementWorker:
@@ -152,16 +162,7 @@ class FilePlacementWorker:
             await begin_immediate(session)
 
             # Song with everything the layout needs, locked
-            query = (
-                select(Song)
-                .where(Song.id == song_id)
-                .with_for_update()
-                .options(
-                    selectinload(Song.album_songs).selectinload(AlbumSong.album).selectinload(Album.album_artists).selectinload(AlbumArtist.artist),
-                    selectinload(Song.artist_songs).selectinload(ArtistSong.artist),
-                    selectinload(Song.genre_songs).selectinload(GenreSong.genre),
-                )
-            )
+            query = select(Song).where(Song.id == song_id).with_for_update().options(*build_song_layout_options())
             song = await session.scalar(query)
             if song is None:
                 return
@@ -170,12 +171,9 @@ class FilePlacementWorker:
             if song.file_status not in PLACEABLE_STATUSES or song.file is None:
                 return
 
-            # Where the file is and where it should be, the extension is kept
+            # Where the file is and where it should be
             current_ref = song.file
-            _, current_key = self.file_service.split_ref(current_ref)
-            extension = PurePosixPath(current_key).suffix.lower()
-            target_key = PathBuilder.song_file(song, extension)
-            target_ref = self.file_service.make_ref(self.catalog_storage, target_key)
+            target_ref = self.build_song_target_ref(song)
 
             # The target belongs to another file, unless a row gave it up and no row holds it: then it is an old file on
             # its way to the trash, the one of a song downloaded again say, and it goes there before the new one takes its
@@ -230,10 +228,21 @@ class FilePlacementWorker:
             else:
                 get_ws_hub().publish_change("songs", [song_id], [])
 
+    def build_song_target_ref(self, song: Song) -> str:
+        # Where the file of the song should be, with the extension it has; the relations of its path must be loaded
+        _, current_key = self.file_service.split_ref(song.file)
+        extension = PurePosixPath(current_key).suffix.lower()
+        target_key = PathBuilder.song_file(song, extension)
+        return self.file_service.make_ref(self.catalog_storage, target_key)
+
     def build_picture_query(self, model: type[Entity], row_id: int) -> Select:
-        # The row locked, with what the folder of its picture hangs from: an album comes with its artists, the folder
-        # hangs from the first one; a song with its albums and its artists, as for its file
+        # The row locked, with what the folder of its picture hangs from
         query = select(model).where(model.id == row_id).with_for_update()
+        return self.add_picture_layout_options(query, model)
+
+    def add_picture_layout_options(self, query: Select, model: type[Entity]) -> Select:
+        # What the folder of a picture hangs from: an album comes with its artists, the folder hangs from the first one;
+        # a song with its albums and its artists, as for its file
         if model is Album:
             query = query.options(selectinload(Album.album_artists).selectinload(AlbumArtist.artist))
         if model is Song:
@@ -243,6 +252,13 @@ class FilePlacementWorker:
                 selectinload(Song.artist_songs).selectinload(ArtistSong.artist),
             )
         return query
+
+    def build_picture_target_ref(self, row: Entity, current_ref: str, picture_name: str) -> str:
+        # Where the picture of the row should be, with the extension it has; the relations of its folder must be loaded
+        _, current_key = self.file_service.split_ref(current_ref)
+        extension = PurePosixPath(current_key).suffix.lower()
+        target_key = PathBuilder.image_file(self.build_pictures_dir(row), picture_name, extension)
+        return self.file_service.make_ref(self.catalog_storage, target_key)
 
     def get_picture_ref(self, row: Entity) -> str | None:
         # Ref column of the picture, by model
@@ -289,12 +305,9 @@ class FilePlacementWorker:
             if current_ref is None:
                 return
 
-            # Where the picture is and where it should be, the extension is kept
-            _, current_key = self.file_service.split_ref(current_ref)
-            extension = PurePosixPath(current_key).suffix.lower()
+            # Where the picture is and where it should be
             picture_name = await self.build_picture_name(current_ref)
-            target_key = PathBuilder.image_file(self.build_pictures_dir(row), picture_name, extension)
-            target_ref = self.file_service.make_ref(self.catalog_storage, target_key)
+            target_ref = self.build_picture_target_ref(row, current_ref, picture_name)
 
             # Already in place
             if current_ref == target_ref:

@@ -1,17 +1,24 @@
 import asyncio
 import hashlib
 import os
+import re
 import shutil
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, AsyncIterator
 
 import aioboto3
 import botocore.exceptions
 
+from ov_radio.services.files.backends.stored_file import StoredFile
+
 
 NOT_FOUND_CODES = ("404", "NoSuchKey", "NotFound")
+
+# The ETag of an object put in one piece is the md5 of its content; a multipart one ends in "-<parts>"
+MD5_ETAG_PATTERN = re.compile(r"[0-9a-f]{32}")
 
 # Folder of the cached copies inside work_dir
 CACHE_FOLDER = "s3-cache"
@@ -25,6 +32,20 @@ def error_code(error: botocore.exceptions.ClientError) -> str:
 def read_etag(response: dict) -> str:
     # The ETag of an answer of S3, without its quotes
     return response["ETag"].strip('"')
+
+
+def read_listed_md5(listed_object: dict) -> str | None:
+    # The md5 an object of a listing has in its ETag, None when the ETag is not one
+    etag = read_etag(listed_object)
+    return etag if MD5_ETAG_PATTERN.fullmatch(etag) is not None else None
+
+
+def find_shared_start(first: str, last: str) -> str:
+    # The longest start both strings have in common
+    length = 0
+    while length < min(len(first), len(last)) and first[length] == last[length]:
+        length = length + 1
+    return first[:length]
 
 
 class S3Backend:
@@ -135,6 +156,30 @@ class S3Backend:
             # Delete original
             await client.delete_object(Bucket=self.bucket, Key=key)
 
+    async def empty_trash(self, older_than: timedelta) -> int:
+        # The trashed objects older than the limit go for good, a page of the listing at a time; the copy that trashed
+        # an object gave it a time of its own
+        limit = datetime.now(UTC) - older_than
+        removed = 0
+        async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
+            paginator = client.get_paginator("list_objects_v2")
+            pages = paginator.paginate(Bucket=self.bucket, Prefix=self._make_key(".trash/"))
+            async for page in pages:
+                expired = []
+                for listed_object in page.get("Contents", []):
+                    if listed_object["LastModified"] < limit:
+                        expired_object = {
+                            "Key": listed_object["Key"],
+                        }
+                        expired.append(expired_object)
+                if expired:
+                    deleted = {
+                        "Objects": expired,
+                    }
+                    await client.delete_objects(Bucket=self.bucket, Delete=deleted)
+                    removed = removed + len(expired)
+        return removed
+
     async def exists(self, target: str) -> bool:
         # Check if target exists
         key = self._make_key(target)
@@ -149,7 +194,12 @@ class S3Backend:
                 raise
 
     async def iter_files(self, prefix: str) -> AsyncIterator[str]:
-        # Iterate over files under prefix
+        # Keys under prefix, skipping .trash and .tmp
+        async for stored_file in self.iter_stored_files(prefix):
+            yield stored_file.key
+
+    async def iter_stored_files(self, prefix: str) -> AsyncIterator[StoredFile]:
+        # Files under prefix with their size, their time and the md5 of their ETag, skipping .trash and .tmp
         prefix_key = self._make_key(prefix) if prefix else self.prefix
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
@@ -159,18 +209,56 @@ class S3Backend:
             async for page in pages:
                 contents = page.get("Contents", [])
                 for obj in contents:
-                    key = obj["Key"]
-
-                    # Strip prefix
-                    if self.prefix and key.startswith(self.prefix + "/"):
-                        key = key[len(self.prefix) + 1:]
+                    stored_file = self.make_stored_file(obj)
 
                     # Skip .trash and .tmp
-                    parts = key.split("/")
+                    parts = stored_file.key.split("/")
                     if ".trash" in parts or ".tmp" in parts:
                         continue
 
-                    yield key
+                    yield stored_file
+
+    async def find_stored_files(self, keys: list[str]) -> dict[str, StoredFile]:
+        # The ones of a batch of keys that are there, by key, out of a single listing from the first key to the last: a
+        # batch of keys close to each other costs a request per thousand objects between them, not one per key
+        if not keys:
+            return {}
+        keys_by_object_key = {self._make_key(key): key for key in keys}
+
+        # S3 lists in UTF-8 byte order, which is the order of Python strings. StartAfter leaves its own key out, so the
+        # listing starts after the first key without its last character, which goes right before it
+        first_key = min(keys_by_object_key)
+        last_key = max(keys_by_object_key)
+        list_options = {
+            "Bucket": self.bucket,
+            "Prefix": find_shared_start(first_key, last_key),
+        }
+        if len(first_key) > 1:
+            list_options["StartAfter"] = first_key[:-1]
+
+        files_by_key: dict[str, StoredFile] = {}
+        async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
+            paginator = client.get_paginator("list_objects_v2")
+            async for page in paginator.paginate(**list_options):
+                for obj in page.get("Contents", []):
+                    if obj["Key"] > last_key:
+                        return files_by_key
+                    if obj["Key"] in keys_by_object_key:
+                        stored_file = self.make_stored_file(obj)
+                        files_by_key[stored_file.key] = stored_file
+        return files_by_key
+
+    def make_stored_file(self, obj: dict[str, Any]) -> StoredFile:
+        # A listed object, with its key without the prefix
+        key = obj["Key"]
+        if self.prefix and key.startswith(self.prefix + "/"):
+            key = key[len(self.prefix) + 1:]
+        return StoredFile(
+            key=key,
+            size=obj["Size"],
+            modified_at=obj["LastModified"],
+            md5=read_listed_md5(obj),
+        )
 
     async def read_range(self, target: str, start: int, end: int | None) -> AsyncIterator[bytes]:
         # Read range from file

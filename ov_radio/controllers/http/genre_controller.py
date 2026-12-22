@@ -10,3 +10,9 @@ class GenreController(BasicCrudController):
 
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
     MANAGE_PERMISSION: Permission = Permission.LIBRARY_EDIT
+
+    SAVE_FIELDS: frozenset[str] = frozenset({
+        "name",
+        "aliases",
+        "external_ids",
+    })

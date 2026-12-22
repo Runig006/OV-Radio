@@ -1,0 +1,291 @@
+import ov_radio.testing.test_environment  # noqa: F401
+
+import hashlib
+import tempfile
+import unittest
+from datetime import timedelta
+from pathlib import Path
+from unittest import mock
+
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+import ov_radio.models  # noqa: F401  (imports every model so the metadata is complete)
+from ov_radio.database import enable_sqlite_foreign_keys
+from ov_radio.models.album import Album
+from ov_radio.models.base import Base, utc_now
+from ov_radio.models.song import FileStatus, Song
+from ov_radio.services.files.backends.local_backend import LocalBackend
+from ov_radio.services.files.backends.stored_file import StoredFile
+from ov_radio.services.files.file_service import FileService
+from ov_radio.services.files.path_builder import UNKNOWN_DIR, VARIOUS_DIR, PathBuilder
+from ov_radio.workers.system.change_queue import ChangeQueue
+from ov_radio.workers.system.change_tracker import ALBUM_PICTURE, TrackedSession
+from ov_radio.workers.system.cleaner_worker import CleanerWorker
+from ov_radio.workers.system.file_placement_worker import FilePlacementWorker
+
+WORKER_LOGGER = "ov_radio.workers.system.cleaner_worker"
+AUDIO = b"audio"
+PICTURE_SHA1 = "a" * 40
+
+
+class TestCleanerWorker(unittest.IsolatedAsyncioTestCase):
+    # The cleaner over a SQLite file and a local storage in a temporary folder
+
+    async def asyncSetUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        root = Path(self.temp_dir.name)
+        self.catalog = root / "catalog"
+        self.catalog.mkdir()
+        work_dir = root / "work"
+        work_dir.mkdir()
+        self.engine = create_async_engine(f"sqlite+aiosqlite:///{(root / 'test.sqlite3').as_posix()}")
+        event.listen(self.engine.sync_engine, "connect", enable_sqlite_foreign_keys)
+        async with self.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+        tracked_sessions = async_sessionmaker(self.engine, expire_on_commit=False, sync_session_class=TrackedSession)
+        self.service = FileService({"local": LocalBackend(self.catalog, work_dir)}, work_dir)
+        self.queue = ChangeQueue()
+        placement_worker = FilePlacementWorker(self.sessions, self.service, "local", self.queue)
+        self.worker = CleanerWorker(self.sessions, tracked_sessions, self.service, placement_worker, self.queue)
+
+    async def asyncTearDown(self) -> None:
+        await self.engine.dispose()
+
+    # region Helpers
+
+    async def create_song(self, title: str, status: FileStatus, has_file: bool) -> int:
+        # A song with its file where the layout puts it (no album nor artist: the unknown folder); the file is written
+        # when the song has it
+        async with self.sessions() as session:
+            song = Song(title=title, file_status=int(status), info_status=1, origin=1)
+            session.add(song)
+            await session.flush()
+            key = f"{UNKNOWN_DIR}/music/files/{PathBuilder.folder_name(title, song.id)}.opus"
+            song.file = f"local://{key}"
+            song.size = len(AUDIO)
+            song.md5 = hashlib.md5(AUDIO).hexdigest()
+            await session.commit()
+            song_id = song.id
+        if has_file:
+            self.write_file(key, AUDIO)
+        return song_id
+
+    def write_file(self, key: str, content: bytes) -> None:
+        path = self.catalog / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+    def find_key(self, song_id: int, title: str) -> str:
+        return f"{UNKNOWN_DIR}/music/files/{PathBuilder.folder_name(title, song_id)}.opus"
+
+    async def load_song(self, song_id: int) -> Song:
+        async with self.sessions() as session:
+            return await session.get(Song, song_id)
+
+    async def check_songs(self, read_md5: bool = False) -> None:
+        await self.worker.check_songs(await self.worker.find_checked_storages(), read_md5)
+
+    # endregion
+
+    # region Songs
+
+    async def test_a_song_whose_file_is_gone_goes_missing_and_comes_back_with_it(self) -> None:
+        kept_id = await self.create_song("kept", FileStatus.PLACED, True)
+        gone_id = await self.create_song("gone", FileStatus.ALTERED, True)
+        (self.catalog / self.find_key(gone_id, "gone")).unlink()
+
+        with self.assertLogs(WORKER_LOGGER, level="WARNING"):
+            await self.check_songs()
+
+        self.assertEqual((await self.load_song(kept_id)).file_status, FileStatus.PLACED)
+        self.assertEqual((await self.load_song(gone_id)).file_status, FileStatus.MISSING)
+        self.assertEqual(self.queue.drain(), set())
+
+        # Back in the catalog, ALTERED, and queued so the placement worker looks at it now
+        self.write_file(self.find_key(gone_id, "gone"), AUDIO)
+        await self.check_songs()
+        self.assertEqual((await self.load_song(gone_id)).file_status, FileStatus.ALTERED)
+        self.assertEqual(self.queue.drain(), {("Song", gone_id)})
+
+    async def test_an_empty_storage_is_not_checked(self) -> None:
+        # Not mounted, say: its songs are left as they are, not all made MISSING
+        song_id = await self.create_song("song", FileStatus.PLACED, False)
+
+        with self.assertLogs(WORKER_LOGGER, level="WARNING") as logs:
+            await self.check_songs()
+
+        self.assertIn("is not checked", logs.output[0])
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+
+    async def test_a_file_the_listing_missed_is_looked_for_alone(self) -> None:
+        # The placement worker moved it between the listing and the check: it is there, the song stays
+        other_id = await self.create_song("other", FileStatus.PLACED, True)
+        song_id = await self.create_song("moved", FileStatus.PLACED, True)
+        backend = self.service.backend("local")
+        find_stored_files = backend.find_stored_files
+
+        async def find_without_moved(keys: list[str]) -> dict[str, StoredFile]:
+            files_by_key = await find_stored_files(keys)
+            files_by_key.pop(self.find_key(song_id, "moved"))
+            return files_by_key
+
+        with mock.patch.object(backend, "find_stored_files", find_without_moved):
+            await self.check_songs()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+        self.assertEqual((await self.load_song(other_id)).file_status, FileStatus.PLACED)
+
+    async def test_every_batch_is_looked_at(self) -> None:
+        # Batches of two over five songs: the ones after the first batch are reached by their path
+        song_ids = [await self.create_song(f"song {index}", FileStatus.PLACED, True) for index in range(5)]
+        gone_ids = song_ids[1::2]
+        for song_id in gone_ids:
+            (self.catalog / self.find_key(song_id, f"song {song_ids.index(song_id)}")).unlink()
+
+        with mock.patch("ov_radio.workers.system.cleaner_worker.BATCH_SIZE", 2):
+            with self.assertLogs(WORKER_LOGGER, level="WARNING"):
+                await self.check_songs()
+
+        for song_id in song_ids:
+            expected_status = FileStatus.MISSING if song_id in gone_ids else FileStatus.PLACED
+            self.assertEqual((await self.load_song(song_id)).file_status, expected_status)
+
+    async def test_a_song_changed_since_it_was_read_is_left_alone(self) -> None:
+        song_id = await self.create_song("song", FileStatus.PLACED, True)
+        read_song = await self.load_song(song_id)
+        async with self.sessions() as session:
+            song = await session.get(Song, song_id)
+            song.size = 99
+            await session.commit()
+
+        self.assertFalse(await self.worker.save_song_status(read_song, FileStatus.ALTERED))
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+
+    async def test_a_file_of_another_size_goes_back_altered(self) -> None:
+        song_id = await self.create_song("song", FileStatus.PLACED, True)
+        self.write_file(self.find_key(song_id, "song"), AUDIO + b"X")
+
+        with self.assertLogs(WORKER_LOGGER, level="WARNING"):
+            await self.check_songs()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+        self.assertEqual(self.queue.drain(), {("Song", song_id)})
+
+    async def test_a_file_of_another_md5_goes_back_altered_only_when_the_pass_reads_them(self) -> None:
+        # Same size, other bytes: the tags written by someone else, say
+        song_id = await self.create_song("song", FileStatus.PLACED, True)
+        self.write_file(self.find_key(song_id, "song"), b"AUDIO")
+
+        await self.check_songs(read_md5=False)
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.PLACED)
+
+        with self.assertLogs(WORKER_LOGGER, level="WARNING"):
+            await self.check_songs(read_md5=True)
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+
+    async def test_a_file_out_of_its_path_goes_back_altered(self) -> None:
+        song_id = await self.create_song("song", FileStatus.PLACED, False)
+        async with self.sessions() as session:
+            song = await session.get(Song, song_id)
+            song.file = "local://somewhere/song.opus"
+            await session.commit()
+        self.write_file("somewhere/song.opus", AUDIO)
+
+        with self.assertLogs(WORKER_LOGGER, level="WARNING"):
+            await self.check_songs()
+
+        self.assertEqual((await self.load_song(song_id)).file_status, FileStatus.ALTERED)
+
+    async def test_a_song_whose_time_is_over_is_deleted(self) -> None:
+        expired_id = await self.create_song("expired", FileStatus.PLACED, True)
+        kept_id = await self.create_song("kept", FileStatus.PLACED, True)
+        async with self.sessions() as session:
+            expired = await session.get(Song, expired_id)
+            expired.expires_at = utc_now() - timedelta(hours=1)
+            kept = await session.get(Song, kept_id)
+            kept.expires_at = utc_now() + timedelta(hours=1)
+            await session.commit()
+
+        with mock.patch("ov_radio.workers.system.change_tracker.get_change_queue", return_value=self.queue):
+            await self.worker.delete_expired()
+
+        self.assertIsNotNone((await self.load_song(expired_id)).deleted_at)
+        self.assertIsNone((await self.load_song(kept_id)).deleted_at)
+
+    # endregion
+
+    # region Pictures
+
+    async def create_album(self, cover_key: str | None) -> int:
+        async with self.sessions() as session:
+            album = Album(name="Album")
+            session.add(album)
+            await session.flush()
+            if cover_key is not None:
+                album.cover = f"local://{cover_key}"
+            await session.commit()
+            return album.id
+
+    def find_cover_key(self, album_id: int) -> str:
+        return f"{VARIOUS_DIR}/{PathBuilder.folder_name('Album', album_id)}/music/images/{PICTURE_SHA1}.webp"
+
+    async def load_album(self, album_id: int) -> Album:
+        async with self.sessions() as session:
+            return await session.get(Album, album_id)
+
+    async def test_a_picture_that_is_gone_leaves_its_row_without_it(self) -> None:
+        album_id = await self.create_album(None)
+        async with self.sessions() as session:
+            album = await session.get(Album, album_id)
+            album.cover = f"local://{self.find_cover_key(album_id)}"
+            await session.commit()
+        self.write_file("other.webp", b"picture")
+
+        with self.assertLogs(WORKER_LOGGER, level="WARNING"):
+            await self.worker.check_pictures(await self.worker.find_checked_storages())
+
+        self.assertIsNone((await self.load_album(album_id)).cover)
+
+    async def test_a_picture_out_of_its_folder_is_queued_and_one_in_it_is_not(self) -> None:
+        placed_id = await self.create_album(None)
+        async with self.sessions() as session:
+            album = await session.get(Album, placed_id)
+            album.cover = f"local://{self.find_cover_key(placed_id)}"
+            await session.commit()
+        self.write_file(self.find_cover_key(placed_id), b"picture")
+        moved_id = await self.create_album(f"old/{PICTURE_SHA1}.webp")
+        self.write_file(f"old/{PICTURE_SHA1}.webp", b"picture")
+
+        await self.worker.check_pictures(await self.worker.find_checked_storages())
+
+        self.assertEqual(self.queue.drain(), {(ALBUM_PICTURE, moved_id)})
+
+    # endregion
+
+    # region Orphans
+
+    async def test_a_file_of_the_layout_no_row_holds_goes_to_the_trash_on_the_second_pass(self) -> None:
+        await self.create_song("song", FileStatus.PLACED, True)
+        orphan_key = f"{UNKNOWN_DIR}/music/files/Lost (999).opus"
+        self.write_file(orphan_key, AUDIO)
+        self.write_file("Not mine/file.opus", AUDIO)
+
+        await self.worker.trash_orphans(await self.worker.find_checked_storages())
+        self.assertTrue((self.catalog / orphan_key).exists())
+
+        with self.assertLogs(WORKER_LOGGER, level="WARNING"):
+            await self.worker.trash_orphans(await self.worker.find_checked_storages())
+        self.assertFalse((self.catalog / orphan_key).exists())
+        self.assertTrue((self.catalog / ".trash" / orphan_key).exists())
+
+        # Out of the layout: left alone
+        self.assertTrue((self.catalog / "Not mine" / "file.opus").exists())
+
+    # endregion
+
+
+if __name__ == "__main__":
+    unittest.main()

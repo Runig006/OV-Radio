@@ -17,6 +17,7 @@ from ov_radio.services.files.path_builder import PathBuilder
 from ov_radio.services.files.backends.local_backend import LocalBackend
 from ov_radio.services.files.backends.s3_backend import S3Backend
 from ov_radio.services.files.backends.staging_files_backend import StagingFilesBackend
+from ov_radio.services.files.backends.stored_file import StoredFile
 from ov_radio.models.album import Album
 from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
@@ -55,10 +56,18 @@ async def list_keys(backend: LocalBackend | S3Backend, prefix: str) -> list[str]
     return keys
 
 
+async def list_stored_files(backend: LocalBackend | S3Backend, prefix: str) -> list[StoredFile]:
+    # Files listed under prefix, with their size, time and md5
+    stored_files: list[StoredFile] = []
+    async for stored_file in backend.iter_stored_files(prefix):
+        stored_files.append(stored_file)
+    return stored_files
+
+
 class BackendChecks(unittest.IsolatedAsyncioTestCase):
     # Shared check routine, identical assertions for every backend
 
-    async def check_backend(self, backend: LocalBackend | S3Backend, work_dir: Path) -> None:
+    async def check_backend(self, backend: LocalBackend | S3Backend, work_dir: Path, knows_md5: bool) -> None:
         content = b"0123456789"
 
         # Put consumes the work file
@@ -81,6 +90,25 @@ class BackendChecks(unittest.IsolatedAsyncioTestCase):
         # Listing
         self.assertEqual(await list_keys(backend, ARTIST_DIR), [SONG_KEY])
 
+        # Listing with size and time; the md5 only from a storage that knows it without reading the file
+        stored_files = await list_stored_files(backend, ARTIST_DIR)
+        self.assertEqual(len(stored_files), 1)
+        self.assertEqual(stored_files[0].key, SONG_KEY)
+        self.assertEqual(stored_files[0].size, len(content))
+        self.assertLess(abs(datetime.now(UTC) - stored_files[0].modified_at), timedelta(minutes=5))
+        expected_md5 = hashlib.md5(content).hexdigest() if knows_md5 else None
+        self.assertEqual(stored_files[0].md5, expected_md5)
+
+        # Looking for a batch of keys: the ones there, by key, also when the batch is that key alone
+        missing_before = ARTIST_DIR + "/music/files/00 - Missing (1).opus"
+        missing_after = "Z (9)/missing.opus"
+        files_by_key = await backend.find_stored_files([missing_after, SONG_KEY, missing_before])
+        self.assertEqual(list(files_by_key), [SONG_KEY])
+        self.assertEqual(files_by_key[SONG_KEY], stored_files[0])
+        self.assertEqual(list(await backend.find_stored_files([SONG_KEY])), [SONG_KEY])
+        self.assertEqual(await backend.find_stored_files([missing_before]), {})
+        self.assertEqual(await backend.find_stored_files([]), {})
+
         # Move
         await backend.move(SONG_KEY, MOVED_KEY)
         self.assertFalse(await backend.exists(SONG_KEY))
@@ -100,6 +128,11 @@ class BackendChecks(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await backend.exists(MOVED_KEY))
         self.assertEqual(await list_keys(backend, ARTIST_DIR), [])
 
+        # Emptying the trash keeps what went there less than the limit ago; a limit a minute ahead takes everything
+        self.assertEqual(await backend.empty_trash(timedelta(days=1)), 0)
+        self.assertEqual(await backend.empty_trash(timedelta(minutes=-1)), 1)
+        self.assertEqual(await backend.empty_trash(timedelta(minutes=-1)), 0)
+
         # Removing a missing key is fine
         await backend.remove("missing/key.opus")
 
@@ -113,7 +146,7 @@ class TestLocalBackend(BackendChecks):
             work_dir = temp_path / "work"
             work_dir.mkdir()
             backend = LocalBackend(temp_path / "catalog", work_dir)
-            await self.check_backend(backend, work_dir)
+            await self.check_backend(backend, work_dir, False)
 
 
 class TestS3Backend(BackendChecks):
@@ -152,7 +185,7 @@ class TestS3Backend(BackendChecks):
                 endpoint_url=self.endpoint,
                 cache_max_bytes=CACHE_MAX_BYTES,
             )
-            await self.check_backend(backend, work_dir)
+            await self.check_backend(backend, work_dir, True)
 
     async def test_s3_cache(self) -> None:
         # A put and an edit leave their file as the cached copy, a read uses it, and the oldest copies go over the limit

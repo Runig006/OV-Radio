@@ -22,6 +22,12 @@ class UserController(BasicCrudController):
     VIEW_PERMISSION: Permission = Permission.USERS_MANAGE
     MANAGE_PERMISSION: Permission = Permission.USERS_MANAGE
 
+    SAVE_FIELDS: frozenset[str] = frozenset({
+        "name",
+        "password",
+        "permissions",
+    })
+
     async def search_names(
         self,
         search: str = Body(default="", max_length=255, embed=True),

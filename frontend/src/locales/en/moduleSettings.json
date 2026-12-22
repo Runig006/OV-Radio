@@ -31,10 +31,24 @@
                     "help": "Times a pack of songs is retried in meta before it is dropped."
                 }
             },
+            "cleaner": {
+                "interval_hours": {
+                    "label": "Cleaner pass",
+                    "help": "Every how many hours the library is gone over: expired songs and playlists are deleted, a song that lost its file shows it as missing (and comes back by itself when it is back), one with another file or out of its path is written again, pictures are placed or removed when they are gone, and files nobody holds go to the trash. 0 switches it off."
+                },
+                "checksum_days": {
+                    "label": "Check the md5 of the files",
+                    "help": "Every how many days a pass reads the whole file of each song to compare its md5. On S3 the ETag is used when it is one. 0 never checks it."
+                }
+            },
             "files": {
-                "missing_check_hours": {
-                    "label": "Look for lost files",
-                    "help": "Every how many hours the file of each song is checked to still be in its storage. A song that lost it shows its file as missing, and comes back by itself when the file is back. 0 switches it off."
+                "temp_keep_hours": {
+                    "label": "Hours in temp",
+                    "help": "How many hours a temporary file nobody uses is kept before it is removed."
+                },
+                "trash_keep_days": {
+                    "label": "Days in the trash",
+                    "help": "How many days a file is kept in the trash before it is removed for good. 0 never empties it."
                 }
             }
         }

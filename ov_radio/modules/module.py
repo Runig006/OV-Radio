@@ -94,7 +94,7 @@ class Module:
     # downloaded just now go to meta. The file_status is the module's: DOWNLOADING while it works on a song, PENDING once
     # the file is staged (downloaded), FAILED when it could not, also before it raises. A song of its own it finds FAILED
     # or REQUESTED it downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
-    # can hand back one that already had its external id, untouched: the module looks at its state before downloading.
+    # always creates a row: the module looks for its own songs by external id before it saves a new one.
     # An InvalidRefError ends the work at once, without the retries of other errors
     async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
                               settings: dict[str, Any]) -> bool | AsyncIterator[tuple[Song, bool]]:

@@ -26,6 +26,14 @@ class PlaylistController(BasicCrudController):
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
     MANAGE_PERMISSION: Permission = Permission.LIBRARY_VIEW
 
+    SAVE_FIELDS: frozenset[str] = frozenset({
+        "name",
+        "public",
+        "users",
+        "sources",
+        "songs",
+    })
+
     # region Endpoints
 
     async def list_models(
@@ -67,6 +75,7 @@ class PlaylistController(BasicCrudController):
         service = PlaylistService(session)
         edited_ids = []
         for item in items:
+            self.check_save_fields(item)
             if "id" in item:
                 edited_ids.append(item["id"])
                 continue

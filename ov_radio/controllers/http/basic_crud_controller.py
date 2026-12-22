@@ -33,6 +33,10 @@ class BasicCrudController(HttpController):
     VIEW_PERMISSION: Permission
     MANAGE_PERMISSION: Permission
 
+    # The fields /save takes besides id, relations included; any other is a 422, so the columns the app keeps itself
+    # (file, file_status, md5...) never come from outside
+    SAVE_FIELDS: frozenset[str]
+
     # region Endpoints
 
     async def list_models(
@@ -76,6 +80,7 @@ class BasicCrudController(HttpController):
     ) -> list[dict[str, Any]]:
         service = self.SERVICE_CLASS(session)
         for item in items:
+            self.check_save_fields(item)
             self.translate_external_ids(item)
         models = await service.save(items)
         return self.serialize_models(models)
@@ -87,6 +92,11 @@ class BasicCrudController(HttpController):
     ) -> None:
         service = self.SERVICE_CLASS(session)
         await service.delete(ids)
+
+    def check_save_fields(self, item: dict[str, Any]) -> None:
+        for key in item:
+            if key != "id" and key not in self.SAVE_FIELDS:
+                raise InvalidInputError(f"'{key}' cannot be saved in {self.PREFIX}")
 
     # endregion
 

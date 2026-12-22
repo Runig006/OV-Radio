@@ -36,9 +36,10 @@ class BasicCrudService:
         return await self.repository.list_models(list_filter, page)
 
     async def save(self, items: list[dict[str, Any]]) -> list[Entity]:
-        # An item with an id updates that row, one without an id creates a new one; same order back. Items without id
-        # that share a unique key are one row, and a row that already has the key comes back as it is. The lock of the
-        # table is taken before looking, so two saves at once never both miss the row
+        # An item with an id updates that row, one without an id creates a new one; same order back. The service does not
+        # look for duplicates: only a table that declares a unique key (genres, by name) reuses rows, where items without
+        # id that share the key are one row and a row that already has it comes back as it is. The lock of the table is
+        # taken before looking, so two saves at once never both miss the row
         await lock_for_save(self.session, self.repository.model.__tablename__)
         unique_items, positions = self.merge_items_by_unique_key(items)
         await self.fill_existing_ids(unique_items)
@@ -68,7 +69,7 @@ class BasicCrudService:
         get_ws_hub().publish_change(self.WS_KIND, saved_ids, deleted_ids)
 
     def build_unique_key(self, item: dict[str, Any]) -> Hashable | None:
-        # What makes two new items the same row, e.g. the folded name of an artist; None keeps every item apart
+        # What makes two new items the same row, e.g. the folded name of a genre; None keeps every item apart
         return None
 
     def read_new_name(self, item: dict[str, Any]) -> str:
@@ -77,6 +78,11 @@ class BasicCrudService:
         if not isinstance(name, str) or name.strip() == "":
             raise InvalidInputError(f"A new {self.repository.model.__name__} needs a name")
         return name
+
+    def check_new_names(self, items: list[dict[str, Any]]) -> None:
+        for item in items:
+            if "id" not in item:
+                self.read_new_name(item)
 
     async def find_ids_by_unique_keys(self, keys: list[Hashable]) -> dict[Hashable, int]:
         # The rows that already have those keys

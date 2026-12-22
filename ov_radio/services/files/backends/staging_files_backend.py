@@ -7,6 +7,7 @@ from typing import AsyncIterator
 
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.services.files.backends.base_backend import BaseBackend
+from ov_radio.services.files.backends.stored_file import StoredFile
 
 
 class StagingFilesBackend:
@@ -34,6 +35,10 @@ class StagingFilesBackend:
         # Delegate to the inner backend
         await self.inner.trash(target)
 
+    async def empty_trash(self, older_than: timedelta) -> int:
+        # Delegate to the inner backend
+        return await self.inner.empty_trash(older_than)
+
     async def exists(self, target: str) -> bool:
         # Delegate to the inner backend
         return await self.inner.exists(target)
@@ -41,6 +46,14 @@ class StagingFilesBackend:
     def iter_files(self, prefix: str) -> AsyncIterator[str]:
         # Delegate to the inner backend
         return self.inner.iter_files(prefix)
+
+    def iter_stored_files(self, prefix: str) -> AsyncIterator[StoredFile]:
+        # Delegate to the inner backend
+        return self.inner.iter_stored_files(prefix)
+
+    async def find_stored_files(self, keys: list[str]) -> dict[str, StoredFile]:
+        # Delegate to the inner backend
+        return await self.inner.find_stored_files(keys)
 
     def read_range(self, target: str, start: int, end: int | None) -> AsyncIterator[bytes]:
         # Delegate to the inner backend

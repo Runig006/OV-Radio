@@ -30,6 +30,11 @@ class ApiKeyController(BasicCrudController):
     VIEW_PERMISSION: Permission = Permission.USERS_MANAGE
     MANAGE_PERMISSION: Permission = Permission.USERS_MANAGE
 
+    SAVE_FIELDS: frozenset[str] = frozenset({
+        "name",
+        "modules",
+    })
+
     async def create_key(
         self,
         user_id: int = Body(embed=True),

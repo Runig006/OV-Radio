@@ -53,14 +53,18 @@ class FakeListingModule(Module):
     async def iterate_songs(self, source: dict[str, Any], origin: int,
                             session: AsyncSession) -> AsyncIterator[tuple[Song, bool]]:
         for key in source["ref"]["keys"]:
-            item = {
-                "title": "Song " + key,
-                "origin": origin,
-                "file_status": FileStatus.PENDING,
-                "info_status": InfoStatus.PENDING,
-                "external_ids": [make_external_id(FAKE_TYPE, "id", key)],
-            }
-            songs = await SongService(session).save([item])
+            # A known song by its external id, as a real module looks for it; else a new one
+            song_service = SongService(session)
+            songs = await song_service.find_songs_by_external_ids(FAKE_TYPE, "id", [key])
+            if not songs:
+                item = {
+                    "title": "Song " + key,
+                    "origin": origin,
+                    "file_status": FileStatus.PENDING,
+                    "info_status": InfoStatus.PENDING,
+                    "external_ids": [make_external_id(FAKE_TYPE, "id", key)],
+                }
+                songs = await song_service.save([item])
             is_downloaded = key not in self.downloaded
             self.downloaded.add(key)
             yield songs[0], is_downloaded

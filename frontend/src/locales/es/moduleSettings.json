@@ -31,10 +31,24 @@
                     "help": "Veces que se reintenta un paquete de canciones en meta antes de descartarlo."
                 }
             },
+            "cleaner": {
+                "interval_hours": {
+                    "label": "Pasada del limpiador",
+                    "help": "Cada cuántas horas se repasa la biblioteca: se borran las canciones y playlists caducadas, la canción que ha perdido su fichero queda como «Falta el fichero» (y vuelve sola si reaparece), la que tiene otro fichero o está fuera de su ruta se vuelve a escribir, las fotos se colocan o se quitan si ya no existen y los ficheros que no son de nadie van a la papelera. 0 lo apaga."
+                },
+                "checksum_days": {
+                    "label": "Comprobar el md5 de los ficheros",
+                    "help": "Cada cuántos días una pasada lee el fichero entero de cada canción para comparar su md5. En S3 se usa el ETag cuando lo es. 0 no lo comprueba nunca."
+                }
+            },
             "files": {
-                "missing_check_hours": {
-                    "label": "Buscar ficheros perdidos",
-                    "help": "Cada cuántas horas se mira que el fichero de cada canción siga en su almacenamiento. La que lo ha perdido queda como «Falta el fichero» y vuelve sola si el fichero reaparece. 0 lo apaga."
+                "temp_keep_hours": {
+                    "label": "Horas en temporal",
+                    "help": "Cuántas horas se guarda un fichero temporal que no usa nadie antes de borrarlo."
+                },
+                "trash_keep_days": {
+                    "label": "Días en la papelera",
+                    "help": "Cuántos días se guarda un fichero en la papelera antes de borrarlo para siempre. 0 no la vacía nunca."
                 }
             }
         }

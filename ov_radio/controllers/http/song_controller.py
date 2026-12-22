@@ -39,6 +39,19 @@ class SongController(BasicCrudController):
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
     MANAGE_PERMISSION: Permission = Permission.LIBRARY_EDIT
 
+    SAVE_FIELDS: frozenset[str] = frozenset({
+        "title",
+        "variant",
+        "info_status",
+        "block_meta",
+        "expires_at",
+        "module_comments",
+        "artists",
+        "genre_ids",
+        "albums",
+        "external_ids",
+    })
+
     async def scrape_songs(
         self,
         ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),

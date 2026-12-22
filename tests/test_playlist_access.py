@@ -99,7 +99,7 @@ class TestPlaylistAccess(HttpTestCase):
 
         response = await self.save([{"name": "Theirs", "public": False, "user_id": self.friend_id}])
         self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json(), {"detail": "Playlist has no field 'user_id'"})
+        self.assertEqual(response.json(), {"detail": "'user_id' cannot be saved in playlists"})
 
     async def test_an_editor_changes_it_and_a_reader_and_a_stranger_do_not(self) -> None:
         edited_id = await self.make_playlist(True)

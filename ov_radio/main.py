@@ -24,8 +24,8 @@ from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
 from ov_radio.services.works.work_log_tracker import get_work_log_tracker
+from ov_radio.workers.system.cleaner_worker import make_cleaner_worker
 from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
-from ov_radio.workers.system.missing_file_worker import make_missing_file_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
@@ -84,7 +84,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry = get_module_registry()
         download_worker = get_download_worker()
         meta_worker = get_meta_worker()
-        missing_file_worker = make_missing_file_worker()
+        cleaner_worker = make_cleaner_worker()
         for loaded in registry.list_loaded_modules():
             log_writer.add_module_log(loaded.name)
         async with session_factory() as session:
@@ -92,7 +92,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await log_writer.register_settings(setting_service)
             await download_worker.register_download_settings(setting_service)
             await meta_worker.register_meta_settings(setting_service)
-            await missing_file_worker.register_settings(setting_service)
+            await cleaner_worker.register_settings(setting_service)
             await registry.register_modules_settings(setting_service)
             log_writer.configure(await setting_service.get_value("logs.level"), await setting_service.get_value("logs.keep_days"))
             await registry.start_modules(ModuleStateService(session))
@@ -103,10 +103,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await download_worker.seed_source_works()
         await download_worker.unpark_works()
 
-        # File placement, the look for missing files, downloads and meta run as tasks for the whole life of the app
+        # File placement, the cleaner, downloads and meta run as tasks for the whole life of the app
         tasks = [
             start_worker("file placement", get_file_placement_worker().run()),
-            start_worker("missing files", missing_file_worker.run()),
+            start_worker("cleaner", cleaner_worker.run()),
             start_worker("downloads", download_worker.run_worker()),
             start_worker("meta", meta_worker.run_worker()),
         ]

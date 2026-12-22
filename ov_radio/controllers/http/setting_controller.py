@@ -19,6 +19,11 @@ class SettingController(BasicCrudController):
     VIEW_PERMISSION: Permission = Permission.USERS_MANAGE
     MANAGE_PERMISSION: Permission = Permission.USERS_MANAGE
 
+    SAVE_FIELDS: frozenset[str] = frozenset({
+        "key",
+        "value",
+    })
+
     async def list_settings(self, session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
         service = SettingService(session)
         models = await service.find_all_settings()
