@@ -65,7 +65,10 @@
         "aliases": "Alias: {aliases}",
         "keep": "Quedarse esta",
         "notSame": "No son el mismo",
-        "mergeConfirm": "«{gone}» se fusiona en «{kept}» y desaparece. ¿Seguro?",
+        "mergeTitle": "Fusionar duplicados",
+        "mergeText": "«{gone}» se fusiona en «{kept}» y desaparece.",
+        "merge": "Fusionar",
+        "cancel": "Cancelar",
         "previous": "Anterior",
         "next": "Siguiente",
         "range": "{from}–{to} de {total}"

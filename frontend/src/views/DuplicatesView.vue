@@ -80,6 +80,17 @@
                 </div>
             </div>
         </AppSheet>
+        <AppDialog v-model="isMergeOpen" :title="t('groups.duplicates.mergeTitle')">
+            <p v-if="mergeAsk">{{ t('groups.duplicates.mergeText', { gone: nameOf(mergeAsk.gone), kept: nameOf(mergeAsk.kept) }) }}</p>
+            <template #actions>
+                <button type="button" class="btn btn-secondary" @click="isMergeOpen = false">
+                    {{ t('groups.duplicates.cancel') }}
+                </button>
+                <button type="button" class="btn btn-primary" :disabled="busyKey !== null" @click="confirmMerge">
+                    {{ t('groups.duplicates.merge') }}
+                </button>
+            </template>
+        </AppDialog>
     </section>
 </template>
 
@@ -87,6 +98,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+import AppDialog from '../components/AppDialog.vue';
 import AppSheet from '../components/AppSheet.vue';
 import { listDuplicates, saveRows } from '../api/crud.js';
 import { useAuthStore } from '../stores/auth.js';
@@ -127,6 +139,9 @@ const isLoading = ref(false);
 const hasLoadFailed = ref(false);
 //The pair, or the pair and the row it keeps, whose request runs; one at a time
 const busyKey = ref(null);
+//The merge being asked: {pair, kept, gone}; the dialog stays open until it is done or cancelled
+const isMergeOpen = ref(false);
+const mergeAsk = ref(null);
 //Each read has a number: the answer of an older one is dropped
 let loadNumber = 0;
 
@@ -281,15 +296,19 @@ function openSong(row) {
     songWindow.open(row.id, null);
 }
 
-//The other row of the pair goes into the one picked, after asking
-async function merge(pair, kept) {
+//The other row of the pair goes into the one picked, after asking in the dialog
+function merge(pair, kept) {
     const gone = kept.id === pair.first.id ? pair.second : pair.first;
-    if (!window.confirm(t('groups.duplicates.mergeConfirm', { gone: nameOf(gone), kept: nameOf(kept) }))) {
-        return;
-    }
+    mergeAsk.value = { pair: pair, kept: kept, gone: gone };
+    isMergeOpen.value = true;
+}
+
+async function confirmMerge() {
+    const { pair, kept, gone } = mergeAsk.value;
     busyKey.value = pairKey(pair) + '-' + kept.id;
     try {
         await useEntityStore(kind.value).merge(kept.id, [gone.id]);
+        isMergeOpen.value = false;
         await load();
     } catch (error) {
         toasts.showError(error);

@@ -65,7 +65,10 @@
         "aliases": "Aliases: {aliases}",
         "keep": "Keep this one",
         "notSame": "Not the same",
-        "mergeConfirm": "\"{gone}\" is merged into \"{kept}\" and goes away. Sure?",
+        "mergeTitle": "Merge duplicates",
+        "mergeText": "\"{gone}\" is merged into \"{kept}\" and goes away.",
+        "merge": "Merge",
+        "cancel": "Cancel",
         "previous": "Previous",
         "next": "Next",
         "range": "{from}–{to} of {total}"
