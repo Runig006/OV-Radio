@@ -32,11 +32,18 @@
         "loading": "Cargando…",
         "noModules": "No hay módulos.",
         "works": "Workers",
+        "duplicates": "Duplicados",
         "logs": "Logs",
         "retag": {
             "text": "Vuelve a escribir el fichero de cada canción con lo que hay en la base de datos: etiquetas, carátula y ruta. Puede tardar un rato; las canciones se actualizan solas.",
             "button": "Reescribir ficheros",
             "queued": "No hay canciones que reescribir | {count} canción en cola | {count} canciones en cola"
+        },
+        "cleaner": {
+            "text": "Repasa ahora la biblioteca, sin esperar a su hora: canciones caducadas, ficheros que faltan o sobran, fotos y papelera. Corre por detrás; lo que hace queda en el log.",
+            "button": "Repasar ahora",
+            "started": "Repaso en marcha",
+            "running": "Ya hay un repaso en marcha"
         }
     },
     "add": {

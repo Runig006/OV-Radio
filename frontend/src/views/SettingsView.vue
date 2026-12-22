@@ -20,6 +20,9 @@
                 <RouterLink v-if="auth.can('users.manage')" :to="{ name: 'users' }" :class="{ activated: isUsersPage }">
                     {{ t('app.users.title') }}
                 </RouterLink>
+                <RouterLink v-if="auth.can('library.view')" :to="{ name: 'duplicates' }" :class="{ activated: route.name === 'duplicates' }">
+                    {{ t('radio.settings.duplicates') }}
+                </RouterLink>
                 <RouterLink v-if="auth.can('users.manage')" :to="{ name: 'works' }" :class="{ activated: route.name === 'works' }">
                     {{ t('radio.settings.works') }}
                 </RouterLink>
@@ -121,6 +124,18 @@
                                 <i class="fa-solid fa-tags" aria-hidden="true"></i> {{ t('radio.settings.retag.button') }}
                             </button>
                         </div>
+                        <div v-if="activeSection.module === null && auth.can('users.manage')" class="body retag">
+                            <p class="default">{{ t('radio.settings.cleaner.text') }}</p>
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                :class="{ loading: isCleaning }"
+                                :disabled="isCleaning"
+                                @click="sendCleaner"
+                            >
+                                <i class="fa-solid fa-broom" aria-hidden="true"></i> {{ t('radio.settings.cleaner.button') }}
+                            </button>
+                        </div>
                     </AppSheet>
                 </template>
                 <p v-else class="message">{{ t('radio.settings.noModules') }}</p>
@@ -138,6 +153,7 @@ import AppSheet from '../components/AppSheet.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
 import { retagSongs } from '../api/songs.js';
+import { runCleaner } from '../api/works.js';
 import { moduleLabel, textOr } from '../i18n.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useModulesStore } from '../stores/modules.js';
@@ -167,6 +183,8 @@ const isSaving = ref(false);
 const isSwitching = ref(false);
 //The button that writes the files of every song again is waiting for the answer
 const isRetagging = ref(false);
+//The button that asks for a pass of the cleaner is waiting for the answer
+const isCleaning = ref(false);
 
 const isOverview = computed(function () {
     return route.name === 'settings';
@@ -352,6 +370,18 @@ async function sendRetag() {
         toasts.showError(error);
     } finally {
         isRetagging.value = false;
+    }
+}
+
+async function sendCleaner() {
+    isCleaning.value = true;
+    try {
+        const answer = await runCleaner();
+        toasts.showSuccess(t(answer.started ? 'radio.settings.cleaner.started' : 'radio.settings.cleaner.running'));
+    } catch (error) {
+        toasts.showError(error);
+    } finally {
+        isCleaning.value = false;
     }
 }
 

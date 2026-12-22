@@ -4,7 +4,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
-from ov_radio.controllers.http.http_controller import HttpController
+from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.controllers.serializer import serialize_model
 from ov_radio.database import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError

@@ -3,7 +3,6 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.base import Entity
@@ -13,14 +12,15 @@ from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.song_repository import SongRepository
-from ov_radio.services.crud.basic_crud_service import BasicCrudService
+from ov_radio.services.crud.mergeable_crud_service import EXTERNAL_ID_KEY, MergeableCrudService
 from ov_radio.services.ws.ws_hub import get_ws_hub
 
 
-class SongService(BasicCrudService):
+class SongService(MergeableCrudService):
     # artists and albums: objects with id and is_primary; genre_ids: ids only, in credit order
     RELATION_KEYS = ("artists", "genre_ids", "albums", "external_ids")
     WS_KIND = "songs"
+    NAME_COLUMN = "title"
 
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, repository=SongRepository(session))
@@ -70,34 +70,31 @@ class SongService(BasicCrudService):
         if playlist_ids:
             get_ws_hub().publish_change("playlists", playlist_ids, [])
 
-    async def merge_songs(self, kept_id: int, removed_id: int) -> None:
-        # The external ids and the playlist places of the removed song go to the kept one; the removed one is deleted
-        # like delete does. The rows are locked and read fresh, so the decision holds until the commit; a deleted song is
-        # one that does not exist
-        if kept_id == removed_id:
-            raise InvalidInputError(f"Song {kept_id} cannot be merged into itself")
-        songs = await self.find_locked_by_ids([kept_id, removed_id])
-        songs_by_id = {}
-        for song in songs:
-            if song.deleted_at is None:
-                songs_by_id[song.id] = song
-        for song_id in [kept_id, removed_id]:
-            if song_id not in songs_by_id:
-                raise NotFoundError(f"Song {song_id} does not exist")
-
-        # Read before the entries move, so the playlists of the removed song are the ones that change
-        playlist_ids = await self.repository.find_playlist_ids_by_song_ids([removed_id])
-        await self.repository.move_external_ids(removed_id, kept_id)
-        await self.repository.move_playlist_entries(removed_id, kept_id)
-
-        removed = songs_by_id[removed_id]
-        removed.deleted_at = utc_now()
-        removed.file = None
+    async def merge(self, into_id: int, ids: list[int]) -> None:
+        # Every song of ids goes into the one of into_id in one transaction: their external ids, their places in the
+        # playlists and their titles as aliases; the cover when into has none. into keeps its file, artists, albums and
+        # genres. Then they are deleted like delete does. A deleted song is one that does not exist
+        into, removed = await self.lock_merge_rows(into_id, ids)
+        removed_ids = [song.id for song in removed]
+        await self.repository.move_children(SongExternalId, "song_id", removed_ids, into_id, EXTERNAL_ID_KEY)
+        playlist_ids = await self.repository.move_children(PlaylistSong, "song_id", removed_ids, into_id, "playlist_id")
+        await self.repository.move_not_duplicates(removed_ids, into_id)
+        self.merge_aliases(into, removed)
+        deleted_at = utc_now()
+        for song in removed:
+            if into.cover is None and song.cover is not None:
+                into.cover = song.cover
+                song.cover = None
+            song.deleted_at = deleted_at
+            song.file = None
         await self.session.flush()
         await self.session.commit()
-        self.announce_changes([kept_id], [removed_id])
+        self.announce_changes([into_id], removed_ids)
         if playlist_ids:
-            get_ws_hub().publish_change("playlists", playlist_ids, [])
+            get_ws_hub().publish_change("playlists", sorted(set(playlist_ids)), [])
+
+    def is_mergeable(self, row: Entity) -> bool:
+        return row.deleted_at is None
 
     def ensure_one_primary(self, entries: list[dict[str, Any]], message: str) -> None:
         # Validate one primary entry; if none, mark the first as primary

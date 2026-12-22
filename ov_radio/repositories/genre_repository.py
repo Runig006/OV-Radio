@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import Select, func, not_, select
+from sqlalchemy import Select, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
@@ -9,10 +9,11 @@ from ov_radio.models.genre import Genre
 from ov_radio.models.genre_external_id import GenreExternalId
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
-from ov_radio.repositories.basic_repository import BasicRepository, check_true_filter
+from ov_radio.repositories.basic_repository import check_true_filter
+from ov_radio.repositories.mergeable_repository import MergeableRepository
 
 
-class GenreRepository(BasicRepository):
+class GenreRepository(MergeableRepository):
     DEFAULT_SORT: str = "name"
 
     def __init__(self, session: AsyncSession):
@@ -54,7 +55,9 @@ class GenreRepository(BasicRepository):
         return statement
 
     def build_word_condition(self, word: str) -> ColumnElement[bool]:
-        return Genre.name_searchable.contains(word, autoescape=True)
+        # The word in the name or in one of the aliases
+        name_condition = Genre.name_searchable.contains(word, autoescape=True)
+        return or_(name_condition, Genre.aliases_searchable.contains(word, autoescape=True))
 
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
         if name == "playable":

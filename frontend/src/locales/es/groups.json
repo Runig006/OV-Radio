@@ -48,5 +48,26 @@
         "whoStays": "¿Cuál se queda?",
         "text": "«{gone}» desaparece y no tiene canciones que pasar a «{kept}». | «{gone}» desaparece y su canción pasa a «{kept}». | «{gone}» desaparece y sus {count} canciones pasan a «{kept}».",
         "submit": "Fusionar"
+    },
+    "duplicates": {
+        "title": "Duplicados",
+        "intro": "Parejas con el mismo nombre, o con el nombre de una entre los alias de la otra. Quédate con una y la otra se fusiona en ella, o márcalas como distintas y no vuelven a salir.",
+        "kindsAria": "Qué duplicados ver",
+        "kinds": {
+            "artists": "Artistas",
+            "albums": "Álbumes",
+            "songs": "Canciones",
+            "genres": "Géneros"
+        },
+        "loading": "Buscando duplicados…",
+        "none": "No hay duplicados.",
+        "count": "Ninguna pareja | {count} pareja | {count} parejas",
+        "aliases": "Alias: {aliases}",
+        "keep": "Quedarse esta",
+        "notSame": "No son el mismo",
+        "mergeConfirm": "«{gone}» se fusiona en «{kept}» y desaparece. ¿Seguro?",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "range": "{from}–{to} de {total}"
     }
 }

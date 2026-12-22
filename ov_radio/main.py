@@ -24,7 +24,7 @@ from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
 from ov_radio.services.works.work_log_tracker import get_work_log_tracker
-from ov_radio.workers.system.cleaner_worker import make_cleaner_worker
+from ov_radio.workers.system.cleaner_worker import get_cleaner_worker
 from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
@@ -84,7 +84,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry = get_module_registry()
         download_worker = get_download_worker()
         meta_worker = get_meta_worker()
-        cleaner_worker = make_cleaner_worker()
+        cleaner_worker = get_cleaner_worker()
         for loaded in registry.list_loaded_modules():
             log_writer.add_module_log(loaded.name)
         async with session_factory() as session:

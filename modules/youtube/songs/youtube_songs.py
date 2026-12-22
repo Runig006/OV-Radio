@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus, InfoStatus, Song
@@ -28,6 +29,7 @@ class YoutubeSongs:
     def __init__(self, client: YtdlpClient, session: AsyncSession, cache_dir: Path, settings: dict[str, Any],
                  module_name: str, module_comments: ModuleCommentAccess) -> None:
         self.client = client
+        self.session = session
         self.song_service = SongService(session)
         self.cache_dir = cache_dir
         self.settings = settings
@@ -43,7 +45,7 @@ class YoutubeSongs:
                 log(LogSeverity.WARNING, f"Entry without id skipped: {entry.data.get('title')}")
                 continue
 
-            # A known video, or a new one reserved now; saving can hand back one that another flow saved meanwhile
+            # A known video, or a new one reserved now; reserving can hand back one that another flow saved meanwhile
             song = await self.find_song(video_id)
             is_reserved = False
             if song is None:
@@ -85,7 +87,15 @@ class YoutubeSongs:
             "info_hint": entry.build_info_hint(),
             "external_ids": [external_id],
         }
-        songs = await self.song_service.save([item])
+        try:
+            songs = await self.song_service.save([item])
+        except IntegrityError:
+            # Another flow saved the same video since it was looked for: the database keeps one song per video
+            await self.session.rollback()
+            song = await self.find_song(video_id)
+            if song is None:
+                raise
+            return song
         return songs[0]
 
     async def download_song(self, song: Song, video_id: str) -> Song:

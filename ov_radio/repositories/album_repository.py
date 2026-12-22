@@ -1,8 +1,8 @@
 from typing import Any
 
-from sqlalchemy import Select, func, not_, select
+from sqlalchemy import Select, and_, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload, with_expression
+from sqlalchemy.orm import aliased, selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.models.album import Album
@@ -13,23 +13,37 @@ from ov_radio.models.artist import Artist
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.repositories.basic_repository import (
-    BasicRepository,
     check_list_filter,
     check_true_filter,
     check_year_filter,
 )
+from ov_radio.repositories.mergeable_repository import MergeableRepository
 
 
-class AlbumRepository(BasicRepository):
+class AlbumRepository(MergeableRepository):
     DEFAULT_SORT: str = "name"
 
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Album)
 
     async def find_albums_by_searchable_names(self, names: list[str]) -> list[Album]:
-        statement = select(Album)
-        statement = statement.options(selectinload(Album.album_artists))
+        # The albums of those folded names, with the relations of their detail loaded, the oldest first
+        statement = self.build_detail_query()
         statement = statement.where(Album.name_searchable.in_(names))
+        statement = statement.order_by(Album.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def find_albums_by_external_ids(self, provider: str, key_type: str, external_ids: list[str]) -> list[Album]:
+        # The albums that have an external id of the provider and key_type in the list, with the relations of their
+        # detail loaded, the oldest first
+        id_statement = select(AlbumExternalId.album_id).where(
+            AlbumExternalId.provider == provider,
+            AlbumExternalId.key_type == key_type,
+            AlbumExternalId.external_id.in_(external_ids),
+        )
+        statement = self.build_detail_query()
+        statement = statement.where(Album.id.in_(id_statement))
         statement = statement.order_by(Album.id)
         result = await self.session.scalars(statement)
         return list(result.all())
@@ -87,6 +101,18 @@ class AlbumRepository(BasicRepository):
         statement = statement.correlate(Album)
         return statement.exists()
 
+    def build_duplicate_conditions(self, first: Any, second: Any) -> list[ColumnElement[bool]]:
+        # Two albums of the same name are a pair when they share an artist, or neither has one (various artists)
+        first_link = aliased(AlbumArtist)
+        second_link = aliased(AlbumArtist)
+        shared_artist = select(first_link.id)
+        shared_artist = shared_artist.join(second_link, second_link.artist_id == first_link.artist_id)
+        shared_artist = shared_artist.where(first_link.album_id == first.id, second_link.album_id == second.id)
+        first_artists = select(AlbumArtist.id).where(AlbumArtist.album_id == first.id)
+        second_artists = select(AlbumArtist.id).where(AlbumArtist.album_id == second.id)
+        without_artists = and_(~first_artists.exists(), ~second_artists.exists())
+        return [or_(shared_artist.exists(), without_artists)]
+
     def build_detail_query(self) -> Select:
         statement = select(Album)
         statement = statement.options(selectinload(Album.album_artists).selectinload(AlbumArtist.artist))
@@ -95,7 +121,9 @@ class AlbumRepository(BasicRepository):
         return statement
 
     def build_word_condition(self, word: str) -> ColumnElement[bool]:
-        return Album.name_searchable.contains(word, autoescape=True)
+        # The word in the name or in one of the aliases
+        name_condition = Album.name_searchable.contains(word, autoescape=True)
+        return or_(name_condition, Album.aliases_searchable.contains(word, autoescape=True))
 
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
         if name == "artist_id":

@@ -3,7 +3,7 @@ from typing import Any
 
 from sqlalchemy import Select, and_, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
 from ov_radio.errors.invalid_input_error import InvalidInputError
@@ -18,15 +18,15 @@ from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.basic_repository import (
-    BasicRepository,
     check_count_filter,
     check_list_filter,
     check_true_filter,
     check_year_filter,
 )
+from ov_radio.repositories.mergeable_repository import MergeableRepository
 
 
-class SongRepository(BasicRepository):
+class SongRepository(MergeableRepository):
     DEFAULT_SORT: str = "title"
 
     def __init__(self, session: AsyncSession):
@@ -84,33 +84,31 @@ class SongRepository(BasicRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
-    async def move_external_ids(self, from_song_id: int, to_song_id: int) -> None:
-        # Through the session objects, not a bulk update: the change tracker must see them
-        statement = select(SongExternalId)
-        statement = statement.where(SongExternalId.song_id == from_song_id)
-        result = await self.session.scalars(statement)
-        for external_id in result.all():
-            external_id.song_id = to_song_id
-        await self.session.flush()
+    # Songs are duplicates by their title
+    DUPLICATE_COLUMN = "title_searchable"
 
-    async def move_playlist_entries(self, from_song_id: int, to_song_id: int) -> None:
-        # A song is once per playlist: where the playlist has the kept song already, the entry of the removed one goes
-        statement = select(PlaylistSong.playlist_id)
-        statement = statement.where(PlaylistSong.song_id == to_song_id)
-        result = await self.session.scalars(statement)
-        playlist_ids_with_kept = set(result.all())
-
-        statement = select(PlaylistSong)
-        statement = statement.where(PlaylistSong.song_id == from_song_id)
-        statement = statement.order_by(PlaylistSong.id)
-        result = await self.session.scalars(statement)
-        for entry in result.all():
-            if entry.playlist_id in playlist_ids_with_kept:
-                await self.session.delete(entry)
-                continue
-            entry.song_id = to_song_id
-            playlist_ids_with_kept.add(entry.playlist_id)
-        await self.session.flush()
+    def build_duplicate_conditions(self, first: Any, second: Any) -> list[ColumnElement[bool]]:
+        # Two songs of the same title are a pair when neither is deleted, they have the same variant and the same primary
+        # artist, or neither has one
+        first_link = aliased(ArtistSong)
+        second_link = aliased(ArtistSong)
+        shared_artist = select(first_link.id)
+        shared_artist = shared_artist.join(second_link, second_link.artist_id == first_link.artist_id)
+        shared_artist = shared_artist.where(
+            first_link.song_id == first.id,
+            first_link.is_primary.is_(True),
+            second_link.song_id == second.id,
+            second_link.is_primary.is_(True),
+        )
+        first_artists = select(ArtistSong.id).where(ArtistSong.song_id == first.id)
+        second_artists = select(ArtistSong.id).where(ArtistSong.song_id == second.id)
+        without_artists = and_(~first_artists.exists(), ~second_artists.exists())
+        return [
+            first.deleted_at.is_(None),
+            second.deleted_at.is_(None),
+            first.variant.is_not_distinct_from(second.variant),
+            or_(shared_artist.exists(), without_artists),
+        ]
 
     def build_visible_conditions(self) -> list[ColumnElement[bool]]:
         # Deleted songs leave the lists
@@ -127,13 +125,18 @@ class SongRepository(BasicRepository):
     # region Search
 
     def build_word_condition(self, word: str) -> ColumnElement[bool]:
+        # The word in the title or the aliases of the song, or in the name or the aliases of one of its artists or albums
         title_condition = Song.title_searchable.contains(word, autoescape=True)
+        aliases_condition = Song.aliases_searchable.contains(word, autoescape=True)
 
         artist_statement = select(ArtistSong.id)
         artist_statement = artist_statement.join(Artist, Artist.id == ArtistSong.artist_id)
         artist_statement = artist_statement.where(
             ArtistSong.song_id == Song.id,
-            Artist.name_searchable.contains(word, autoescape=True),
+            or_(
+                Artist.name_searchable.contains(word, autoescape=True),
+                Artist.aliases_searchable.contains(word, autoescape=True),
+            ),
         )
         artist_statement = artist_statement.correlate(Song)
 
@@ -141,11 +144,14 @@ class SongRepository(BasicRepository):
         album_statement = album_statement.join(Album, Album.id == AlbumSong.album_id)
         album_statement = album_statement.where(
             AlbumSong.song_id == Song.id,
-            Album.name_searchable.contains(word, autoescape=True),
+            or_(
+                Album.name_searchable.contains(word, autoescape=True),
+                Album.aliases_searchable.contains(word, autoescape=True),
+            ),
         )
         album_statement = album_statement.correlate(Song)
 
-        return or_(title_condition, artist_statement.exists(), album_statement.exists())
+        return or_(title_condition, aliases_condition, artist_statement.exists(), album_statement.exists())
 
     # endregion
 

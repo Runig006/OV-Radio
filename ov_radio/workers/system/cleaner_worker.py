@@ -3,6 +3,7 @@ import logging
 import re
 from collections.abc import Coroutine
 from datetime import timedelta
+from functools import lru_cache
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -15,7 +16,6 @@ from ov_radio.models.artist import Artist
 from ov_radio.models.base import Entity, utc_now
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
@@ -107,6 +107,10 @@ class CleanerWorker:
         # The refs of the files of the layout no row held in the last pass
         self.orphan_refs: set[str] = set()
 
+        # A pass asked for by hand wakes the loop; one that runs already is not asked again
+        self.pass_requested = asyncio.Event()
+        self.is_cleaning = False
+
     async def register_settings(self, setting_service: SettingService) -> None:
         await setting_service.register(INTERVAL_KEY, "int", DEFAULT_INTERVAL_HOURS, {"min": 0})
         await setting_service.register(CHECKSUM_KEY, "int", DEFAULT_CHECKSUM_DAYS, {"min": 0})
@@ -114,18 +118,43 @@ class CleanerWorker:
         await setting_service.register(TRASH_KEEP_KEY, "int", DEFAULT_TRASH_KEEP_DAYS, {"min": 0})
 
     async def run(self) -> None:
-        # Cancellation propagates from the sleeps
-        await asyncio.sleep(FIRST_PASS_SECONDS)
+        # Cancellation propagates from the waits. A pass asked for by hand runs even with the cleaner off, and the next
+        # one comes a whole period after it
+        is_requested = await self.wait_for_request(FIRST_PASS_SECONDS)
         while True:
             hours = await self.read_whole_number(INTERVAL_KEY)
-            if hours is None or hours <= 0:
-                await asyncio.sleep(IDLE_SECONDS)
+            is_on = hours is not None and hours > 0
+            if not is_on and not is_requested:
+                is_requested = await self.wait_for_request(IDLE_SECONDS)
                 continue
             await self.clean_all()
-            await asyncio.sleep(hours * 3600)
+            is_requested = await self.wait_for_request(hours * 3600 if is_on else IDLE_SECONDS)
+
+    async def wait_for_request(self, seconds: float) -> bool:
+        # Sleeps for the seconds, or until a pass is asked for: True then
+        try:
+            await asyncio.wait_for(self.pass_requested.wait(), timeout=seconds)
+        except asyncio.TimeoutError:
+            return False
+        self.pass_requested.clear()
+        return True
+
+    def request_pass(self) -> bool:
+        # A pass now, without waiting for the period; False while one runs, which already does it
+        if self.is_cleaning:
+            return False
+        self.pass_requested.set()
+        return True
 
     async def clean_all(self) -> None:
-        await self.run_step("Deleting the songs and playlists whose time is over", self.delete_expired())
+        self.is_cleaning = True
+        try:
+            await self.run_steps()
+        finally:
+            self.is_cleaning = False
+
+    async def run_steps(self) -> None:
+        await self.run_step("Deleting the songs whose time is over", self.delete_expired())
         storage_names = None
         try:
             storage_names = await self.find_checked_storages()
@@ -171,7 +200,7 @@ class CleanerWorker:
     # region Expired
 
     async def delete_expired(self) -> None:
-        # Batch by batch, as a person deletes them: a deleted song leaves the query, a deleted playlist is gone
+        # Batch by batch, as a person deletes them: a deleted song leaves the query
         now = utc_now()
         song_query = select(Song.id).where(Song.expires_at < now, Song.deleted_at.is_(None)).order_by(Song.id)
         song_count = 0
@@ -183,18 +212,8 @@ class CleanerWorker:
                 await SongService(session).delete(song_ids)
             song_count = song_count + len(song_ids)
 
-        playlist_query = select(Playlist.id).where(Playlist.expires_at < now).order_by(Playlist.id)
-        playlist_count = 0
-        while True:
-            playlist_ids = await self.read_ids(playlist_query.limit(BATCH_SIZE))
-            if not playlist_ids:
-                break
-            async with self.tracked_session_factory() as session:
-                await PlaylistService(session).delete(playlist_ids)
-            playlist_count = playlist_count + len(playlist_ids)
-
-        if song_count or playlist_count:
-            logger.info("%s songs and %s playlists whose time was over were deleted", song_count, playlist_count)
+        if song_count:
+            logger.info("%s songs whose time was over were deleted", song_count)
 
     async def read_ids(self, query: Select) -> list[int]:
         async with self.session_factory() as session:
@@ -514,7 +533,8 @@ def compare_by_bytes(session: AsyncSession, column: Any) -> ColumnElement[str]:
     return text
 
 
-def make_cleaner_worker() -> CleanerWorker:
+@lru_cache
+def get_cleaner_worker() -> CleanerWorker:
     # Worker wired to the session factories and the cached services
     return CleanerWorker(
         worker_session_factory,

@@ -51,7 +51,7 @@ class SongMerger:
             await self.comment_not_merged(song, holder_id, reason)
             return
         log(LogSeverity.INFO, f"Merging song {removed.id} into song {kept.id}: same recording {recording_id}")
-        await self.song_service.merge_songs(kept.id, removed.id)
+        await self.song_service.merge(kept.id, [removed.id])
 
     def choose_kept(self, song: Song, holder: Song) -> tuple[Song, Song]:
         # The blocked one; else the one placed in the catalog; else the oldest

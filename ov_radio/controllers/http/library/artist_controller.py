@@ -1,12 +1,12 @@
-from ov_radio.controllers.http.basic_crud_controller import BasicCrudController
+from ov_radio.controllers.http.base.mergeable_crud_controller import MergeableCrudController
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
-from ov_radio.services.crud.genre_service import GenreService
+from ov_radio.services.crud.artist_service import ArtistService
 
 
-class GenreController(BasicCrudController):
-    PREFIX: str = "genres"
-    SERVICE_CLASS: type[BasicCrudService] = GenreService
+class ArtistController(MergeableCrudController):
+    PREFIX: str = "artists"
+    SERVICE_CLASS: type[BasicCrudService] = ArtistService
 
     VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
     MANAGE_PERMISSION: Permission = Permission.LIBRARY_EDIT

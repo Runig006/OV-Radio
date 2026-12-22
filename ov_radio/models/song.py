@@ -3,7 +3,7 @@ from decimal import Decimal
 from enum import IntEnum
 from typing import Any
 
-from sqlalchemy import CHAR, JSON, BigInteger, DateTime, Numeric, SmallInteger, String
+from sqlalchemy import CHAR, JSON, BigInteger, DateTime, Numeric, SmallInteger, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from ov_radio.casts.catalog_path import CatalogPath, validate_ref
@@ -15,6 +15,7 @@ from ov_radio.models.artist_song import ArtistSong
 from ov_radio.config import get_settings
 from ov_radio.models.base import Entity
 from ov_radio.models.genre_song import GenreSong
+from ov_radio.models.searchable_aliases import SearchableAliases
 from ov_radio.models.song_external_id import SongExternalId
 
 
@@ -53,12 +54,17 @@ class SongOrigin(IntEnum):
     SINGLE_DOWNLOAD = 3
 
 
-class Song(Entity):
+class Song(SearchableAliases, Entity):
     __tablename__ = "songs"
 
     # Title and searchable variant, filled whenever title is set
     title: Mapped[str] = mapped_column(String(255))
     title_searchable: Mapped[str] = mapped_column(String(255), index=True)
+
+    # Other titles it goes by, e.g. the one of a song merged into it, and their searchable variant, filled by
+    # SearchableAliases
+    aliases: Mapped[list[str]] = mapped_column(JSON, default=list)
+    aliases_searchable: Mapped[str] = mapped_column(Text, default="")
 
     file: Mapped[str | None] = mapped_column(CatalogPath())
     md5: Mapped[str | None] = mapped_column(CHAR(32))

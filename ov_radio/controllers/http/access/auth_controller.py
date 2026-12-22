@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.config import get_settings
 from ov_radio.controllers.auth import current_user
-from ov_radio.controllers.http.http_controller import HttpController
+from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.database import get_session
 from ov_radio.models.user import User
 from ov_radio.services.auth_service import SESSION_COOKIE_NAME, SESSION_SECONDS, AuthService

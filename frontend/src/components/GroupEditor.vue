@@ -43,7 +43,7 @@
                 />
             </FieldRow>
 
-            <FieldRow v-if="kind === 'genres'" label="groups.fields.aliases" hint="groups.fields.aliasesHint" name="aliases" wide>
+            <FieldRow label="groups.fields.aliases" hint="groups.fields.aliasesHint" name="aliases" wide>
                 <SelectInput
                     v-model="aliases"
                     name="aliases"
@@ -196,10 +196,8 @@ function fill() {
         year.value = numberToText(group.year);
         artists.value = formRows(artistsStore.byId, group.artist_ids);
     }
-    if (props.kind === 'genres') {
-        aliases.value = [...group.aliases];
-        aliasOptions.value = aliasOptionsOf(group.aliases);
-    }
+    aliases.value = [...group.aliases];
+    aliasOptions.value = aliasOptionsOf(group.aliases);
 }
 
 //The group's id and only the fields that differ from the group as the store has it
@@ -223,10 +221,8 @@ function buildItem() {
             item.artist_ids = idsOf(artists.value);
         }
     }
-    if (props.kind === 'genres') {
-        if (!sameArray(aliases.value, group.aliases)) {
-            item.aliases = aliases.value;
-        }
+    if (!sameArray(aliases.value, group.aliases)) {
+        item.aliases = aliases.value;
     }
     if (!sameJSON(externalIdsPayload(externalIds.value), externalIdsPayload(group.external_ids))) {
         item.external_ids = externalIdsPayload(externalIds.value);
@@ -238,20 +234,17 @@ function buildItem() {
 function newItem() {
     const item = {
         name: name.value.trim(),
+        aliases: aliases.value,
         external_ids: externalIdsPayload(externalIds.value)
     };
     if (props.kind === 'albums') {
         item.year = textToNumber(year.value);
         item.artist_ids = idsOf(artists.value);
     }
-    if (props.kind === 'genres') {
-        item.aliases = aliases.value;
-    }
     return item;
 }
 
 //Saves what changed, then the picture; the rows the API answers go to the store and the dialog closes
-//The name of an artist or album that already exists answers the one there is, untouched, and the picture goes to it
 //The row is saved even when its picture fails: the dialog closes with it and the error is shown
 async function save() {
     const store = useEntityStore(props.kind);

@@ -7,7 +7,7 @@ from starlette.requests import ClientDisconnect
 
 from ov_radio.config import get_settings
 from ov_radio.controllers.auth import require_permission
-from ov_radio.controllers.http.http_controller import HttpController
+from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.models.user import Permission
 from ov_radio.services.uploads.upload_conflict_error import UploadConflictError
 from ov_radio.services.uploads.upload_store import get_upload_store

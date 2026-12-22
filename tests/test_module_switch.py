@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import ov_radio.models  # noqa: F401
-from ov_radio.controllers.http.module_controller import ModuleController
+from ov_radio.controllers.http.system.module_controller import ModuleController
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.module_state import ModuleState

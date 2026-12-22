@@ -15,6 +15,19 @@
                     rules="required"
                 />
             </FieldRow>
+            <FieldRow label="groups.fields.aliases" hint="app.songEditor.fields.aliasesHint" name="aliases" wide>
+                <SelectInput
+                    v-model="aliases"
+                    name="aliases"
+                    multiple
+                    taggable
+                    value-by="value"
+                    text-by="label"
+                    :options="aliasOptions"
+                    :aria-label="t('groups.fields.aliases')"
+                    :custom-validation-texts="{ fieldLabel: 'groups.fields.aliases' }"
+                />
+            </FieldRow>
             <FieldRow label="app.songEditor.fields.artists" name="artists" wide>
                 <SelectInput
                     v-model="artists"
@@ -172,6 +185,9 @@ const artistsStore = useArtistsStore();
 const genresStore = useGenresStore();
 const form = ref(null);
 const title = ref('');
+//Other titles it shows up with; the select offers the ones it has
+const aliases = ref([]);
+const aliasOptions = ref([]);
 const artists = ref([]);
 const album = ref(null);
 const track = ref('');
@@ -243,6 +259,7 @@ const isChanged = computed(function () {
     const variantValue = variant.value === 'original' ? null : variant.value;
     return (
         title.value !== props.song.title ||
+        !sameArray(aliases.value, props.song.aliases) ||
         hasArtistsChanged.value ||
         hasGenresChanged.value ||
         hasAlbumChanged.value ||
@@ -270,6 +287,10 @@ watch(function () {
 function fill() {
     const song = props.song;
     title.value = song.title;
+    aliases.value = [...song.aliases];
+    aliasOptions.value = song.aliases.map(function (alias) {
+        return { value: alias, label: alias };
+    });
     artists.value = formRows(artistsStore.byId, song.artist_ids);
     const albumRows = formRows(albumsStore.byId, song.album_id === null ? [] : [song.album_id]);
     album.value = albumRows.length === 0 ? null : albumRows[0];
@@ -291,6 +312,9 @@ function buildItem() {
     };
     if (title.value !== song.title) {
         item.title = title.value;
+    }
+    if (!sameArray(aliases.value, song.aliases)) {
+        item.aliases = aliases.value;
     }
     if (hasArtistsChanged.value) {
         const artistIds = idsOf(artists.value);

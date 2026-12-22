@@ -31,7 +31,6 @@
                 <span class="name">{{ playlist.name }}</span>
                 <span class="playlist-count">
                     {{ t('playlistsongs.songCount', { count: playlist.song_count }, playlist.song_count) }}
-                    <template v-if="playlist.expires_at !== null">· {{ t('playlistsongs.temporary') }}</template>
                 </span>
             </button>
             <InfiniteScroll

@@ -1,19 +1,25 @@
-from sqlalchemy import String
+from sqlalchemy import JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship, validates
 
 from ov_radio.casts.catalog_path import CatalogPath, validate_ref
 from ov_radio.config import get_settings
 from ov_radio.models.artist_external_id import ArtistExternalId
 from ov_radio.models.base import Entity
+from ov_radio.models.searchable_aliases import SearchableAliases
 from ov_radio.models.searchable_name import SearchableName
 
 
-class Artist(SearchableName, Entity):
+class Artist(SearchableName, SearchableAliases, Entity):
     __tablename__ = "artists"
 
     # Name and searchable variant, filled by SearchableName
     name: Mapped[str] = mapped_column(String(255))
     name_searchable: Mapped[str] = mapped_column(String(255), index=True)
+
+    # Other names it goes by, e.g. the one of an artist merged into it, and their searchable variant, filled by
+    # SearchableAliases
+    aliases: Mapped[list[str]] = mapped_column(JSON, default=list)
+    aliases_searchable: Mapped[str] = mapped_column(Text, default="")
 
     # Main picture, a storage ref '<storage>://<key>'
     image: Mapped[str | None] = mapped_column(CatalogPath())

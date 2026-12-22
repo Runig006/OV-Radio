@@ -32,11 +32,18 @@
         "loading": "Loading…",
         "noModules": "No modules.",
         "works": "Workers",
+        "duplicates": "Duplicates",
         "logs": "Logs",
         "retag": {
             "text": "Writes the file of every song again with what the database has: tags, cover and path. It may take a while; the songs update by themselves.",
             "button": "Rewrite files",
             "queued": "No songs to rewrite | {count} song queued | {count} songs queued"
+        },
+        "cleaner": {
+            "text": "Goes over the library now, without waiting for its time: expired songs, missing or leftover files, pictures and trash. It runs in the background; what it does goes to the log.",
+            "button": "Go over now",
+            "started": "Pass started",
+            "running": "A pass is running already"
         }
     },
     "add": {

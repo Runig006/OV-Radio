@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { useAuthStore } from './stores/auth.js';
 import AddView from './views/AddView.vue';
+import DuplicatesView from './views/DuplicatesView.vue';
 import LibraryGroupView from './views/LibraryGroupView.vue';
 import LibraryView from './views/LibraryView.vue';
 import LoginView from './views/LoginView.vue';
@@ -201,6 +202,14 @@ const ROUTES = [
                 path: 'logs',
                 name: 'logs',
                 component: LogsView
+            },
+            {
+                path: 'duplicates',
+                name: 'duplicates',
+                component: DuplicatesView,
+                meta: {
+                    permission: 'library.view'
+                }
             },
             {
                 path: 'works',

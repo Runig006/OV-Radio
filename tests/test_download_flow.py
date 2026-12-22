@@ -8,8 +8,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.controllers.http.download_controller import DownloadController
-from ov_radio.controllers.http.playlist_controller import PlaylistController
+from ov_radio.controllers.http.ingest.download_controller import DownloadController
+from ov_radio.controllers.http.library.playlist_controller import PlaylistController
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song

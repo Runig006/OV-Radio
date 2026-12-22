@@ -20,3 +20,8 @@ export function pauseWorker(name, isPaused) {
     };
     return callApi('POST', '/api/works/pause', body);
 }
+
+//A pass of the cleaner now, in the background; answers {started}, false while one runs
+export function runCleaner() {
+    return callApi('POST', '/api/works/cleaner', {});
+}

@@ -31,6 +31,10 @@
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                         {{ t('groups.edit') }}
                     </button>
+                    <button type="button" class="btn btn-secondary" @click="isMerging = true">
+                        <i class="fa-solid fa-object-group" aria-hidden="true"></i>
+                        {{ t('groups.mergeWith') }}
+                    </button>
                 </div>
             </div>
         </header>
@@ -73,6 +77,7 @@
             @load-more="listings.loadMore(songsKey)"
         />
         <GroupEditor v-if="group !== null" v-model="isEditing" :kind="kind" :group="group" />
+        <GroupMerger v-if="group !== null" v-model="isMerging" :kind="kind" :group="group" />
     </section>
 </template>
 
@@ -82,6 +87,7 @@ import { useI18n } from 'vue-i18n';
 import ExternalLinks from '../components/ExternalLinks.vue';
 import GroupCard from '../components/GroupCard.vue';
 import GroupEditor from '../components/GroupEditor.vue';
+import GroupMerger from '../components/GroupMerger.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import SongCard from '../components/SongCard.vue';
 import { useAuthStore } from '../stores/auth.js';
@@ -114,6 +120,8 @@ const hasPictureFailed = ref(false);
 //The dialog that edits the group; only for who manages the library
 const auth = useAuthStore();
 const isEditing = ref(false);
+//The dialog that merges the group with another one
+const isMerging = ref(false);
 //The group asked for on open, and whether asking for it failed (the toast said what)
 const isReady = ref(false);
 const hasLoadFailed = ref(false);

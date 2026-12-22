@@ -34,7 +34,7 @@
             "cleaner": {
                 "interval_hours": {
                     "label": "Pasada del limpiador",
-                    "help": "Cada cuántas horas se repasa la biblioteca: se borran las canciones y playlists caducadas, la canción que ha perdido su fichero queda como «Falta el fichero» (y vuelve sola si reaparece), la que tiene otro fichero o está fuera de su ruta se vuelve a escribir, las fotos se colocan o se quitan si ya no existen y los ficheros que no son de nadie van a la papelera. 0 lo apaga."
+                    "help": "Cada cuántas horas se repasa la biblioteca: se borran las canciones caducadas, la canción que ha perdido su fichero queda como «Falta el fichero» (y vuelve sola si reaparece), la que tiene otro fichero o está fuera de su ruta se vuelve a escribir, las fotos se colocan o se quitan si ya no existen y los ficheros que no son de nadie van a la papelera. 0 lo apaga."
                 },
                 "checksum_days": {
                     "label": "Comprobar el md5 de los ficheros",

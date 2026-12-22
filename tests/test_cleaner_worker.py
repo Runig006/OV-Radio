@@ -1,5 +1,6 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
+import asyncio
 import hashlib
 import tempfile
 import unittest
@@ -53,6 +54,29 @@ class TestCleanerWorker(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
+
+    async def test_a_pass_asked_for_runs_at_once_even_with_the_cleaner_off(self) -> None:
+        cleaned = asyncio.Event()
+
+        async def clean() -> None:
+            cleaned.set()
+
+        with mock.patch.object(self.worker, "read_whole_number", mock.AsyncMock(return_value=0)), \
+                mock.patch.object(self.worker, "run_steps", side_effect=clean) as run_steps:
+            task = asyncio.create_task(self.worker.run())
+            await asyncio.sleep(0)
+            self.assertTrue(self.worker.request_pass())
+            await asyncio.wait_for(cleaned.wait(), timeout=5)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertEqual(run_steps.call_count, 1)
+        self.assertFalse(self.worker.is_cleaning)
+
+    async def test_a_pass_is_not_asked_for_while_one_runs(self) -> None:
+        self.worker.is_cleaning = True
+        self.assertFalse(self.worker.request_pass())
+        self.assertFalse(self.worker.pass_requested.is_set())
 
     # region Helpers
 

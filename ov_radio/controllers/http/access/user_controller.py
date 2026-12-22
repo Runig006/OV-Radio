@@ -4,7 +4,7 @@ from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
-from ov_radio.controllers.http.basic_crud_controller import BasicCrudController
+from ov_radio.controllers.http.base.basic_crud_controller import BasicCrudController
 from ov_radio.database import get_session
 from ov_radio.models.base import Entity
 from ov_radio.models.user import Permission

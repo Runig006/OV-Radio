@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import av
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.casts.searchable import fold_for_search
@@ -15,7 +16,6 @@ from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module_log import LogSeverity, log, log_exception
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
-from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.genre_service import GenreService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
@@ -192,11 +192,19 @@ class LocalSongs:
             "external_ids": [external_id],
         }
         item.update(relations)
-        return await self.save_song(item)
+        try:
+            return await self.save_song(item)
+        except IntegrityError:
+            # Another flow saved the same file since it was looked for: the database keeps one song per md5
+            await self.session.rollback()
+            song = await self.find_song(md5)
+            if song is None:
+                raise
+            return song
 
     async def build_relations(self, tags: FileTags) -> dict[str, Any]:
         relations: dict[str, Any] = {}
-        artist_ids = await self.save_named_ids(self.artist_service, tags.get_artists())
+        artist_ids = await self.save_artist_ids(tags.get_artists())
         if artist_ids:
             relations["artists"] = self.build_artist_entries(artist_ids)
 
@@ -206,7 +214,7 @@ class LocalSongs:
             if album_artist_ids is not None:
                 relations["albums"] = await self.save_album_entries(tags, album_name, album_artist_ids)
 
-        genre_ids = await self.save_named_ids(self.genre_service, tags.get_genres())
+        genre_ids = await self.save_genre_ids(tags.get_genres())
         if genre_ids:
             relations["genre_ids"] = genre_ids
         return relations
@@ -228,7 +236,7 @@ class LocalSongs:
         if album_artist_names:
             if self.has_various_name(album_artist_names):
                 return []
-            return await self.save_named_ids(self.artist_service, album_artist_names)
+            return await self.save_artist_ids(album_artist_names)
         if artist_ids:
             return [artist_ids[0]]
         return None
@@ -240,33 +248,74 @@ class LocalSongs:
         return False
 
     async def save_album_entries(self, tags: FileTags, album_name: str, album_artist_ids: list[int]) -> list[dict[str, Any]]:
-        album_item = {
-            "name": album_name,
-            "artist_ids": album_artist_ids,
-            "year": tags.get_year(),
-        }
-        albums = await self.album_service.save([album_item])
+        album_id = await self.find_album_id(album_name, album_artist_ids)
+        if album_id is None:
+            album_item = {
+                "name": album_name,
+                "artist_ids": album_artist_ids,
+                "year": tags.get_year(),
+            }
+            albums = await self.album_service.save([album_item])
+            album_id = albums[0].id
         album_entry = {
-            "album_id": albums[0].id,
+            "album_id": album_id,
             "disc": tags.get_disc(),
             "track": tags.get_track(),
             "is_primary": True,
         }
         return [album_entry]
 
-    async def save_named_ids(self, service: BasicCrudService, names: list[str]) -> list[int]:
-        # One row per name; the ids in the order of the names, without repeats
+    async def find_album_id(self, album_name: str, album_artist_ids: list[int]) -> int | None:
+        # The oldest album of that folded name whose first artist is the first of the tags; none of them is various
+        # artists
+        first_artist_id = None
+        if album_artist_ids:
+            first_artist_id = album_artist_ids[0]
+        for album in await self.album_service.find_albums_by_searchable_names([fold_for_search(album_name)]):
+            album_first_artist_id = None
+            if album.album_artists:
+                album_first_artist_id = album.album_artists[0].artist_id
+            if album_first_artist_id == first_artist_id:
+                return album.id
+        return None
+
+    async def save_artist_ids(self, names: list[str]) -> list[int]:
+        # The tags only have names: an artist of the same folded name is that artist, the oldest one, and the others are
+        # made. The ids in the order of the names, without repeats
+        folded_names = []
+        for name in names:
+            folded_names.append(fold_for_search(name))
+        id_by_folded_name = {}
+        if folded_names:
+            for artist in await self.artist_service.find_artists_by_searchable_names(folded_names):
+                id_by_folded_name.setdefault(artist.name_searchable, artist.id)
+
+        new_names = []
+        new_folded_names = []
+        for name, folded_name in zip(names, folded_names):
+            if folded_name not in id_by_folded_name and folded_name not in new_folded_names:
+                new_names.append(name)
+                new_folded_names.append(folded_name)
+        if new_names:
+            artists = await self.artist_service.save([{"name": name} for name in new_names])
+            for folded_name, artist in zip(new_folded_names, artists):
+                id_by_folded_name[folded_name] = artist.id
+
+        ids = []
+        for folded_name in folded_names:
+            if id_by_folded_name[folded_name] not in ids:
+                ids.append(id_by_folded_name[folded_name])
+        return ids
+
+    async def save_genre_ids(self, names: list[str]) -> list[int]:
+        # GenreService keeps one genre per name itself; the ids in the order of the names, without repeats
         if not names:
             return []
-        items = []
-        for name in names:
-            item = {"name": name}
-            items.append(item)
-        models = await service.save(items)
+        genres = await self.genre_service.save([{"name": name} for name in names])
         ids = []
-        for model in models:
-            if model.id not in ids:
-                ids.append(model.id)
+        for genre in genres:
+            if genre.id not in ids:
+                ids.append(genre.id)
         return ids
 
     async def save_song(self, item: dict[str, Any]) -> Song:

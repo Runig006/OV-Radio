@@ -41,3 +41,14 @@ export function saveRows(kind, items) {
 export function deleteRows(kind, ids) {
     return callApi('DELETE', '/api/' + kind + '/delete', { ids: ids });
 }
+
+//Every row of ids goes into the one of into: songs, artists, albums or genres. Answers that row as it is now
+export function mergeRows(kind, into, ids) {
+    return callApi('POST', '/api/' + kind + '/merge', { into: into, ids: ids });
+}
+
+//A page of the pairs of rows of a kind that look like the same one. page: {offset, limit}; answers {items: [{first,
+//second}], total}
+export function listDuplicates(kind, page) {
+    return callApi('QUERY', '/api/' + kind + '/duplicates', { page: page });
+}

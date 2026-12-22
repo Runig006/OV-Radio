@@ -5,7 +5,7 @@ from ov_radio.testing.database_test_case import DatabaseTestCase
 from sqlalchemy import select
 
 import ov_radio.models  # noqa: F401
-from ov_radio.controllers.http.api_key_controller import ApiKeyController
+from ov_radio.controllers.http.access.api_key_controller import ApiKeyController
 from ov_radio.database import session_factory
 from ov_radio.models.api_key import ApiKey
 from ov_radio.models.setting import Setting

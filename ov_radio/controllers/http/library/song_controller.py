@@ -5,7 +5,8 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
-from ov_radio.controllers.http.basic_crud_controller import MAXIMUM_PAGE_SIZE, BasicCrudController
+from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE
+from ov_radio.controllers.http.base.mergeable_crud_controller import MergeableCrudController
 from ov_radio.database import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
@@ -32,7 +33,7 @@ from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
 
 
-class SongController(BasicCrudController):
+class SongController(MergeableCrudController):
     PREFIX: str = "songs"
     SERVICE_CLASS: type[BasicCrudService] = SongService
 
@@ -41,6 +42,7 @@ class SongController(BasicCrudController):
 
     SAVE_FIELDS: frozenset[str] = frozenset({
         "title",
+        "aliases",
         "variant",
         "info_status",
         "block_meta",

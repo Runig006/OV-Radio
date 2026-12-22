@@ -59,12 +59,11 @@ async def merge_artists(into: int, ids: list[int]) -> dict[str, Any]:
     all_ids = [into]
     all_ids.extend(ids)
     await find_all_by_ids(service, all_ids, ARTIST_LABEL)
-    for removed_id in ids:
-        try:
-            await service.merge_artists(into, removed_id)
-        except (InvalidInputError, NotFoundError) as error:
-            await service.session.rollback()
-            raise ToolError(str(error)) from None
+    try:
+        await service.merge(into, ids)
+    except (InvalidInputError, NotFoundError) as error:
+        await service.session.rollback()
+        raise ToolError(str(error)) from None
     kept = await find_all_by_ids(service, [into], ARTIST_LABEL)
     return {
         "artist": get_artist_resource(kept[0]),

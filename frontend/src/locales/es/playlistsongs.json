@@ -5,7 +5,6 @@
     "loading": "Cargando playlists…",
     "noPlaylists": "No hay ninguna playlist que puedas editar.",
     "newPlaylist": "Crear una playlist",
-    "temporary": "temporal",
     "songCount": "Ninguna canción | {count} canción | {count} canciones",
     "added": "Ninguna añadida a «{name}» | Añadida 1 a «{name}» | Añadidas {added} a «{name}»",
     "skipped": "{n} ya estaba | {n} ya estaban",

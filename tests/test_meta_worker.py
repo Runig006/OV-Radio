@@ -7,7 +7,7 @@ from ov_radio.testing.database_test_case import DatabaseTestCase
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import ov_radio.models  # noqa: F401
-from ov_radio.controllers.http.song_controller import SongController
+from ov_radio.controllers.http.library.song_controller import SongController
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin

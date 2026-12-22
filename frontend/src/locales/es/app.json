@@ -105,7 +105,8 @@
             "coverFromAlbum": "Del álbum",
             "cover": "Carátula",
             "coverHint": "Sin carátula propia, la canción muestra la de su álbum.",
-            "blockMetaHint": "MusicBrainz y Wikidata dejan de cambiar título, artistas, álbum y géneros. Lo que pongas a mano se queda."
+            "blockMetaHint": "MusicBrainz y Wikidata dejan de cambiar título, artistas, álbum y géneros. Lo que pongas a mano se queda.",
+            "aliasesHint": "Otros títulos con los que aparece. Escribe uno y pulsa Intro."
         },
         "variants": {
             "original": "Original",

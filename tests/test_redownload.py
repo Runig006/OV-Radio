@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.controllers.http.song_controller import SongController
+from ov_radio.controllers.http.library.song_controller import SongController
 from ov_radio.database import session_factory
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.work import Work, WorkType

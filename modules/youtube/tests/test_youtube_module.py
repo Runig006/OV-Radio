@@ -25,6 +25,7 @@ from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 from ..binaries.managed_archive import ManagedArchive
 from ..songs.youtube_entry import YoutubeEntry
+from ..songs.youtube_songs import YoutubeSongs
 from ..ytdlp.ytdlp_sign_in_error import YtdlpSignInError
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
@@ -361,6 +362,27 @@ class TestYoutubeDownloads(ModuleTestCase):
         await self.run_download(["v1"], {"url": "PLabcdefghijkl"})
         self.assertEqual(self.downloads, ["aaaaaaaaaa1", "aaaaaaaaaa3"])
         self.assertEqual(len(await self.find_meta_works()), 1)
+
+    async def test_a_video_another_flow_saved_meanwhile_is_that_song(self) -> None:
+        # The listing looked before the other flow saved: reserving hands back the song the database already keeps
+        item = {
+            "title": "First",
+            "origin": SongOrigin.UPLOAD,
+            "file_status": FileStatus.PENDING,
+            "info_status": InfoStatus.PENDING,
+            "external_ids": [{"provider": "youtube.com", "key_type": "id", "external_id": "aaaaaaaaaa1", "source": "test"}],
+        }
+        async with session_factory() as session:
+            existing = (await SongService(session).save([item]))[0]
+
+        async with session_factory() as session:
+            youtube_songs = YoutubeSongs(None, session, TEMP_DIR, SETTINGS, "youtube", None)
+            entry = YoutubeEntry({"id": "aaaaaaaaaa1", "title": "Again"})
+            song = await youtube_songs.reserve_song(entry, "aaaaaaaaaa1", SongOrigin.UPLOAD)
+
+        self.assertEqual(song.id, existing.id)
+        self.assertEqual(song.title, "First")
+        self.assertEqual(len(await self.find_songs()), 1)
 
     async def test_failed_song_downloads_again(self) -> None:
         self.broken_ids.add("aaaaaaaaaa3")

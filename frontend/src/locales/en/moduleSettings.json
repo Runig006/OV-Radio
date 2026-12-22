@@ -34,7 +34,7 @@
             "cleaner": {
                 "interval_hours": {
                     "label": "Cleaner pass",
-                    "help": "Every how many hours the library is gone over: expired songs and playlists are deleted, a song that lost its file shows it as missing (and comes back by itself when it is back), one with another file or out of its path is written again, pictures are placed or removed when they are gone, and files nobody holds go to the trash. 0 switches it off."
+                    "help": "Every how many hours the library is gone over: expired songs are deleted, a song that lost its file shows it as missing (and comes back by itself when it is back), one with another file or out of its path is written again, pictures are placed or removed when they are gone, and files nobody holds go to the trash. 0 switches it off."
                 },
                 "checksum_days": {
                     "label": "Check the md5 of the files",

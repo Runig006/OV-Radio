@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { deleteRows, findRows, saveRows, scrollRows } from '../api/crud.js';
+import { deleteRows, findRows, mergeRows, saveRows, scrollRows } from '../api/crud.js';
 import { FILE_STATUS } from '../fileStatus.js';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
@@ -79,6 +79,7 @@ function normalizeSong(row) {
         disc: primaryAlbum === null ? null : primaryAlbum.disc,
         track: primaryAlbum === null ? null : primaryAlbum.track,
         external_ids: row.external_ids ?? [],
+        aliases: row.aliases ?? [],
         status: toCardStatus(row),
         //The cover of its own; getSongCover falls back to the one of the album
         cover: coverUrl('songs', row.id, row.cover),
@@ -89,7 +90,12 @@ function normalizeSong(row) {
 }
 
 function normalizeArtist(row) {
-    return { ...row, external_ids: row.external_ids ?? [], image: coverUrl('artists', row.id, row.image) };
+    return {
+        ...row,
+        external_ids: row.external_ids ?? [],
+        aliases: row.aliases ?? [],
+        image: coverUrl('artists', row.id, row.image)
+    };
 }
 
 function normalizeAlbum(row) {
@@ -102,6 +108,7 @@ function normalizeAlbum(row) {
         ...row,
         artist_ids: artistIds,
         external_ids: row.external_ids ?? [],
+        aliases: row.aliases ?? [],
         image: coverUrl('albums', row.id, row.cover)
     };
 }
@@ -205,6 +212,15 @@ function createKindStore(kind, normalize, onPut) {
             }
         }
 
+        //The rows of mergedIds go into the one of intoId: the store keeps that one as the API answers it
+        async function merge(intoId, mergedIds) {
+            const row = await mergeRows(kind, intoId, mergedIds);
+            for (const id of mergedIds) {
+                forget(id);
+            }
+            return put(row);
+        }
+
         //The rows whose name matches the text, in name order: the suggestions of the selects
         async function search(text, limit) {
             const page = await scrollRows(kind, { search: text, sort: 'name', limit: limit });
@@ -227,6 +243,7 @@ function createKindStore(kind, normalize, onPut) {
             fetch,
             save,
             remove,
+            merge,
             search,
             reset
         };

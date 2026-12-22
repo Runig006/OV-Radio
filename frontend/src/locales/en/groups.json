@@ -48,5 +48,26 @@
         "whoStays": "Which one stays?",
         "text": "“{gone}” goes away and has no songs to pass to “{kept}”. | “{gone}” goes away and its song passes to “{kept}”. | “{gone}” goes away and its {count} songs pass to “{kept}”.",
         "submit": "Merge"
+    },
+    "duplicates": {
+        "title": "Duplicates",
+        "intro": "Pairs with the same name, or with the name of one among the aliases of the other. Keep one and the other is merged into it, or mark them as different and they never show again.",
+        "kindsAria": "Which duplicates to see",
+        "kinds": {
+            "artists": "Artists",
+            "albums": "Albums",
+            "songs": "Songs",
+            "genres": "Genres"
+        },
+        "loading": "Looking for duplicates…",
+        "none": "No duplicates.",
+        "count": "No pairs | {count} pair | {count} pairs",
+        "aliases": "Aliases: {aliases}",
+        "keep": "Keep this one",
+        "notSame": "Not the same",
+        "mergeConfirm": "\"{gone}\" is merged into \"{kept}\" and goes away. Sure?",
+        "previous": "Previous",
+        "next": "Next",
+        "range": "{from}–{to} of {total}"
     }
 }

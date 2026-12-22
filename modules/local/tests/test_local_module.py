@@ -131,6 +131,22 @@ class TestLocalModule(ModuleTestCase):
         self.assertEqual(len(await self.find_songs()), 1)
         self.assertEqual(await self.count_meta_works(), 1)
 
+    async def test_two_files_of_the_same_artist_and_album_share_their_rows(self) -> None:
+        first = self.make_tagged_audio("first.mp3", "First", "Héroes del Silencio", "Avalancha")
+        second = self.make_tagged_audio("second.mp3", "Second", "heroes del silencio", "AVALANCHA")
+        await self.run_download([await upload_file("first.mp3", first)])
+        await self.run_download([await upload_file("second.mp3", second)])
+
+        songs = await self.find_songs()
+        self.assertEqual(len(songs), 2)
+        artist_ids = set()
+        album_ids = set()
+        for song in songs:
+            artist_ids.add(song.artist_songs[0].artist_id)
+            album_ids.add(song.get_primary_album_song().album_id)
+        self.assertEqual(len(artist_ids), 1)
+        self.assertEqual(len(album_ids), 1)
+
     async def test_an_archive_gives_a_song_per_audio_file_in_natural_order(self) -> None:
         first = self.make_tagged_audio("first.mp3", "Second track", "Artist", "Album")
         second = self.make_tagged_audio("second.mp3", "Tenth track", "Artist", "Album")

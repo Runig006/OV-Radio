@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.controllers.http.song_controller import SongController
+from ov_radio.controllers.http.library.song_controller import SongController
 from ov_radio.database import session_factory
 from ov_radio.models.song import Song
 from ov_radio.models.work import Work, WorkType

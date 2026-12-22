@@ -2,6 +2,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.casts.searchable import fold_for_search
 from ov_radio.models.base import Entity
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
@@ -28,44 +29,93 @@ class CatalogSaver:
         self.genre_service = GenreService(session)
 
     async def save_artists(self, infos: list[RecordingInfo]) -> dict[str, int]:
+        # The row of each MusicBrainz artist: the one that has its id, else one of its name without a MusicBrainz id,
+        # else a new one
         artists_by_id = self.collect_artists(infos)
         musicbrainz_ids = list(artists_by_id.keys())
+        rows = await self.artist_service.find_artists_by_external_ids(MUSICBRAINZ_PROVIDER, ARTIST_KEY_TYPE,
+                                                                     musicbrainz_ids)
+        artist_ids = self.find_rows_by_musicbrainz_ids(rows, ARTIST_KEY_TYPE, musicbrainz_ids)
+        named_ids = await self.find_artist_rows_by_names(artists_by_id, artist_ids)
+
+        new_ids = []
         items = []
         for musicbrainz_id in musicbrainz_ids:
+            if musicbrainz_id in artist_ids or musicbrainz_id in named_ids:
+                continue
+            new_ids.append(musicbrainz_id)
             items.append({
                 "name": artists_by_id[musicbrainz_id]["name"],
                 "external_ids": [self.build_external_id(ARTIST_KEY_TYPE, musicbrainz_id)],
             })
-        models = await self.artist_service.save(items)
+        if items:
+            models = await self.artist_service.save(items)
+            for musicbrainz_id, model in zip(new_ids, models):
+                artist_ids[musicbrainz_id] = model.id
 
-        artist_ids = {}
         wanted_by_row = {}
-        for position, musicbrainz_id in enumerate(musicbrainz_ids):
-            row_id = models[position].id
+        for musicbrainz_id, row_id in named_ids.items():
             artist_ids[musicbrainz_id] = row_id
-            if row_id not in wanted_by_row:
-                wanted_by_row[row_id] = {"key_type": ARTIST_KEY_TYPE, "musicbrainz_id": musicbrainz_id}
+            wanted_by_row[row_id] = {"key_type": ARTIST_KEY_TYPE, "musicbrainz_id": musicbrainz_id}
         await self.add_missing_musicbrainz_ids(self.artist_service, wanted_by_row)
         return artist_ids
 
+    async def find_artist_rows_by_names(self, artists_by_id: dict[str, dict[str, str]],
+                                        found_ids: dict[str, int]) -> dict[str, int]:
+        # The artists not found by id that have a row of their folded name without a MusicBrainz id, the oldest one;
+        # each row goes to one artist only
+        names = []
+        for musicbrainz_id, artist in artists_by_id.items():
+            if musicbrainz_id not in found_ids:
+                names.append(fold_for_search(artist["name"]))
+        if not names:
+            return {}
+        rows = await self.artist_service.find_artists_by_searchable_names(names)
+        named_ids = {}
+        taken_row_ids = set()
+        for musicbrainz_id, artist in artists_by_id.items():
+            if musicbrainz_id in found_ids:
+                continue
+            for row in rows:
+                if row.id in taken_row_ids or self.find_musicbrainz_id(row) is not None:
+                    continue
+                if row.name_searchable == fold_for_search(artist["name"]):
+                    named_ids[musicbrainz_id] = row.id
+                    taken_row_ids.add(row.id)
+                    break
+        return named_ids
+
     async def save_albums(self, infos: list[RecordingInfo], artist_ids: dict[str, int]) -> dict[str, int]:
+        # The row of each release group: the one that has its id, else one of its first artist and name without a
+        # MusicBrainz id, else a new one. A row it finds without year gets the year
         albums_by_id = self.collect_albums(infos)
         musicbrainz_ids = list(albums_by_id.keys())
+        rows = await self.album_service.find_albums_by_external_ids(MUSICBRAINZ_PROVIDER, RELEASE_GROUP_KEY_TYPE,
+                                                                   musicbrainz_ids)
+        album_ids = self.find_rows_by_musicbrainz_ids(rows, RELEASE_GROUP_KEY_TYPE, musicbrainz_ids)
+        found_ids = dict(album_ids)
+        named_ids = await self.find_album_rows_by_names(albums_by_id, artist_ids, found_ids)
+
+        new_ids = []
         items = []
         for musicbrainz_id in musicbrainz_ids:
+            if musicbrainz_id in album_ids or musicbrainz_id in named_ids:
+                continue
             album = albums_by_id[musicbrainz_id]
+            new_ids.append(musicbrainz_id)
             items.append({
                 "name": album["name"],
                 "artist_ids": self.build_album_artist_ids(album, artist_ids),
                 "year": album["year"],
                 "external_ids": [self.build_external_id(RELEASE_GROUP_KEY_TYPE, musicbrainz_id)],
             })
-        models = await self.album_service.save(items)
+        if items:
+            models = await self.album_service.save(items)
+            for musicbrainz_id, model in zip(new_ids, models):
+                album_ids[musicbrainz_id] = model.id
 
-        album_ids = {}
         wanted_by_row = {}
-        for position, musicbrainz_id in enumerate(musicbrainz_ids):
-            row_id = models[position].id
+        for musicbrainz_id, row_id in list(found_ids.items()) + list(named_ids.items()):
             album_ids[musicbrainz_id] = row_id
             if row_id not in wanted_by_row:
                 wanted_by_row[row_id] = {
@@ -75,6 +125,46 @@ class CatalogSaver:
                 }
         await self.add_missing_musicbrainz_ids(self.album_service, wanted_by_row)
         return album_ids
+
+    async def find_album_rows_by_names(self, albums_by_id: dict[str, dict[str, Any]], artist_ids: dict[str, int],
+                                       found_ids: dict[str, int]) -> dict[str, int]:
+        # The release groups not found by id that have a row of their folded name and first artist without a
+        # MusicBrainz id, the oldest one; each row goes to one release group only
+        names = []
+        for musicbrainz_id, album in albums_by_id.items():
+            if musicbrainz_id not in found_ids:
+                names.append(fold_for_search(album["name"]))
+        if not names:
+            return {}
+        rows = await self.album_service.find_albums_by_searchable_names(names)
+        named_ids = {}
+        taken_row_ids = set()
+        for musicbrainz_id, album in albums_by_id.items():
+            if musicbrainz_id in found_ids:
+                continue
+            album_artist_ids = self.build_album_artist_ids(album, artist_ids)
+            first_artist_id = album_artist_ids[0] if album_artist_ids else None
+            for row in rows:
+                if row.id in taken_row_ids or self.find_musicbrainz_id(row) is not None:
+                    continue
+                row_first_artist_id = row.album_artists[0].artist_id if row.album_artists else None
+                if row.name_searchable == fold_for_search(album["name"]) and row_first_artist_id == first_artist_id:
+                    named_ids[musicbrainz_id] = row.id
+                    taken_row_ids.add(row.id)
+                    break
+        return named_ids
+
+    def find_rows_by_musicbrainz_ids(self, rows: list[Entity], key_type: str,
+                                     musicbrainz_ids: list[str]) -> dict[str, int]:
+        # The row of each of the MusicBrainz ids among the rows that have it, the oldest one
+        row_ids: dict[str, int] = {}
+        for row in rows:
+            for existing in row.external_ids:
+                if existing.provider != MUSICBRAINZ_PROVIDER or existing.key_type != key_type:
+                    continue
+                if existing.external_id in musicbrainz_ids:
+                    row_ids.setdefault(existing.external_id, row.id)
+        return row_ids
 
     async def save_genres(self, infos: list[RecordingInfo]) -> dict[str, list[int]]:
         names_by_recording_id = {}

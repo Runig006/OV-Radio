@@ -105,7 +105,8 @@
             "coverFromAlbum": "From album",
             "cover": "Cover",
             "coverHint": "Without a cover of its own, the song shows the one of its album.",
-            "blockMetaHint": "MusicBrainz and Wikidata stop changing the title, artists, album and genres. What you set by hand stays."
+            "blockMetaHint": "MusicBrainz and Wikidata stop changing the title, artists, album and genres. What you set by hand stays.",
+            "aliasesHint": "Other titles it shows up with. Type one and press Enter."
         },
         "variants": {
             "original": "Original",
