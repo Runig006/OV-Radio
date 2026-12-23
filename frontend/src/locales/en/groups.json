@@ -46,7 +46,6 @@
         "search": "Search to merge with",
         "nothing": "Nothing to merge with that",
         "whoStays": "Which one stays?",
-        "text": "“{gone}” goes away and has no songs to pass to “{kept}”. | “{gone}” goes away and its song passes to “{kept}”. | “{gone}” goes away and its {count} songs pass to “{kept}”.",
         "submit": "Merge"
     },
     "duplicates": {

@@ -34,9 +34,7 @@
         }
     }
 
-    //A row of a pair, and the same row in the merge dialog
-    .row,
-    .side {
+    .row {
         display: flex;
         flex-direction: column;
         gap: 8px;
@@ -100,46 +98,6 @@
             white-space: nowrap;
             text-overflow: ellipsis;
         }
-    }
-
-    //The merge dialog: which one stays, which one goes, and what moves; the subtitle is what tells two equal names apart
-    .side {
-        padding: 10px 12px;
-        border: 1px solid var(--ov-border);
-        border-radius: 6px;
-
-        &.kept {
-            border-color: var(--ov-lcd);
-        }
-
-        &.gone {
-            border-color: var(--ov-danger);
-        }
-
-        .tag {
-            font-family: var(--ov-font-lcd);
-            font-size: 18px;
-            line-height: 1;
-        }
-
-        &.kept .tag {
-            color: var(--ov-lcd);
-        }
-
-        &.gone .tag {
-            color: var(--ov-danger);
-        }
-
-        .subtitle,
-        .aliases {
-            white-space: normal;
-        }
-    }
-
-    .moves {
-        margin: 0;
-        font-size: 14px;
-        color: var(--ov-muted);
     }
 
     .pager {

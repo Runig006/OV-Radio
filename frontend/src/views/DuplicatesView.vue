@@ -83,28 +83,7 @@
             </div>
         </AppSheet>
         <AppDialog v-model="isMergeOpen" :title="t('groups.duplicates.mergeTitle')">
-            <template v-if="mergeAsk">
-                <div v-for="side in mergeSides" :key="side.role" class="side" :class="side.role">
-                    <span class="tag">
-                        <i :class="'fa-solid ' + (side.role === 'kept' ? 'fa-check' : 'fa-trash-can')" aria-hidden="true"></i>
-                        {{ t('groups.duplicates.' + side.role) }}
-                    </span>
-                    <div class="info">
-                        <span class="picture">
-                            <img v-if="pictureOf(side.row)" :src="pictureOf(side.row)" alt="">
-                            <i v-else :class="'fa-solid ' + ICONS[kind]" aria-hidden="true"></i>
-                        </span>
-                        <div class="text">
-                            <span class="name">{{ nameOf(side.row) }}</span>
-                            <span class="subtitle">{{ subtitleOf(side.row) }}</span>
-                            <span v-if="side.row.aliases.length > 0" class="aliases">
-                                {{ t('groups.duplicates.aliases', { aliases: side.row.aliases.join(', ') }) }}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-                <p class="moves">{{ t('groups.duplicates.moves.' + kind) }}</p>
-            </template>
+            <MergeSides v-if="mergeAsk" :kind="kind" :rows="[mergeAsk.kept, mergeAsk.gone]" :kept-id="mergeAsk.kept.id" />
             <template #actions>
                 <button type="button" class="btn btn-secondary" @click="isMergeOpen = false">
                     {{ t('groups.duplicates.cancel') }}
@@ -123,9 +102,11 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import AppDialog from '../components/AppDialog.vue';
 import AppSheet from '../components/AppSheet.vue';
+import MergeSides from '../components/MergeSides.vue';
+import { nameOfRow, pictureOfRow, subtitleOfRow } from '../rowTexts.js';
 import { listDuplicates, saveRows } from '../api/crud.js';
 import { useAuthStore } from '../stores/auth.js';
-import { getSongCover, useAlbumsStore, useArtistsStore, useEntityStore } from '../stores/library.js';
+import { useAlbumsStore, useArtistsStore, useEntityStore } from '../stores/library.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { useToastStore } from '../stores/toasts.js';
 
@@ -171,17 +152,6 @@ let loadNumber = 0;
 //The kind is in the query, so a reload keeps it
 const kind = computed(function () {
     return KINDS.includes(route.query.kind) ? route.query.kind : KINDS[0];
-});
-
-//The two rows of the merge being asked, the one that stays first
-const mergeSides = computed(function () {
-    if (mergeAsk.value === null) {
-        return [];
-    }
-    return [
-        { role: 'kept', row: mergeAsk.value.kept },
-        { role: 'gone', row: mergeAsk.value.gone }
-    ];
 });
 
 const canManage = computed(function () {
@@ -287,43 +257,16 @@ function pairKey(pair) {
 }
 
 function nameOf(row) {
-    return kind.value === 'songs' ? row.title : row.name;
+    return nameOfRow(kind.value, row);
 }
 
 function pictureOf(row) {
-    if (kind.value === 'songs') {
-        return getSongCover(row);
-    }
-    return row.image ?? null;
+    return pictureOfRow(kind.value, row);
 }
 
-//The line under a row: its artists, its album or its year, and its songs, so two rows of one name can be told apart
+//The line under a row, so two rows of one name can be told apart
 function subtitleOf(row) {
-    const parts = [];
-    if (kind.value === 'albums' || kind.value === 'songs') {
-        const names = [];
-        for (const artistId of row.artist_ids) {
-            const artistRow = artistsStore.byId[artistId];
-            if (artistRow !== undefined) {
-                names.push(artistRow.name);
-            }
-        }
-        parts.push(names.length > 0 ? names.join(', ') : t('groups.variousArtists'));
-    }
-    if (kind.value === 'songs' && row.album_id !== null) {
-        const albumRow = albumsStore.byId[row.album_id];
-        if (albumRow !== undefined) {
-            parts.push(albumRow.name);
-        }
-    }
-    if (kind.value === 'albums' && row.year !== null) {
-        parts.push(String(row.year));
-    }
-    if (kind.value !== 'songs') {
-        const count = row.song_count ?? 0;
-        parts.push(t('groups.songs', { count: count }, count));
-    }
-    return parts.join(' · ');
+    return subtitleOfRow(kind.value, row, t);
 }
 
 function openSong(row) {

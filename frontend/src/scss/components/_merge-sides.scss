@@ -1,0 +1,109 @@
+//The two rows of a merge: the one that stays has the border of the LCD, the one that goes the one of danger; the subtitle
+//and the aliases are whole, they are what tells two rows of one name apart
+.merge-sides {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+
+    .sides {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .side {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--ov-border);
+        border-radius: 6px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+
+        &.selectable {
+            cursor: pointer;
+        }
+
+        &.kept {
+            border-color: var(--ov-lcd);
+        }
+
+        &.gone {
+            border-color: var(--ov-danger);
+        }
+    }
+
+    .tag {
+        font-family: var(--ov-font-lcd);
+        font-size: 18px;
+        line-height: 1;
+    }
+
+    .kept .tag {
+        color: var(--ov-lcd);
+    }
+
+    .gone .tag {
+        color: var(--ov-danger);
+    }
+
+    .info {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .picture {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        width: 48px;
+        height: 48px;
+        border-radius: 6px;
+        background: var(--ov-ground-line);
+        color: var(--ov-muted);
+
+        img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        &.contain img {
+            object-fit: contain;
+        }
+    }
+
+    .text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .name {
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .subtitle,
+    .aliases {
+        font-size: 13px;
+        color: var(--ov-muted);
+        overflow-wrap: anywhere;
+    }
+
+    .moves {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ov-muted);
+    }
+}

@@ -28,7 +28,7 @@
                         </span>
                         <span class="text">
                             <span class="name">{{ row.name }}</span>
-                            <span class="sub">{{ subtitleOf(row) }}</span>
+                            <span class="sub">{{ subtitleOfRow(kind, row, t) }}</span>
                         </span>
                     </button>
                 </li>
@@ -37,21 +37,7 @@
 
             <section v-if="picked !== null" class="choose">
                 <p class="question">{{ t('groups.merge.whoStays') }}</p>
-                <div class="choices" role="group" :aria-label="t('groups.merge.whoStays')">
-                    <button
-                        v-for="row in choices"
-                        :key="row.id"
-                        type="button"
-                        class="btn choice"
-                        :class="keptId === row.id ? 'btn-primary' : 'btn-secondary'"
-                        :aria-pressed="keptId === row.id"
-                        @click="keep(row.id)"
-                    >
-                        <span class="name">{{ row.name }}</span>
-                        <span class="sub">{{ countText(row.song_count) }}</span>
-                    </button>
-                </div>
-                <p class="summary">{{ summaryText }}</p>
+                <MergeSides :kind="kind" :rows="choices" :kept-id="keptId" selectable @keep="keep" />
             </section>
 
             <p v-if="errorMessage !== null" class="problem">{{ errorMessage }}</p>
@@ -80,8 +66,10 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import AppDialog from './AppDialog.vue';
 import FieldRow from './form/FieldRow.vue';
+import MergeSides from './MergeSides.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
-import { useArtistsStore, useEntityStore } from '../stores/library.js';
+import { useEntityStore } from '../stores/library.js';
+import { subtitleOfRow } from '../rowTexts.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //Wait for the typing to stop before asking the API
@@ -107,7 +95,6 @@ const emit = defineEmits(['update:modelValue']);
 
 const { t } = useI18n();
 const router = useRouter();
-const artistsStore = useArtistsStore();
 const search = ref('');
 const found = ref([]);
 const picked = ref(null);
@@ -144,17 +131,6 @@ const goneRow = computed(function () {
         return picked.value;
     }
     return props.group;
-});
-
-const summaryText = computed(function () {
-    const gone = goneRow.value;
-    const kept = keptRow.value;
-    const count = gone.song_count ?? 0;
-    return t('groups.merge.text', {
-        gone: gone.name,
-        kept: kept.name,
-        count: count
-    }, count);
 });
 
 //Starts again each time it opens
@@ -217,31 +193,6 @@ function pick(row) {
 
 function keep(id) {
     keptId.value = id;
-}
-
-//The line under a found group: its songs, and for an album its artists and year
-function subtitleOf(row) {
-    const parts = [countText(row.song_count ?? 0)];
-    if (props.kind === 'albums') {
-        const names = [];
-        for (const artistId of row.artist_ids) {
-            const artistRow = artistsStore.byId[artistId];
-            if (artistRow !== undefined) {
-                names.push(artistRow.name);
-            }
-        }
-        if (names.length > 0) {
-            parts.push(names.join(', '));
-        }
-        if (row.year !== null) {
-            parts.push(String(row.year));
-        }
-    }
-    return parts.join(' · ');
-}
-
-function countText(count) {
-    return t('groups.songs', { count: count }, count);
 }
 
 //Merges the gone group into the kept one; the page of the gone one goes to the kept one

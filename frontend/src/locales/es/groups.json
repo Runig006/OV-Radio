@@ -46,7 +46,6 @@
         "search": "Buscar para fusionar",
         "nothing": "No hay nada que fusionar con eso",
         "whoStays": "¿Cuál se queda?",
-        "text": "«{gone}» desaparece y no tiene canciones que pasar a «{kept}». | «{gone}» desaparece y su canción pasa a «{kept}». | «{gone}» desaparece y sus {count} canciones pasan a «{kept}».",
         "submit": "Fusionar"
     },
     "duplicates": {
