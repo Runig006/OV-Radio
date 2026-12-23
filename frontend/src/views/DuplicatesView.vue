@@ -83,7 +83,28 @@
             </div>
         </AppSheet>
         <AppDialog v-model="isMergeOpen" :title="t('groups.duplicates.mergeTitle')">
-            <p v-if="mergeAsk">{{ t('groups.duplicates.mergeText', { gone: nameOf(mergeAsk.gone), kept: nameOf(mergeAsk.kept) }) }}</p>
+            <template v-if="mergeAsk">
+                <div v-for="side in mergeSides" :key="side.role" class="side" :class="side.role">
+                    <span class="tag">
+                        <i :class="'fa-solid ' + (side.role === 'kept' ? 'fa-check' : 'fa-trash-can')" aria-hidden="true"></i>
+                        {{ t('groups.duplicates.' + side.role) }}
+                    </span>
+                    <div class="info">
+                        <span class="picture">
+                            <img v-if="pictureOf(side.row)" :src="pictureOf(side.row)" alt="">
+                            <i v-else :class="'fa-solid ' + ICONS[kind]" aria-hidden="true"></i>
+                        </span>
+                        <div class="text">
+                            <span class="name">{{ nameOf(side.row) }}</span>
+                            <span class="subtitle">{{ subtitleOf(side.row) }}</span>
+                            <span v-if="side.row.aliases.length > 0" class="aliases">
+                                {{ t('groups.duplicates.aliases', { aliases: side.row.aliases.join(', ') }) }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <p class="moves">{{ t('groups.duplicates.moves.' + kind) }}</p>
+            </template>
             <template #actions>
                 <button type="button" class="btn btn-secondary" @click="isMergeOpen = false">
                     {{ t('groups.duplicates.cancel') }}
@@ -150,6 +171,17 @@ let loadNumber = 0;
 //The kind is in the query, so a reload keeps it
 const kind = computed(function () {
     return KINDS.includes(route.query.kind) ? route.query.kind : KINDS[0];
+});
+
+//The two rows of the merge being asked, the one that stays first
+const mergeSides = computed(function () {
+    if (mergeAsk.value === null) {
+        return [];
+    }
+    return [
+        { role: 'kept', row: mergeAsk.value.kept },
+        { role: 'gone', row: mergeAsk.value.gone }
+    ];
 });
 
 const canManage = computed(function () {

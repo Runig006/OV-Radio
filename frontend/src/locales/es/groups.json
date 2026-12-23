@@ -66,7 +66,14 @@
         "keep": "Quedarse esta",
         "notSame": "No son el mismo",
         "mergeTitle": "Fusionar duplicados",
-        "mergeText": "«{gone}» se fusiona en «{kept}» y desaparece.",
+        "kept": "Se queda",
+        "gone": "Desaparece",
+        "moves": {
+            "artists": "La que se queda se lleva las canciones, los álbumes y los ids externos de la otra, su nombre como alias y su imagen si ella no tiene. La otra se borra.",
+            "albums": "La que se queda se lleva las canciones de la otra con su disco y pista, los artistas que le falten, los ids externos, su nombre como alias, y la portada y el año si ella no los tiene. La otra se borra.",
+            "songs": "La que se queda conserva su fichero, artistas, álbumes y géneros. De la otra se lleva los ids externos, su sitio en las playlists, el título como alias y la portada si ella no tiene. La otra se borra.",
+            "genres": "La que se queda se lleva las canciones y los ids externos de la otra, y su nombre como alias. La otra se borra."
+        },
         "merge": "Fusionar",
         "cancel": "Cancelar",
         "previous": "Anterior",

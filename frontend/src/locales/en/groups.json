@@ -66,7 +66,14 @@
         "keep": "Keep this one",
         "notSame": "Not the same",
         "mergeTitle": "Merge duplicates",
-        "mergeText": "\"{gone}\" is merged into \"{kept}\" and goes away.",
+        "kept": "Stays",
+        "gone": "Goes away",
+        "moves": {
+            "artists": "The one that stays takes the songs, albums and external ids of the other, its name as an alias and its picture if it has none. The other is deleted.",
+            "albums": "The one that stays takes the songs of the other with their disc and track, the artists it lacks, the external ids, its name as an alias, and the cover and year if it has none. The other is deleted.",
+            "songs": "The one that stays keeps its file, artists, albums and genres. From the other it takes the external ids, its places in the playlists, the title as an alias and the cover if it has none. The other is deleted.",
+            "genres": "The one that stays takes the songs and external ids of the other, and its name as an alias. The other is deleted."
+        },
         "merge": "Merge",
         "cancel": "Cancel",
         "previous": "Previous",
