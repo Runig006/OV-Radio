@@ -25,26 +25,28 @@
                 <ul v-else class="pairs">
                     <li v-for="pair in pairs" :key="pairKey(pair)" class="pair">
                         <div v-for="row in [pair.first, pair.second]" :key="row.id" class="row">
-                            <span class="picture">
-                                <img v-if="pictureOf(row)" :src="pictureOf(row)" alt="">
-                                <i v-else :class="'fa-solid ' + ICONS[kind]" aria-hidden="true"></i>
-                            </span>
-                            <div class="text">
-                                <button v-if="kind === 'songs'" type="button" class="name link" @click="openSong(row)">
-                                    {{ nameOf(row) }}
-                                </button>
-                                <RouterLink v-else class="name" :to="{ name: ROUTE_NAMES[kind], params: { id: row.id } }">
-                                    {{ nameOf(row) }}
-                                </RouterLink>
-                                <span class="subtitle">{{ subtitleOf(row) }}</span>
-                                <span v-if="row.aliases.length > 0" class="aliases">
-                                    {{ t('groups.duplicates.aliases', { aliases: row.aliases.join(', ') }) }}
+                            <div class="info">
+                                <span class="picture">
+                                    <img v-if="pictureOf(row)" :src="pictureOf(row)" alt="">
+                                    <i v-else :class="'fa-solid ' + ICONS[kind]" aria-hidden="true"></i>
                                 </span>
+                                <div class="text">
+                                    <button v-if="kind === 'songs'" type="button" class="name link" @click="openSong(row)">
+                                        {{ nameOf(row) }}
+                                    </button>
+                                    <RouterLink v-else class="name" :to="{ name: ROUTE_NAMES[kind], params: { id: row.id } }">
+                                        {{ nameOf(row) }}
+                                    </RouterLink>
+                                    <span class="subtitle">{{ subtitleOf(row) }}</span>
+                                    <span v-if="row.aliases.length > 0" class="aliases">
+                                        {{ t('groups.duplicates.aliases', { aliases: row.aliases.join(', ') }) }}
+                                    </span>
+                                </div>
                             </div>
                             <button
                                 v-if="canManage"
                                 type="button"
-                                class="btn btn-secondary"
+                                class="btn btn-secondary keep"
                                 :disabled="busyKey !== null"
                                 :class="{ loading: busyKey === pairKey(pair) + '-' + row.id }"
                                 @click="merge(pair, row)"

@@ -1,5 +1,5 @@
-//The pairs that look like the same row: both rows side by side, each with the key that keeps it, and the one that marks
-//them apart under them
+//The pairs that look like the same row: two columns, one per row, each with the key that keeps it under it, and the one
+//that marks them apart under both; on a phone too, the names are cut
 .duplicates-view {
     .kinds {
         display: flex;
@@ -19,9 +19,8 @@
     }
 
     .pair {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: 10px;
         padding: 12px 0;
         border-bottom: 1px solid var(--ov-border);
@@ -31,16 +30,23 @@
         }
 
         .apart {
-            margin-left: auto;
+            grid-column: 1 / -1;
         }
     }
 
     .row {
         display: flex;
-        flex: 1 1 320px;
-        align-items: center;
-        gap: 10px;
+        flex-direction: column;
+        gap: 8px;
         min-width: 0;
+
+        .info {
+            display: flex;
+            flex: 1 1 auto;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
 
         .picture {
             display: flex;
