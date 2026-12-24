@@ -4,8 +4,8 @@ from ..binaries.process_result import ProcessResult
 from .ytdlp_output_log import ERROR_PREFIX
 from .ytdlp_sign_in_error import YtdlpSignInError
 
-# What yt-dlp says when YouTube takes it for a bot: every video gets the same answer until the cookies or a PO token
-# provider are set
+# What yt-dlp says when YouTube takes it for a bot: every video gets the same answer until a YouTube account is connected
+# or a PO token provider is set
 BOT_MARKERS = ("not a bot",)
 
 # What yt-dlp says of a video that is gone for good: removed, private, or of a closed account. Asking again gets the same
@@ -24,7 +24,7 @@ class YtdlpFailure:
         said = self.find_errors(result.stderr)[:STDERR_TAIL_CHARS]
         for marker in BOT_MARKERS:
             if marker in said:
-                raise YtdlpSignInError(f"YouTube asks for a sign-in: set the cookies or a PO token provider. yt-dlp said: {said}")
+                raise YtdlpSignInError(f"YouTube asks for a sign-in: connect a YouTube account or set a PO token provider. yt-dlp said: {said}")
         for marker in GONE_MARKERS:
             if marker in said:
                 raise PermanentError(f"yt-dlp exited with {result.returncode}: {said}")

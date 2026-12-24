@@ -32,7 +32,7 @@ class FileStatus(IntEnum):
     FAILED = 5
     # Was placed but the file is gone
     MISSING = 6
-    # A new download was asked for: the file it has stays until the new one is placed
+    # A new download was asked for: the file it has, if any, stays until the new one is placed; a song a finder saved has none yet
     REQUESTED = 7
 
 

@@ -1,0 +1,19 @@
+{
+    "loading": "Loading…",
+    "dead": "This link does not work any more. Ask whoever gave it to you for a new one.",
+    "loadFailed": "The radio could not be read. Try again in a moment.",
+    "retry": "Try again",
+    "empty": "The queue is empty for now.",
+    "nothingPlaying": "Touch a song to start",
+    "play": "Play",
+    "pause": "Pause",
+    "previous": "Previous",
+    "next": "Next",
+    "progress": "Progress",
+    "volume": "Volume",
+    "queue": "Queue",
+    "songCount": "No songs | {count} song | {count} songs",
+    "unplayable": "No file",
+    "unknownArtist": "Unknown artist",
+    "stopped": "It stopped: three songs in a row could not be played."
+}

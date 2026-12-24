@@ -1,7 +1,7 @@
 <template>
     <section class="sheet">
         <div class="head">
-            <svg v-if="icon" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+            <svg v-if="icon" :class="[shellClass, { chip: shellClass !== '' }]" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
                 <path :d="iconPath" fill="currentColor"></path>
             </svg>
             <h2>{{ title }}</h2>
@@ -33,6 +33,8 @@ const props = defineProps({
     note: { type: String, default: null },
     //Text under the title, already translated
     intro: { type: String, default: null },
+    //A shell class of the palette (ov-shell-3): the icon then sits on a chip of that colour, as the one of a radio does
+    shellClass: { type: String, default: '' }
 });
 
 const iconPath = computed(function () {

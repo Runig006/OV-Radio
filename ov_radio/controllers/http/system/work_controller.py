@@ -8,10 +8,13 @@ from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.database import get_session
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.user import Permission
-from ov_radio.services.works.worker_status_service import WorkerStatusService
+from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.workers.pipelines.worker_status_service import WorkerStatusService
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
+from ov_radio.workers.pipelines.find_worker import get_find_worker
+from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
 from ov_radio.workers.system.cleaner_worker import get_cleaner_worker
 
 
@@ -20,7 +23,7 @@ class WorkController(HttpController):
 
     def list_workers(self) -> list[BasicPipelineWorker]:
         # The pipeline workers, the ones the status and the pause know
-        return [get_download_worker(), get_meta_worker()]
+        return [get_download_worker(), get_meta_worker(), get_suggest_worker(), get_find_worker()]
 
     def find_worker(self, name: str) -> BasicPipelineWorker:
         found = None
@@ -53,6 +56,23 @@ class WorkController(HttpController):
             await found.resume_worker()
         return {"name": found.NAME, "is_paused": found.is_paused}
 
+    async def unblock_module(
+        self,
+        module: str = Body(),
+        account_id: int | None = Body(),
+    ) -> dict[str, Any]:
+        # The block of an account of a module goes away at once (account_id null for the calls without account): its next
+        # download is a probe and the works that wait for it are due now
+        blocks = get_module_registry().blocks
+        if blocks.find_block(module, account_id) is None:
+            raise NotFoundError(f"Module {module} is not blocked")
+        blocks.reset_account_block(module, account_id)
+        await get_download_worker().release_blocked_works()
+        return {
+            "module": module,
+            "account_id": account_id,
+        }
+
     def build_router(self) -> APIRouter:
         router = APIRouter(
             prefix=f"/{self.PREFIX}",
@@ -62,5 +82,6 @@ class WorkController(HttpController):
         router.add_api_route("/status", self.get_status, methods=["QUERY"], name="status")
         router.add_api_route("/clean", self.clean_works, methods=["POST"], name="clean")
         router.add_api_route("/pause", self.switch_pause, methods=["POST"], name="pause")
+        router.add_api_route("/unblock", self.unblock_module, methods=["POST"], name="unblock")
         router.add_api_route("/cleaner", self.run_cleaner, methods=["POST"], status_code=202, name="cleaner")
         return router

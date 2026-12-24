@@ -7,11 +7,13 @@ from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.work import PARKED_RUN_AT, Work
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.errors.module_off_error import ModuleOffError
 from ov_radio.modules.errors.permanent_error import PermanentError
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.services.works.work_log_tracker import get_work_log_tracker
+from ov_radio.workers.pipelines.work_log_tracker import get_work_log_tracker
 from ov_radio.services.ws.ws_hub import get_ws_hub
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,9 @@ class BasicPipelineWorker:
     # Setting with the attempts a work gets before it gives up
     MAX_ATTEMPTS_KEY: str = ""
 
+    # Setting with the works the worker runs at once
+    PARALLEL_KEY: str = ""
+
     # Setting that holds the pause of the worker, kept across restarts
     PAUSED_KEY: str = ""
 
@@ -53,7 +58,7 @@ class BasicPipelineWorker:
         self.event.set()
 
     async def read_parallel_works(self) -> int:
-        return 1
+        return await self.read_setting(self.PARALLEL_KEY)
 
     # region Loop
 
@@ -210,6 +215,9 @@ class BasicPipelineWorker:
             await self.run_due_work(work)
         except ModuleOffError as error:
             await self.park_work(work, str(error))
+        except ModuleBlockedError as error:
+            # No attempt is spent and nothing is logged here: the module logged its block once
+            await self.save_blocked_work(work, error)
         except InvalidRefError as error:
             # A ref no module can read stays wrong until the user changes it: no retries
             logger.error(f"Work {work.id} has a ref that cannot be downloaded: {error}")
@@ -270,6 +278,54 @@ class BasicPipelineWorker:
             await work_service.save(items)
         if items:
             self.wake_worker()
+
+    # endregion
+
+    # region Blocked modules
+
+    async def save_blocked_work(self, work: Work, error: ModuleBlockedError) -> None:
+        # The account of the work is blocked: the work waits for the block to end, or a little for the work that tests the
+        # account, without spending an attempt. It is registered as waiting first so a block removed while it is saved
+        # finds it, and its run_at is read again after the save for the same reason
+        blocks = get_module_registry().blocks
+        blocks.add_waiting_work(error.module_name, error.account_id, work.id)
+        run_at = blocks.find_work_run_at(error.module_name, error.account_id)
+        await self.save_blocked_run_at(work.id, run_at, str(error))
+        latest_run_at = blocks.find_work_run_at(error.module_name, error.account_id)
+        if latest_run_at < run_at:
+            await self.save_blocked_run_at(work.id, latest_run_at, str(error))
+
+    async def save_blocked_run_at(self, work_id: int, run_at: datetime, error_text: str) -> None:
+        item = {
+            "id": work_id,
+            "last_error": error_text,
+            "run_at": run_at,
+        }
+        async with session_factory() as session:
+            await WorkService(session).save([item])
+
+    async def release_blocked_works(self) -> None:
+        # The works that wait for a block get the run_at the block has now: due at once when it is gone, the end of the
+        # block when it holds. The works that ended or were deleted meanwhile are not saved
+        releases = get_module_registry().blocks.take_releases()
+        if not releases:
+            return
+        async with session_factory() as session:
+            work_service = WorkService(session)
+            for release in releases:
+                items = []
+                for work in await work_service.find_by_ids(release["work_ids"]):
+                    item = {
+                        "id": work.id,
+                        "run_at": release["run_at"],
+                    }
+                    items.append(item)
+                await work_service.save(items)
+        self.wake_worker()
+
+    async def list_module_blocks(self) -> list[dict[str, Any]]:
+        # The blocks the front shows on the sheet of the worker; only the worker that downloads has them
+        return []
 
     # endregion
 

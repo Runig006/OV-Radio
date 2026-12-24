@@ -1,0 +1,244 @@
+//The page of a party: one column that works from a phone up, centered on a big screen
+.party-view {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    max-width: 640px;
+    margin: 0 auto;
+
+    .notice-block {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        padding: 40px 0;
+        text-align: center;
+        font-size: 40px;
+        color: var(--ov-muted);
+
+        .message {
+            font-size: 18px;
+        }
+    }
+
+    .party-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 14px;
+    }
+
+    .party-name {
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .party-count {
+        font-family: var(--ov-font-lcd);
+        font-size: 22px;
+        color: var(--ov-muted);
+    }
+
+    .player {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px;
+        border: 1px solid var(--ov-border);
+        border-radius: 14px;
+        background: var(--ov-panel);
+        box-shadow: 0 4px 10px #000;
+    }
+
+    .cover {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        align-self: center;
+        width: min(100%, 320px);
+        aspect-ratio: 1;
+        border: 1px solid var(--ov-border);
+        border-radius: 10px;
+        background: var(--ov-ground-line);
+        font-size: 64px;
+        color: var(--ov-muted);
+        overflow: hidden;
+
+        img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    }
+
+    .now {
+        min-width: 0;
+        text-align: center;
+    }
+
+    .now-title {
+        margin: 0;
+        font-family: var(--ov-font-lcd);
+        font-size: 28px;
+        line-height: 1.1;
+        color: var(--ov-lcd);
+        overflow-wrap: anywhere;
+    }
+
+    .now-artists {
+        margin: 4px 0 0;
+        color: var(--ov-muted);
+        overflow-wrap: anywhere;
+    }
+
+    .progress {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+
+        .seek {
+            flex: 1;
+            min-width: 0;
+        }
+    }
+
+    .time {
+        flex: none;
+        min-width: 3.2ch;
+        font-family: var(--ov-font-lcd);
+        font-size: 20px;
+        color: var(--ov-muted);
+        text-align: center;
+    }
+
+    //Keys big enough for a thumb
+    .controls {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+
+        .btn {
+            min-width: 52px;
+            min-height: 52px;
+        }
+
+        .play {
+            min-width: 64px;
+            min-height: 64px;
+        }
+    }
+
+    .volume {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--ov-muted);
+
+        input {
+            flex: 1;
+            min-width: 0;
+        }
+    }
+
+    .stopped {
+        margin: 0;
+        font-weight: 600;
+        color: var(--ov-danger);
+        text-align: center;
+    }
+
+    .queue-title {
+        margin: 0 0 8px;
+        font-size: 24px;
+    }
+
+    .queue-list {
+        display: flex;
+        flex-direction: column;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border: 1px solid var(--ov-border);
+        border-radius: 14px;
+        background: var(--ov-panel);
+        overflow: hidden;
+
+        li + li {
+            border-top: 1px solid #2d3638;
+        }
+    }
+
+    .queue-song {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        min-height: 56px;
+        padding: 8px 14px;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+
+        &.is-current {
+            background: var(--ov-ground-line);
+            color: var(--ov-lcd);
+        }
+
+        //A song without file: shown, never played
+        &.is-dim {
+            opacity: 0.45;
+        }
+    }
+
+    .queue-cover {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 6px;
+        background: var(--ov-ground-line);
+        color: var(--ov-muted);
+        overflow: hidden;
+
+        img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    }
+
+    .queue-text {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .queue-song-title,
+    .queue-song-artists {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .queue-song-title {
+        font-weight: 600;
+    }
+
+    .queue-song-artists {
+        font-size: 15px;
+        color: var(--ov-muted);
+    }
+
+    .queue-time {
+        flex: none;
+        font-family: var(--ov-font-lcd);
+        font-size: 20px;
+        color: var(--ov-muted);
+    }
+}

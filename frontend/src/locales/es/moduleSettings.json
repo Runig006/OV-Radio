@@ -29,6 +29,36 @@
                 "max_attempts": {
                     "label": "Intentos de meta",
                     "help": "Veces que se reintenta un paquete de canciones en meta antes de descartarlo."
+                },
+                "parallel_works": {
+                    "label": "Paquetes de meta a la vez",
+                    "help": "Paquetes de canciones que pasan por los módulos de metadatos al mismo tiempo."
+                }
+            },
+            "suggest": {
+                "max_attempts": {
+                    "label": "Intentos de sugerencia",
+                    "help": "Veces que se intentan las sugerencias de una radio antes de rendirse."
+                },
+                "parallel_works": {
+                    "label": "Sugerencias a la vez",
+                    "help": "Radios cuyas sugerencias se piden al mismo tiempo."
+                }
+            },
+            "find": {
+                "max_attempts": {
+                    "label": "Intentos de búsqueda",
+                    "help": "Veces que se intenta la búsqueda de una canción sugerida antes de rendirse."
+                },
+                "parallel_works": {
+                    "label": "Búsquedas a la vez",
+                    "help": "Canciones sugeridas que se buscan al mismo tiempo, de una radio o de varias."
+                }
+            },
+            "radios": {
+                "song_hours": {
+                    "label": "Horas que dura una canción nueva",
+                    "help": "Cuánto se guarda una canción nueva que llega a la app por una fuente de radio o por el autodescubrimiento antes de borrarla. La que entra en una lista, o la que haces permanente, se queda para siempre; la que una radio vuelve a usar recupera su tiempo."
                 }
             },
             "cleaner": {

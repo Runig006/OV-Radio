@@ -4,21 +4,22 @@ from typing import Any
 
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.system.work_controller import WorkController
 from ov_radio.database import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.services.works.worker_status_service import WorkerStatusService
+from ov_radio.workers.pipelines.worker_status_service import WorkerStatusService
 from ov_radio.workers.pipelines.download_worker import DownloadWorker
+from ov_radio.workers.pipelines.find_worker import FindWorker
 from ov_radio.workers.pipelines.meta_worker import MetaWorker
+from ov_radio.workers.pipelines.suggest_worker import SuggestWorker
 
 FAKE_NAME = "fakepause"
 FAKE_PRIORITY = 10
@@ -46,8 +47,7 @@ class FakeMetaModule(Module):
         self.started = asyncio.Event()
         self.gate = asyncio.Event()
 
-    async def process_songs(self, song_ids: list[int], session: AsyncSession,
-                            settings: dict[str, Any]) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
         self.calls.append(list(song_ids))
         self.started.set()
         await asyncio.wait_for(self.gate.wait(), TIMEOUT_SECONDS)
@@ -65,6 +65,8 @@ class TestWorkerPause(DatabaseTestCase):
             setting_service = SettingService(session)
             await DownloadWorker().register_download_settings(setting_service)
             await MetaWorker().register_meta_settings(setting_service)
+            await SuggestWorker().register_suggest_settings(setting_service)
+            await FindWorker().register_find_settings(setting_service)
         self.loop_task: asyncio.Task | None = None
 
     async def stop_loop(self) -> None:
@@ -126,7 +128,7 @@ class TestWorkerPause(DatabaseTestCase):
 
         song_ids = await self.save_songs(1)
         waiting.clear()
-        await worker.queue_songs(song_ids, [])
+        await worker.queue_songs(song_ids, [], None)
         await asyncio.wait_for(waiting.wait(), TIMEOUT_SECONDS)
         self.assertEqual(self.module.calls, [])
         self.assertEqual(worker.running_tasks, {})
@@ -140,7 +142,7 @@ class TestWorkerPause(DatabaseTestCase):
         worker = MetaWorker()
         await self.start_loop(worker)
         song_ids = await self.save_songs(1)
-        await worker.queue_songs(song_ids, [])
+        await worker.queue_songs(song_ids, [], None)
         await asyncio.wait_for(self.module.started.wait(), TIMEOUT_SECONDS)
         work_before = (await self.find_meta_works())[0]
 
@@ -163,7 +165,7 @@ class TestWorkerPause(DatabaseTestCase):
     async def test_pause_arriving_during_the_database_read_starts_nothing(self) -> None:
         song_ids = await self.save_songs(1)
         worker = MetaWorker()
-        await worker.queue_songs(song_ids, [])
+        await worker.queue_songs(song_ids, [], None)
 
         # The pause comes right after the read of the next work, before the loop checks the flag
         original_find = worker.find_next_due_work
@@ -198,7 +200,7 @@ class TestWorkerPause(DatabaseTestCase):
         self.assertIn("could not start its works", logs.output[0])
 
         song_ids = await self.save_songs(1)
-        await worker.queue_songs(song_ids, [])
+        await worker.queue_songs(song_ids, [], None)
         await asyncio.wait_for(self.module.started.wait(), TIMEOUT_SECONDS)
         self.assertEqual(self.module.calls, [song_ids])
 
@@ -212,7 +214,7 @@ class TestWorkerPause(DatabaseTestCase):
         song_ids = await self.save_songs(1)
         await self.settle_after_wake(worker, waiting)
         waiting.clear()
-        await worker.queue_songs(song_ids, [])
+        await worker.queue_songs(song_ids, [], None)
         await asyncio.wait_for(waiting.wait(), TIMEOUT_SECONDS)
         self.assertEqual(self.module.calls, [])
         self.assertEqual(len(await self.find_meta_works()), 1)
@@ -245,7 +247,7 @@ class TestWorkerPause(DatabaseTestCase):
         flags = {}
         for worker_status in status["workers"]:
             flags[worker_status["name"]] = worker_status["is_paused"]
-        self.assertEqual(flags, {"download": False, "meta": True})
+        self.assertEqual(flags, {"download": False, "meta": True, "suggest": False, "find": False})
 
         answer = await controller.switch_pause(worker="meta", is_paused=False)
         self.assertEqual(answer, {"name": "meta", "is_paused": False})

@@ -209,7 +209,7 @@ class CleanerWorker:
             if not song_ids:
                 break
             async with self.tracked_session_factory() as session:
-                await SongService(session).delete(song_ids)
+                await SongService(session).delete(song_ids, trash=False)
             song_count = song_count + len(song_ids)
 
         if song_count:

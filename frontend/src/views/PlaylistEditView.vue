@@ -34,53 +34,11 @@
                     </FieldRow>
                 </AppSheet>
 
-                <AppSheet
+                <SharedUsers
+                    v-model="users"
                     class="users"
-                    :title="t('app.playlists.users')"
-                    icon="person"
-                    :note="t('app.playlists.userTotal', { total: users.length }, users.length)"
-                    :intro="t('app.playlists.usersHint')"
-                >
-                    <ul class="user-list">
-                        <li v-for="(user, index) in users" :key="user.user_id" class="user">
-                            <span class="user-name">{{ getUserLabel(user) }}</span>
-                            <span v-if="isLockedEditor(user)" class="lcd-tag">{{ t('app.playlists.canEdit') }}</span>
-                            <div v-else class="user-edit">
-                                <span class="sync-name">{{ t('app.playlists.canEdit') }}</span>
-                                <CheckBoxInput
-                                    v-model="user.can_edit"
-                                    :name="'users.' + index + '.can_edit'"
-                                    switch
-                                    :aria-label="t('app.playlists.canEdit')"
-                                />
-                            </div>
-                            <button
-                                v-if="user.user_id !== auth.user.id"
-                                type="button"
-                                class="btn btn-danger btn-icon"
-                                :title="t('app.playlists.removeUser')"
-                                :aria-label="t('app.playlists.removeUser')"
-                                @click="removeUser(index)"
-                            >
-                                <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                            </button>
-                        </li>
-                    </ul>
-                    <div class="body">
-                        <FieldRow label="app.playlists.addUser" name="add_user" wide>
-                            <SelectInput
-                                v-model="pickedUser"
-                                name="add_user"
-                                allow-empty
-                                :simple-value="false"
-                                value-by="id"
-                                text-by="name"
-                                :options="searchUsers"
-                                :aria-label="t('app.playlists.addUser')"
-                            />
-                        </FieldRow>
-                    </div>
-                </AppSheet>
+                    :locked-user-id="id === null ? auth.user.id : null"
+                />
 
                 <AppSheet
                     v-if="canAddSongs"
@@ -194,6 +152,7 @@ import { Form } from 'vee-validate';
 import AppSheet from '../components/AppSheet.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
+import SharedUsers from '../components/SharedUsers.vue';
 import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.vue';
 import FieldRow from '../components/form/FieldRow.vue';
 import PictureInput from '../components/form/PictureInput.vue';
@@ -201,7 +160,7 @@ import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vu
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { getDownloadTypes } from '../api/downloads.js';
 import { applyPictureChange } from '../api/images.js';
-import { searchUserNames, syncPlaylist } from '../api/playlists.js';
+import { syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -229,8 +188,6 @@ const isPublic = ref(false);
 const sources = ref([]);
 //Who it is shared with, {user_id, user_name, can_edit}, in the order they were added
 const users = ref([]);
-//The user just picked in the search, before it joins the list
-const pickedUser = ref(null);
 //The change of the cover, sent once the playlist is saved: null leaves it as it is
 const cover = ref(null);
 //The types of source the enabled downloaders handle with the fields of their ref, from QUERY /downloads/types
@@ -288,17 +245,6 @@ const saveBarText = computed(function () {
 watch(function () {
     return props.id;
 }, load, { immediate: true });
-
-//A user picked in the search joins the list, to read it until the switch says otherwise
-watch(pickedUser, function (picked) {
-    if (picked === null || picked === undefined) {
-        return;
-    }
-    if (!hasUser(picked.id)) {
-        users.value.push({ user_id: picked.id, user_name: picked.name, can_edit: false });
-    }
-    pickedUser.value = null;
-});
 
 async function load() {
     isReady.value = false;
@@ -388,43 +334,6 @@ function addSource() {
 
 function removeSource(index) {
     sources.value.splice(index, 1);
-}
-
-function removeUser(index) {
-    users.value.splice(index, 1);
-}
-
-function hasUser(userId) {
-    for (const user of users.value) {
-        if (user.user_id === userId) {
-            return true;
-        }
-    }
-    return false;
-}
-
-//The users whose name has the text, without the ones already in the list
-async function searchUsers(query) {
-    const found = await searchUserNames(query ?? '');
-    const options = [];
-    for (const row of found) {
-        if (!hasUser(row.id)) {
-            options.push({ id: row.id, name: row.name });
-        }
-    }
-    return options;
-}
-
-function getUserLabel(user) {
-    if (user.user_id === auth.user.id) {
-        return t('app.playlists.you', { name: user.user_name });
-    }
-    return user.user_name;
-}
-
-//Who makes a playlist edits it, whatever the switch would say
-function isLockedEditor(user) {
-    return props.id === null && user.user_id === auth.user.id;
 }
 
 //The type of a source with its module and the fields of its ref; null when no loaded module downloads it

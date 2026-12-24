@@ -1,0 +1,250 @@
+import secrets
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.database import lock_for_save
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
+from ov_radio.models.base import Entity
+from ov_radio.models.radio import AutoDiscoverAccount, Radio, RadioMode
+from ov_radio.models.radio_song import SEED_ORIGINS, RadioSong
+from ov_radio.models.song import Song
+from ov_radio.repositories.radio_repository import RadioRepository
+from ov_radio.repositories.song_repository import SongRepository
+from ov_radio.services.crud.shared_crud_service import SharedCrudService
+
+# Size of the random part of a party token: token_urlsafe turns 32 bytes into 43 characters, 64 fit
+PARTY_TOKEN_BYTES = 32
+
+# What a guest is told of a link that is dead and of a song that is not in its queue: the same, so it learns nothing
+PARTY_NOT_FOUND = "Not found"
+
+
+class RadioService(SharedCrudService):
+    # users: {"user_id": 2, "can_edit": True}, the whole list of who it is shared with, one editor at least
+    RELATION_KEYS = ("users",)
+    WS_KIND = "radios"
+    NAME = "Radio"
+
+    def __init__(self, session: AsyncSession):
+        super().__init__(session=session, repository=RadioRepository(session))
+        self.song_repository = SongRepository(session)
+
+    async def find_plain_by_ids(self, ids: list[int]) -> list[Entity]:
+        # The rows alone, without their song count
+        return await self.repository.find_models_by_ids(ids)
+
+    async def list_songs(self, radio_id: int, cursor: str | None, limit: int) -> tuple[list[tuple[Song, int]], str | None, int]:
+        # The songs of one stretch of the queue, in queue order, each with the origin of its entry
+        await self.check_radio_exists(radio_id)
+        entries, next_cursor, total = await self.repository.scroll_entries(radio_id, cursor, limit)
+        song_ids = []
+        for entry in entries:
+            song_ids.append(entry.song_id)
+        songs = await self.song_repository.find_detailed_models_by_ids(song_ids)
+        songs_by_id = {}
+        for song in songs:
+            songs_by_id[song.id] = song
+        rows = []
+        for entry in entries:
+            rows.append((songs_by_id[entry.song_id], entry.origin))
+        return rows, next_cursor, total
+
+    async def count_songs(self, radio_id: int, origins: list[int]) -> int:
+        # The songs of the queue that came in by any of the origins
+        return await self.repository.count_songs_by_origins(radio_id, origins)
+
+    async def count_songs_ahead(self, radio_id: int) -> int:
+        # The songs of the queue after the one the radio is on; the whole queue when no entry is marked
+        return await self.repository.count_songs_ahead(radio_id)
+
+    async def find_seed_songs(self, radio_id: int, limit: int) -> list[Song]:
+        # Random songs of the queue that the user or a source put there, for the autodiscover to start from
+        song_ids = await self.repository.find_random_song_ids_by_origins(radio_id, list(SEED_ORIGINS), limit)
+        return await self.song_repository.find_detailed_models_by_ids(song_ids)
+
+    async def find_queue_keys(self, radio_id: int) -> list[tuple[str, str | None]]:
+        return await self.repository.find_queue_keys(radio_id)
+
+    async def add_songs(self, radio_id: int, song_ids: list[int], origin: int, max_count: int | None = None) -> int:
+        # The songs go to the end in the given order. The ones the queue has already, and the repeated ones, are skipped.
+        # The lock is held from the read of the last sort to the commit, so two adds to the same radio never share a sort.
+        # With max_count the queue keeps at most that many songs of the origin: the ones that would go over it stay out.
+        # How many went in
+        await lock_for_save(self.session, self.repository.model.__tablename__)
+        await self.check_radio_exists(radio_id)
+        await self.check_songs_exist(song_ids)
+        room = len(song_ids)
+        if max_count is not None:
+            room = max_count - await self.repository.count_songs_by_origins(radio_id, [origin])
+        present_ids = await self.repository.find_present_song_ids(radio_id, song_ids)
+        sort = await self.repository.find_next_sort(radio_id)
+        entries = []
+        for song_id in song_ids:
+            if len(entries) >= room:
+                break
+            if song_id in present_ids:
+                continue
+            present_ids.add(song_id)
+            entries.append(RadioSong(radio_id=radio_id, song_id=song_id, sort=sort, origin=origin))
+            sort += 1
+        await self.repository.add_models(entries)
+        await self.session.commit()
+        if entries:
+            self.announce_changes([radio_id], [])
+        return len(entries)
+
+    async def remove_songs(self, radio_id: int, song_ids: list[int]) -> int:
+        # Every entry of those songs leaves the queue and the songs stay in the library; the other entries keep their
+        # order. How many entries went out
+        await lock_for_save(self.session, self.repository.model.__tablename__)
+        await self.check_radio_exists(radio_id)
+        entries = await self.repository.find_entries_of_songs(radio_id, song_ids)
+        marked_entry = None
+        for entry in entries:
+            if entry.playing:
+                marked_entry = entry
+            await self.session.delete(entry)
+        await self.session.flush()
+        if marked_entry is not None:
+            await self.move_marker_off_removed(radio_id, marked_entry)
+        await self.session.commit()
+        if entries:
+            self.announce_changes([radio_id], [])
+        return len(entries)
+
+    async def move_marker_off_removed(self, radio_id: int, removed_entry: RadioSong) -> None:
+        # The radio was on an entry that is gone: it goes on at the next one, or at the previous one when that was the
+        # last; an empty queue has no marker. The removed entry is flushed already, so the index never sees two
+        successor = await self.repository.find_adjacent_entry(radio_id, removed_entry.sort, removed_entry.id, True)
+        if successor is None:
+            successor = await self.repository.find_adjacent_entry(radio_id, removed_entry.sort, removed_entry.id, False)
+        if successor is not None:
+            successor.playing = True
+            await self.session.flush()
+
+    async def find_current_entries(self, radio_ids: list[int]) -> dict[int, tuple[int, int | None]]:
+        # What each radio is on: the song of its marked entry, or of the first one, and its duration. A radio with an empty
+        # queue is not in it
+        return await self.repository.find_current_entries(radio_ids)
+
+    async def read_playable_duration(self, radio_id: int, song_id: int) -> int:
+        # The song is in the queue and it can sound now
+        entries = await self.repository.find_entries_of_songs(radio_id, [song_id])
+        if not entries:
+            raise NotFoundError(f"Song {song_id} is not in the queue of the radio {radio_id}")
+        duration = await self.repository.find_playable_duration(radio_id, song_id)
+        if duration is None:
+            raise InvalidInputError(f"Song {song_id} cannot be played yet")
+        return duration
+
+    async def find_adjacent_playable_song(self, radio_id: int, song_id: int, is_next: bool) -> tuple[int, int] | None:
+        # The song id and the duration of the playable entry after (or before) the one of that song; None past the end
+        entries = await self.repository.find_entries_of_songs(radio_id, [song_id])
+        if not entries:
+            raise NotFoundError(f"Song {song_id} is not in the queue of the radio {radio_id}")
+        return await self.repository.find_adjacent_playable(radio_id, entries[0].sort, entries[0].id, is_next)
+
+    async def move_marker(self, radio_id: int, song_id: int) -> None:
+        # The radio goes on at that song: the old marker off and flushed before the new one is on, in one transaction
+        await lock_for_save(self.session, self.repository.model.__tablename__)
+        entries = await self.repository.find_entries_of_songs(radio_id, [song_id])
+        if not entries:
+            raise NotFoundError(f"Song {song_id} is not in the queue of the radio {radio_id}")
+        marked_entry = await self.repository.find_marked_entry(radio_id)
+        if marked_entry is not None:
+            marked_entry.playing = False
+            await self.session.flush()
+        entries[0].playing = True
+        await self.session.flush()
+        await self.session.commit()
+
+    async def check_radio_exists(self, radio_id: int) -> None:
+        if not await self.repository.find_models_by_ids([radio_id]):
+            raise NotFoundError(f"Radio {radio_id} does not exist")
+
+    async def check_songs_exist(self, song_ids: list[int]) -> None:
+        # A deleted song is not in the library any more: it goes in no queue
+        found_ids = set()
+        for song in await self.song_repository.find_models_by_ids(song_ids):
+            if song.deleted_at is None:
+                found_ids.add(song.id)
+        missing_ids = []
+        for song_id in song_ids:
+            if song_id not in found_ids and song_id not in missing_ids:
+                missing_ids.append(song_id)
+        if missing_ids:
+            raise NotFoundError(f"Songs {missing_ids} do not exist")
+
+    async def change_mode(self, radio_id: int, mode: RadioMode) -> None:
+        # Public is the flag alone; a party is public with a token, the one it has when it already is a party, else a new
+        # one; leaving the party clears the token, so its link dies at once
+        radios = await self.find_locked_by_ids([radio_id])
+        if not radios:
+            raise NotFoundError(f"Radio {radio_id} does not exist")
+        radio = radios[0]
+        item = {
+            "id": radio_id,
+            "public": mode != RadioMode.PRIVATE,
+            "party_token": None,
+        }
+        if mode == RadioMode.PARTY:
+            item["party_token"] = radio.party_token or self.make_party_token()
+        await self.save([item])
+
+    async def save_auto_discover(self, radio_id: int, enabled: bool, below: int, count: int,
+                                 account: AutoDiscoverAccount, user_id: int) -> None:
+        # The automatic discover as the editor left it; the account is the user who saves, nobody, or the one it had
+        radios = await self.find_locked_by_ids([radio_id])
+        if not radios:
+            raise NotFoundError(f"Radio {radio_id} does not exist")
+        item = {
+            "id": radio_id,
+            "auto_discover": enabled,
+            "auto_discover_below": below,
+            "auto_discover_count": count,
+        }
+        if account == AutoDiscoverAccount.MINE:
+            item["auto_discover_user_id"] = user_id
+        elif account == AutoDiscoverAccount.NONE:
+            item["auto_discover_user_id"] = None
+        await self.save([item])
+
+        # The radio was loaded with the user of the account the save may have changed: it is read again the next time
+        self.session.expire(radios[0])
+
+    async def renew_party_token(self, radio_id: int) -> None:
+        # The old link dies; only a party has a link to renew
+        radios = await self.find_locked_by_ids([radio_id])
+        if not radios:
+            raise NotFoundError(f"Radio {radio_id} does not exist")
+        if radios[0].get_mode() != RadioMode.PARTY:
+            raise InvalidInputError(f"Radio {radio_id} is not a party")
+        item = {
+            "id": radio_id,
+            "party_token": self.make_party_token(),
+        }
+        await self.save([item])
+
+    def make_party_token(self) -> str:
+        return secrets.token_urlsafe(PARTY_TOKEN_BYTES)
+
+    async def find_party_radio(self, party_token: str) -> Radio:
+        # Whoever has the link, without a session; a token that is not a party now is, like any other, a radio that does not exist
+        radio = await self.repository.find_by_party_token(party_token)
+        if radio is None:
+            raise NotFoundError(PARTY_NOT_FOUND)
+        return radio
+
+    async def check_party_song(self, radio_id: int, song_id: int) -> None:
+        # The song is in the queue and not deleted; any other one is, for the guest, a song that does not exist
+        if song_id not in await self.repository.find_queue_song_ids(radio_id, [song_id]):
+            raise NotFoundError(PARTY_NOT_FOUND)
+
+    async def pre_save(self, items: list[dict[str, Any]], relations: list[dict[str, Any]]) -> None:
+        self.check_new_names(items)
+        await self.read_saved_users(items, relations)
+
+    async def post_save(self, models: list[Entity], relations: list[dict[str, Any]]) -> None:
+        await self.save_users(models, relations)

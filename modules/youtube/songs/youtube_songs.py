@@ -1,19 +1,18 @@
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus, InfoStatus, Song
+from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.access.module_comment_access import ModuleCommentAccess
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_log import LogSeverity, log, log_exception
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
 
 from ..audio.silence_cutter import SilenceCutter
 from ..ytdlp.ytdlp_client import YtdlpClient
-from ..ytdlp.ytdlp_sign_in_error import YtdlpSignInError
 from .youtube_entry import YoutubeEntry
 
 # Provider and key type of the external ids of the videos
@@ -26,20 +25,21 @@ class YoutubeSongs:
     # downloaded, and one that failed or was asked to download again is downloaded again. A song the user deleted is
     # left out
 
-    def __init__(self, client: YtdlpClient, session: AsyncSession, cache_dir: Path, settings: dict[str, Any],
-                 module_name: str, module_comments: ModuleCommentAccess) -> None:
+    def __init__(self, client: YtdlpClient, call: ModuleCall, cache_dir: Path, module_name: str,
+                 module_comments: ModuleCommentAccess) -> None:
         self.client = client
-        self.session = session
-        self.song_service = SongService(session)
+        self.call = call
+        self.session = call.session
+        self.song_service = SongService(call.session)
         self.cache_dir = cache_dir
-        self.settings = settings
+        self.settings = call.settings
         self.module_name = module_name
         self.module_comments = module_comments
         self.silence_cutter = SilenceCutter()
 
     async def iterate_songs(self, url: str, origin: int) -> AsyncIterator[tuple[Song, bool]]:
         log(LogSeverity.INFO, f"Reading {url}")
-        async for entry in self.client.iterate_entries(url, self.settings):
+        async for entry in self.client.iterate_entries(url, self.call):
             video_id = entry.get_video_id()
             if video_id is None:
                 log(LogSeverity.WARNING, f"Entry without id skipped: {entry.data.get('title')}")
@@ -62,8 +62,47 @@ class YoutubeSongs:
             if is_reserved or (song.file_status in (FileStatus.FAILED, FileStatus.REQUESTED)
                                and entry.is_available()):
                 song = await self.download_song(song, video_id)
+                if song is None:
+                    continue
                 is_downloaded = song.file_status == FileStatus.PENDING
             yield song, is_downloaded
+
+    async def find_video_songs(self, song_ids: list[int]) -> dict[str, Song]:
+        # The songs of the ids that have the external id of a video, by that video id and in the order of the ids; one read.
+        # A song that does not exist, one the user deleted or one without a video is not the module's to download
+        songs_by_id = {}
+        for song in await self.song_service.find_by_ids(song_ids):
+            songs_by_id[song.id] = song
+        song_by_video_id = {}
+        for song_id in song_ids:
+            if song_id not in songs_by_id:
+                continue
+            song = songs_by_id[song_id]
+            if song.deleted_at is not None:
+                continue
+            for external_id in song.external_ids:
+                if external_id.provider == PROVIDER and external_id.key_type == KEY_TYPE:
+                    song_by_video_id[external_id.external_id] = song
+                    break
+        return song_by_video_id
+
+    async def iterate_song_ids(self, song_by_video_id: dict[str, Song]) -> AsyncIterator[tuple[Song, bool]]:
+        # The songs are downloaded whatever their file_status, because the module was asked to. One that fails is saved
+        # FAILED by download_song and comes with False; only a refusal of the whole service raises. The last songs of a pack
+        # wait for minutes, so each is read again before its download: expired first, or the session would answer the old
+        # row. One deleted or sent to the trash meanwhile is left out
+        song_id_by_video_id = {}
+        for video_id, song in song_by_video_id.items():
+            song_id_by_video_id[video_id] = song.id
+        for video_id, song_id in song_id_by_video_id.items():
+            self.session.expire(song_by_video_id[video_id])
+            songs = await self.song_service.find_by_ids([song_id])
+            if not songs or songs[0].deleted_at is not None:
+                continue
+            song = await self.download_song(songs[0], video_id)
+            if song is None:
+                continue
+            yield song, song.file_status == FileStatus.PENDING
 
     async def find_song(self, video_id: str) -> Song | None:
         songs = await self.song_service.find_songs_by_external_ids(PROVIDER, KEY_TYPE, [video_id])
@@ -98,28 +137,32 @@ class YoutubeSongs:
             return song
         return songs[0]
 
-    async def download_song(self, song: Song, video_id: str) -> Song:
-        # A video of a source that fails fails only its song. YouTube taking it for a bot fails every video the same way,
-        # so that one stops the source
+    async def download_song(self, song: Song, video_id: str) -> Song | None:
+        # A video of a source that fails fails only its song; None when the song was deleted while it was downloaded.
+        # YouTube refusing everything (it takes us for a bot) fails every video the same way, so that one stops the source
+        song_id = song.id
         try:
             return await self.fetch_song(song, video_id)
-        except YtdlpSignInError:
-            log(LogSeverity.ERROR, f"Video {video_id}: YouTube asks for a sign-in, the source stops")
+        except ModuleBlockedError:
+            log(LogSeverity.WARNING, f"Video {video_id}: YouTube refuses the calls, the source stops")
             raise
         except Exception:
             log_exception(f"Video {video_id} failed")
-            songs = await self.song_service.find_by_ids([song.id])
+            songs = await self.song_service.find_by_ids([song_id])
+            if not songs:
+                return None
             return songs[0]
 
     async def fetch_song(self, song: Song, video_id: str) -> Song:
         # DOWNLOADING while it works, then PENDING with the file in staging and the comment of the module gone; a failure
         # leaves it FAILED with the error as that comment, and is raised. With cut_silence the silence at the start and at
-        # the end goes before staging
+        # the end goes before staging. A refusal of the whole service is no failure of the song: it stays REQUESTED, with the
+        # error as the comment, and the download is asked again when the block ends
         if song.file_status != FileStatus.DOWNLOADING:
             await self.save_file_status(song.id, FileStatus.DOWNLOADING)
         log(LogSeverity.INFO, f"Downloading video {video_id} for song {song.id}")
         try:
-            path = await self.client.download_audio(video_id, self.cache_dir, self.settings)
+            path = await self.client.download_audio(video_id, self.cache_dir, self.call)
             if self.settings["cut_silence"]:
                 path = await self.silence_cutter.cut(path)
             file_ref = await get_file_service().stage(path)
@@ -127,9 +170,12 @@ class YoutubeSongs:
             error_text = str(error)
             if not error_text:
                 error_text = type(error).__name__
+            file_status = FileStatus.FAILED
+            if isinstance(error, ModuleBlockedError):
+                file_status = FileStatus.REQUESTED
             item = {
                 "id": song.id,
-                "file_status": FileStatus.FAILED,
+                "file_status": file_status,
                 "module_comments": self.module_comments.build_module_comments(song, error_text),
             }
             await self.song_service.save([item])

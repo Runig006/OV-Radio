@@ -1,6 +1,6 @@
 <template>
     <div class="app" :class="{ 'has-selection': selection.isActive }">
-        <AppHeader v-if="auth.user !== null" />
+        <AppHeader v-if="hasSession" />
         <!-- Every page in three columns: the left side, only on a page whose route has meta.leftSide (the page sends
              its component there), the page in the center, and the right side with the songs picked over the panel of
              the open song -->
@@ -9,7 +9,7 @@
             <main class="main">
                 <RouterView />
             </main>
-            <aside v-if="auth.user !== null" class="right-side">
+            <aside v-if="hasSession" class="right-side">
                 <SelectionBar />
                 <SongWindow />
             </aside>
@@ -34,13 +34,22 @@ const selection = useSongSelectionStore();
 const ws = useWsStore();
 const route = useRoute();
 
+//The page of a party has no header, no sides and no socket, even for a user that is logged in: it is the page of a guest
+const isParty = computed(function () {
+    return route.meta.isParty === true;
+});
+
+const hasSession = computed(function () {
+    return auth.user !== null && !isParty.value;
+});
+
 const hasLeftSide = computed(function () {
-    return auth.user !== null && route.meta.leftSide === true;
+    return hasSession.value && route.meta.leftSide === true;
 });
 
 //The WS lives as long as the session
 watch(function () {
-    return auth.can('library.view');
+    return auth.can('library.view') && !isParty.value;
 }, function (canListen) {
     if (canListen) {
         ws.connect();

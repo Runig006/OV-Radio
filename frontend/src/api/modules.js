@@ -1,7 +1,7 @@
 import { callApi } from './client.js';
 
 //Every module the backend found: [{name, version, state, is_enabled, error, capabilities, source_types}]; capabilities
-//holds 'download', 'meta' and 'find', source_types the types of source it downloads; state is loaded, off or error
+//holds 'download', 'meta', 'find_meta', 'find_song' and 'suggest', source_types the types of source it downloads; state is loaded, off or error
 export function getModules() {
     return callApi('QUERY', '/api/modules/list', {});
 }

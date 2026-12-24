@@ -19,6 +19,28 @@
         color: var(--ov-muted);
     }
 
+    //A module whose service refuses everything: what it is, when it is tried again, the error and the key to try now
+    .module-block {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        margin-bottom: 12px;
+        padding: 8px 12px;
+        border: 1px solid var(--ov-border);
+
+        .text {
+            flex: 1 1 240px;
+            margin: 0;
+        }
+
+        .error {
+            flex-basis: 100%;
+            font-size: 13px;
+            color: var(--ov-danger);
+        }
+    }
+
     //One line per work: its type, what it is about, when, and its tries; the last error under it
     .works {
         margin: 0;
@@ -72,6 +94,13 @@
             &.critical {
                 color: var(--ov-danger);
             }
+        }
+
+        //A work that waits for the block of its module is not a failed one
+        .waiting-block {
+            flex-basis: 100%;
+            font-size: 13px;
+            color: var(--ov-muted);
         }
 
         //A FoldedText: one line, opened on a click

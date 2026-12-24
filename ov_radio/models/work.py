@@ -18,8 +18,15 @@ class WorkType(IntEnum):
     DOWNLOAD = 2
     # payload: song_ids and modules, the names of the meta modules to run; empty modules means every enabled one
     META = 3
-    # payload: song_id and module, the download module that downloads the song again
-    REDOWNLOAD = 4
+    # payload: song_ids, the songs still to download; the modules are asked in their order
+    SONG_DOWNLOAD = 4
+    # payload: radio_id, target (how many discovered songs the queue of the radio has when it is done) and account_user_id (whose
+    # accounts the modules use, none when null); it asks the modules for songs the radio would like and queues a FIND_SONG
+    # work for each one
+    SUGGEST = 5
+    # payload: radio_id, target and wanted, the song to find ({title, variant, duration, info_hint, external_ids}); it ends
+    # with the song at the end of the queue of the radio, or without it when no module finds it
+    FIND_SONG = 6
 
 
 class Work(Entity):
@@ -28,6 +35,15 @@ class Work(Entity):
     type: Mapped[int] = mapped_column(SmallInteger)
     playlist_id: Mapped[int | None] = mapped_column(
         ForeignKey("playlists.id", ondelete="CASCADE"),
+        index=True,
+    )
+    radio_id: Mapped[int | None] = mapped_column(
+        ForeignKey("radios.id", ondelete="CASCADE"),
+        index=True,
+    )
+    # Who asked for the work; the accounts it uses are theirs. Null when nobody did, or the user is gone
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
         index=True,
     )
     source_id: Mapped[str | None] = mapped_column(String(36))

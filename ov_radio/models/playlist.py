@@ -1,7 +1,6 @@
-from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, String
+from sqlalchemy import JSON, String
 from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship, validates
 
 from ov_radio.casts.catalog_path import CatalogPath, validate_ref
@@ -27,9 +26,6 @@ class Playlist(SearchableName, Entity):
     # Sources, each {id, type, ref, options, sync_deletes, sync_interval_hours, synced_at, attempted_at, last_error};
     # the type picks the downloader, sync_interval_hours None means manual: synced only when asked
     sources: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
-
-    # Expiry, UTC; None keeps it forever
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     # Songs it has, deleted ones out; only filled by the queries of its repository
     song_count: Mapped[int | None] = query_expression()

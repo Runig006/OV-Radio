@@ -245,7 +245,7 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
     async def delete_song(self, song_id: int) -> None:
         # API delete through a tracked session
         async with self.tracked() as session:
-            await SongService(session).delete([song_id])
+            await SongService(session).delete([song_id], trash=True)
 
     async def finish_blocked_api(self, worker_task: asyncio.Task, release: asyncio.Event, api_task: asyncio.Task) -> None:
         # The API call must still wait while the worker holds the lock; then both finish in time

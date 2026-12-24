@@ -10,6 +10,11 @@
                 <div class="account">
                     <RouterLink :to="{ name: 'profile' }" class="user" :title="t('app.profile.title')">
                         <i class="fa-solid fa-user"></i> {{ auth.user.name }}
+                        <i
+                            v-if="accounts.hasExpired"
+                            class="fa-solid fa-triangle-exclamation account-warning"
+                            :title="t('accounts.expiredMark')"
+                        ></i>
                     </RouterLink>
                     <button type="button" class="logout" @click="logout">
                         {{ t('app.logout') }}
@@ -45,6 +50,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { PIXEL_ICONS, toPixelPath } from '../pixelIcons.js';
+import { useAccountsStore } from '../stores/accounts.js';
 import { useAuthStore } from '../stores/auth.js';
 import { resetLibrary } from '../stores/library.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
@@ -54,6 +60,7 @@ import { useModulesStore } from '../stores/modules.js';
 
 //The sections of the LCD in the order of the screen: the route each one opens, and the section its pages carry in meta
 const SECTIONS = [
+    { key: 'radios', route: 'radios', label: 'app.nav.radios', icon: 'radio' },
     { key: 'songs', route: 'library-songs', label: 'app.nav.songs', icon: 'note' },
     { key: 'artists', route: 'library-artists', label: 'app.nav.artists', icon: 'person' },
     { key: 'albums', route: 'library-albums', label: 'app.nav.albums', icon: 'disc' },
@@ -67,6 +74,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const accounts = useAccountsStore();
 const libraryView = useLibraryViewStore();
 const modules = useModulesStore();
 const logs = useLogsStore();
@@ -141,6 +149,8 @@ function followScroll() {
 
 //The expanded height is known from the first frame; then its size and the scroll are followed
 onMounted(function () {
+    //An account of the user whose session is dead is told in the profile entry
+    accounts.start();
     measureHeader();
     resizeObserver = new ResizeObserver(measureHeader);
     resizeObserver.observe(headerEl.value);
@@ -150,6 +160,7 @@ onMounted(function () {
 
 //Nothing watches the header after it is gone
 onUnmounted(function () {
+    accounts.stop();
     resizeObserver.disconnect();
     window.removeEventListener('scroll', followScroll);
     clearTimeout(movingTimer);
@@ -162,6 +173,7 @@ async function logout() {
     modules.reset();
     logs.reset();
     externalKeys.reset();
+    accounts.reset();
     router.push({ name: 'login' });
 }
 </script>

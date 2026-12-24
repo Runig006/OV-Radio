@@ -49,20 +49,12 @@
         gap: 8px;
     }
 
-    //The input stays in the label, which is the button: the keyboard reaches it there
-    .pick {
-        position: relative;
-
-        &:focus-within {
-            outline: 3px solid var(--ov-focus);
-            outline-offset: 3px;
-        }
-    }
-
-    .file {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        opacity: 0;
+    //Under the picture and its buttons, when the file is not a picture
+    .refused {
+        flex: 1 0 100%;
+        margin: 0;
+        font-size: 13px;
+        color: var(--ov-danger);
+        overflow-wrap: anywhere;
     }
 }

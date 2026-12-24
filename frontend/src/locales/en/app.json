@@ -21,7 +21,8 @@
         "override": "Use its own",
         "change": "Change",
         "remove": "Remove",
-        "undo": "Undo"
+        "undo": "Undo",
+        "refused": "Not a picture: {names}"
     },
     "nav": {
         "songs": "Songs",
@@ -29,6 +30,7 @@
         "albums": "Albums",
         "genres": "Genres",
         "playlists": "Playlists",
+        "radios": "Radios",
         "add": "Add",
         "settings": "Settings",
         "menu": "Menu"
@@ -66,8 +68,15 @@
         "clear": "Clear selection",
         "pick": "Select",
         "deleteTitle": "Delete {count} song? | Delete {count} songs?",
-        "deleteText": "The files go to the trash.",
+        "deleteText": "The songs go to the trash and can be restored from the Trash filter.",
         "confirmDelete": "Delete",
+        "restore": "Restore",
+        "restored": "No song is downloaded again | {count} song is downloaded again | {count} songs are downloaded again",
+        "notRestored": "{count} song stays in the trash: upload its file again to bring it back | {count} songs stay in the trash: upload their files again to bring them back",
+        "deleteForGood": "Delete permanently",
+        "deleteForGoodTitle": "Delete {count} song permanently? | Delete {count} songs permanently?",
+        "deleteForGoodText": "They are deleted for good, with their file and their external ids. This cannot be undone.",
+        "confirmDeleteForGood": "Delete",
         "cancel": "Cancel"
     },
     "songCard": {
@@ -150,8 +159,18 @@
         "cleanComments": "Clean comments",
         "delete": "Delete",
         "deleteTitle": "Delete «{title}»",
-        "deleteText": "The file goes to the trash.",
+        "deleteText": "The song goes to the trash and can be restored from the Trash filter.",
         "confirmDelete": "Delete",
+        "restore": "Restore",
+        "restored": "The song is downloaded again",
+        "notRestored": "The song stays in the trash: upload its file again to bring it back",
+        "deleteForGood": "Delete permanently",
+        "deleteForGoodTitle": "Delete «{title}» permanently",
+        "deleteForGoodText": "It is deleted for good, with its file and its external ids. This cannot be undone.",
+        "confirmDeleteForGood": "Delete",
+        "keep": "Keep",
+        "expiresAt": "Expires",
+        "deletedAt": "In the trash since",
         "cancel": "Cancel",
         "deleteErrors": {
             "in_playlist": "A playlist source still lists it: take it out of that source first",
@@ -209,14 +228,10 @@
     "redownload": {
         "title": "Download again | Download {count} song again | Download {count} songs again",
         "text": "Each new file replaces the old one, which goes to the trash; then the metadata modules look at the song again.",
-        "loading": "Looking for the modules that can download them…",
-        "none": "No module that is on can download these songs again.",
-        "from": "{module} ({count} of {total})",
         "confirm": "Download",
         "queued": "No download queued. | 1 download queued. | {count} downloads queued.",
-        "skipped": "None skipped. | 1 skipped: the module cannot download it or it was already waiting. | {count} skipped: the module cannot download them or they were already waiting.",
-        "cancel": "Cancel",
-        "close": "Close"
+        "skipped": "None skipped. | 1 skipped: no module can download it or it was already waiting. | {count} skipped: no module can download them or they were already waiting.",
+        "cancel": "Cancel"
     },
     "find": {
         "title": "Search the song by hand",
@@ -297,13 +312,6 @@
         "addSource": "Add source",
         "removeSource": "Remove source",
         "noSources": "No sources: the playlist will only have what you add by hand.",
-        "users": "Sharing",
-        "userTotal": "{total} person | {total} people",
-        "usersHint": "Editors change it, share it and delete it; the others only listen to it.",
-        "addUser": "Add someone",
-        "canEdit": "Edits",
-        "removeUser": "Remove",
-        "you": "{name} (you)",
         "save": "Save",
         "cancel": "Cancel",
         "sync": "Sync",

@@ -1,8 +1,5 @@
-from typing import Any
-
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.services.crud.setting_service import SettingService
 
 from .tagging.wikidata_tagger import WikidataTagger
@@ -87,13 +84,8 @@ class WikidataModule(Module):
     async def register_module_settings(self, setting_service: SettingService) -> None:
         await setting_service.register(self.name + ".contact", "string", None, {})
 
-    async def process_songs(
-        self,
-        song_ids: list[int],
-        session: AsyncSession,
-        settings: dict[str, Any],
-    ) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
         tagger = WikidataTagger(self.name, self.version, self.get_work_dir())
-        return await tagger.tag_songs(song_ids, session, settings)
+        return await tagger.tag_songs(song_ids, call.session, call.settings)
 
     # endregion

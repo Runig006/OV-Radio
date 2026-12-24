@@ -298,6 +298,20 @@ export function getSongCover(song) {
 
 export const usePlaylistsStore = createKindStore('playlists', normalizePlaylist);
 
+//A radio as the API sends it, with its song_count and the is_discovering and is_loading_source of its works; users: who it is
+//shared with, {user_id, user_name, can_edit}, and can_edit: whether the user logged in may change it. Its automatic discover:
+//auto_discover (on or off), auto_discover_below, auto_discover_count, and auto_discover_user_id and auto_discover_user_name, the
+//user whose accounts it uses (null: the ones of the server)
+function normalizeRadio(row) {
+    return {
+        ...row,
+        users: row.radio_users ?? [],
+        can_edit: row.can_edit === true
+    };
+}
+
+export const useRadiosStore = createKindStore('radios', normalizeRadio);
+
 export const useUsersStore = createKindStore('users', keep);
 
 export const useApiKeysStore = createKindStore('api-keys', keep);
@@ -310,6 +324,7 @@ export function useEntityStore(kind) {
         albums: useAlbumsStore,
         genres: useGenresStore,
         playlists: usePlaylistsStore,
+        radios: useRadiosStore,
         users: useUsersStore,
         'api-keys': useApiKeysStore
     };
@@ -323,6 +338,7 @@ export function resetLibrary() {
     useAlbumsStore().reset();
     useGenresStore().reset();
     usePlaylistsStore().reset();
+    useRadiosStore().reset();
     useUsersStore().reset();
     useApiKeysStore().reset();
     useListingsStore().reset();

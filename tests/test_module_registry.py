@@ -47,7 +47,7 @@ class FakeDownloader(Module):
         if "url" not in ref:
             raise InvalidRefError("No url")
 
-    async def download_source(self, source, origin, session, cache_dir, settings):
+    async def download_source(self, source, origin, call, cache_dir):
         return False
 """
 
@@ -63,7 +63,7 @@ class FakeMeta(Module):
     async def start_module(self):
         raise RuntimeError("Port in use")
 
-    async def process_songs(self, song_ids, session, settings):
+    async def process_songs(self, song_ids, call):
         return {}
 """
 
@@ -73,7 +73,7 @@ SHARED_CODE = """from ov_radio.modules.module import Module
 class FakeShared(Module):
     SOURCE_TYPES = ("shared.example",)
 
-    async def download_source(self, source, origin, session, cache_dir, settings):
+    async def download_source(self, source, origin, call, cache_dir):
         return False
 """
 

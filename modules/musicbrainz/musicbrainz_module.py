@@ -1,11 +1,9 @@
-from typing import Any
-
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.song import Song
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.files.backend_builder import get_file_service
@@ -93,21 +91,12 @@ class MusicbrainzModule(Module):
         await setting_service.register(self.name + ".contact", "string", None, {})
         await setting_service.register(self.name + ".merge_songs", "bool", True, {})
 
-    async def process_songs(
-        self,
-        song_ids: list[int],
-        session: AsyncSession,
-        settings: dict[str, Any],
-    ) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
         tagger = PackTagger(self.name, self.version, self.module_comments, self.pacer)
-        return await tagger.tag_pack(song_ids, session, settings)
+        return await tagger.tag_pack(song_ids, call.session, call.settings)
 
-    async def find_song_candidates(
-        self,
-        song: Song,
-        settings: dict[str, Any],
-    ) -> list[SongCandidate]:
-        contact = settings["contact"]
+    async def find_song_candidates(self, song: Song, call: ModuleCall) -> list[SongCandidate]:
+        contact = call.settings["contact"]
         if contact is None or contact.strip() == "":
             raise InvalidInputError(NO_CONTACT_TEXT)
         duration = await self.measure_song_duration(song)
@@ -133,15 +122,14 @@ class MusicbrainzModule(Module):
         provider: str,
         key_type: str,
         external_id: str,
-        session: AsyncSession,
-        settings: dict[str, Any],
+        call: ModuleCall,
     ) -> None:
         # A variant cannot have the recording of its original, that one is the original's: the info is read now and
         # written without the ids, and the song is left TAGGED
         if song.variant is not None:
-            await self.tag_variant(song, provider, key_type, external_id, session, settings)
+            await self.tag_variant(song, provider, key_type, external_id, call)
             return
-        await CandidatePicker(session).pick_recording(song, provider, key_type, external_id)
+        await CandidatePicker(call.session).pick_recording(song, provider, key_type, external_id)
 
     # endregion
 
@@ -151,11 +139,11 @@ class MusicbrainzModule(Module):
         provider: str,
         key_type: str,
         external_id: str,
-        session: AsyncSession,
-        settings: dict[str, Any],
+        call: ModuleCall,
     ) -> None:
+        session = call.session
         recording_id = CandidatePicker(session).read_recording_id(provider, key_type, external_id)
-        contact = settings["contact"]
+        contact = call.settings["contact"]
         if contact is None or contact.strip() == "":
             raise InvalidInputError(NO_CONTACT_TEXT)
         song_id = song.id
@@ -168,7 +156,7 @@ class MusicbrainzModule(Module):
             except MusicbrainzError as error:
                 # The user asked and waits: the reason goes back to the user
                 raise InvalidInputError(str(error)) from error
-        tagger = SongTagger(session, self.name, settings["merge_songs"], self.module_comments)
+        tagger = SongTagger(session, self.name, call.settings["merge_songs"], self.module_comments)
         await tagger.save_infos({song_id: info})
 
     def build_http_client(self, contact: str) -> httpx.AsyncClient:

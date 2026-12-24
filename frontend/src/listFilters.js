@@ -188,6 +188,11 @@ export const LIST_FILTERS = {
                         label: 'browse.temporary'
                     },
                     {
+                        name: 'deleted',
+                        value: true,
+                        label: 'browse.deleted'
+                    },
+                    {
                         name: 'blocked',
                         value: true,
                         label: 'browse.blocked'

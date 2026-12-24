@@ -10,13 +10,15 @@ from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.song import Song
+from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_call_builder import ModuleCallBuilder
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
-from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
@@ -32,7 +34,7 @@ def find_running_find_module(name: str) -> Module:
 
 def list_running_find_modules(name: str | None) -> list[Module]:
     # Without a name, every running one in the order of the registry: the one with more weight first
-    modules = get_module_registry().get_running_modules_with(ModuleCapability.FIND)
+    modules = get_module_registry().get_running_modules_with(ModuleCapability.FIND_META)
     if not modules:
         raise InvalidInputError("No running module finds songs")
     if name is None:
@@ -118,25 +120,26 @@ async def find_song_candidates(session: AsyncSession, song_id: int, module_name:
     search_song = song
     if is_written(title) or artist_ids or is_written(artist) or album_id is not None or is_written(album):
         search_song = await build_written_song(session, song, title, artist_ids, artist, album_id, album)
-    settings_by_name = {}
+    # Meta calls: no account. No transaction stays open while the internet answers; the objects keep their values
+    calls = []
+    call_builder = ModuleCallBuilder(session)
     for module in modules:
-        settings_by_name[module.name] = await SettingService(session).get_values_by_prefix(module.name + ".")
-    # No transaction stays open while the internet answers; the objects keep their values
+        calls.append(await call_builder.build_call(module, CallPurpose.META, None))
     await session.commit()
     searches = []
-    for module in modules:
-        searches.append(search_module(module, search_song, settings_by_name[module.name]))
+    for index, module in enumerate(modules):
+        searches.append(search_module(module, search_song, calls[index]))
     return list(await asyncio.gather(*searches))
 
 
-async def search_module(module: Module, song: Song, settings: dict[str, Any]) -> dict[str, Any]:
+async def search_module(module: Module, song: Song, call: ModuleCall) -> dict[str, Any]:
     answer: dict[str, Any] = {
         "module": module.name,
         "candidates": [],
         "error": None,
     }
     try:
-        candidates = await module.find_song_candidates(song, settings)
+        candidates = await module.find_song_candidates(song, call)
     except Exception as error:
         logger.warning("%s could not search song %s: %s", module.name, song.id, error)
         answer["error"] = str(error)
@@ -152,7 +155,7 @@ async def search_module(module: Module, song: Song, settings: dict[str, Any]) ->
 
 
 async def pick_song_candidate(session: AsyncSession, song_id: int, module_name: str, provider: str,
-                              key_type: str, external_id: str) -> None:
+                              key_type: str, external_id: str, user_id: int) -> None:
     module = find_running_find_module(module_name)
     if provider not in module.EXTERNAL_KEYS:
         raise InvalidInputError(f"{module.name} does not write {provider} ids")
@@ -165,9 +168,9 @@ async def pick_song_candidate(session: AsyncSession, song_id: int, module_name: 
     song = songs[0]
     if song.block_meta:
         raise InvalidInputError(f"Song {song_id} has its metadata blocked")
-    settings = await SettingService(session).get_values_by_prefix(module.name + ".")
-    await module.pick_song_candidate(song, provider, key_type, external_id, session, settings)
+    call = await ModuleCallBuilder(session).build_call(module, CallPurpose.META, None)
+    await module.pick_song_candidate(song, provider, key_type, external_id, call)
     # The lock of the song ends here, so the meta worker can take its own
     await session.commit()
     # Every running meta module, as after a download: each one decides what to do with the song
-    await get_meta_worker().queue_songs([song_id], [])
+    await get_meta_worker().queue_songs([song_id], [], user_id)

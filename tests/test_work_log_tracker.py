@@ -2,7 +2,7 @@ import asyncio
 import logging
 import unittest
 
-from ov_radio.services.works.work_log_tracker import WorkLogTracker
+from ov_radio.workers.pipelines.work_log_tracker import WorkLogTracker
 from ov_radio.services.ws.ws_hub import get_ws_hub
 
 LOGGER_NAME = "tests.work_log_tracker"

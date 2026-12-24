@@ -15,6 +15,8 @@ from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.base import utc_now
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
+from ov_radio.models.radio_song import RadioSong
+from ov_radio.models.searchable_aliases import ALIAS_SEPARATOR
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.basic_repository import (
@@ -54,6 +56,37 @@ class SongRepository(MergeableRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
+    async def find_songs_by_title_and_artist(self, title_searchable: str, artist_searchable: str,
+                                             variant: str | None) -> list[Song]:
+        # Songs not deleted that have the title (or have it as an alias), the variant, and a primary artist with the
+        # name (or with it as an alias); both already folded for search. The relations of their detail are loaded
+        title_alias = ALIAS_SEPARATOR + title_searchable + ALIAS_SEPARATOR
+        artist_alias = ALIAS_SEPARATOR + artist_searchable + ALIAS_SEPARATOR
+        artist_statement = select(ArtistSong.id)
+        artist_statement = artist_statement.join(Artist, Artist.id == ArtistSong.artist_id)
+        artist_statement = artist_statement.where(
+            ArtistSong.song_id == Song.id,
+            ArtistSong.is_primary.is_(True),
+            or_(
+                Artist.name_searchable == artist_searchable,
+                Artist.aliases_searchable.contains(artist_alias, autoescape=True),
+            ),
+        )
+        artist_statement = artist_statement.correlate(Song)
+        statement = self.build_detail_query()
+        statement = statement.where(Song.deleted_at.is_(None))
+        statement = statement.where(
+            or_(
+                Song.title_searchable == title_searchable,
+                Song.aliases_searchable.contains(title_alias, autoescape=True),
+            ),
+        )
+        statement = statement.where(Song.variant.is_not_distinct_from(variant))
+        statement = statement.where(artist_statement.exists())
+        statement = statement.order_by(Song.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     async def find_meta_detailed_models_by_ids(self, ids: list[int]) -> list[Song]:
         statement = self.build_detail_query()
         statement = statement.where(Song.id.in_(ids))
@@ -84,6 +117,13 @@ class SongRepository(MergeableRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
+    async def find_radio_ids_by_song_ids(self, song_ids: list[int]) -> list[int]:
+        statement = select(RadioSong.radio_id)
+        statement = statement.where(RadioSong.song_id.in_(song_ids))
+        statement = statement.distinct()
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     # Songs are duplicates by their title
     DUPLICATE_COLUMN = "title_searchable"
 
@@ -110,8 +150,11 @@ class SongRepository(MergeableRepository):
             or_(shared_artist.exists(), without_artists),
         ]
 
-    def build_visible_conditions(self) -> list[ColumnElement[bool]]:
-        # Deleted songs leave the lists
+    def build_visible_conditions(self, filters: dict[str, Any]) -> list[ColumnElement[bool]]:
+        # Deleted songs leave the lists, unless the list is the trash: then only they are in it
+        if "deleted" in filters:
+            check_true_filter("deleted", filters["deleted"])
+            return [Song.deleted_at.is_not(None)]
         return [Song.deleted_at.is_(None)]
 
     def build_detail_query(self) -> Select:
@@ -185,6 +228,9 @@ class SongRepository(MergeableRepository):
                 return Song.bit_rate >= check_count_filter(name, value)
             case "added_within_days":
                 return Song.created_at >= utc_now() - timedelta(days=check_count_filter(name, value))
+            case "deleted":
+                check_true_filter(name, value)
+                return Song.deleted_at.is_not(None)
             case "single" | "with_variant" | "temporary" | "blocked" | "without_artist" | "without_genre" | "without_year" | "without_cover" | "without_playlist" | "without_external_id" | "without_replaygain":
                 check_true_filter(name, value)
                 return self.build_true_filter_condition(name)

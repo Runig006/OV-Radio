@@ -137,6 +137,12 @@
                             </button>
                         </div>
                     </AppSheet>
+                    <ExternalAccounts
+                        v-if="activeSection.module !== null && auth.can('users.manage')"
+                        :key="'accounts-' + activeSection.name"
+                        scope="server"
+                        :module-name="activeSection.name"
+                    />
                 </template>
                 <p v-else class="message">{{ t('radio.settings.noModules') }}</p>
             </div>
@@ -150,6 +156,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
 import AppSheet from '../components/AppSheet.vue';
+import ExternalAccounts from '../components/ExternalAccounts.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
 import { retagSongs } from '../api/songs.js';

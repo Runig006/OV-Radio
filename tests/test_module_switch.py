@@ -5,7 +5,6 @@ from typing import Any
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.system.module_controller import ModuleController
@@ -15,6 +14,7 @@ from ov_radio.models.module_state import ModuleState
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
@@ -42,14 +42,14 @@ class FakeSwitchModule(Module):
     async def stop_module(self) -> None:
         self.events.append("stop")
 
-    async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
-                              settings: dict[str, Any]) -> bool:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
+                              cache_dir: Path) -> bool:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         self.events.append("download")
         return True
 
-    async def process_songs(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
         self.events.append("meta")
         return {}
 
@@ -160,7 +160,7 @@ class TestModuleSwitch(DatabaseTestCase):
         self.assertIsNone(await self.find_work(work_id))
 
     async def queue_meta(self, song_id: int) -> None:
-        await get_meta_worker().queue_songs([song_id], [])
+        await get_meta_worker().queue_songs([song_id], [], None)
 
     async def run_only_meta_work(self) -> None:
         async with session_factory() as session:

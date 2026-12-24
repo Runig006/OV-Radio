@@ -1,0 +1,527 @@
+//The radios: the list of their sheets, and inside one, the player over its queue
+.radios-view {
+    //One sheet per radio, as many columns of 350px as fit; a phone has one
+    .radio-sheets {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
+        align-items: start;
+        gap: 24px;
+    }
+}
+
+//The sheet of a radio in the list: the song that is on, and the key that opens its queue
+.radio-sheet {
+    overflow: hidden;
+
+    .now {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 66px;
+        padding: 10px 16px;
+        color: var(--ov-text);
+        text-decoration: none;
+
+        &:hover {
+            background: color-mix(in srgb, var(--ov-lcd) 18%, var(--ov-panel));
+            color: var(--ov-text);
+
+            .queue-key {
+                background: var(--ov-lcd-hi);
+                color: var(--ov-lcd-ink);
+            }
+        }
+
+        &:focus-visible {
+            outline-offset: -3px;
+        }
+    }
+
+    //The record turns while the radio sounds, and rests dim while it does not
+    .now-record {
+        flex: none;
+        width: 40px;
+        height: 40px;
+
+        &.still {
+            opacity: 0.35;
+        }
+
+        &.spinning .ov-record {
+            animation: ov-spin 1.8s linear infinite;
+        }
+    }
+
+    .now-text {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .now-title,
+    .now-sub {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .now-title {
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    .now-sub {
+        font-size: 14px;
+        line-height: 1.3;
+        color: var(--ov-muted);
+    }
+
+    .queue-key {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--ov-border);
+        border-radius: 4px;
+        background: var(--ov-panel-deep);
+        font-family: var(--ov-font-lcd);
+        font-size: 23px;
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--ov-lcd-hi);
+    }
+}
+
+.radio-view {
+    //One line: a long name is cut and the keys stay where they are. The width is the one of the header, the sides of the page
+    //take theirs
+    > .header {
+        container-type: inline-size;
+        align-items: center;
+
+        .actions {
+            flex: none;
+        }
+
+        .title,
+        .total {
+            max-width: max-content;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .title {
+            flex: 20 1 0;
+            min-width: 100px;
+        }
+
+        //What is going takes the room the name leaves, its icon at least
+        .total {
+            flex: 1 1 20px;
+            min-width: 20px;
+        }
+
+        //Without room for the labels, the keys are squares
+        @container (max-width: 1239.98px) {
+            .btn {
+                width: 48px;
+                padding: 0;
+            }
+
+            .label {
+                display: none;
+            }
+        }
+
+        //The name on its line, and the keys on the next one in equal parts
+        @container (max-width: 639.98px) {
+            .actions {
+                flex: 1 1 100%;
+
+                .btn {
+                    flex: 1 1 0;
+                    width: auto;
+                }
+            }
+        }
+    }
+
+    //The player and what goes with it, next to the queue; on a narrow screen the player comes first
+    .inside {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+    }
+
+    .side {
+        flex: 1 1 360px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+    }
+
+    .queue-sheet {
+        flex: 2 1 480px;
+        min-width: 0;
+    }
+
+    @media (max-width: 599.98px) {
+        .side,
+        .queue-sheet {
+            flex-basis: 100%;
+        }
+    }
+
+    //Who the radio is shared with and its mode, side by side while there is room
+    .sharing {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 24px;
+    }
+
+    .sharing-users,
+    .sharing-mode {
+        flex: 1 1 360px;
+        min-width: 0;
+    }
+
+    .sharing-users {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .sharing-actions {
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    //The player: the big MiniDisc with the song next to it, the dial and the keys
+    .radio-player {
+        .player {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px 16px 12px;
+        }
+
+        .player-disc {
+            flex: none;
+            width: 132px;
+        }
+
+        .player-empty {
+            display: block;
+            aspect-ratio: 1 / 1.08;
+            border: 2px dashed var(--ov-chrome);
+            border-radius: 10px;
+        }
+
+        .player-text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+
+        .player-title {
+            font-size: 22px;
+            font-weight: 600;
+            line-height: 1.2;
+            overflow-wrap: anywhere;
+        }
+
+        .player-artist {
+            font-size: 16px;
+            color: var(--ov-muted);
+            overflow-wrap: anywhere;
+        }
+
+        .seek {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 0 16px;
+
+            > output {
+                flex: none;
+                font-family: var(--ov-font-lcd);
+                font-size: 23px;
+                line-height: 1;
+                color: var(--ov-lcd);
+            }
+        }
+
+        //The seek dial: a black slot with the ticks of a scale and a lit thumb
+        .dial {
+            flex: 1;
+            width: 0;
+            min-width: 0;
+            height: 44px;
+            margin: 0;
+            appearance: none;
+            -webkit-appearance: none;
+            border: 1px solid var(--ov-chrome);
+            border-radius: 6px;
+            background:
+                repeating-linear-gradient(90deg, var(--ov-lcd) 0 1px, transparent 1px 5%) 0 100% / 100% 12px no-repeat,
+                repeating-linear-gradient(90deg, var(--ov-lcd) 0 2px, transparent 2px 25%) 0 100% / 100% 22px no-repeat,
+                var(--ov-input-bg);
+
+            &::-webkit-slider-thumb {
+                -webkit-appearance: none;
+                width: 16px;
+                height: 40px;
+                border: 3px solid var(--ov-input-bg);
+                border-radius: 5px;
+                background: var(--ov-lcd);
+            }
+
+            &::-moz-range-thumb {
+                box-sizing: border-box;
+                width: 16px;
+                height: 40px;
+                border: 3px solid var(--ov-input-bg);
+                border-radius: 5px;
+                background: var(--ov-lcd);
+            }
+
+            &:disabled {
+                opacity: 0.5;
+            }
+        }
+
+        .transport {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            padding: 14px 16px 16px;
+
+            .play {
+                width: 96px;
+
+                //The browser blocked the sound: the key blinks until it is pressed
+                &.blocked {
+                    animation: ov-blink 1s steps(2) infinite;
+                }
+            }
+        }
+    }
+
+    //The queue: its rows, one song each
+    .queue-empty {
+        display: grid;
+        place-items: center;
+        min-height: 112px;
+        margin: 14px;
+        padding: 12px;
+        border: 2px dashed var(--ov-chrome);
+        border-radius: 8px;
+        text-align: center;
+        color: var(--ov-text-soft);
+    }
+
+    .queue-rows {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 0;
+        padding: 14px;
+        list-style: none;
+
+        &:empty {
+            display: none;
+        }
+    }
+
+    .queue-row {
+        position: relative;
+        display: flex;
+        gap: 8px;
+        padding: 6px;
+        border: 1px solid var(--ov-border);
+        border-radius: 8px;
+        background: var(--ov-ground-line);
+        box-shadow: 0 2px 4px #000000a0;
+
+        //The ones that played already, dim until they are looked at
+        &.past {
+            opacity: 0.5;
+
+            &:hover,
+            &:focus-within {
+                opacity: 1;
+            }
+        }
+
+        //The one that is on
+        &.current {
+            outline: 3px solid var(--ov-lcd-hi);
+            outline-offset: 1px;
+        }
+
+        //A song without its file yet is shown and cannot be played
+        &.waiting .row-disc,
+        &.waiting .row-label {
+            opacity: 0.7;
+        }
+
+        .pick {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: stretch;
+            gap: 8px;
+        }
+
+        //Only a row that plays looks like a key
+        &.playable .pick {
+            cursor: pointer;
+        }
+
+        &.playable .pick:hover .row-label,
+        &.current .row-label {
+            background: var(--ov-lcd-hi);
+        }
+
+        .place {
+            flex: none;
+            align-self: center;
+            min-width: 28px;
+            font-family: var(--ov-font-lcd);
+            font-size: 23px;
+            line-height: 1;
+            text-align: right;
+            color: var(--ov-muted);
+        }
+
+        .row-disc {
+            flex: none;
+            width: 64px;
+        }
+
+        .row-label {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-width: 0;
+            min-height: 48px;
+            padding: 4px 12px;
+            border-radius: 4px;
+            background: #fbfcfc;
+            color: var(--ov-ink);
+        }
+
+        .row-name,
+        .row-sub {
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .row-name {
+            font-size: 16px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        .row-sub {
+            font-size: 14px;
+            line-height: 1.3;
+            color: #3f484b;
+
+            &.busy,
+            &.failed {
+                color: var(--ov-danger-ink);
+                font-weight: 600;
+            }
+
+            &.tagging {
+                color: var(--ov-accent-ok);
+            }
+        }
+
+        .facts {
+            flex: none;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            justify-content: center;
+            color: var(--ov-muted);
+            font-size: 14px;
+            line-height: 1.2;
+
+            > :first-child {
+                font-family: var(--ov-font-lcd);
+                font-size: 21px;
+                line-height: 1;
+            }
+        }
+
+        .btn {
+            align-self: center;
+        }
+
+        //The checkbox, over the place of the row: it shows on hover with a mouse, and while any song is picked
+        .select {
+            position: absolute;
+            z-index: 2;
+            top: 50%;
+            left: 10px;
+            transform: translateY(-50%);
+            //The look of the box comes from the shared mixin
+            @include pick-box;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        &.picking .select,
+        &.selected .select {
+            visibility: visible;
+            pointer-events: auto;
+        }
+
+        @media (hover: hover) {
+            &:hover .select,
+            .select:focus-visible {
+                visibility: visible;
+                pointer-events: auto;
+            }
+        }
+
+        &.selectable {
+            -webkit-touch-callout: none;
+            user-select: none;
+        }
+
+        //A picked row: an outline in the lit colour
+        &.selected {
+            outline: 3px solid var(--ov-lcd);
+            outline-offset: 1px;
+        }
+
+        @media (max-width: 599.98px) {
+            .facts {
+                display: none;
+            }
+
+            .place {
+                min-width: 20px;
+                font-size: 20px;
+            }
+
+            .row-disc {
+                width: 52px;
+            }
+        }
+    }
+}

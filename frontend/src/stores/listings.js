@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { reactive } from 'vue';
 import { scrollPlaylistSongs, scrollRows } from '../api/crud.js';
+import { scrollRadioSongs } from '../api/radios.js';
 import { useEntityStore } from './library.js';
 import { useToastStore } from './toasts.js';
 
@@ -27,6 +28,7 @@ const SOURCES = {
     albums: sourceOf('albums'),
     genres: sourceOf('genres'),
     playlists: sourceOf('playlists'),
+    radios: sourceOf('radios'),
     users: sourceOf('users'),
     'api-keys': sourceOf('api-keys'),
     //A song can come twice in a playlist
@@ -36,6 +38,13 @@ const SOURCES = {
         read: function (parameters) {
             return scrollPlaylistSongs(parameters);
         }
+    },
+    //The queue of a radio: its page also says how each song came in, kept in listing.origins and not in the songs store
+    'radio-songs': {
+        kind: 'songs',
+        read: function (parameters) {
+            return scrollRadioSongs(parameters);
+        }
     }
 };
 
@@ -44,6 +53,7 @@ const CLOSED = {
     source: null,
     query: {},
     ids: [],
+    origins: {},
     cursor: null,
     total: null,
     isOpen: false,
@@ -56,6 +66,7 @@ async function readRows(listing, cursor, wanted) {
     const source = SOURCES[listing.source];
     const store = useEntityStore(source.kind);
     const ids = [];
+    const origins = {};
     let nextCursor = cursor;
     let total = null;
     do {
@@ -68,11 +79,14 @@ async function readRows(listing, cursor, wanted) {
             store.put(row);
             ids.push(row.id);
         }
+        //Only a list whose rows come with a place of their own (the queue of a radio) has origins
+        Object.assign(origins, page.origins);
         total = page.total;
         nextCursor = page.next_cursor;
     } while (nextCursor !== null && ids.length < wanted);
     return {
         ids: ids,
+        origins: origins,
         cursor: nextCursor,
         total: total
     };
@@ -126,6 +140,7 @@ export const useListingsStore = defineStore('listings', function () {
             source: source,
             query: query,
             ids: [],
+            origins: {},
             cursor: null,
             total: null,
             isOpen: true,
@@ -190,6 +205,7 @@ export const useListingsStore = defineStore('listings', function () {
                 }
             }
             listing.ids = merged;
+            listing.origins = isRefresh ? result.origins : { ...listing.origins, ...result.origins };
             listing.cursor = result.cursor;
             listing.total = result.total;
         } catch (requestError) {

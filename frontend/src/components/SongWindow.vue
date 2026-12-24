@@ -130,6 +130,14 @@
                     <dt>{{ t('app.songWindow.added') }}</dt>
                     <dd>{{ formatDate(song.created_at) }}</dd>
                 </div>
+                <div v-if="isTemporary" class="fact">
+                    <dt>{{ t('app.songWindow.expiresAt') }}</dt>
+                    <dd>{{ formatApiDateTime(song.expires_at, locale) }}</dd>
+                </div>
+                <div v-if="isInTrash" class="fact">
+                    <dt>{{ t('app.songWindow.deletedAt') }}</dt>
+                    <dd>{{ formatDate(song.deleted_at) }}</dd>
+                </div>
                 <div class="fact">
                     <dt>{{ t('app.songWindow.fileStatus') }}</dt>
                     <dd>{{ fileStatusText }}</dd>
@@ -191,6 +199,19 @@
 
         <div v-if="hasActions" class="actions">
             <button
+                v-if="canRestore"
+                type="button"
+                class="btn btn-secondary"
+                :class="{ loading: isRestoring }"
+                :disabled="isRestoring"
+                @click="restore"
+            >
+                <i class="fa-solid fa-trash-can-arrow-up" aria-hidden="true"></i> {{ t('app.songWindow.restore') }}
+            </button>
+            <button v-if="canDeleteForGood" type="button" class="btn btn-danger" @click="isDeleteForGoodOpen = true">
+                <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.deleteForGood') }}
+            </button>
+            <button
                 v-if="canMarkTagged"
                 type="button"
                 class="btn btn-secondary"
@@ -205,6 +226,19 @@
             </button>
             <button v-if="canAddToPlaylist" type="button" class="btn btn-secondary" @click="isPlaylistOpen = true">
                 <i class="fa-solid fa-list-ul" aria-hidden="true"></i> {{ t('playlistsongs.addButton') }}
+            </button>
+            <button v-if="canAddToRadio" type="button" class="btn btn-secondary" @click="isRadioOpen = true">
+                <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> {{ t('radios.addButton') }}
+            </button>
+            <button
+                v-if="canKeep"
+                type="button"
+                class="btn btn-secondary"
+                :class="{ loading: isKeeping }"
+                :disabled="isKeeping"
+                @click="keep"
+            >
+                <i class="fa-solid fa-thumbtack" aria-hidden="true"></i> {{ t('app.songWindow.keep') }}
             </button>
             <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isRedownloadOpen = true">
                 <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.redownload') }}
@@ -231,6 +265,7 @@
     <ScrapeDialog v-if="song !== null" v-model="isScrapeOpen" :song-ids="[song.id]" />
     <RedownloadDialog v-if="song !== null" v-model="isRedownloadOpen" :song-ids="[song.id]" />
     <AddToPlaylistDialog v-if="song !== null" v-model="isPlaylistOpen" :song-ids="[song.id]" />
+    <AddToRadioDialog v-if="song !== null" v-model="isRadioOpen" :song-ids="[song.id]" />
     <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
     <SongCutDialog v-if="song !== null" v-model="isCutOpen" :song="song" />
     <AppDialog
@@ -254,6 +289,27 @@
             </button>
         </template>
     </AppDialog>
+    <AppDialog
+        v-if="song !== null"
+        v-model="isDeleteForGoodOpen"
+        :title="t('app.songWindow.deleteForGoodTitle', { title: song.title })"
+    >
+        <p>{{ t('app.songWindow.deleteForGoodText') }}</p>
+        <template #actions>
+            <button type="button" class="btn btn-secondary" @click="isDeleteForGoodOpen = false">
+                {{ t('app.songWindow.cancel') }}
+            </button>
+            <button
+                type="button"
+                class="btn btn-danger"
+                :class="{ loading: isDeletingForGood }"
+                :disabled="isDeletingForGood"
+                @click="confirmDeleteForGood"
+            >
+                <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.confirmDeleteForGood') }}
+            </button>
+        </template>
+    </AppDialog>
 </template>
 
 <script setup>
@@ -263,14 +319,16 @@ import { useRoute } from 'vue-router';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
-import { songsDownloadUrl } from '../api/songs.js';
+import { deleteSongsForGood, restoreSongs, songsDownloadUrl } from '../api/songs.js';
 import { moduleLabel } from '../i18n.js';
+import { formatApiDateTime } from '../utils.js';
 import ExternalLinks from './ExternalLinks.vue';
 import AppDialog from './AppDialog.vue';
 import SongEditor from './SongEditor.vue';
 import ScrapeDialog from './ScrapeDialog.vue';
 import RedownloadDialog from './RedownloadDialog.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
+import AddToRadioDialog from './AddToRadioDialog.vue';
 import FindDialog from './FindDialog.vue';
 import SongCutDialog from './SongCutDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
@@ -312,11 +370,16 @@ const auth = useAuthStore();
 const isEditorOpen = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
+const isDeleteForGoodOpen = ref(false);
+const isDeletingForGood = ref(false);
+const isRestoring = ref(false);
 const isMarking = ref(false);
 const isCoverLoaded = ref(false);
 const isScrapeOpen = ref(false);
 const isRedownloadOpen = ref(false);
 const isPlaylistOpen = ref(false);
+const isRadioOpen = ref(false);
+const isKeeping = ref(false);
 const isFindOpen = ref(false);
 const isCutOpen = ref(false);
 const isCleaning = ref(false);
@@ -424,27 +487,54 @@ const infoStatusText = computed(function () {
     return t('radio.library.infoStatus.' + song.value.info_status);
 });
 
+//A song in the trash only has Restore and Delete permanently; the rest of the actions are for the ones outside it
+const isInTrash = computed(function () {
+    return song.value.deleted_at !== null && song.value.deleted_at !== undefined;
+});
+
 const canEdit = computed(function () {
-    return auth.can('library.edit');
+    return auth.can('library.edit') && !isInTrash.value;
+});
+
+const canRestore = computed(function () {
+    return auth.can('library.edit') && isInTrash.value;
+});
+
+const canDeleteForGood = computed(function () {
+    return auth.can('library.edit') && isInTrash.value;
 });
 
 //Anyone can be an editor of a playlist shared with them: the dialog lists the ones the user edits
 const canAddToPlaylist = computed(function () {
-    return auth.can('library.view');
+    return auth.can('library.view') && !isInTrash.value;
+});
+
+//Every radio is the user's own: whoever sees the library can add a song to one
+const canAddToRadio = computed(function () {
+    return auth.can('library.view') && !isInTrash.value;
+});
+
+//A temporary song of a radio can be kept for good: it has no expiry any more
+const isTemporary = computed(function () {
+    return song.value.expires_at !== null && song.value.expires_at !== undefined;
+});
+
+const canKeep = computed(function () {
+    return auth.can('library.edit') && !isInTrash.value && isTemporary.value;
 });
 
 const canDelete = computed(function () {
-    return DELETE_STATUSES.includes(song.value.status) && auth.can('library.edit');
+    return DELETE_STATUSES.includes(song.value.status) && auth.can('library.edit') && !isInTrash.value;
 });
 
 //Only a file that is in the catalog is cut
 const canCut = computed(function () {
-    return auth.can('library.edit') && CATALOG_FILE_STATUSES.includes(song.value.file_status);
+    return auth.can('library.edit') && !isInTrash.value && CATALOG_FILE_STATUSES.includes(song.value.file_status);
 });
 
 //Whoever sees the library keeps a copy of a song that has its file in the catalog
 const canDownload = computed(function () {
-    return CATALOG_FILE_STATUSES.includes(song.value.file_status);
+    return !isInTrash.value && CATALOG_FILE_STATUSES.includes(song.value.file_status);
 });
 
 const downloadUrl = computed(function () {
@@ -453,12 +543,12 @@ const downloadUrl = computed(function () {
 
 //A person marks a song as ready when it is not tagged yet, e.g. one the module did not know
 const canMarkTagged = computed(function () {
-    return auth.can('library.edit') && song.value.info_status !== INFO_STATUS.TAGGED;
+    return auth.can('library.edit') && !isInTrash.value && song.value.info_status !== INFO_STATUS.TAGGED;
 });
 
 //The comments of the modules go by hand, when a module left one wrong
 const canCleanComments = computed(function () {
-    return auth.can('library.edit') && song.value.module_comments !== null;
+    return auth.can('library.edit') && !isInTrash.value && song.value.module_comments !== null;
 });
 
 //A window of a list can pick its song
@@ -481,7 +571,8 @@ const isPicked = computed(function () {
 });
 
 const hasActions = computed(function () {
-    return canEdit.value || canAddToPlaylist.value || canMarkTagged.value || canDelete.value || canDownload.value;
+    return canEdit.value || canAddToPlaylist.value || canAddToRadio.value || canKeep.value || canMarkTagged.value || canDelete.value || canDownload.value
+        || canRestore.value || canDeleteForGood.value;
 });
 
 //Another song starts on the data tab
@@ -524,7 +615,7 @@ onBeforeUnmount(function () {
 
 function closeOnEscape(event) {
     //Escape in one of the dialogs closes only that dialog
-    if (isEditorOpen.value || isDeleteOpen.value || isScrapeOpen.value || isRedownloadOpen.value || isFindOpen.value || isCutOpen.value) {
+    if (isEditorOpen.value || isDeleteOpen.value || isDeleteForGoodOpen.value || isScrapeOpen.value || isRedownloadOpen.value || isFindOpen.value || isCutOpen.value || isRadioOpen.value) {
         return;
     }
     if (event.key === 'Escape') {
@@ -562,6 +653,43 @@ async function confirmDelete() {
     windowStore.close();
 }
 
+//The song is downloaded again when a module can, and leaves the trash; if none can it stays there. The window closes
+async function restore() {
+    isRestoring.value = true;
+    try {
+        const answer = await restoreSongs([song.value.id]);
+        if (answer.restored.length > 0) {
+            //It leaves the trash list at once
+            songs.forget(answer.restored[0]);
+            toasts.showSuccess(t('app.songWindow.restored'));
+            windowStore.close();
+        } else {
+            toasts.showSuccess(t('app.songWindow.notRestored'));
+        }
+    } catch (error) {
+        toasts.showError(error);
+    } finally {
+        isRestoring.value = false;
+    }
+}
+
+//The song is gone for good; the window closes
+async function confirmDeleteForGood() {
+    const id = song.value.id;
+    isDeletingForGood.value = true;
+    try {
+        await deleteSongsForGood([id]);
+        songs.forget(id);
+    } catch (error) {
+        toasts.showError(error);
+        return;
+    } finally {
+        isDeletingForGood.value = false;
+    }
+    isDeleteForGoodOpen.value = false;
+    windowStore.close();
+}
+
 //The comments of every module go; a failure goes to a toast
 async function cleanComments() {
     isCleaning.value = true;
@@ -571,6 +699,18 @@ async function cleanComments() {
         toasts.showError(error);
     } finally {
         isCleaning.value = false;
+    }
+}
+
+//The song has no expiry any more; a failure goes to a toast
+async function keep() {
+    isKeeping.value = true;
+    try {
+        await songs.save([{ id: song.value.id, expires_at: null }]);
+    } catch (error) {
+        toasts.showError(error);
+    } finally {
+        isKeeping.value = false;
     }
 }
 

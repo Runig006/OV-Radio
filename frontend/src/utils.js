@@ -135,3 +135,9 @@ export function formRows(byId, ids) {
     }
     return rows;
 }
+
+//A date and time of the API as the person reads them: it sends UTC without a zone mark, which the browser would take as local time
+export function formatApiDateTime(value, locale) {
+    const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
+    return new Date(zoned).toLocaleString(locale);
+}

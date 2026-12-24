@@ -8,6 +8,7 @@ from unittest import mock
 import httpx
 
 from ov_radio.database import session_factory
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.files.image_saver import ImageSaver
 from ov_radio.testing.catalog_samples import create_song, make_external_id, save_song_values
@@ -109,7 +110,7 @@ class TestArtistPhotos(ModuleTestCase):
 
     async def process(self, song_ids: list[int]) -> dict[int, str]:
         async with session_factory() as session:
-            return await self.module.process_songs(song_ids, session, SETTINGS)
+            return await self.module.process_songs(song_ids, ModuleCall(session, SETTINGS, {}))
 
     async def test_a_photo_is_saved_for_an_artist_without_image(self) -> None:
         error_by_song_id = await self.process([self.first_song_id])

@@ -23,11 +23,16 @@ from ov_radio.modules.module_routes import mount_module_routes
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
-from ov_radio.services.works.work_log_tracker import get_work_log_tracker
+from ov_radio.services.logs.party_token_mask import PartyTokenMask
+from ov_radio.workers.radios.radio_player import get_radio_player
+from ov_radio.workers.pipelines.work_log_tracker import get_work_log_tracker
+from ov_radio.workers.system.account_worker import get_account_worker
 from ov_radio.workers.system.cleaner_worker import get_cleaner_worker
 from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
+from ov_radio.workers.pipelines.find_worker import get_find_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
+from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
 
 
 logger = logging.getLogger(__name__)
@@ -84,7 +89,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry = get_module_registry()
         download_worker = get_download_worker()
         meta_worker = get_meta_worker()
+        suggest_worker = get_suggest_worker()
+        find_worker = get_find_worker()
         cleaner_worker = get_cleaner_worker()
+        account_worker = get_account_worker()
         for loaded in registry.list_loaded_modules():
             log_writer.add_module_log(loaded.name)
         async with session_factory() as session:
@@ -92,6 +100,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await log_writer.register_settings(setting_service)
             await download_worker.register_download_settings(setting_service)
             await meta_worker.register_meta_settings(setting_service)
+            await suggest_worker.register_suggest_settings(setting_service)
+            await find_worker.register_find_settings(setting_service)
             await cleaner_worker.register_settings(setting_service)
             await registry.register_modules_settings(setting_service)
             log_writer.configure(await setting_service.get_value("logs.level"), await setting_service.get_value("logs.keep_days"))
@@ -102,19 +112,25 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await download_worker.clean_downloading_songs(skip_active=False)
         await download_worker.seed_source_works()
         await download_worker.unpark_works()
+        await suggest_worker.unpark_works()
+        await find_worker.unpark_works()
 
-        # File placement, the cleaner, downloads and meta run as tasks for the whole life of the app
+        # File placement, the cleaner, the accounts, downloads, meta, suggest and find run as tasks for the whole life of the app
         tasks = [
             start_worker("file placement", get_file_placement_worker().run()),
             start_worker("cleaner", cleaner_worker.run()),
+            start_worker("accounts", account_worker.run()),
             start_worker("downloads", download_worker.run_worker()),
             start_worker("meta", meta_worker.run_worker()),
+            start_worker("suggest", suggest_worker.run_worker()),
+            start_worker("find", find_worker.run_worker()),
         ]
         try:
             yield
         finally:
             for task in tasks:
                 task.cancel()
+            get_radio_player().cancel_timers()
             # A worker that had ended already was logged then
             await asyncio.gather(*tasks, return_exceptions=True)
             await registry.stop_modules()
@@ -125,6 +141,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="OV-Radio", lifespan=lifespan)
+    # The access log of uvicorn writes the path of every request, and the one of a party has its token in it
+    logging.getLogger("uvicorn.access").addFilter(PartyTokenMask())
     # The core answers under /api; the root is for the routes of the modules and the web app
     api_router = APIRouter(prefix="/api")
     for controller_class in find_http_controllers():

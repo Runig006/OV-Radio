@@ -8,10 +8,13 @@ from ov_radio.database import engine, session_factory
 from ov_radio.models.base import Base
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_blocks import ModuleBlocks
 from ov_radio.modules.module_registry import DEFAULT_PRIORITY, get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
+from ov_radio.workers.pipelines.find_worker import get_find_worker
+from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
 
 FAKE_VERSION = "1"
 
@@ -23,6 +26,7 @@ class DatabaseTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         registry = get_module_registry()
         registry.modules_by_name.clear()
+        registry.blocks = ModuleBlocks()
         self.addCleanup(registry.modules_by_name.clear)
         await self.reset_database()
 
@@ -50,6 +54,8 @@ class DatabaseTestCase(unittest.IsolatedAsyncioTestCase):
             setting_service = SettingService(session)
             await get_download_worker().register_download_settings(setting_service)
             await get_meta_worker().register_meta_settings(setting_service)
+            await get_suggest_worker().register_suggest_settings(setting_service)
+            await get_find_worker().register_find_settings(setting_service)
             await get_module_registry().register_modules_settings(setting_service)
 
     async def save_setting(self, key: str, value: Any) -> None:

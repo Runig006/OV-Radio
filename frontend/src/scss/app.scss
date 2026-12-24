@@ -29,10 +29,12 @@
 @import 'components/sheet';
 @import 'components/spine';
 @import 'components/inputs';
+@import 'components/file-picker';
 @import 'components/files-input';
 @import 'components/picture-input';
 @import 'components/save-bar';
 @import 'components/selection-bar';
+@import 'components/mini-disc';
 @import 'components/song-card';
 @import 'components/infinite-scroll';
 @import 'components/group-card';
@@ -40,6 +42,11 @@
 @import 'components/song-editor';
 @import 'components/song-batch-editor';
 @import 'components/add-to-playlist-dialog';
+@import 'components/shared-users';
+@import 'components/radio-mode-sheet';
+@import 'components/radio-discover-dialog';
+@import 'components/source-fields';
+@import 'components/external-accounts';
 @import 'components/scrape-dialog';
 @import 'components/find-dialog';
 @import 'components/external-links';
@@ -55,6 +62,8 @@
 @import 'views/playlists-view';
 @import 'views/playlist-view';
 @import 'views/playlist-edit-view';
+@import 'views/radio-view';
+@import 'views/party-view';
 @import 'views/add-view';
 @import 'views/settings-view';
 @import 'views/duplicates-view';

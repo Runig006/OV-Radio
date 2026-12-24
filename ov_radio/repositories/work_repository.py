@@ -79,6 +79,14 @@ class WorkRepository(BasicRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
+    async def find_works_by_radio_ids(self, radio_ids: list[int]) -> list[Work]:
+        # The works of the radios, waiting or running
+        statement = select(Work)
+        statement = statement.where(Work.radio_id.in_(radio_ids))
+        statement = statement.order_by(Work.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     async def find_source_work(self, playlist_id: int, source_id: str) -> Work | None:
         statement = select(Work)
         statement = statement.where(Work.type == WorkType.SYNC_SOURCE)

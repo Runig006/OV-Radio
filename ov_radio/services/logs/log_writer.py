@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_router import LogRouter
+from ov_radio.services.logs.party_token_mask import PartyTokenMask
 
 # Current file, the rotated ones get the date as suffix
 LOG_FILE_NAME = "ov-radio.log"
@@ -50,6 +51,7 @@ class LogWriter:
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         self.handler = self.build_handler(LOG_FILE_NAME)
         self.router = LogRouter(self.handler)
+        self.router.addFilter(PartyTokenMask())
         root = logging.getLogger()
         root.addHandler(self.router)
         root.setLevel(DEFAULT_LEVEL)

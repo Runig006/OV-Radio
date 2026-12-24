@@ -4,22 +4,21 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.controllers.auth import require_permission
+from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE
 from ov_radio.controllers.http.base.mergeable_crud_controller import MergeableCrudController
 from ov_radio.database import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.models.base import utc_now
-from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
-from ov_radio.models.user import Permission
-from ov_radio.models.work import WorkType
+from ov_radio.models.song import CATALOG_FILE_STATUSES, FileStatus, Song
+from ov_radio.models.song_external_id import SongExternalId
+from ov_radio.models.user import Permission, User
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.modules.songs import song_candidates
+from ov_radio.modules.songs import song_candidates, song_finder
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.song_service import SongService
-from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.files.backend_builder import get_file_service
 from ov_radio.services.files.song_stream import (
     SONG_MEDIA_TYPE,
@@ -54,10 +53,60 @@ class SongController(MergeableCrudController):
         "external_ids",
     })
 
+    async def delete_models(
+        self,
+        ids: list[int] = Body(embed=True),
+        trash: bool = Body(default=True, embed=True),
+        session: AsyncSession = Depends(get_session),
+    ) -> None:
+        # trash true sends the songs to the trash; false deletes them for good, the ones in the trash too
+        await SongService(session).delete(ids, trash)
+
+    async def restore_songs(
+        self,
+        ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, list[int]]:
+        # Songs of the trash only. The ones a running module can download come back REQUESTED and are queued; the others
+        # stay in the trash, the local module has no way to download them again
+        songs = await self.find_songs(session, ids)
+        not_deleted_ids = []
+        for song in songs:
+            if song.deleted_at is None:
+                not_deleted_ids.append(song.id)
+        if not_deleted_ids:
+            raise InvalidInputError(f"Songs {not_deleted_ids} are not in the trash")
+
+        registry = get_module_registry()
+        running_modules = registry.get_running_modules_with(ModuleCapability.SONG_DOWNLOAD)
+        downloadable_ids = registry.find_declared_song_ids(songs, running_modules)
+        not_downloadable_ids = []
+        items = []
+        for song in songs:
+            if song.id not in downloadable_ids:
+                not_downloadable_ids.append(song.id)
+                continue
+            item = {
+                "id": song.id,
+                "deleted_at": None,
+                "file_status": FileStatus.REQUESTED,
+                "expires_at": None,
+            }
+            items.append(item)
+        if items:
+            await SongService(session).save(items)
+        await get_download_worker().queue_songs(downloadable_ids, user.id)
+        return {
+            "restored": downloadable_ids,
+            "not_downloadable": not_downloadable_ids,
+        }
+
     async def scrape_songs(
         self,
         ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
         modules: list[str] = Body(default=[], embed=True),
+        user: User = Depends(current_user),
     ) -> dict[str, Any]:
         # Without a meta module nobody would look for the songs
         running_names = []
@@ -70,7 +119,7 @@ class SongController(MergeableCrudController):
         for name in modules:
             if name not in running_names:
                 raise InvalidInputError(f"{name} is not a running meta module")
-        await get_meta_worker().queue_songs(ids, modules)
+        await get_meta_worker().queue_songs(ids, modules, user.id)
         return {"queued": len(ids)}
 
     # region Find
@@ -99,72 +148,148 @@ class SongController(MergeableCrudController):
         key_type: str = Body(embed=True),
         external_id: str = Body(embed=True),
         session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
     ) -> dict[str, int]:
-        await song_candidates.pick_song_candidate(session, id, module, provider, key_type, external_id)
+        await song_candidates.pick_song_candidate(session, id, module, provider, key_type, external_id, user.id)
         return {"queued": 1}
+
+    # endregion
+
+    # region Found
+
+    # The search by hand of a song the user wants, in every module that finds songs: the ones of the library and the ones
+    # of the internet, which are not saved until the user adds one
+
+    async def list_found_songs(
+        self,
+        title: str = Body(embed=True),
+        artists: list[str] = Body(embed=True),
+        duration: int | None = Body(default=None, embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        hint = SongHint(
+            title=title,
+            artists=artists,
+        )
+        wanted = Song(
+            title=title,
+            duration=duration,
+            info_hint=hint.to_info_hint(),
+            external_ids=[],
+        )
+        results = []
+        for answer in await song_finder.list_found_songs(session, wanted, user.id):
+            if "error" in answer:
+                results.append(answer)
+                continue
+            result = {
+                "module": answer["module"],
+                "songs": self.serialize_found_songs(answer["songs"]),
+            }
+            results.append(result)
+        return {
+            "results": results,
+        }
+
+    async def add_found_song(
+        self,
+        module: str = Body(embed=True),
+        song: dict[str, Any] = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        external_ids = []
+        for item in song["external_ids"]:
+            external_id = SongExternalId(
+                provider=item["provider"],
+                key_type=item["key_type"],
+                external_id=item["external_id"],
+            )
+            external_ids.append(external_id)
+        hint = SongHint(
+            title=song["title"],
+            artists=song["artists"],
+            album=song.get("album"),
+        )
+        found = Song(
+            id=song.get("id"),
+            title=song["title"],
+            duration=song["duration"],
+            info_hint=hint.to_info_hint(),
+            external_ids=external_ids,
+        )
+        added = await song_finder.add_found_song(session, module, found, user.id)
+        return {
+            "id": added.id,
+            "title": added.title,
+            "file_status": added.file_status,
+        }
+
+    def serialize_found_songs(self, songs: list[Song]) -> list[dict[str, Any]]:
+        result = []
+        for song in songs:
+            result.append(self.serialize_found_song(song))
+        return result
+
+    def serialize_found_song(self, song: Song) -> dict[str, Any]:
+        # A song of the library has its artists and album; one that is not saved has them in its hint
+        external_ids = []
+        for external_id in song.external_ids:
+            item = {
+                "provider": external_id.provider,
+                "key_type": external_id.key_type,
+                "external_id": external_id.external_id,
+            }
+            external_ids.append(item)
+        if song.id is None:
+            hint = SongHint.from_info_hint(song.info_hint)
+            artists = hint.artists
+            album = hint.album
+            file_status = None
+        else:
+            artists = []
+            for artist_song in song.artist_songs:
+                artists.append(artist_song.artist.name)
+            album = None
+            primary_album = song.get_primary_album()
+            if primary_album is not None:
+                album = primary_album.name
+            file_status = song.file_status
+        return {
+            "id": song.id,
+            "title": song.title,
+            "artists": artists,
+            "album": album,
+            "duration": song.duration,
+            "file_status": file_status,
+            "deleted": song.deleted_at is not None,
+            "external_ids": external_ids,
+        }
 
     # endregion
 
     # region Redownload
 
-    # A song is downloaded again by a running module that builds a source from one of the external ids the song has of
-    # the keys the module declares. The new file replaces the old one and the song goes to meta again
-
-    async def list_song_downloads(
-        self,
-        ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
-        session: AsyncSession = Depends(get_session),
-    ) -> list[dict[str, Any]]:
-        # The modules that download at least one of the songs, each with how many of them it does
-        count_by_module: dict[str, int] = {}
-        for song in await self.find_songs(session, ids):
-            for download in get_module_registry().list_song_downloads(song):
-                count_by_module[download["module"]] = count_by_module.get(download["module"], 0) + 1
-        downloads = []
-        for module, count in count_by_module.items():
-            download = {
-                "module": module,
-                "count": count,
-            }
-            downloads.append(download)
-        return downloads
+    # The songs a running module can download are queued as one download of songs: the modules are asked in their order
+    # and the first that can takes each song. The new file replaces the old one and the song goes to meta again
 
     async def queue_redownload(
         self,
         ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
-        module: str = Body(embed=True),
         session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
     ) -> dict[str, int]:
-        # One work per song the module downloads; the songs it does not, and the ones with the same redownload waiting or
-        # running, are skipped
+        # The songs no running module can download are skipped, and so are the ones already waiting or running in a download
         registry = get_module_registry()
-        work_service = WorkService(session)
-        items = []
-        for song in await self.find_songs(session, ids):
-            payload = {
-                "song_id": song.id,
-                "module": module,
-            }
-            if not self.is_song_download(registry.list_song_downloads(song), module):
-                continue
-            if await work_service.find_download_work(WorkType.REDOWNLOAD, payload) is not None:
-                continue
-            item = {
-                "type": WorkType.REDOWNLOAD,
-                "payload": payload,
-                "run_at": utc_now(),
-            }
-            items.append(item)
-        if items:
-            await work_service.save(items)
-            get_download_worker().wake_worker()
-        return {"queued": len(items), "skipped": len(ids) - len(items)}
-
-    def is_song_download(self, downloads: list[dict[str, str]], module: str) -> bool:
-        for download in downloads:
-            if download["module"] == module:
-                return True
-        return False
+        songs = await self.find_songs(session, ids)
+        running_modules = registry.get_running_modules_with(ModuleCapability.SONG_DOWNLOAD)
+        downloadable_ids = registry.find_declared_song_ids(songs, running_modules)
+        queued_ids = await get_download_worker().queue_songs(downloadable_ids, user.id)
+        return {
+            "queued": len(queued_ids),
+            "skipped": len(songs) - len(queued_ids),
+        }
 
     async def find_songs(self, session: AsyncSession, song_ids: list[int]) -> list[Song]:
         songs = await SongService(session).find_by_ids(song_ids)
@@ -254,14 +379,16 @@ class SongController(MergeableCrudController):
         router = super().build_router()
         view = [Depends(require_permission(self.VIEW_PERMISSION))]
         manage = [Depends(require_permission(self.MANAGE_PERMISSION))]
+        router.add_api_route("/restore", self.restore_songs, methods=["POST"], name="restore", dependencies=manage)
         router.add_api_route("/scrape", self.scrape_songs, methods=["POST"], status_code=202, name="scrape", dependencies=manage)
-        router.add_api_route("/downloads", self.list_song_downloads, methods=["QUERY"], name="downloads", dependencies=manage)
         router.add_api_route("/redownload", self.queue_redownload, methods=["POST"], status_code=202, name="redownload",
                              dependencies=manage)
         router.add_api_route("/candidates", self.find_song_candidates, methods=["QUERY"], name="candidates",
                              dependencies=manage)
         router.add_api_route("/pick", self.pick_song_candidate, methods=["POST"], status_code=202, name="pick",
                              dependencies=manage)
+        router.add_api_route("/found", self.list_found_songs, methods=["QUERY"], name="found", dependencies=manage)
+        router.add_api_route("/found/add", self.add_found_song, methods=["POST"], name="found_add", dependencies=manage)
         router.add_api_route("/cut", self.cut_song_file, methods=["POST"], status_code=204, name="cut", dependencies=manage)
         router.add_api_route("/retag", self.retag_songs, methods=["POST"], status_code=202, name="retag",
                              dependencies=[Depends(require_permission(Permission.USERS_MANAGE))])

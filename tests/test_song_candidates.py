@@ -3,14 +3,14 @@ import ov_radio.testing.test_environment  # noqa: F401
 from typing import Any
 from unittest.mock import patch
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from ov_radio.controllers.http.library.song_controller import SongController
 from ov_radio.database import session_factory
 from ov_radio.models.song import Song
+from ov_radio.models.user import User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs.song_candidate import SongCandidate
@@ -48,7 +48,7 @@ class FakeFindModule(Module):
     def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
         return {"id": external_id}
 
-    async def find_song_candidates(self, song: Song, settings: dict[str, Any]) -> list[SongCandidate]:
+    async def find_song_candidates(self, song: Song, call: ModuleCall) -> list[SongCandidate]:
         self.searched.append(song)
         candidate = SongCandidate(
             provider=FAKE_KEY,
@@ -64,13 +64,13 @@ class FakeFindModule(Module):
         return [candidate]
 
     async def pick_song_candidate(self, song: Song, provider: str, key_type: str, external_id: str,
-                                  session: AsyncSession, settings: dict[str, Any]) -> None:
+                                  call: ModuleCall) -> None:
         self.picks.append((song.id, provider, key_type, external_id))
 
 
 class FailingFindModule(FakeFindModule):
     # Finds songs, but its service does not answer
-    async def find_song_candidates(self, song: Song, settings: dict[str, Any]) -> list[SongCandidate]:
+    async def find_song_candidates(self, song: Song, call: ModuleCall) -> list[SongCandidate]:
         self.searched.append(song)
         raise ValueError("Service does not answer: status 503")
 
@@ -113,7 +113,10 @@ class TestSongCandidates(DatabaseTestCase):
         async with session_factory() as session:
             return await SongController().pick_song_candidate(id=song_id, module=module, provider=provider,
                                                               key_type=key_type, external_id=external_id,
-                                                              session=session)
+                                                              session=session, user=self.build_caller())
+
+    def build_caller(self) -> User:
+        return User(id=1, name="caller", password="test", permissions=[])
 
     async def find_meta_works(self) -> list[Work]:
         async with session_factory() as session:
@@ -123,7 +126,7 @@ class TestSongCandidates(DatabaseTestCase):
 
     async def test_only_the_modules_that_find_are_listed(self) -> None:
         names = []
-        for module in get_module_registry().get_modules_with(ModuleCapability.FIND):
+        for module in get_module_registry().get_modules_with(ModuleCapability.FIND_META):
             names.append(module.name)
         self.assertEqual(names, [FIRST_NAME, SECOND_NAME])
 

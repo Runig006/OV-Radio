@@ -12,9 +12,11 @@ from typing import Any
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.song import Song
 from ov_radio.modules.access.external_key import ExternalKey
+from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_blocks import ModuleBlocks
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
@@ -25,6 +27,7 @@ PARENT_PACKAGE = "ov_radio_loaded_modules"
 LOCALES_FOLDER = "locales"
 # The groups of texts the front has of its own: the texts of a module go under its name, which cannot be one of them
 FRONT_TEXT_GROUPS = (
+    "accounts",
     "actions",
     "apiKeys",
     "app",
@@ -33,8 +36,11 @@ FRONT_TEXT_GROUPS = (
     "fields",
     "groups",
     "moduleSettings",
+    "party",
     "playlistsongs",
     "radio",
+    "radios",
+    "sharing",
     "validations",
 )
 DEFAULT_PRIORITY = 100
@@ -44,6 +50,9 @@ class ModuleRegistry:
     def __init__(self) -> None:
         self.modules_by_name: dict[str, LoadedModule] = {}
         self.external_keys_by_name: dict[str, ExternalKey] = {}
+
+        # What the outside services refuse, by module; memory only
+        self.blocks = ModuleBlocks()
 
     def load_modules(self, modules_dir: Path) -> None:
         self.make_parent_package()
@@ -60,6 +69,87 @@ class ModuleRegistry:
                 loaded = LoadedModule(module_folder.name, "", DEFAULT_PRIORITY, "error", str(error), None)
             self.modules_by_name[loaded.name] = loaded
         self.check_external_keys()
+        self.check_accounts()
+
+    # region Accounts
+
+    def check_accounts(self) -> None:
+        # The account names are unique among the modules, in the order of list_loaded_modules: a module that declares one an
+        # earlier module has, one without scopes, or a DOWNLOAD_ACCOUNT that is none of its own, fails
+        module_name_by_account: dict[str, str] = {}
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is None:
+                continue
+            try:
+                self.check_module_accounts(loaded.name, loaded.instance, module_name_by_account)
+            except ValueError as error:
+                self.fail_module_at_load(loaded, error)
+                continue
+            for account_class in loaded.instance.ACCOUNTS:
+                module_name_by_account[account_class.NAME] = loaded.name
+
+    def check_module_accounts(self, name: str, instance: Module, module_name_by_account: dict[str, str]) -> None:
+        own_names = []
+        for account_class in instance.ACCOUNTS:
+            if account_class.NAME in module_name_by_account:
+                raise ValueError(f"Account {account_class.NAME} is already declared by module {module_name_by_account[account_class.NAME]}")
+            if account_class.NAME in own_names:
+                raise ValueError(f"Module {name} declares the account {account_class.NAME} twice")
+            if not account_class.SCOPES:
+                raise ValueError(f"Account {account_class.NAME} of module {name} has no scopes")
+            own_names.append(account_class.NAME)
+        if instance.DOWNLOAD_ACCOUNT is not None and instance.DOWNLOAD_ACCOUNT not in own_names:
+            raise ValueError(f"DOWNLOAD_ACCOUNT {instance.DOWNLOAD_ACCOUNT} of module {name} is not one of its ACCOUNTS")
+
+    def list_account_types(self) -> list[dict[str, Any]]:
+        # The types of the running modules, with the fields their screen asks for
+        account_types = []
+        for loaded in self.list_loaded_modules():
+            if not loaded.is_running:
+                continue
+            for account_class in loaded.instance.ACCOUNTS:
+                scopes = []
+                for scope in account_class.SCOPES:
+                    scopes.append(scope.value)
+                account_type = {
+                    "name": account_class.NAME,
+                    "module": loaded.name,
+                    "scopes": scopes,
+                    "fields": account_class.list_fields(),
+                }
+                account_types.append(account_type)
+        return account_types
+
+    def find_account_type(self, name: str) -> tuple[Module, type[ExternalAccount]]:
+        # The module and the class of an account type of a running module
+        for loaded in self.list_loaded_modules():
+            if not loaded.is_running:
+                continue
+            for account_class in loaded.instance.ACCOUNTS:
+                if account_class.NAME == name:
+                    return loaded.instance, account_class
+        raise NotFoundError(f"No running module has the account {name}")
+
+    def find_account_module_name(self, name: str) -> str:
+        # The module that declares the account, running or not: its blocks go with the account
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is None:
+                continue
+            for account_class in loaded.instance.ACCOUNTS:
+                if account_class.NAME == name:
+                    return loaded.name
+        raise NotFoundError(f"No module has the account {name}")
+
+    def list_running_account_names(self) -> list[str]:
+        names = []
+        for loaded in self.list_loaded_modules():
+            if not loaded.is_running:
+                continue
+            for account_class in loaded.instance.ACCOUNTS:
+                names.append(account_class.NAME)
+        return names
+
+    # endregion
 
     # region External keys
 
@@ -280,31 +370,20 @@ class ModuleRegistry:
         module = self.find_source_module(source_type)
         module.check_ref(source_type, ref)
 
-    def list_song_downloads(self, song: Song) -> list[dict[str, str]]:
-        # The running modules that download a single song, each from the first external id the song has of the keys it
-        # declares
-        downloads = []
-        for loaded in self.list_loaded_modules():
-            if not loaded.is_running or not loaded.instance.has_capability(ModuleCapability.SONG_SOURCE):
-                continue
-            for external_id in song.external_ids:
-                if external_id.provider in loaded.instance.EXTERNAL_KEYS:
-                    download = {
-                        "module": loaded.name,
-                        "provider": external_id.provider,
-                        "key_type": external_id.key_type,
-                        "external_id": external_id.external_id,
-                    }
-                    downloads.append(download)
-                    break
-        return downloads
+    def find_declared_song_ids(self, songs: list[Song], modules: list[Module]) -> list[int]:
+        # The ids of the songs that have an external id of a key one of the modules declares, in the order the songs come
+        ids = []
+        for song in songs:
+            if self.is_song_declared(song, modules):
+                ids.append(song.id)
+        return ids
 
-    def find_song_download(self, song: Song, module_name: str) -> dict[str, str]:
-        # The first external id of the song the module downloads it from
-        for download in self.list_song_downloads(song):
-            if download["module"] == module_name:
-                return download
-        raise NotFoundError(f"{module_name} is no running module that downloads song {song.id}")
+    def is_song_declared(self, song: Song, modules: list[Module]) -> bool:
+        for external_id in song.external_ids:
+            for module in modules:
+                if external_id.provider in module.EXTERNAL_KEYS:
+                    return True
+        return False
 
     def find_module(self, name: str) -> Module:
         return self.modules_by_name[name].instance
@@ -339,6 +418,8 @@ class ModuleRegistry:
             await self.stop_module(loaded)
 
     async def start_module(self, loaded: LoadedModule) -> None:
+        # Switching a module on or off, or restarting it, removes its block
+        self.blocks.remove_block(loaded.name)
         try:
             await loaded.instance.start_module()
         except Exception as error:
@@ -351,6 +432,7 @@ class ModuleRegistry:
         logger.info(f"Module {loaded.name} started")
 
     async def stop_module(self, loaded: LoadedModule) -> None:
+        self.blocks.remove_block(loaded.name)
         if not loaded.is_running:
             return
         loaded.is_running = False

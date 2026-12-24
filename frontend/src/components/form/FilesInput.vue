@@ -1,33 +1,10 @@
 <template>
     <div class="files-input">
-        <label
-            class="tray"
-            :class="{ over: isOver }"
-            @dragover.prevent="isOver = true"
-            @dragleave="isOver = false"
-            @drop.prevent="dropFiles"
-        >
-            <input
-                class="file"
-                type="file"
-                multiple
-                :name="name"
-                :accept="ACCEPT"
-                :aria-label="t(label)"
-                @change="pickFiles"
-            />
-            <span class="window" aria-hidden="true">
-                <span class="disc">
-                    <span class="ov-record"></span>
-                    <span class="shutter"></span>
-                    <span class="paper"></span>
-                </span>
-            </span>
-            <span class="mouth" aria-hidden="true"></span>
+        <FilePicker :name="name" :label="label" :accept="ACCEPT" multiple @pick="takeFiles" @refuse="refusedNames = $event">
             <span class="drop">{{ t('radio.upload.drop') }}</span>
             <span v-if="hint !== null" class="drop-hint">{{ t(hint) }}</span>
             <span class="drop-hint">{{ t('radio.upload.formats') }}</span>
-        </label>
+        </FilePicker>
         <p v-if="refusedNames.length > 0" class="files-error" aria-live="polite">
             {{ t('radio.upload.refused', { names: refusedNames.join(', ') }) }}
         </p>
@@ -67,6 +44,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Upload } from 'tus-js-client';
+import FilePicker from './FilePicker.vue';
 
 //Files that go to the backend as soon as they are picked, with TUS: a cut upload goes on where it was. The value is the list of {id, name} once all of them are there, and null meanwhile
 defineOptions({ inheritAttrs: false });
@@ -103,7 +81,6 @@ const { t } = useI18n();
 const rows = ref([]);
 //The names of the files of the last pick or drop that are neither audio nor an archive; the list starts over with each one
 const refusedNames = ref([]);
-const isOver = ref(false);
 //The tus uploads and the picked files by row key: outside the reactive state
 const uploads = new Map();
 const pickedFiles = new Map();
@@ -136,57 +113,12 @@ onBeforeUnmount(function () {
     }
 });
 
-function pickFiles(event) {
-    const input = event.target;
-    takeFiles(input.files);
-    //Emptied, so the same file can be picked again
-    input.value = '';
-}
-
-function dropFiles(event) {
-    isOver.value = false;
-    takeFiles(event.dataTransfer.files);
-}
-
-//The files of a pick or a drop: the audio and the archives go to the rows, the rest is named under the tray
-function takeFiles(list) {
-    refusedNames.value = [];
-    const refused = [];
-    for (const file of list) {
-        if (isAccepted(file)) {
-            addRow(file);
-        } else {
-            refused.push(file.name);
-        }
+function takeFiles(files) {
+    for (const file of files) {
+        addRow(file);
     }
-    refusedNames.value = refused;
     emitValue();
     sendNext();
-}
-
-//Audio by its type or by its name, or an archive by its name
-function isAccepted(file) {
-    if (file.type.startsWith('audio/')) {
-        return true;
-    }
-    if (hasExtension(file.name, ACCEPTED_EXTENSIONS)) {
-        return true;
-    }
-    if (hasExtension(file.name, ARCHIVE_EXTENSIONS)) {
-        return true;
-    }
-    return false;
-}
-
-//The name ends with one of the extensions, whatever its case
-function hasExtension(name, extensions) {
-    const lower = name.toLowerCase();
-    for (const extension of extensions) {
-        if (lower.endsWith(extension)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 function addRow(file) {

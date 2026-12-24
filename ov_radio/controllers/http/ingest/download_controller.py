@@ -3,14 +3,15 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.controllers.auth import require_permission
+from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.database import get_session
 from ov_radio.models.base import utc_now
-from ov_radio.models.user import Permission
+from ov_radio.models.user import Permission, User
 from ov_radio.models.work import WorkType
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.workers.pipelines.work_user import find_work_user_id
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 
@@ -25,6 +26,7 @@ class DownloadController(HttpController):
         type: str = Body(embed=True),
         ref: dict[str, Any] = Body(embed=True),
         session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
     ) -> dict[str, Any]:
         # The module of the type checks the ref first: a wrong one is a 422 now, not a failed work later
         get_module_registry().check_source_ref(type, ref)
@@ -40,6 +42,7 @@ class DownloadController(HttpController):
 
         item = {
             "type": WorkType.DOWNLOAD,
+            "user_id": await find_work_user_id(session, user.id),
             "payload": payload,
             "run_at": utc_now(),
         }

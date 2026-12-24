@@ -3,10 +3,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call_builder import ModuleCallBuilder
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import ModuleRegistry
-from ov_radio.services.crud.setting_service import SettingService
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +59,9 @@ class MetaFlow:
     async def process_pack(self, module: Module, song_ids: list[int]) -> dict[int, str]:
         # The songs that failed, by id, with the error; an exception fails every song of the pack
         async with self.session_factory() as session:
-            settings = await SettingService(session).get_values_by_prefix(module.name + ".")
+            call = await ModuleCallBuilder(session).build_call(module, CallPurpose.META, None)
             try:
-                error_by_song_id = await module.process_songs(song_ids, session, settings)
+                error_by_song_id = await module.process_songs(song_ids, call)
                 if error_by_song_id:
                     logger.warning(f"Meta module {module.name} failed with {len(error_by_song_id)} songs")
                 return error_by_song_id

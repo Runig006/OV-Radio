@@ -29,6 +29,36 @@
                 "max_attempts": {
                     "label": "Meta attempts",
                     "help": "Times a pack of songs is retried in meta before it is dropped."
+                },
+                "parallel_works": {
+                    "label": "Meta packs at once",
+                    "help": "Packs of songs that go through the meta modules at the same time."
+                }
+            },
+            "suggest": {
+                "max_attempts": {
+                    "label": "Suggest attempts",
+                    "help": "Times the suggestions of a radio are tried before giving up."
+                },
+                "parallel_works": {
+                    "label": "Suggestions at once",
+                    "help": "Radios whose suggestions are asked at the same time."
+                }
+            },
+            "find": {
+                "max_attempts": {
+                    "label": "Find attempts",
+                    "help": "Times the search of a suggested song is tried before giving up."
+                },
+                "parallel_works": {
+                    "label": "Searches at once",
+                    "help": "Suggested songs that are searched at the same time, of one radio or of several."
+                }
+            },
+            "radios": {
+                "song_hours": {
+                    "label": "Hours a new song lasts",
+                    "help": "How long a new song that reaches the app through a radio source or the autodiscover is kept before it is deleted. One that goes into a playlist, or that you make permanent, is kept for good; one a radio uses again gets its time back."
                 }
             },
             "cleaner": {

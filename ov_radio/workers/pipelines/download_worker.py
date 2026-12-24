@@ -11,12 +11,14 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.pipelines.download_flow import DownloadFlow
-from ov_radio.modules.pipelines.redownload_flow import RedownloadFlow
+from ov_radio.modules.pipelines.song_download_flow import SongDownloadFlow
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.services.crud.account_service import AccountService
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.workers.pipelines.work_user import find_work_user_id
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 
@@ -27,16 +29,17 @@ SEED_PAGE_SIZE = 100
 
 
 class DownloadWorker(BasicPipelineWorker):
-    # Downloads to the database: the source syncs, the single downloads and the songs downloaded again run side by side
-    WORK_TYPES = (WorkType.SYNC_SOURCE, WorkType.DOWNLOAD, WorkType.REDOWNLOAD)
+    # Downloads to the database: the source syncs, the single downloads and the packs of songs run side by side
+    WORK_TYPES = (WorkType.SYNC_SOURCE, WorkType.DOWNLOAD, WorkType.SONG_DOWNLOAD)
     NAME = "download"
     MAX_ATTEMPTS_KEY = "downloads.max_attempts"
+    PARALLEL_KEY = "downloads.parallel_works"
     PAUSED_KEY = "downloads.is_paused"
 
     async def register_download_settings(self, setting_service: SettingService) -> None:
         await setting_service.register("downloads.max_attempts", "int", 5, {"min": 1})
         await setting_service.register("downloads.pack_size", "int", 50, {"min": 1})
-        await setting_service.register("downloads.parallel_works", "int", 3, {"min": 1})
+        await setting_service.register(self.PARALLEL_KEY, "int", 3, {"min": 1})
         await setting_service.register(self.PAUSED_KEY, "bool", False, {"is_hidden": True})
 
     async def pause_worker(self) -> None:
@@ -45,8 +48,37 @@ class DownloadWorker(BasicPipelineWorker):
         await self.clean_downloading_songs(skip_active=True)
         get_ws_hub().publish_change("works", [], [])
 
-    async def read_parallel_works(self) -> int:
-        return await self.read_setting("downloads.parallel_works")
+    async def run_work(self, work_id: int) -> None:
+        # Whatever ends the work, one that was testing a blocked module included, the works that wait for the block get
+        # their run_at again
+        try:
+            await super().run_work(work_id)
+        finally:
+            await self.release_blocked_works()
+
+    async def list_module_blocks(self) -> list[dict[str, Any]]:
+        # Each block says whose account it is: the name of the user, or null for the account of the server and for the
+        # calls without account
+        list_blocks = get_module_registry().blocks.list_blocks()
+        account_ids = []
+        for block in list_blocks:
+            if block.account_id is not None:
+                account_ids.append(block.account_id)
+        async with session_factory() as session:
+            owner_names = await AccountService(session).find_owner_names(account_ids)
+        blocks = []
+        for block in list_blocks:
+            item = {
+                "module": block.module_name,
+                "account_id": block.account_id,
+                "account_owner": owner_names.get(block.account_id),
+                "error": block.error,
+                "blocked_until": block.blocked_until.isoformat(),
+                "is_probing": block.probe_work_id is not None,
+                "waiting_work_ids": sorted(block.waiting_work_ids),
+            }
+            blocks.append(item)
+        return blocks
 
     def build_download_cache_root(self) -> Path:
         return Path(get_settings().work_dir) / "downloads"
@@ -132,6 +164,7 @@ class DownloadWorker(BasicPipelineWorker):
                 if run_at is not None:
                     item = {
                         "type": WorkType.SYNC_SOURCE,
+                        "user_id": await find_work_user_id(work_service.session, source.get("user_id")),
                         "playlist_id": playlist_id,
                         "source_id": source["id"],
                         "payload": {},
@@ -174,13 +207,51 @@ class DownloadWorker(BasicPipelineWorker):
 
     # endregion
 
+    # region Queueing
+
+    async def queue_songs(self, song_ids: list[int], user_id: int | None) -> list[int]:
+        # The one way to ask for the download of songs: every call makes its own works, one per stretch of the pack size, for
+        # the user that asked for the songs. A song that is in a work of songs waiting or running is left out, also when it
+        # is inside another pack. Answers the ids queued
+        if not song_ids:
+            return []
+
+        async with session_factory() as session:
+            pack_size = await SettingService(session).get_value("downloads.pack_size")
+            work_user_id = await find_work_user_id(session, user_id)
+            work_service = WorkService(session)
+            known_ids = await work_service.find_song_ids_of_type(WorkType.SONG_DOWNLOAD)
+            queued_ids = []
+            for song_id in song_ids:
+                if song_id not in known_ids:
+                    known_ids.add(song_id)
+                    queued_ids.append(song_id)
+            items = []
+            for start in range(0, len(queued_ids), pack_size):
+                item = {
+                    "type": WorkType.SONG_DOWNLOAD,
+                    "user_id": work_user_id,
+                    "payload": {
+                        "song_ids": queued_ids[start:start + pack_size],
+                    },
+                    "run_at": utc_now(),
+                }
+                items.append(item)
+            if items:
+                await work_service.save(items)
+        if queued_ids:
+            self.wake_worker()
+        return queued_ids
+
+    # endregion
+
     # region Running a work
 
     async def run_due_work(self, work: Work) -> None:
         if work.type == WorkType.SYNC_SOURCE:
             await self.run_sync_source_work(work)
-        elif work.type == WorkType.REDOWNLOAD:
-            await self.run_redownload_work(work)
+        elif work.type == WorkType.SONG_DOWNLOAD:
+            await self.run_song_download_work(work)
         else:
             await self.run_download_work(work)
 
@@ -202,11 +273,11 @@ class DownloadWorker(BasicPipelineWorker):
         await self.run_download_flow(work, source, SongOrigin.SINGLE_DOWNLOAD)
         await self.delete_work(work.id)
 
-    async def run_redownload_work(self, work: Work) -> None:
+    async def run_song_download_work(self, work: Work) -> None:
         pack_size = await self.read_setting("downloads.pack_size")
-        download_flow = DownloadFlow(session_factory, get_module_registry(), self.build_download_cache_root(), pack_size)
-        redownload_flow = RedownloadFlow(session_factory, get_module_registry(), download_flow)
-        await redownload_flow.redownload_song(work)
+        song_download_flow = SongDownloadFlow(session_factory, get_module_registry(), self.build_download_cache_root(),
+                                              pack_size)
+        await song_download_flow.download_songs(work)
         await self.delete_work(work.id)
 
     async def run_download_flow(self, work: Work, source: dict[str, Any], origin: int) -> None:

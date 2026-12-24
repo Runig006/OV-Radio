@@ -1,27 +1,29 @@
 from typing import Any
 
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_log import LogSeverity, log
 
 from ..binaries.ytdlp_binaries import YtdlpBinaries
-from .ytdlp_cookies import YtdlpCookies
 from .ytdlp_pot_server import YtdlpPotServer
 
 
 class YtdlpAccess:
-    # What yt-dlp needs to get past YouTube, from the settings: cookies, a JavaScript runtime and a PO token provider
+    # What yt-dlp needs to get past YouTube: the cookies of the YouTube account of the call, a JavaScript runtime and a PO
+    # token provider from the settings
 
-    def __init__(self, binaries: YtdlpBinaries, cookies: YtdlpCookies, pot_server: YtdlpPotServer) -> None:
+    def __init__(self, binaries: YtdlpBinaries, pot_server: YtdlpPotServer) -> None:
         self.binaries = binaries
-        self.cookies = cookies
         self.pot_server = pot_server
 
-    async def build_args(self, settings: dict[str, Any]) -> list[str]:
+    async def build_args(self, call: ModuleCall) -> list[str]:
         # On every call, not only on downloads
         args = []
+        settings = call.settings
 
-        # Cookies, a file the module writes from the setting
-        cookies_path = await self.cookies.prepare(settings["cookies"])
-        if cookies_path is not None:
+        # Cookies, the file of the account of the call; a call without account goes without them
+        account = call.accounts["youtube"]
+        if account is not None:
+            cookies_path = await account.get_cookies_file()
             args.extend(["--cookies", str(cookies_path)])
 
         # JavaScript runtime, the deno of the module's own bin/

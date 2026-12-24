@@ -1,0 +1,41 @@
+//The accounts of a scope: a block for each type, its state, its form and its keys
+.external-accounts {
+    .account-type {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-bottom: 16px;
+
+        & + & {
+            padding-top: 16px;
+            border-top: 1px solid var(--ov-border);
+        }
+    }
+
+    .account-name {
+        margin: 0;
+    }
+
+    .account-help {
+        margin: 0;
+    }
+
+    .account-state {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+
+        &.is-expired {
+            color: var(--bs-danger, #c0392b);
+        }
+    }
+
+    .account-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 8px;
+    }
+}

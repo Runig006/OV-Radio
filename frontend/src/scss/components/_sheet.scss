@@ -36,6 +36,16 @@
             flex: none;
             width: 20px;
             height: 20px;
+
+            //On a chip of the shell of its radio
+            &.chip {
+                box-sizing: content-box;
+                padding: 6px;
+                border-radius: 5px;
+                background: var(--ov-card-shell);
+                color: var(--ov-ground-line);
+                box-shadow: inset 0 0 0 1px #ffffff80;
+            }
         }
 
         .note {

@@ -1,0 +1,9 @@
+{
+    "users": "Sharing",
+    "userTotal": "{total} person | {total} people",
+    "usersHint": "Editors change it, share it and delete it; the others only listen to it.",
+    "addUser": "Add someone",
+    "canEdit": "Edits",
+    "removeUser": "Remove",
+    "you": "{name} (you)"
+}

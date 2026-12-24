@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
@@ -8,8 +8,10 @@ from ov_radio.controllers.http.base.basic_crud_controller import BasicCrudContro
 from ov_radio.database import get_session
 from ov_radio.models.base import Entity
 from ov_radio.models.user import Permission
+from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.setting_service import SettingService
+from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 
 class SettingController(BasicCrudController):
@@ -28,6 +30,21 @@ class SettingController(BasicCrudController):
         service = SettingService(session)
         models = await service.find_all_settings()
         return self.serialize_models(models)
+
+    async def save_models(
+        self,
+        items: list[dict[str, Any]] = Body(),
+        session: AsyncSession = Depends(get_session),
+    ) -> list[dict[str, Any]]:
+        # A setting of a module may be what its service refused (the cookies): its block goes away and the module is tried
+        # again at once
+        rows = await super().save_models(items=items, session=session)
+        blocks = get_module_registry().blocks
+        for row in rows:
+            module_name = row["key"].split(".")[0]
+            blocks.remove_block(module_name)
+        await get_download_worker().release_blocked_works()
+        return rows
 
     def build_router(self) -> APIRouter:
         router = APIRouter(prefix=f"/{self.PREFIX}", tags=[self.PREFIX])

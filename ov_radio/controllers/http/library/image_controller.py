@@ -39,6 +39,19 @@ PICTURE_SERVICES: dict[str, tuple[type[BasicCrudService], str]] = {
 UPLOAD_SUFFIX = ".upload"
 
 
+async def build_picture_response(session: AsyncSession, ref: str) -> Response:
+    # The picture of a ref, 404 when its file is not there; the same answer for every route that serves one
+    file_service = get_file_service()
+    if not await file_service.exists(ref):
+        raise NotFoundError(f"The picture {ref} does not exist")
+
+    # The database is not needed while the file is read
+    await session.commit()
+    content = await file_service.read_bytes(ref)
+    headers = {"Cache-Control": PICTURE_CACHE_CONTROL}
+    return Response(content=content, media_type="image/webp", headers=headers)
+
+
 class ImageController(HttpController):
     # Pictures of the albums, artists, songs and playlists; the file name is the last segment of their ref
     PREFIX: str = "images"
@@ -77,14 +90,7 @@ class ImageController(HttpController):
         _, key = file_service.split_ref(ref)
         if PurePosixPath(key).name != file_name:
             raise NotFoundError(f"No picture {file_name} for {kind} {row_id}")
-        if not await file_service.exists(ref):
-            raise NotFoundError(f"The picture {ref} does not exist")
-
-        # The database is not needed while the file is read
-        await session.commit()
-        content = await file_service.read_bytes(ref)
-        headers = {"Cache-Control": PICTURE_CACHE_CONTROL}
-        return Response(content=content, media_type="image/webp", headers=headers)
+        return await build_picture_response(session, ref)
 
     async def put_picture(
         self,

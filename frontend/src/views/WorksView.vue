@@ -24,6 +24,19 @@
                 </button>
             </template>
             <div class="body">
+                <div v-for="block in worker.blocks" :key="blockKey(block)" class="module-block">
+                    <p class="text">{{ describeBlock(block) }}</p>
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        :class="{ loading: isBusy(blockKey(block)) }"
+                        :disabled="isBusy(blockKey(block))"
+                        @click="retryNow(block)"
+                    >
+                        {{ t('radio.works.retryNow') }}
+                    </button>
+                    <FoldedText class="error" :text="block.error" />
+                </div>
                 <span v-if="worker.is_paused" class="lcd-tag">{{ t('radio.works.paused') }}</span>
                 <h3 class="group">{{ t('radio.works.running') }}</h3>
                 <p v-if="worker.running.length === 0" class="empty">{{ t('radio.works.idle') }}</p>
@@ -50,7 +63,14 @@
                             <span v-if="work.attempts > 0" class="attempts">
                                 {{ t('radio.works.attempts', { attempts: work.attempts }) }}
                             </span>
-                            <FoldedText v-if="work.last_error !== null" class="error" :text="work.last_error" />
+                            <span v-if="isWaitingForBlock(work, worker)" class="waiting-block">
+                                {{ t('radio.works.waitingBlock') }}
+                            </span>
+                            <FoldedText
+                                v-else-if="work.last_error !== null"
+                                class="error"
+                                :text="work.last_error"
+                            />
                         </li>
                     </ul>
                     <p v-if="group.total > group.works.length" class="more">
@@ -67,7 +87,7 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
 import FoldedText from '../components/FoldedText.vue';
-import { getWorkerStatus, pauseWorker } from '../api/works.js';
+import { getWorkerStatus, pauseWorker, unblockModule } from '../api/works.js';
 import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
 import { useWsStore } from '../stores/ws.js';
@@ -140,6 +160,60 @@ async function togglePause(worker) {
     }
 }
 
+//A module has a block for each account it uses, and one for its calls without account (account_id null)
+function blockKey(block) {
+    return 'block:' + block.module + ':' + block.account_id;
+}
+
+//Takes away the block of a module: its next download tests it at once, and the works that wait for it are due now
+async function retryNow(block) {
+    busyNames.value = [...busyNames.value, blockKey(block)];
+    try {
+        await unblockModule(block.module, block.account_id);
+        await load();
+    } catch (caught) {
+        toasts.showError(caught);
+    } finally {
+        busyNames.value = busyNames.value.filter(function (name) {
+            return name !== blockKey(block);
+        });
+    }
+}
+
+//Whose account is blocked: the one of the server, the one of a user, or no account
+function describeOwner(block) {
+    if (block.account_id === null) {
+        return t('radio.works.accountNone');
+    }
+    if (block.account_owner === null) {
+        return t('radio.works.accountServer');
+    }
+    return t('radio.works.accountUser', { name: block.account_owner });
+}
+
+//What a module refuses, for which account, and until when; a block whose time has passed waits for a download to test it
+function describeBlock(block) {
+    const label = moduleLabel(block.module) + ' (' + describeOwner(block) + ')';
+    if (block.is_probing) {
+        return t('radio.works.blockProbing', { module: label });
+    }
+    const left = toDate(block.blocked_until).getTime() - now.value;
+    if (left <= 0) {
+        return t('radio.works.blockExpired', { module: label });
+    }
+    return t('radio.works.blocked', { module: label, time: formatLeft(left) });
+}
+
+//A work that waits for the block of its module did not fail
+function isWaitingForBlock(work, worker) {
+    for (const block of worker.blocks) {
+        if (block.waiting_work_ids.includes(work.id)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 //The backend sends UTC without a zone
 function toDate(value) {
     const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
@@ -205,11 +279,14 @@ function formatRunAt(work, isPaused) {
     return t('radio.works.at', { time: date.toLocaleString(locale.value) });
 }
 
-//What the work is about: its playlist and source, or the songs it looks at and the modules that run on them
+//What the work is about: its playlist or radio and source, or the songs it looks at and the modules that run on them
 function describeWork(work) {
     const parts = [];
     if (work.playlist_name !== null) {
         parts.push(work.playlist_name);
+    }
+    if (work.radio_name !== null) {
+        parts.push(work.radio_name);
     }
     if (work.source !== null) {
         parts.push(work.source.type + ': ' + refText(work.source.ref));
@@ -222,6 +299,8 @@ function describeWork(work) {
             }
             parts.push(labels.join(', '));
         }
+    }
+    if (work.type === 'meta' || work.type === 'song_download') {
         parts.push(t('radio.works.songs', { count: work.song_count }, work.song_count));
     }
     return parts.join(' · ');

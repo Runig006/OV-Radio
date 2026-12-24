@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { handleAppError } from '../errors.js';
-import { useAlbumsStore, useArtistsStore, useGenresStore, usePlaylistsStore, useSongsStore } from './library.js';
+import { useAlbumsStore, useArtistsStore, useGenresStore, usePlaylistsStore, useRadiosStore, useSongsStore } from './library.js';
 import { useListingsStore } from './listings.js';
 
 //After the socket drops, try again this long after; not a poll, only a reconnection
@@ -14,7 +14,8 @@ const KIND_STORES = {
     artists: useArtistsStore,
     albums: useAlbumsStore,
     genres: useGenresStore,
-    playlists: usePlaylistsStore
+    playlists: usePlaylistsStore,
+    radios: useRadiosStore
 };
 
 //The WS of the backend: it says which rows changed, and the ones the stores hold are read again
@@ -70,6 +71,12 @@ export const useWsStore = defineStore('ws', function () {
             waitingIds.playlists.add(Number(id));
         }
         readWaitingRows('playlists').catch(handleAppError);
+        //A radio may have started or ended a work while there was no socket
+        const radios = KIND_STORES.radios();
+        for (const id of Object.keys(radios.byId)) {
+            waitingIds.radios.add(Number(id));
+        }
+        readWaitingRows('radios').catch(handleAppError);
         //And the pages that follow a kind read theirs again
         for (const kind of Object.keys(listeners)) {
             callListeners({ kind: kind, saved: [], deleted: [] });

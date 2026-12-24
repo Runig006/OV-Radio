@@ -12,9 +12,12 @@ from ov_radio.services.auth_service import SESSION_COOKIE_NAME, AuthService
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.testing.http_test_case import PASSWORD, HttpTestCase
 
-# The routes that only ask for the session: the user's own profile and the texts of the modules
-SESSION_ONLY_PATHS = {"/auth/logout", "/auth/me", "/modules/texts"}
+# The routes that only ask for the session: the user's own profile, the texts of the modules and the own accounts
+SESSION_ONLY_PATHS = {"/auth/logout", "/auth/me", "/modules/texts", "/accounts/types", "/accounts/list", "/accounts/connect",
+                      "/accounts/delete"}
 LOGIN_PATH = "/auth/login"
+# The party of a radio is open to anybody with its link: test_radio_modes tests it, and that nothing else is open
+PARTY_PATH_PREFIX = "/party/"
 
 
 def list_routes() -> list[tuple[str, str]]:
@@ -110,7 +113,7 @@ class TestAuth(HttpTestCase):
         routes = list_routes()
         self.assertGreater(len(routes), 30)
         for method, path in routes:
-            if path == LOGIN_PATH:
+            if path == LOGIN_PATH or path.startswith(PARTY_PATH_PREFIX):
                 continue
             response = await self.client.request(method, path)
             self.assertEqual(response.status_code, 401, msg=f"{method} {path}")
@@ -118,7 +121,7 @@ class TestAuth(HttpTestCase):
     async def test_a_user_without_permissions_gets_403_everywhere_but_on_themselves(self) -> None:
         await self.log_in("nobody")
         for method, path in list_routes():
-            if path == LOGIN_PATH or path in SESSION_ONLY_PATHS:
+            if path == LOGIN_PATH or path in SESSION_ONLY_PATHS or path.startswith(PARTY_PATH_PREFIX):
                 continue
             response = await self.client.request(method, path)
             self.assertEqual(response.status_code, 403, msg=f"{method} {path}")

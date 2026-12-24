@@ -1,0 +1,19 @@
+{
+    "userTitle": "Mis cuentas",
+    "userIntro": "Las cuentas de servicios externos que los módulos usan por ti. Una descarga que pides usa la tuya; sin ella usa la cuenta del servidor, si hay una.",
+    "serverTitle": "Cuentas del servidor",
+    "serverIntro": "Las cuentas de servicios externos que el módulo usa cuando el usuario que lo pide no tiene una propia.",
+    "states": {
+        "none": "Sin conectar",
+        "connected": "Conectada",
+        "expired": "Caducada"
+    },
+    "expiredHint": "La sesión ha muerto: conecta la cuenta otra vez.",
+    "expiredMark": "Una cuenta tuya ha caducado",
+    "connect": "Conectar",
+    "replace": "Reemplazar",
+    "disconnect": "Desconectar",
+    "cancel": "Cancelar",
+    "disconnectTitle": "¿Desconectar {name}?",
+    "disconnectText": "La cuenta guardada se borra. Las descargas que la usaban siguen sin ella, o con la del servidor."
+}

@@ -10,6 +10,7 @@ import httpx
 
 from ov_radio.database import session_factory
 from ov_radio.models.song import InfoStatus
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.file_service import FileService
 from ov_radio.testing.catalog_samples import (
@@ -130,16 +131,16 @@ class TestCandidateSearch(ModuleTestCase):
     async def find(self, song_id: int) -> list[Any]:
         async with session_factory() as session:
             song = (await SongService(session).find_by_ids([song_id]))[0]
-            return await self.module.find_song_candidates(song, SETTINGS)
+            return await self.module.find_song_candidates(song, ModuleCall(session, SETTINGS, {}))
 
     async def pick(self, song_id: int, provider: str, key_type: str, external_id: str) -> None:
         async with session_factory() as session:
             song = (await SongService(session).find_by_ids([song_id]))[0]
-            await self.module.pick_song_candidate(song, provider, key_type, external_id, session, SETTINGS)
+            await self.module.pick_song_candidate(song, provider, key_type, external_id, ModuleCall(session, SETTINGS, {}))
 
     async def process(self, song_id: int) -> dict[int, str]:
         async with session_factory() as session:
-            return await self.module.process_songs([song_id], session, SETTINGS)
+            return await self.module.process_songs([song_id], ModuleCall(session, SETTINGS, {}))
 
     async def list_external_ids(self, song_id: int) -> list[tuple[str, str, str, str | None]]:
         async with session_factory() as session:
@@ -246,7 +247,7 @@ class TestCandidateSearch(ModuleTestCase):
             song = (await SongService(session).find_by_ids([song_id]))[0]
 
         with self.assertRaisesRegex(ValueError, "The contact setting is empty"):
-            await self.module.find_song_candidates(song, {"contact": None, "merge_songs": True})
+            await self.module.find_song_candidates(song, ModuleCall(session, {"contact": None, "merge_songs": True}, {}))
 
     async def test_the_automatic_search_tags_only_with_the_match(self) -> None:
         song_id = await create_song("Song", self.artist_id)

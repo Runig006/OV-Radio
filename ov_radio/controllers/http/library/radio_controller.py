@@ -1,0 +1,374 @@
+from typing import Any
+
+from fastapi import APIRouter, Body, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.controllers.auth import current_user, require_permission
+from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE, check_page_size
+from ov_radio.controllers.http.base.shared_crud_controller import SharedCrudController
+from ov_radio.database import get_session
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.models.base import Entity, utc_now
+from ov_radio.models.radio import (
+    MAX_AUTO_DISCOVER_BELOW,
+    MAX_DISCOVER_COUNT,
+    MIN_AUTO_DISCOVER_BELOW,
+    MIN_DISCOVER_COUNT,
+    AutoDiscoverAccount,
+    RadioMode,
+)
+from ov_radio.models.radio_song import RadioSongOrigin
+from ov_radio.models.user import Permission, User
+from ov_radio.models.work import WorkType
+from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.services.crud.radio_service import RadioService
+from ov_radio.services.crud.shared_crud_service import SharedCrudService
+from ov_radio.services.crud.work_service import WorkService
+from ov_radio.workers.radios.radio_auto_discover import get_radio_auto_discover
+from ov_radio.workers.radios.radio_player import get_radio_player
+from ov_radio.workers.pipelines.discover_queuer import DISCOVER_WORK_TYPES, DiscoverQueuer
+from ov_radio.workers.pipelines.work_user import find_work_user_id
+from ov_radio.workers.pipelines.download_worker import get_download_worker
+
+
+def check_discover_count(count: int) -> None:
+    if count < MIN_DISCOVER_COUNT or count > MAX_DISCOVER_COUNT:
+        raise InvalidInputError(f"The songs of a discover are from {MIN_DISCOVER_COUNT} to {MAX_DISCOVER_COUNT}")
+
+
+class RadioController(SharedCrudController):
+    PREFIX: str = "radios"
+    SERVICE_CLASS: type[SharedCrudService] = RadioService
+    USERS_KEY: str = "radio_users"
+
+    # Every route only asks for a user that sees the library: what each one may do with a radio is decided by who it is
+    # shared with, and bringing songs into one (a source or the autodiscover) needs LIBRARY_ADD besides being an editor.
+    # The mode is changed by its own routes, public and party_token are never saved
+    VIEW_PERMISSION: Permission = Permission.LIBRARY_VIEW
+    MANAGE_PERMISSION: Permission = Permission.LIBRARY_VIEW
+
+    SAVE_FIELDS: frozenset[str] = frozenset({
+        "name",
+        "users",
+    })
+
+    # region Endpoints
+
+    async def list_models(
+        self,
+        list_filter: dict[str, Any] = Body(default_factory=dict, alias="filter", embed=True),
+        page: dict[str, Any] = Body(default_factory=dict, embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # Only the radios the user can see, whatever the filters ask for
+        check_page_size(page)
+        filters = list_filter.get("filters") or {}
+        if not isinstance(filters, dict):
+            raise InvalidInputError("The filters of a list are an object")
+        visible_filter = dict(list_filter)
+        visible_filter["filters"] = {**filters, "visible_to_user_id": user.id}
+        result = await RadioService(session).list_models(visible_filter, page)
+        result["items"] = await self.serialize_radios(session, result["items"], user)
+        return result
+
+    async def find_models(
+        self,
+        ids: list[int] = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> list[dict[str, Any]]:
+        service = RadioService(session)
+        await service.check_can_see(ids, user.id)
+        return await self.serialize_radios(session, await service.find_by_ids(ids), user)
+
+    async def save_models(
+        self,
+        items: list[dict[str, Any]] = Body(),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> list[dict[str, Any]]:
+        # A radio is changed by its editors; a new one has its maker as editor
+        service = RadioService(session)
+        edited_ids = []
+        for item in items:
+            self.check_save_fields(item)
+            if "id" in item:
+                edited_ids.append(item["id"])
+            else:
+                self.add_maker(item, user.id)
+        if edited_ids:
+            await service.check_can_edit(edited_ids, user.id)
+        saved_ids = []
+        for radio in await service.save(items):
+            saved_ids.append(radio.id)
+        return await self.serialize_radios(session, await self.find_in_order(service, saved_ids), user)
+
+    async def delete_models(
+        self,
+        ids: list[int] = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> None:
+        service = RadioService(session)
+        await service.check_can_edit(ids, user.id)
+        await service.delete(ids)
+        get_radio_player().drop_radios(ids)
+
+    async def change_mode(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        mode: RadioMode = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # Private, public or party, for the editors only. A party keeps the token it has; leaving it kills its link
+        service = RadioService(session)
+        await service.check_can_edit([radio_id], user.id)
+        await service.change_mode(radio_id, mode)
+        return (await self.serialize_radios(session, await service.find_by_ids([radio_id]), user))[0]
+
+    async def renew_party_token(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # A new link for the party; the old one dies at once
+        service = RadioService(session)
+        await service.check_can_edit([radio_id], user.id)
+        await service.renew_party_token(radio_id)
+        return (await self.serialize_radios(session, await service.find_by_ids([radio_id]), user))[0]
+
+    async def scroll_songs(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        cursor: str | None = Body(default=None, embed=True),
+        limit: int = Body(default=50, ge=1, le=MAXIMUM_PAGE_SIZE, embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # The songs in queue order; each one carries radio_origin, how it came in (RadioSongOrigin)
+        service = RadioService(session)
+        await service.check_can_see([radio_id], user.id)
+        rows, next_cursor, total = await service.list_songs(radio_id, cursor, limit)
+        items = []
+        for song, origin in rows:
+            values = self.serialize_model(song)
+            values["radio_origin"] = int(origin)
+            items.append(values)
+        return {
+            "items": items,
+            "next_cursor": next_cursor,
+            "total": total,
+        }
+
+    async def add_songs(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        song_ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, int]:
+        service = RadioService(session)
+        await service.check_can_edit([radio_id], user.id)
+        added = await service.add_songs(radio_id, song_ids, RadioSongOrigin.HAND)
+        return {"added": added}
+
+    async def remove_songs(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        song_ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, int]:
+        service = RadioService(session)
+        await service.check_can_edit([radio_id], user.id)
+        removed = await service.remove_songs(radio_id, song_ids)
+        await get_radio_player().follow_queue(session, radio_id)
+        await get_radio_auto_discover().check_radio(session, radio_id)
+        return {"removed": removed}
+
+    async def find_playback(
+        self,
+        ids: list[int] = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> list[dict[str, Any]]:
+        # What sounds in each radio now, in the order of the ids; the ones the user sees
+        await RadioService(session).check_can_see(ids, user.id)
+        return await get_radio_player().find_states(session, ids)
+
+    async def play_radio(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        song_id: int | None = Body(default=None, embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # The playback is the same for everybody who has the radio open, so only the editors of the radio control it. Without
+        # a song it goes on from where it is; with one, that entry of the queue from the start
+        await RadioService(session).check_can_edit([radio_id], user.id)
+        return await get_radio_player().play(session, radio_id, song_id)
+
+    async def pause_radio(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        await RadioService(session).check_can_edit([radio_id], user.id)
+        return await get_radio_player().pause(session, radio_id)
+
+    async def seek_radio(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        position: float = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        await RadioService(session).check_can_edit([radio_id], user.id)
+        return await get_radio_player().seek(session, radio_id, position)
+
+    async def play_next_song(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        await RadioService(session).check_can_edit([radio_id], user.id)
+        return await get_radio_player().play_next(session, radio_id)
+
+    async def play_previous_song(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        await RadioService(session).check_can_edit([radio_id], user.id)
+        return await get_radio_player().play_previous(session, radio_id)
+
+    async def add_source(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        type: str = Body(embed=True),
+        ref: dict[str, Any] = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # The source is loaded once into the queue: a download work of the radio. The module of the type checks the ref
+        # first, as for any download, and the same source waiting or running for the radio is not queued twice
+        await RadioService(session).check_can_edit([radio_id], user.id)
+        get_module_registry().check_source_ref(type, ref)
+        payload = {
+            "type": type,
+            "ref": ref,
+            "radio_id": radio_id,
+        }
+        work_service = WorkService(session)
+        if await work_service.find_download_work(WorkType.DOWNLOAD, payload) is not None:
+            return {"queued": False}
+        item = {
+            "type": WorkType.DOWNLOAD,
+            "user_id": await find_work_user_id(session, user.id),
+            "radio_id": radio_id,
+            "payload": payload,
+            "run_at": utc_now(),
+        }
+        await work_service.save([item])
+        get_download_worker().wake_worker()
+        return {"queued": True}
+
+    async def queue_discover(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        count: int = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # The manual discover adds count songs to the queue, asking the modules without the account of any user. While a
+        # suggest or a find of the radio waits or runs another is not queued
+        await RadioService(session).check_can_edit([radio_id], user.id)
+        check_discover_count(count)
+        return {"queued": await DiscoverQueuer(session).queue_discover(radio_id, count, None, user.id)}
+
+    async def save_auto_discover(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        enabled: bool = Body(embed=True),
+        below: int = Body(embed=True),
+        count: int = Body(embed=True),
+        account: AutoDiscoverAccount = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # The automatic discover of a radio, for its editors: on or off, when it runs and how many songs it adds. Whose
+        # accounts it uses: the one of the editor who saves (mine), nobody (none) or the ones it had (keep). Switched on, it
+        # looks at once whether the queue is short
+        service = RadioService(session)
+        await service.check_can_edit([radio_id], user.id)
+        check_discover_count(count)
+        if below < MIN_AUTO_DISCOVER_BELOW or below > MAX_AUTO_DISCOVER_BELOW:
+            raise InvalidInputError(
+                f"The songs ahead that start the automatic discover are from {MIN_AUTO_DISCOVER_BELOW} to {MAX_AUTO_DISCOVER_BELOW}"
+            )
+        await service.save_auto_discover(radio_id, enabled, below, count, account, user.id)
+        if enabled:
+            await get_radio_auto_discover().check_radio(session, radio_id)
+        return (await self.serialize_radios(session, await service.find_by_ids([radio_id]), user))[0]
+
+    # endregion
+
+    # region Serialization
+
+    async def serialize_radios(self, session: AsyncSession, models: list[Entity], user: User) -> list[dict[str, Any]]:
+        # Each radio says its mode, whether the user may change it, and whether an autodiscover (a suggest or a find) or a
+        # source is waiting or running for it; the token of a party goes only to its editors
+        radio_ids = []
+        for model in models:
+            radio_ids.append(model.id)
+        discovering_ids = set()
+        loading_ids = set()
+        for work in await WorkService(session).find_works_by_radio_ids(radio_ids):
+            if work.type in DISCOVER_WORK_TYPES:
+                discovering_ids.add(work.radio_id)
+            else:
+                loading_ids.add(work.radio_id)
+        rows = self.serialize_for_user(models, user)
+        for index, model in enumerate(models):
+            values = rows[index]
+            values["mode"] = model.get_mode().value
+            values["is_discovering"] = model.id in discovering_ids
+            values["is_loading_source"] = model.id in loading_ids
+            discover_user = values.pop("auto_discover_user", None)
+            values["auto_discover_user_name"] = None
+            if discover_user is not None:
+                values["auto_discover_user_name"] = discover_user["name"]
+            if not values["can_edit"]:
+                del values["party_token"]
+        return rows
+
+    # endregion
+
+    def build_router(self) -> APIRouter:
+        router = super().build_router()
+        view = [Depends(require_permission(self.VIEW_PERMISSION))]
+        add = [Depends(require_permission(Permission.LIBRARY_ADD))]
+        router.add_api_route("/mode", self.change_mode, methods=["POST"], name="mode", dependencies=view)
+        router.add_api_route("/party/renew", self.renew_party_token, methods=["POST"], name="renew_party", dependencies=view)
+        router.add_api_route("/songs", self.scroll_songs, methods=["QUERY"], name="songs", dependencies=view)
+        router.add_api_route("/songs/add", self.add_songs, methods=["POST"], name="add_songs", dependencies=view)
+        router.add_api_route("/songs/remove", self.remove_songs, methods=["DELETE"], name="remove_songs", dependencies=view)
+        router.add_api_route("/playback", self.find_playback, methods=["QUERY"], name="playback", dependencies=view)
+        router.add_api_route("/playback/play", self.play_radio, methods=["POST"], name="play", dependencies=view)
+        router.add_api_route("/playback/pause", self.pause_radio, methods=["POST"], name="pause", dependencies=view)
+        router.add_api_route("/playback/seek", self.seek_radio, methods=["POST"], name="seek", dependencies=view)
+        router.add_api_route("/playback/next", self.play_next_song, methods=["POST"], name="next", dependencies=view)
+        router.add_api_route("/playback/previous", self.play_previous_song, methods=["POST"], name="previous", dependencies=view)
+        router.add_api_route("/sources/add", self.add_source, methods=["POST"], status_code=202, name="add_source",
+                             dependencies=add)
+        router.add_api_route("/discover", self.queue_discover, methods=["POST"], status_code=202, name="discover",
+                             dependencies=add)
+        router.add_api_route("/auto-discover", self.save_auto_discover, methods=["POST"], name="auto_discover",
+                             dependencies=add)
+        return router

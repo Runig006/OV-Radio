@@ -18,7 +18,9 @@
         "capability": {
             "download": "Descarga",
             "meta": "Metadatos",
-            "find": "Búsqueda a mano"
+            "find_meta": "Búsqueda a mano",
+            "find_song": "Busca canciones",
+            "suggest": "Sugiere canciones"
         },
         "secretSet": "Valor asignado.",
         "secretOverwrite": "Sobrescribir",
@@ -48,13 +50,24 @@
     },
     "add": {
         "title": "Añadir canciones",
-        "sheet": "Descargar",
+        "sheet": "Añadir por descarga",
         "type": "Tipo",
         "send": "Añadir",
         "queued": "En cola: {text}",
         "alreadyQueued": "Ya estaba en la cola: {text}",
         "noTypes": "No hay ningún módulo de descarga cargado.",
-        "typesLoading": "Cargando tipos…"
+        "typesLoading": "Cargando tipos…",
+        "findSheet": "Añadir por Finder",
+        "findTitle": "Título",
+        "findArtist": "Artista",
+        "findSearch": "Buscar",
+        "findSearching": "Buscando…",
+        "findNoSongs": "Ninguna canción.",
+        "findAdd": "Añadir",
+        "findInLibrary": "En la biblioteca",
+        "findInTrash": "En la papelera",
+        "findRestore": "Restaurar",
+        "findAdded": "Añadida: {title}"
     },
     "upload": {
         "drop": "Suelta aquí los ficheros o pulsa para elegirlos",
@@ -108,7 +121,9 @@
         "loading": "Cargando…",
         "workers": {
             "download": "Descargas",
-            "meta": "Metadatos"
+            "meta": "Metadatos",
+            "suggest": "Sugerencias",
+            "find": "Búsqueda de canciones"
         },
         "slots": "{running} de {parallel} en marcha",
         "pause": "Pausar",
@@ -128,6 +143,14 @@
         "at": "programado {time}",
         "retryIn": "reintento en {time}",
         "parked": "hasta que enciendas su módulo",
+        "retryNow": "Reintentar ya",
+        "blocked": "{module} rechaza todas las peticiones de este servidor. Sus descargas esperan {time} antes de volver a probar.",
+        "blockExpired": "{module} espera a la próxima descarga para probar si ya responde.",
+        "blockProbing": "Una descarga está probando {module} ahora; las demás esperan su respuesta.",
+        "waitingBlock": "esperando el bloqueo de su módulo",
+        "accountNone": "sin cuenta",
+        "accountServer": "cuenta del servidor",
+        "accountUser": "cuenta de {name}",
         "hoursMinutes": "{hours} h {minutes} min",
         "minutesSeconds": "{minutes} min {seconds} s",
         "seconds": "{seconds} s",
@@ -137,7 +160,9 @@
             "sync_source": "Sync",
             "download": "Descarga",
             "meta": "Meta",
-            "redownload": "Redescarga"
+            "song_download": "Descarga de canciones",
+            "suggest": "Sugerir",
+            "find_song": "Buscar canción"
         }
     }
 }

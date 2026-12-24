@@ -75,46 +75,14 @@
         }
     }
 
-    .front::before {
-        clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 84% 38%, 84% 58%, 96% 58%, 96% 38%, 84% 38%);
-    }
-
     .back::before {
         clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 4% 38%, 4% 58%, 16% 58%, 16% 38%, 4% 38%);
-    }
-
-    .front {
-        border: 1px solid #ffffff80;
-        box-shadow: 0 5px 12px #000000a0;
     }
 
     .back {
         transform: rotateY(180deg);
         border: 1px solid #ffffffa0;
         box-shadow: 0 10px 26px #000;
-    }
-
-    //Front: the disc, as tall as the cover and the label, sits behind the shutter; a failed one is jammed out of its slot
-    .disc {
-        position: absolute;
-        z-index: -1;
-        left: 1%;
-        top: 4.5%;
-        height: 92.3%;
-        aspect-ratio: 1;
-        transition: transform 0.3s ease;
-    }
-
-    &.busy .disc .ov-record {
-        animation: ov-spin 1.8s linear infinite;
-    }
-
-    &.tagging .disc .ov-record {
-        animation: ov-spin 7s linear infinite;
-    }
-
-    &.failed .disc {
-        transform: translate(13%, 9%) rotate(24deg);
     }
 
     //Back: the platter turns while the card is flipped
@@ -132,145 +100,25 @@
         animation: ov-spin 1.8s linear infinite;
     }
 
-    .cover {
-        position: absolute;
-        left: 5%;
-        top: 4.5%;
-        width: 76%;
-        height: 70.4%;
-        overflow: hidden;
-        border-radius: 3px;
-    }
-
-    //The blurred copy behind the picture: the same picture scaled up and blurred, it fades in with the real one
-    .backdrop {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        filter: blur(14px) brightness(0.7);
-        transform: scale(1.15);
-        opacity: 0;
-        transition: opacity 0.3s ease;
-
-        &.loaded {
-            opacity: 1;
-        }
-    }
-
-    //The real cover fades in, whole inside the window; without one the disc shows plain
-    .image {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        opacity: 0;
-        transition: opacity 0.3s ease;
-
-        &.loaded {
-            opacity: 1;
-        }
-    }
-
-    .shutter {
-        position: absolute;
-        left: 82%;
-        top: 32%;
-        width: 16%;
-        height: 36%;
-        box-sizing: border-box;
-        border-radius: 3px;
-        border: 1px solid var(--ov-steel);
-        background: var(--ov-metal);
-    }
-
-    .tag {
-        position: absolute;
-        left: 5%;
-        top: 4.5%;
-        padding: 3px 8px;
-        border-radius: 3px;
-        background: var(--ov-panel-deep);
-        color: var(--ov-danger);
-        font-family: var(--ov-font-lcd);
-        font-size: 19px;
-        line-height: 1;
-
-        &.tagging {
-            color: var(--ov-lcd-hi);
-        }
-
-        //Steady, no blink: it is not a failure, it waits for a person
-        &.unsure {
-            color: var(--dms-warning);
-        }
-    }
-
-    //While the checkbox is on screen, the tag moves to its right so both are read whole
-    &.picking .tag,
-    &.selected .tag {
+    //While the checkbox is on screen, the tag of the front moves to its right so both are read whole
+    &.picking .mini-disc .tag,
+    &.selected .mini-disc .tag {
         left: 40px;
     }
 
-    .blink {
-        animation: ov-blink 1s steps(2) infinite;
-    }
-
-    .label {
+    //The front is the MiniDisc, laid over the back as the card flips
+    .inner > .mini-disc {
         position: absolute;
-        left: 5%;
-        right: 4%;
-        bottom: 3.2%;
-        height: 20.5%;
-        box-sizing: border-box;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        min-width: 0;
-        padding: 0 8px;
-        border-radius: 3px;
-        background: #fbfcfc;
-        color: var(--ov-ink);
+        inset: 0;
+        width: auto;
+        aspect-ratio: auto;
     }
 
-    .title,
-    .subtitle,
     .info-title,
     .line {
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
-    }
-
-    .title {
-        font-size: 14px;
-        font-weight: 600;
-        line-height: 17px;
-    }
-
-    .subtitle {
-        font-size: 12px;
-        font-weight: 500;
-        line-height: 15px;
-        color: #3f484b;
-
-        &.busy,
-        &.failed {
-            color: var(--ov-danger-ink);
-        }
-
-        &.tagging {
-            color: var(--ov-accent-ok);
-        }
-    }
-
-    .gloss {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        background: linear-gradient(125deg, #ffffff66, #ffffff00 34%);
     }
 
     //Back: the gate of the shutter slides down as the card opens and leaves the disc bare where it was

@@ -1,5 +1,5 @@
-//One slot per section of the LCD: the seven of AppHeader.vue
-$app-header-sections: 7;
+//One slot per section of the LCD: the eight of AppHeader.vue
+$app-header-sections: 8;
 
 //The scroll stops under the compact header (59px), so anchors and scrollIntoView do not end hidden behind it
 html {
@@ -98,6 +98,11 @@ html {
             color: var(--ov-lcd);
             background: var(--ov-lcd-ink);
         }
+    }
+
+    //An account of the user that expired: the mark beside the name
+    .account-warning {
+        margin-left: 2px;
     }
 
     //The logout is a key of the LCD: a frame of ink, inverted on hover
@@ -206,7 +211,7 @@ html {
         white-space: nowrap;
     }
 
-    //Narrow screens: seven icons only, the labels stay in the accessible name of each link
+    //Narrow screens: eight icons only, the labels stay in the accessible name of each link
     @media (max-width: 599.98px) {
         .label {
             display: none;

@@ -4,19 +4,19 @@ from typing import Any
 
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.library.song_controller import SongController
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
+from ov_radio.models.user import User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.services.works.worker_status_service import WorkerStatusService
+from ov_radio.workers.pipelines.worker_status_service import WorkerStatusService
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
@@ -34,6 +34,8 @@ ITEM_KEYS = {
     "song_count",
     "playlist_id",
     "playlist_name",
+    "radio_id",
+    "radio_name",
     "source",
     "attempts",
     "last_error",
@@ -54,7 +56,7 @@ class FakeMetaModule(Module):
         # An exception that fails the whole pack
         self.raise_error: Exception | None = None
 
-    async def process_songs(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
         self.events.append(self.name)
         self.calls.append(list(song_ids))
         if self.raise_error is not None:
@@ -78,6 +80,9 @@ class TestMetaWorker(DatabaseTestCase):
         await get_module_registry().start_module(first)
         await get_module_registry().start_module(second)
         await self.register_settings()
+
+    def build_caller(self) -> User:
+        return User(id=1, name="caller", password="test", permissions=[])
 
     async def save_songs(self, count: int) -> list[int]:
         items = []
@@ -130,7 +135,7 @@ class TestMetaWorker(DatabaseTestCase):
 
     async def test_empty_modules_run_every_module_in_order(self) -> None:
         song_ids = await self.save_songs(2)
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         await self.run_due_works()
         self.assertEqual(self.events, [FIRST_NAME, SECOND_NAME])
         self.assertEqual(self.first.calls, [song_ids])
@@ -139,22 +144,22 @@ class TestMetaWorker(DatabaseTestCase):
 
     async def test_modules_run_only_the_ones_named(self) -> None:
         song_ids = await self.save_songs(1)
-        await get_meta_worker().queue_songs(song_ids, [SECOND_NAME])
+        await get_meta_worker().queue_songs(song_ids, [SECOND_NAME], None)
         await self.run_due_works()
         self.assertEqual(self.events, [SECOND_NAME])
 
     async def test_module_switched_off_is_skipped(self) -> None:
         song_ids = await self.save_songs(1)
         await get_module_registry().stop_module(get_module_registry().modules_by_name[SECOND_NAME])
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         await self.run_due_works()
         self.assertEqual(self.events, [FIRST_NAME])
         self.assertEqual(await self.find_meta_works(), [])
 
     async def test_same_songs_asked_twice_make_two_works(self) -> None:
         song_ids = await self.save_songs(1)
-        await get_meta_worker().queue_songs(song_ids, [])
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
+        await get_meta_worker().queue_songs(song_ids, [], None)
         self.assertEqual(len(await self.find_meta_works()), 2)
         await self.run_due_works()
         self.assertEqual(self.events, [FIRST_NAME, SECOND_NAME, FIRST_NAME, SECOND_NAME])
@@ -163,7 +168,7 @@ class TestMetaWorker(DatabaseTestCase):
     async def test_tagged_songs_reach_every_module(self) -> None:
         song_ids = await self.save_songs(1)
         await self.set_info_status(song_ids[0], InfoStatus.TAGGED)
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         await self.run_due_works()
         self.assertEqual(self.first.calls, [song_ids])
         self.assertEqual(self.second.calls, [song_ids])
@@ -171,7 +176,7 @@ class TestMetaWorker(DatabaseTestCase):
     async def test_failure_of_the_first_retries_it_with_the_second(self) -> None:
         song_ids = await self.save_songs(2)
         self.first.error_by_song_id[song_ids[0]] = "boom"
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         await self.run_due_works()
 
         # The second still gets both songs; the retry has only the failed one, for the modules from the first on
@@ -186,7 +191,7 @@ class TestMetaWorker(DatabaseTestCase):
     async def test_failure_of_the_second_retries_it_alone(self) -> None:
         song_ids = await self.save_songs(2)
         self.second.error_by_song_id[song_ids[0]] = "late"
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         await self.run_due_works()
 
         retries = await self.find_meta_works()
@@ -198,7 +203,7 @@ class TestMetaWorker(DatabaseTestCase):
         song_ids = await self.save_songs(1)
         self.first.error_by_song_id[song_ids[0]] = "first error"
         self.second.error_by_song_id[song_ids[0]] = "second error"
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         await self.run_due_works()
 
         retries = await self.find_meta_works()
@@ -209,7 +214,7 @@ class TestMetaWorker(DatabaseTestCase):
     async def test_exception_fails_the_whole_pack(self) -> None:
         song_ids = await self.save_songs(2)
         self.first.raise_error = RuntimeError("down")
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         await self.run_due_works()
 
         self.assertEqual(self.first.calls, [song_ids])
@@ -221,7 +226,7 @@ class TestMetaWorker(DatabaseTestCase):
 
     async def test_max_attempts_drops_the_retry_with_a_log(self) -> None:
         song_ids = await self.save_songs(1)
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         work = (await self.find_meta_works())[0]
         item = {
             "id": work.id,
@@ -243,7 +248,7 @@ class TestMetaWorker(DatabaseTestCase):
     async def test_retry_that_succeeds_leaves_no_works(self) -> None:
         song_ids = await self.save_songs(1)
         self.first.error_by_song_id[song_ids[0]] = "boom"
-        await get_meta_worker().queue_songs(song_ids, [])
+        await get_meta_worker().queue_songs(song_ids, [], None)
         await self.run_due_works()
         retry = (await self.find_meta_works())[0]
 
@@ -254,7 +259,7 @@ class TestMetaWorker(DatabaseTestCase):
 
     async def test_queue_splits_the_songs_by_pack_size(self) -> None:
         # The pack size is 50 by default: 51 songs make two works
-        await get_meta_worker().queue_songs(list(range(1, 52)), [])
+        await get_meta_worker().queue_songs(list(range(1, 52)), [], None)
         sizes = []
         for work in await self.find_meta_works():
             sizes.append(len(work.payload["song_ids"]))
@@ -263,7 +268,7 @@ class TestMetaWorker(DatabaseTestCase):
     async def test_scrape_does_not_change_the_info_status(self) -> None:
         song_ids = await self.save_songs(2)
         await self.set_info_status(song_ids[0], InfoStatus.TAGGED)
-        answer = await SongController().scrape_songs([song_ids[0]], [])
+        answer = await SongController().scrape_songs([song_ids[0]], [], self.build_caller())
 
         self.assertEqual(answer, {"queued": 1})
         self.assertEqual(await self.find_info_status(song_ids[0]), InfoStatus.TAGGED)
@@ -274,16 +279,16 @@ class TestMetaWorker(DatabaseTestCase):
     async def test_scrape_refuses_an_unknown_module_and_one_that_is_off(self) -> None:
         song_ids = await self.save_songs(1)
         with self.assertRaises(ValueError):
-            await SongController().scrape_songs(song_ids, ["unknownmodule"])
+            await SongController().scrape_songs(song_ids, ["unknownmodule"], self.build_caller())
 
         await get_module_registry().stop_module(get_module_registry().modules_by_name[SECOND_NAME])
         with self.assertRaises(ValueError):
-            await SongController().scrape_songs(song_ids, [SECOND_NAME])
+            await SongController().scrape_songs(song_ids, [SECOND_NAME], self.build_caller())
         self.assertEqual(await self.find_meta_works(), [])
 
     async def test_status_lists_the_meta_work_with_its_modules(self) -> None:
         song_ids = await self.save_songs(2)
-        await get_meta_worker().queue_songs(song_ids, [FIRST_NAME])
+        await get_meta_worker().queue_songs(song_ids, [FIRST_NAME], None)
 
         status = await self.build_status()
         self.assertEqual(status["workers"][0]["name"], "download")
@@ -300,7 +305,7 @@ class TestMetaWorker(DatabaseTestCase):
 
     async def test_status_lists_a_work_due_later_as_scheduled(self) -> None:
         song_ids = await self.save_songs(1)
-        await get_meta_worker().queue_songs(song_ids, [FIRST_NAME])
+        await get_meta_worker().queue_songs(song_ids, [FIRST_NAME], None)
         works = await self.find_meta_works()
         async with session_factory() as session:
             await WorkService(session).save([{"id": works[0].id, "run_at": utc_now() + timedelta(hours=1)}])

@@ -17,6 +17,7 @@ from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.song_service import SongService
@@ -42,13 +43,13 @@ class FakeListingModule(Module):
         if "keys" not in ref:
             raise InvalidRefError("The ref has no keys")
 
-    async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
-                              settings: dict[str, Any]) -> bool | AsyncIterator[tuple[Song, bool]]:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
+                              cache_dir: Path) -> bool | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         if self.failure is not None:
             raise RuntimeError(self.failure)
-        return self.iterate_songs(source, origin, session)
+        return self.iterate_songs(source, origin, call.session)
 
     async def iterate_songs(self, source: dict[str, Any], origin: int,
                             session: AsyncSession) -> AsyncIterator[tuple[Song, bool]]:
@@ -323,13 +324,13 @@ class TestDownloadFlow(DatabaseTestCase):
     async def test_the_same_download_is_queued_once_and_a_bad_ref_never(self) -> None:
         controller = DownloadController()
         async with session_factory() as session:
-            first = await controller.queue_download(type=FAKE_TYPE, ref={"keys": ["a"]}, session=session)
-            second = await controller.queue_download(type=FAKE_TYPE, ref={"keys": ["a"]}, session=session)
-            other = await controller.queue_download(type=FAKE_TYPE, ref={"keys": ["b"]}, session=session)
+            first = await controller.queue_download(type=FAKE_TYPE, ref={"keys": ["a"]}, session=session, user=self.build_caller())
+            second = await controller.queue_download(type=FAKE_TYPE, ref={"keys": ["a"]}, session=session, user=self.build_caller())
+            other = await controller.queue_download(type=FAKE_TYPE, ref={"keys": ["b"]}, session=session, user=self.build_caller())
             with self.assertRaisesRegex(InvalidRefError, "The ref has no keys"):
-                await controller.queue_download(type=FAKE_TYPE, ref={}, session=session)
+                await controller.queue_download(type=FAKE_TYPE, ref={}, session=session, user=self.build_caller())
             with self.assertRaisesRegex(InvalidRefError, "No module downloads sources of type nobody.test"):
-                await controller.queue_download(type="nobody.test", ref={}, session=session)
+                await controller.queue_download(type="nobody.test", ref={}, session=session, user=self.build_caller())
         self.assertEqual(first, {"queued": True})
         self.assertEqual(second, {"queued": False})
         self.assertEqual(other, {"queued": True})

@@ -2,20 +2,28 @@ import asyncio
 import copy
 import shutil
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import utc_now
 from ov_radio.models.playlist import Playlist
+from ov_radio.models.radio_song import RadioSongOrigin
 from ov_radio.models.song import Song
 from ov_radio.models.work import Work
 from ov_radio.modules.errors.module_off_error import ModuleOffError
+from ov_radio.modules.errors.permanent_error import PermanentError
+from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_call_builder import ModuleCallBuilder
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.services.crud.playlist_service import PlaylistService
+from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
@@ -52,36 +60,56 @@ class DownloadFlow:
                                       cache_dir: Path) -> None:
         # A module that is not running (switched off or failed to start) is not asked; when the type of the source is one
         # of its own and nobody else takes it, the work waits for it
-        setting_service = SettingService(session)
         off_name = None
         for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD):
             if not self.registry.is_module_running(module.name):
                 if off_name is None and source["type"] in module.SOURCE_TYPES:
                     off_name = module.name
                 continue
-            settings = await setting_service.get_values_by_prefix(module.name + ".")
-            result = await module.download_source(source, origin, session, cache_dir, settings)
-
-            # False: not mine, next module
-            if result is False:
-                continue
-
-            # True: mine and up to date
-            if result is True:
-                if work.playlist_id is not None:
-                    await self.save_source_state(session, work, None, True)
+            if await self.download_with_module(session, module, work, source, origin, cache_dir):
                 return
-
-            # The songs: this module owns the source
-            await self.consume_songs(session, module, work, source, result)
-            return
 
         if off_name is not None:
             raise ModuleOffError(f"Module {off_name} is switched off")
         raise LookupError(f"No module downloads sources of type {source['type']}")
 
-    async def consume_songs(self, session: AsyncSession, module: Module, work: Work, source: dict[str, Any],
-                            songs: AsyncIterator[tuple[Song, bool]]) -> None:
+    async def download_with_module(self, session: AsyncSession, module: Module, work: Work, source: dict[str, Any],
+                                   origin: int, cache_dir: Path) -> bool:
+        # False when the source is not the module's. The account of the call is the one of the user of the work, else the
+        # server's. An account whose service refuses everything is blocked: a source of the types of its module is not
+        # offered to it while the block lasts, and its next one after that is the probe. The refusal of a call blocks
+        # that account only, and the work gets the error to wait for the block to end
+        call = await ModuleCallBuilder(session).build_call(module, CallPurpose.DOWNLOAD, work.user_id)
+        account_id = module.find_download_account_id(call)
+        blocks = self.registry.blocks
+        is_guarded = source["type"] in module.SOURCE_TYPES
+        with blocks.guard_module_call(module.name, account_id, work.id, is_guarded) as is_probe:
+            is_taken = await self.run_module_download(call, module, account_id, work, source, origin, cache_dir)
+            if is_probe and is_taken:
+                blocks.end_probe_well(module.name, account_id, work.id)
+        return is_taken
+
+    async def run_module_download(self, call: ModuleCall, module: Module, account_id: int | None, work: Work,
+                                  source: dict[str, Any], origin: int, cache_dir: Path) -> bool:
+        session = call.session
+        result = await module.download_source(source, origin, call, cache_dir)
+
+        # False: not mine, next module
+        if result is False:
+            return False
+
+        # True: mine and up to date
+        if result is True:
+            if work.playlist_id is not None:
+                await self.save_source_state(session, work, None, True)
+            return True
+
+        # The songs: this module owns the source
+        await self.consume_songs(session, module, account_id, work, source, result)
+        return True
+
+    async def consume_songs(self, session: AsyncSession, module: Module, account_id: int | None, work: Work,
+                            source: dict[str, Any], songs: AsyncIterator[tuple[Song, bool]]) -> None:
         # Each song is remembered now, since meta may merge it at any moment. Only the songs downloaded now go to meta,
         # in packs as they fill; the rest of the pack goes when the loop ends or breaks
         ordered_ids = []
@@ -93,17 +121,21 @@ class DownloadFlow:
                     raise ValueError(f"Module {module.name} yielded a song it did not save")
                 ordered_ids.append(song.id)
                 await self.remember_external_id(session, song.id, external_id_by_song_id)
+                if work.radio_id is not None:
+                    await self.add_radio_song(work, song.id, external_id_by_song_id)
                 if is_downloaded:
                     pack.append(song.id)
+                    # The first song downloaded proves the service answers: a long source does not hold the other works
+                    self.registry.blocks.end_probe_well(module.name, account_id, work.id)
                 if len(pack) >= self.pack_size:
-                    await get_meta_worker().queue_songs(pack, [])
+                    await get_meta_worker().queue_songs(pack, [], work.user_id)
                     pack = []
         except (Exception, asyncio.CancelledError):
             # The songs already downloaded still go to meta: the next run finds them as known ones and would not send them
             await session.rollback()
-            await get_meta_worker().queue_songs(pack, [])
+            await get_meta_worker().queue_songs(pack, [], work.user_id)
             raise
-        await get_meta_worker().queue_songs(pack, [])
+        await get_meta_worker().queue_songs(pack, [], work.user_id)
 
         if work.playlist_id is not None:
             # Meta may have merged some of the songs meanwhile: the playlist gets the songs that have their external ids now
@@ -149,6 +181,40 @@ class DownloadFlow:
         for song_id in ordered_ids:
             current_ids.append(current_id_by_song_id.get(song_id, song_id))
         return current_ids
+
+    # region Radio of the source
+
+    async def add_radio_song(self, work: Work, song_id: int, external_id_by_song_id: dict[int, dict[str, Any]]) -> None:
+        # The song goes to the end of the queue as soon as it is there, with the id meta merged it into when it did. It
+        # is temporary when it is new and no playlist has it; an old one keeps what it has, a temporary one gets its time
+        # extended. A song that is deleted meanwhile is left out
+        remembered = {}
+        if song_id in external_id_by_song_id:
+            remembered[song_id] = external_id_by_song_id[song_id]
+        current_ids = await self.replace_merged_ids([song_id], remembered)
+        current_id = current_ids[0]
+        async with self.session_factory() as session:
+            radio_service = RadioService(session)
+            try:
+                await radio_service.check_radio_exists(work.radio_id)
+            except NotFoundError as error:
+                raise PermanentError(str(error)) from error
+            song_service = SongService(session)
+            songs = await song_service.find_by_ids([current_id])
+            if not songs or songs[0].deleted_at is not None:
+                return
+            playlist_ids = await song_service.find_playlist_ids([current_id])
+            is_new = songs[0].created_at >= work.created_at and not playlist_ids
+            if is_new or songs[0].expires_at is not None:
+                song_hours = await SettingService(session).get_value("radios.song_hours")
+                item = {
+                    "id": current_id,
+                    "expires_at": utc_now() + timedelta(hours=song_hours),
+                }
+                await song_service.save([item])
+            await radio_service.add_songs(work.radio_id, [current_id], RadioSongOrigin.SOURCE)
+
+    # endregion
 
     # region Playlist of the source
 

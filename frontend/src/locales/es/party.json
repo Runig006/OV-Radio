@@ -1,0 +1,19 @@
+{
+    "loading": "Cargando…",
+    "dead": "Este enlace ya no funciona. Pide uno nuevo a quien te lo dio.",
+    "loadFailed": "No se pudo leer la radio. Prueba otra vez en un momento.",
+    "retry": "Reintentar",
+    "empty": "La cola está vacía por ahora.",
+    "nothingPlaying": "Toca una canción para empezar",
+    "play": "Reproducir",
+    "pause": "Pausa",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "progress": "Progreso",
+    "volume": "Volumen",
+    "queue": "Cola",
+    "songCount": "Ninguna canción | {count} canción | {count} canciones",
+    "unplayable": "Sin archivo",
+    "unknownArtist": "Artista desconocido",
+    "stopped": "Se ha parado: tres canciones seguidas no se han podido reproducir."
+}

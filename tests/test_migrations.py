@@ -8,6 +8,8 @@ import sys
 import unittest
 from typing import Any
 
+from ov_radio.services.secret_cipher import get_secret_cipher
+
 # The migrations run as the operator runs them, with alembic, on a database of their own
 DATABASE_PATH = TEMP_DIR / "migrations.db"
 
@@ -211,6 +213,272 @@ class TestMigrations(unittest.TestCase):
 
         self.assert_alembic(["downgrade", "0030"])
         self.assertEqual(json.loads(self.read_rows("users", "permissions")[0][0]), old)
+
+    def test_the_radios_come_and_the_playlists_lose_their_expiry_and_it_all_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0034"])
+        self.assertIn("expires_at", self.list_columns("playlists"))
+        self.assertEqual(self.list_columns("radios"), [])
+        self.assertNotIn("radio_id", self.list_columns("works"))
+
+        self.assert_alembic(["upgrade", "head"])
+        self.assertNotIn("expires_at", self.list_columns("playlists"))
+        self.assertEqual(self.list_columns("radios"), ["id", "name", "name_searchable", "created_at", "updated_at", "public",
+                                                       "party_token", "auto_discover", "auto_discover_below",
+                                                       "auto_discover_count", "auto_discover_user_id"])
+        self.assertEqual(self.list_columns("radio_songs"),
+                         ["id", "radio_id", "song_id", "sort", "origin", "created_at", "updated_at", "playing"])
+        self.assertIn("radio_id", self.list_columns("works"))
+
+        self.assert_alembic(["downgrade", "0034"])
+        self.assertIn("expires_at", self.list_columns("playlists"))
+        self.assertEqual(self.list_columns("radios"), [])
+        self.assertEqual(self.list_columns("radio_songs"), [])
+        self.assertNotIn("radio_id", self.list_columns("works"))
+
+    def test_the_owner_of_each_radio_becomes_its_editor_and_comes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0041"])
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            owner = {
+                "id": 10,
+                "name": "owner",
+                "permissions": "[]",
+            }
+            other = {
+                "id": 11,
+                "name": "other",
+                "permissions": "[]",
+            }
+            rock = {
+                "id": 1,
+                "user_id": 11,
+                "name": "Rock",
+                "name_searchable": "rock",
+            }
+            pop = {
+                "id": 2,
+                "user_id": 10,
+                "name": "Pop",
+                "name_searchable": "pop",
+            }
+            insert_row(connection, "users", owner)
+            insert_row(connection, "users", other)
+            insert_row(connection, "radios", rock)
+            insert_row(connection, "radios", pop)
+            connection.commit()
+        finally:
+            connection.close()
+
+        self.assert_alembic(["upgrade", "0042"])
+        self.assertIn("user_id", self.list_columns("radios"))
+        self.assertEqual(self.read_rows("radio_users", "radio_id, user_id, can_edit"), [(1, 11, 1), (2, 10, 1)])
+
+        self.assert_alembic(["upgrade", "0043"])
+        self.assertEqual(self.read_rows("radios", "id, public, party_token"), [(1, 0, None), (2, 0, None)])
+
+        self.assert_alembic(["upgrade", "0044"])
+        self.assertNotIn("user_id", self.list_columns("radios"))
+        self.assertEqual(self.read_rows("radios", "id, name, public, party_token"), [(1, "Rock", 0, None), (2, "Pop", 0, None)])
+
+        # A second editor and a reader come later; going back gives the radio its first editor again
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            reader = {
+                "radio_id": 1,
+                "user_id": 10,
+                "can_edit": 0,
+            }
+            insert_row(connection, "radio_users", reader)
+            connection.execute("UPDATE radios SET public = 1, party_token = 'token' WHERE id = 2")
+            connection.commit()
+        finally:
+            connection.close()
+        self.assert_alembic(["downgrade", "0043"])
+        self.assertEqual(self.read_rows("radios", "id, user_id"), [(1, 11), (2, 10)])
+
+        self.assert_alembic(["downgrade", "0042"])
+        self.assertNotIn("party_token", self.list_columns("radios"))
+        self.assertNotIn("public", self.list_columns("radios"))
+        self.assertEqual(self.read_rows("radios", "id, user_id"), [(1, 11), (2, 10)])
+
+        self.assert_alembic(["downgrade", "0041"])
+        self.assertEqual(self.list_columns("radio_users"), [])
+        self.assertEqual(self.read_rows("radios", "id, user_id"), [(1, 11), (2, 10)])
+
+    def test_the_radio_songs_get_their_marker_with_one_per_radio_and_it_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0044"])
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            radio = {
+                "id": 1,
+                "name": "Mix",
+                "name_searchable": "mix",
+            }
+            insert_row(connection, "radios", radio)
+            for song_id in (1, 2):
+                insert_row(connection, "songs", {"id": song_id})
+                entry = {
+                    "id": song_id,
+                    "radio_id": 1,
+                    "song_id": song_id,
+                    "sort": song_id,
+                    "origin": 1,
+                }
+                insert_row(connection, "radio_songs", entry)
+            connection.commit()
+        finally:
+            connection.close()
+
+        self.assert_alembic(["upgrade", "0046"])
+        self.assertEqual(self.read_rows("radio_songs", "id, radio_id, song_id, playing"), [(1, 1, 1, 0), (2, 1, 2, 0)])
+
+        # A new row has to say it, two markers in a radio are refused, and any number of rows may be unmarked
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            connection.execute("UPDATE radio_songs SET playing = 1 WHERE id = 1")
+            connection.commit()
+            with self.assertRaises(sqlite3.IntegrityError):
+                connection.execute("UPDATE radio_songs SET playing = 1 WHERE id = 2")
+            connection.rollback()
+            connection.execute("UPDATE radio_songs SET playing = 0 WHERE id = 1")
+            connection.commit()
+            columns = connection.execute("PRAGMA table_info(radio_songs)").fetchall()
+        finally:
+            connection.close()
+        playing_column = None
+        for column in columns:
+            if column[1] == "playing":
+                playing_column = column
+        self.assertEqual(playing_column[3], 1)
+        self.assertIsNone(playing_column[4])
+
+        self.assert_alembic(["downgrade", "0044"])
+        self.assertNotIn("playing", self.list_columns("radio_songs"))
+        self.assertEqual(self.read_rows("radio_songs", "id, radio_id, song_id"), [(1, 1, 1), (2, 1, 2)])
+        self.assert_alembic(["upgrade", "0046"])
+        self.assertEqual(self.read_rows("radio_songs", "playing"), [(0,), (0,)])
+
+    def test_the_radios_get_their_automatic_discover_off_with_the_defaults_and_it_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0044"])
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            radio = {
+                "id": 1,
+                "name": "Mix",
+                "name_searchable": "mix",
+            }
+            insert_row(connection, "radios", radio)
+            connection.commit()
+        finally:
+            connection.close()
+
+        self.assert_alembic(["upgrade", "0046"])
+        self.assertEqual(self.read_rows("radios", "id, auto_discover, auto_discover_below, auto_discover_count, auto_discover_user_id"),
+                         [(1, 0, 3, 5, None)])
+
+        # The defaults only filled the rows: a new row has to say them. The user of the account is kept apart from its row
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            columns = connection.execute("PRAGMA table_info(radios)").fetchall()
+            foreign_keys = connection.execute("PRAGMA foreign_key_list(radios)").fetchall()
+        finally:
+            connection.close()
+        for column in columns:
+            if column[1] in ("auto_discover", "auto_discover_below", "auto_discover_count"):
+                self.assertEqual(column[3], 1)
+                self.assertIsNone(column[4])
+            if column[1] == "auto_discover_user_id":
+                self.assertEqual(column[3], 0)
+        self.assertEqual(len(foreign_keys), 1)
+        self.assertEqual(foreign_keys[0][2], "users")
+        self.assertEqual(foreign_keys[0][3], "auto_discover_user_id")
+        self.assertEqual(foreign_keys[0][6], "SET NULL")
+
+        self.assert_alembic(["downgrade", "0044"])
+        self.assertNotIn("auto_discover", self.list_columns("radios"))
+        self.assertNotIn("auto_discover_user_id", self.list_columns("radios"))
+        self.assertEqual(self.read_rows("radios", "id, name"), [(1, "Mix")])
+
+    def test_the_external_accounts_come_and_the_works_get_their_user_and_it_all_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0038"])
+        self.assertEqual(self.list_columns("external_accounts"), [])
+        self.assertNotIn("user_id", self.list_columns("works"))
+
+        self.assert_alembic(["upgrade", "head"])
+        self.assertEqual(self.list_columns("external_accounts"),
+                         ["id", "user_id", "name", "values_encrypted", "status", "last_error", "renew_at", "created_at",
+                          "updated_at"])
+        self.assertIn("user_id", self.list_columns("works"))
+
+        self.assert_alembic(["downgrade", "0038"])
+        self.assertEqual(self.list_columns("external_accounts"), [])
+        self.assertNotIn("user_id", self.list_columns("works"))
+
+    def test_the_youtube_cookies_setting_becomes_the_account_of_the_server_and_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0040"])
+        cipher = get_secret_cipher()
+        cookies = ".youtube.com\tTRUE\t/\tTRUE\t0\tSID\tvalue\n"
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            setting = {
+                "id": 1,
+                "key": "youtube.cookies",
+                "type": "secret",
+                "options": json.dumps({"multiline": True}),
+                "value": json.dumps(cipher.encrypt(cookies)),
+            }
+            insert_row(connection, "settings", setting)
+            connection.commit()
+        finally:
+            connection.close()
+
+        self.assert_alembic(["upgrade", "0041"])
+        self.assertEqual(self.read_rows("settings", "key"), [])
+        rows = self.read_rows("external_accounts", "user_id, name, values_encrypted, status, last_error, renew_at")
+        self.assertEqual(len(rows), 1)
+        self.assertIsNone(rows[0][0])
+        self.assertEqual(rows[0][1], "youtube")
+        self.assertEqual(json.loads(cipher.decrypt(rows[0][2])), {"cookies": cookies})
+        self.assertEqual(rows[0][3], 1)
+        self.assertIsNone(rows[0][4])
+        self.assertIsNotNone(rows[0][5])
+
+        self.assert_alembic(["downgrade", "0040"])
+        self.assertEqual(self.read_rows("external_accounts", "id"), [])
+        rows = self.read_rows("settings", "key, type, options, value")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][0], "youtube.cookies")
+        self.assertEqual(rows[0][1], "secret")
+        self.assertEqual(json.loads(rows[0][2]), {"multiline": True})
+        self.assertEqual(cipher.decrypt(json.loads(rows[0][3])), cookies)
+
+    def test_a_youtube_cookies_setting_without_value_is_dropped_without_an_account(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0040"])
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            setting = {
+                "id": 1,
+                "key": "youtube.cookies",
+                "type": "secret",
+                "options": "{}",
+                "value": "null",
+            }
+            insert_row(connection, "settings", setting)
+            connection.commit()
+        finally:
+            connection.close()
+
+        self.assert_alembic(["upgrade", "0041"])
+
+        self.assertEqual(self.read_rows("settings", "key"), [])
+        self.assertEqual(self.read_rows("external_accounts", "id"), [])
 
     def test_there_is_one_head(self) -> None:
         heads = self.assert_alembic(["heads"]).strip().splitlines()

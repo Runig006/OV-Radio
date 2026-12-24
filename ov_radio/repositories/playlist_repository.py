@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import Select, String, cast, func, or_, select
+from sqlalchemy import Select, String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
@@ -9,13 +9,19 @@ from ov_radio.models.playlist import Playlist
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.playlist_user import PlaylistUser
 from ov_radio.models.song import Song
-from ov_radio.models.user import User
-from ov_radio.repositories.basic_repository import BasicRepository, check_bool_filter, check_true_filter
+from ov_radio.repositories.basic_repository import check_true_filter
+from ov_radio.repositories.shared_repository import SharedRepository
 
 
-class PlaylistRepository(BasicRepository):
+class PlaylistRepository(SharedRepository):
     def __init__(self, session: AsyncSession):
-        super().__init__(session=session, model=Playlist)
+        super().__init__(
+            session=session,
+            model=Playlist,
+            users_model=PlaylistUser,
+            users_owner=PlaylistUser.playlist_id,
+            users_relation=Playlist.playlist_users,
+        )
 
     async def scroll_entries(self, playlist_id: int, cursor: str | None, limit: int) -> tuple[list[PlaylistSong], str | None, int]:
         # The entries of the playlist whose song is not deleted, in playlist order; the cursor of the next ones and the total
@@ -68,61 +74,6 @@ class PlaylistRepository(BasicRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
-    async def find_edit_flags(self, playlist_ids: list[int], user_id: int) -> dict[int, bool]:
-        # Of those playlists, the ones shared with the user, and whether the user edits each
-        statement = select(PlaylistUser.playlist_id, PlaylistUser.can_edit)
-        statement = statement.where(PlaylistUser.playlist_id.in_(playlist_ids), PlaylistUser.user_id == user_id)
-        result = await self.session.execute(statement)
-        flags = {}
-        for playlist_id, can_edit in result.all():
-            flags[playlist_id] = can_edit
-        return flags
-
-    async def find_ids_shared_with(self, user_ids: list[int]) -> list[int]:
-        # The playlists shared with any of the users, to edit or to read
-        statement = select(PlaylistUser.playlist_id).distinct()
-        statement = statement.where(PlaylistUser.user_id.in_(user_ids))
-        statement = statement.order_by(PlaylistUser.playlist_id)
-        result = await self.session.scalars(statement)
-        return list(result.all())
-
-    async def find_ids_left_without_editor(self, user_ids: list[int]) -> list[int]:
-        # The playlists whose editors are all among the users: without them nobody would edit them
-        other_editors = select(PlaylistUser.playlist_id)
-        other_editors = other_editors.where(PlaylistUser.can_edit.is_(True), PlaylistUser.user_id.not_in(user_ids))
-
-        statement = select(PlaylistUser.playlist_id).distinct()
-        statement = statement.where(PlaylistUser.user_id.in_(user_ids), PlaylistUser.can_edit.is_(True))
-        statement = statement.where(PlaylistUser.playlist_id.not_in(other_editors))
-        statement = statement.order_by(PlaylistUser.playlist_id)
-        result = await self.session.scalars(statement)
-        return list(result.all())
-
-    async def find_readers_but(self, playlist_ids: list[int], user_ids: list[int]) -> list[PlaylistUser]:
-        # The users that only read the playlists, leaving out the given ones
-        statement = select(PlaylistUser)
-        statement = statement.where(PlaylistUser.playlist_id.in_(playlist_ids), PlaylistUser.can_edit.is_(False))
-        statement = statement.where(PlaylistUser.user_id.not_in(user_ids))
-        statement = statement.order_by(PlaylistUser.id)
-        result = await self.session.scalars(statement)
-        return list(result.all())
-
-    def build_users_loader(self) -> Any:
-        # The users it is shared with, each with its name
-        user_name = select(User.name)
-        user_name = user_name.where(User.id == PlaylistUser.user_id)
-        user_name = user_name.correlate(PlaylistUser)
-        loader = selectinload(Playlist.playlist_users)
-        return loader.options(with_expression(PlaylistUser.user_name, user_name.scalar_subquery()))
-
-    def build_shared_ids(self, user_id: Any, can_edit: bool | None) -> Select:
-        # The ids of the playlists shared with the user; with can_edit, only the ones the user edits or only reads
-        statement = select(PlaylistUser.playlist_id)
-        statement = statement.where(PlaylistUser.user_id == user_id)
-        if can_edit is not None:
-            statement = statement.where(PlaylistUser.can_edit.is_(can_edit))
-        return statement
-
     def build_song_count(self) -> ColumnElement[int]:
         statement = select(func.count(PlaylistSong.id))
         statement = statement.join(Song, Song.id == PlaylistSong.song_id)
@@ -153,22 +104,9 @@ class PlaylistRepository(BasicRepository):
         return Playlist.name_searchable.contains(word, autoescape=True)
 
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
-        if name == "member_id":
-            return Playlist.id.in_(self.build_shared_ids(value, None))
-        if name == "editor_id":
-            return Playlist.id.in_(self.build_shared_ids(value, True))
-        if name == "reader_id":
-            return Playlist.id.in_(self.build_shared_ids(value, False))
-        if name == "not_member_id":
-            return Playlist.id.not_in(self.build_shared_ids(value, None))
-        if name == "public":
-            return Playlist.public.is_(check_bool_filter(name, value))
         if name == "synced":
             check_true_filter(name, value)
             return self.build_synced_condition()
-        if name == "visible_to_user_id":
-            # The playlists shared with the user and the public ones of everybody
-            return or_(Playlist.id.in_(self.build_shared_ids(value, None)), Playlist.public.is_(True))
         if name == "song_id":
             # The playlists that have the song
             statement = select(PlaylistSong.playlist_id)

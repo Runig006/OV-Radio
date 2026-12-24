@@ -21,7 +21,8 @@
         "override": "Poner una propia",
         "change": "Cambiar",
         "remove": "Quitar",
-        "undo": "Deshacer"
+        "undo": "Deshacer",
+        "refused": "No es una imagen: {names}"
     },
     "nav": {
         "songs": "Canciones",
@@ -29,6 +30,7 @@
         "albums": "Álbumes",
         "genres": "Géneros",
         "playlists": "Playlists",
+        "radios": "Radios",
         "add": "Añadir",
         "settings": "Ajustes",
         "menu": "Menú"
@@ -66,8 +68,15 @@
         "clear": "Quitar selección",
         "pick": "Seleccionar",
         "deleteTitle": "¿Borrar {count} canción? | ¿Borrar {count} canciones?",
-        "deleteText": "Los ficheros van a la papelera.",
+        "deleteText": "Las canciones van a la papelera y se pueden restaurar desde el filtro Papelera.",
         "confirmDelete": "Borrar",
+        "restore": "Restaurar",
+        "restored": "Ninguna canción se vuelve a descargar | {count} canción se vuelve a descargar | {count} canciones se vuelven a descargar",
+        "notRestored": "{count} canción sigue en la papelera: si subes su fichero otra vez, vuelve | {count} canciones siguen en la papelera: si subes sus ficheros otra vez, vuelven",
+        "deleteForGood": "Eliminar permanentemente",
+        "deleteForGoodTitle": "¿Eliminar {count} canción permanentemente? | ¿Eliminar {count} canciones permanentemente?",
+        "deleteForGoodText": "Se borran para siempre, con su fichero y sus ids externos. No se puede deshacer.",
+        "confirmDeleteForGood": "Eliminar",
         "cancel": "Cancelar"
     },
     "songCard": {
@@ -150,8 +159,18 @@
         "cleanComments": "Limpiar comentarios",
         "delete": "Borrar",
         "deleteTitle": "Borrar «{title}»",
-        "deleteText": "El fichero va a la papelera.",
+        "deleteText": "La canción va a la papelera y se puede restaurar desde el filtro Papelera.",
         "confirmDelete": "Borrar",
+        "restore": "Restaurar",
+        "restored": "La canción se vuelve a descargar",
+        "notRestored": "La canción sigue en la papelera: si subes su fichero otra vez, vuelve",
+        "deleteForGood": "Eliminar permanentemente",
+        "deleteForGoodTitle": "Eliminar «{title}» permanentemente",
+        "deleteForGoodText": "Se borra para siempre, con su fichero y sus ids externos. No se puede deshacer.",
+        "confirmDeleteForGood": "Eliminar",
+        "keep": "Conservar",
+        "expiresAt": "Caduca",
+        "deletedAt": "En la papelera desde",
         "cancel": "Cancelar",
         "deleteErrors": {
             "in_playlist": "Una fuente de playlist la sigue listando: quítala de esa fuente antes",
@@ -209,14 +228,10 @@
     "redownload": {
         "title": "Volver a descargar | Volver a descargar {count} canción | Volver a descargar {count} canciones",
         "text": "Cada fichero nuevo sustituye al viejo, que va a la papelera; después los módulos de metadatos vuelven a mirar la canción.",
-        "loading": "Buscando los módulos que pueden descargarlas…",
-        "none": "Ningún módulo encendido puede volver a descargar estas canciones.",
-        "from": "{module} ({count} de {total})",
         "confirm": "Descargar",
         "queued": "Ninguna descarga en cola. | 1 descarga en cola. | {count} descargas en cola.",
-        "skipped": "Ninguna saltada. | 1 saltada: el módulo no puede descargarla o ya estaba esperando. | {count} saltadas: el módulo no puede descargarlas o ya estaban esperando.",
-        "cancel": "Cancelar",
-        "close": "Cerrar"
+        "skipped": "Ninguna saltada. | 1 saltada: ningún módulo puede descargarla o ya estaba esperando. | {count} saltadas: ningún módulo puede descargarlas o ya estaban esperando.",
+        "cancel": "Cancelar"
     },
     "find": {
         "title": "Buscar la canción a mano",
@@ -297,13 +312,6 @@
         "addSource": "Añadir source",
         "removeSource": "Quitar source",
         "noSources": "Sin sources: la playlist solo tendrá lo que añadas a mano.",
-        "users": "Compartir",
-        "userTotal": "{total} persona | {total} personas",
-        "usersHint": "Quien edita la cambia, la comparte y la borra; los demás solo la escuchan.",
-        "addUser": "Añadir a alguien",
-        "canEdit": "Edita",
-        "removeUser": "Quitar",
-        "you": "{name} (tú)",
         "save": "Guardar",
         "cancel": "Cancelar",
         "sync": "Sincronizar",

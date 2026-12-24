@@ -8,15 +8,22 @@ export function scrapeSongs(ids, modules) {
     return callApi('POST', '/api/songs/scrape', { ids: ids, modules: modules });
 }
 
-//The running modules that can download at least one of the songs again: [{module, count}], count being how many of them
-export function listSongDownloads(ids) {
-    return callApi('QUERY', '/api/songs/downloads', { ids: ids });
+//Downloads the songs again: the modules are asked in their order and the first that can takes each song. 202 {queued,
+//skipped}; skipped are the ones no module can download and the ones already waiting
+export function redownloadSongs(ids) {
+    return callApi('POST', '/api/songs/redownload', { ids: ids });
 }
 
-//Downloads the songs again with the module: 202 {queued, skipped}; skipped are the ones it cannot download and the ones
-//already waiting
-export function redownloadSongs(ids, module) {
-    return callApi('POST', '/api/songs/redownload', { ids: ids, module: module });
+//Deletes the songs for good, the ones in the trash too: their rows, external ids and files are gone and a sync can bring
+//them back. 204. The songs api/crud.js deletes go to the trash
+export function deleteSongsForGood(ids) {
+    return callApi('DELETE', '/api/songs/delete', { ids: ids, trash: false });
+}
+
+//Brings songs of the trash back: the ones a running module can download are asked for again and leave the trash, the
+//others stay in it. Answers {restored: [ids], not_downloadable: [ids]}; a 422 when one is not in the trash
+export function restoreSongs(ids) {
+    return callApi('POST', '/api/songs/restore', { ids: ids });
 }
 
 //Searches one song by hand in every module that finds songs: [{module, candidates, error}], one per module, the one
@@ -32,6 +39,19 @@ export function findSongCandidates(id, query) {
         album_id: query.album_id,
         album: query.album
     });
+}
+
+//Searches a song the user wants by hand in every module that finds songs: {results}, one per module, the one with more
+//weight first, each {module, songs} or {module, error}. songs are [{id, title, artists, album, duration, file_status,
+//deleted, external_ids}]: id and file_status are null when the song is not in the library; deleted is true for one in the trash. duration is in seconds or null
+export function findSongs(title, artists, duration) {
+    return callApi('QUERY', '/api/songs/found', { title: title, artists: artists, duration: duration });
+}
+
+//Adds the song the user chose of findSongs to the library: the module that listed it saves it when it is new and its
+//download is queued. Answers {id, title, file_status}
+export function addFoundSong(module, song) {
+    return callApi('POST', '/api/songs/found/add', { module: module, song: song });
 }
 
 //The URL of the file of the song, streamed by the backend with ranges: for an audio element or the waveform

@@ -5,8 +5,9 @@ import pkgutil
 from ov_radio.controllers.http.base.basic_crud_controller import BasicCrudController
 from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.controllers.http.base.mergeable_crud_controller import MergeableCrudController
+from ov_radio.controllers.http.base.shared_crud_controller import SharedCrudController
 
-BASE_CONTROLLERS = (HttpController, BasicCrudController, MergeableCrudController)
+BASE_CONTROLLERS = (HttpController, BasicCrudController, MergeableCrudController, SharedCrudController)
 
 
 def find_http_controllers() -> list[type[HttpController]]:

@@ -1,0 +1,9 @@
+{
+    "users": "Compartir",
+    "userTotal": "{total} persona | {total} personas",
+    "usersHint": "Quien edita la cambia, la comparte y la borra; los demás solo la escuchan.",
+    "addUser": "Añadir a alguien",
+    "canEdit": "Edita",
+    "removeUser": "Quitar",
+    "you": "{name} (tú)"
+}

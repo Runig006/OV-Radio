@@ -6,8 +6,6 @@ from typing import Any
 
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
 from ov_radio.database import session_factory
@@ -15,6 +13,7 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
@@ -38,8 +37,8 @@ class FakeSyncModule(Module):
         self.calls: list[str] = []
         self.failure: str | None = None
 
-    async def download_source(self, source: dict[str, Any], origin: int, session: AsyncSession, cache_dir: Path,
-                              settings: dict[str, Any]) -> bool:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
+                              cache_dir: Path) -> bool:
         self.calls.append(source["id"])
         if self.failure is not None:
             raise RuntimeError(self.failure)

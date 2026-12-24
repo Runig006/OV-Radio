@@ -4,22 +4,25 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import current_user, require_permission
-from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE, BasicCrudController, check_page_size
+from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE, check_page_size
+from ov_radio.controllers.http.base.shared_crud_controller import SharedCrudController
 from ov_radio.database import get_session
 from ov_radio.errors.forbidden_error import ForbiddenError
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.models.base import Entity, utc_now
+from ov_radio.models.base import utc_now
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import WorkType
-from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.playlist_service import PlaylistService
+from ov_radio.services.crud.shared_crud_service import SharedCrudService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.workers.pipelines.work_user import find_work_user_id
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 
-class PlaylistController(BasicCrudController):
+class PlaylistController(SharedCrudController):
     PREFIX: str = "playlists"
-    SERVICE_CLASS: type[BasicCrudService] = PlaylistService
+    SERVICE_CLASS: type[SharedCrudService] = PlaylistService
+    USERS_KEY: str = "playlist_users"
 
     # Every route only asks for a user that sees the library: what each one may do with a playlist is decided by who it
     # is shared with, making one by PLAYLISTS_CREATE and touching its sources by LIBRARY_ADD
@@ -86,6 +89,7 @@ class PlaylistController(BasicCrudController):
         if not user.can(Permission.LIBRARY_ADD) and await service.changes_sources(items):
             self.check_permission(user, Permission.LIBRARY_ADD)
 
+        await service.stamp_source_users(items, user.id)
         saved_ids = []
         for playlist in await service.save(items):
             saved_ids.append(playlist.id)
@@ -167,9 +171,12 @@ class PlaylistController(BasicCrudController):
         items = []
         for source in sources:
             work = await work_service.find_source_work(playlist_id, source["id"])
+            # The work is of the user that added the source, whoever asks to sync it now
+            work_user_id = await find_work_user_id(session, source.get("user_id"))
             if work is None:
                 item = {
                     "type": WorkType.SYNC_SOURCE,
+                    "user_id": work_user_id,
                     "playlist_id": playlist_id,
                     "source_id": source["id"],
                     "payload": {},
@@ -178,6 +185,7 @@ class PlaylistController(BasicCrudController):
             else:
                 item = {
                     "id": work.id,
+                    "user_id": work_user_id,
                     "run_at": now,
                     "attempts": 0,
                     "last_error": None,
@@ -194,40 +202,6 @@ class PlaylistController(BasicCrudController):
     def check_permission(self, user: User, permission: Permission) -> None:
         if not user.can(permission):
             raise ForbiddenError(f"Missing permission {permission.value}")
-
-    def add_maker(self, item: dict[str, Any], user_id: int) -> None:
-        # Who makes a playlist edits it, first of its users, whatever the item said about it
-        users = [{"user_id": user_id, "can_edit": True}]
-        given = item.get("users") or []
-        if not isinstance(given, list):
-            raise InvalidInputError("The users of a Playlist are a list")
-        for user in given:
-            if not isinstance(user, dict) or user.get("user_id") != user_id:
-                users.append(user)
-        item["users"] = users
-
-    async def find_in_order(self, service: PlaylistService, ids: list[int]) -> list[Entity]:
-        # The rows with their users, in the order of the ids
-        by_id = {}
-        for playlist in await service.find_by_ids(ids):
-            by_id[playlist.id] = playlist
-        ordered = []
-        for playlist_id in ids:
-            ordered.append(by_id[playlist_id])
-        return ordered
-
-    def serialize_for_user(self, models: list[Entity], user: User) -> list[dict[str, Any]]:
-        # Each playlist says whether the user asking may change it: only its editors may
-        rows = []
-        for model in models:
-            values = self.serialize_model(model)
-            can_edit = False
-            for playlist_user in values.get("playlist_users", []):
-                if playlist_user["user_id"] == user.id and playlist_user["can_edit"]:
-                    can_edit = True
-            values["can_edit"] = can_edit
-            rows.append(values)
-        return rows
 
     # endregion
 

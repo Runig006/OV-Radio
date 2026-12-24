@@ -1,6 +1,7 @@
 from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
 import unittest
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -138,7 +139,7 @@ class TestMerges(HttpTestCase):
         song = (await find_rows(SongService, [song_id]))[song_id]
         self.assertEqual([link.genre_id for link in song.genre_songs], [genres[0].id])
 
-    async def test_songs_merge_with_their_ids_and_titles_and_go_like_a_delete(self) -> None:
+    async def test_songs_merge_with_their_ids_and_titles_and_their_rows_are_deleted(self) -> None:
         artist_id = await create_artist("Artista")
         other_id = await create_artist("Otro")
         into_id = await create_song("Canción", artist_id, external_ids=[make_external_id("youtube.com", "id", "a")])
@@ -152,9 +153,32 @@ class TestMerges(HttpTestCase):
         self.assertEqual(into.aliases, ["Canción (Official Video)"])
         self.assertEqual([external_id.external_id for external_id in into.external_ids], ["a", "b"])
         self.assertEqual([link.artist_id for link in into.artist_songs], [artist_id])
-        self.assertIsNotNone(songs[removed_id].deleted_at)
+        self.assertNotIn(removed_id, songs)
         with self.assertRaisesRegex(NotFoundError, f"Song {removed_id} does not exist"):
             await merge(SongService, into_id, [removed_id])
+
+    async def test_a_song_is_permanent_after_a_merge_when_any_of_them_was(self) -> None:
+        soon = datetime(2030, 1, 1)
+        later = datetime(2030, 1, 2)
+        cases = [
+            (soon, None, None),
+            (None, soon, None),
+            (soon, later, later),
+            (later, soon, later),
+        ]
+        for into_expiry, removed_expiry, expected in cases:
+            with self.subTest(into_expiry=into_expiry, removed_expiry=removed_expiry):
+                into_id = await create_song("Una")
+                removed_id = await create_song("Otra")
+                await save_rows(SongService, [
+                    {"id": into_id, "expires_at": into_expiry},
+                    {"id": removed_id, "expires_at": removed_expiry},
+                ])
+
+                await merge(SongService, into_id, [removed_id])
+
+                songs = await find_rows(SongService, [into_id])
+                self.assertEqual(songs[into_id].expires_at, expected)
 
     async def test_artists_are_duplicates_by_name_or_alias_but_the_pairs_said_not_to_be(self) -> None:
         nirvana_id = await create_artist("Nirvana")

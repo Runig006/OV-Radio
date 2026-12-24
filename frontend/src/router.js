@@ -6,10 +6,13 @@ import LibraryGroupView from './views/LibraryGroupView.vue';
 import LibraryView from './views/LibraryView.vue';
 import LoginView from './views/LoginView.vue';
 import LogsView from './views/LogsView.vue';
+import PartyView from './views/PartyView.vue';
 import PlaylistEditView from './views/PlaylistEditView.vue';
 import PlaylistsView from './views/PlaylistsView.vue';
 import PlaylistView from './views/PlaylistView.vue';
 import ProfileView from './views/ProfileView.vue';
+import RadiosView from './views/RadiosView.vue';
+import RadioView from './views/RadioView.vue';
 import SettingsView from './views/SettingsView.vue';
 import UserEditView from './views/UserEditView.vue';
 import UsersView from './views/UsersView.vue';
@@ -29,6 +32,18 @@ const ROUTES = [
         component: LoginView,
         meta: {
             isPublic: true
+        }
+    },
+    //The party of a radio: whoever has the link listens, without a session. meta.isParty keeps the guard from asking the API for
+    //one and App from drawing the header of the app
+    {
+        path: '/party/:token',
+        name: 'party',
+        component: PartyView,
+        props: getTokenProps,
+        meta: {
+            isPublic: true,
+            isParty: true
         }
     },
     {
@@ -151,6 +166,23 @@ const ROUTES = [
         }
     },
     {
+        path: '/radios',
+        name: 'radios',
+        component: RadiosView,
+        meta: {
+            section: 'radios'
+        }
+    },
+    {
+        path: '/radios/:id(\\d+)',
+        name: 'radio',
+        component: RadioView,
+        props: getIdProps,
+        meta: {
+            section: 'radios'
+        }
+    },
+    {
         path: '/add',
         name: 'add',
         component: AddView,
@@ -260,6 +292,12 @@ function getIdProps(route) {
     };
 }
 
+function getTokenProps(route) {
+    return {
+        token: route.params.token
+    };
+}
+
 //The group pages take the kind from their route and the id from the path
 function getGroupProps(route) {
     return {
@@ -287,6 +325,10 @@ function redirectLibrary(route) {
 }
 
 async function checkSession(to) {
+    //A party is for guests: it never asks who is logged in
+    if (to.meta.isParty) {
+        return true;
+    }
     const auth = useAuthStore();
     if (!auth.isChecked) {
         await auth.loadUser();

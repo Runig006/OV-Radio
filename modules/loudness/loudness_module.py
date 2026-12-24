@@ -1,11 +1,11 @@
 from decimal import Decimal
-from typing import Any
 
 import av
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus
 from ov_radio.modules.module import Module
+from ov_radio.modules.module_call import ModuleCall
 from ov_radio.modules.module_log import LogSeverity, log
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
@@ -29,12 +29,8 @@ class LoudnessModule(Module):
 
     # region Module
 
-    async def process_songs(
-        self,
-        song_ids: list[int],
-        session: AsyncSession,
-        settings: dict[str, Any],
-    ) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
+        session = call.session
         songs = await SongService(session).find_meta_songs(song_ids)
         file_by_song_id: dict[int, str] = {}
         for song in songs:

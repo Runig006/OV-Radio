@@ -18,7 +18,9 @@
         "capability": {
             "download": "Download",
             "meta": "Metadata",
-            "find": "Search by hand"
+            "find_meta": "Search by hand",
+            "find_song": "Finds songs",
+            "suggest": "Suggests songs"
         },
         "secretSet": "A value is saved.",
         "secretOverwrite": "Overwrite",
@@ -48,13 +50,24 @@
     },
     "add": {
         "title": "Add songs",
-        "sheet": "Download",
+        "sheet": "Add by Downloader",
         "type": "Type",
         "send": "Add",
         "queued": "Queued: {text}",
         "alreadyQueued": "Already in the queue: {text}",
         "noTypes": "No download module is loaded.",
-        "typesLoading": "Loading types…"
+        "typesLoading": "Loading types…",
+        "findSheet": "Add by Finder",
+        "findTitle": "Title",
+        "findArtist": "Artist",
+        "findSearch": "Search",
+        "findSearching": "Searching…",
+        "findNoSongs": "No songs.",
+        "findAdd": "Add",
+        "findInLibrary": "In the library",
+        "findInTrash": "In the trash",
+        "findRestore": "Restore",
+        "findAdded": "Added: {title}"
     },
     "upload": {
         "drop": "Drop the files here or click to pick them",
@@ -108,7 +121,9 @@
         "loading": "Loading…",
         "workers": {
             "download": "Downloads",
-            "meta": "Metadata"
+            "meta": "Metadata",
+            "suggest": "Suggestions",
+            "find": "Song search"
         },
         "slots": "{running} of {parallel} running",
         "pause": "Pause",
@@ -128,6 +143,14 @@
         "at": "scheduled {time}",
         "retryIn": "retry in {time}",
         "parked": "until its module is switched on",
+        "retryNow": "Retry now",
+        "blocked": "{module} refuses every request of this server. Its downloads wait {time} before trying again.",
+        "blockExpired": "{module} waits for the next download to test whether it answers again.",
+        "blockProbing": "A download is testing {module} now; the others wait for its answer.",
+        "waitingBlock": "waiting for the block of its module",
+        "accountNone": "no account",
+        "accountServer": "the server's account",
+        "accountUser": "{name}'s account",
         "hoursMinutes": "{hours} h {minutes} min",
         "minutesSeconds": "{minutes} min {seconds} s",
         "seconds": "{seconds} s",
@@ -137,7 +160,9 @@
             "sync_source": "Sync",
             "download": "Download",
             "meta": "Meta",
-            "redownload": "Download again"
+            "song_download": "Song download",
+            "suggest": "Suggest",
+            "find_song": "Find song"
         }
     }
 }

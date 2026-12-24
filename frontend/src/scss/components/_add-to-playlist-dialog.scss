@@ -1,12 +1,15 @@
-//The playlists to pick in the add dialog: one row each, the picked one lit
-.add-to-playlist-dialog {
-    .playlist-list {
+//The playlists or the radios to pick in the add dialogs: one row each, the picked one lit
+.add-to-playlist-dialog,
+.add-to-radio-dialog {
+    .playlist-list,
+    .radio-list {
         display: flex;
         flex-direction: column;
         gap: 6px;
     }
 
-    .playlist-pick {
+    .playlist-pick,
+    .radio-pick {
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -21,7 +24,8 @@
         }
     }
 
-    .playlist-count {
+    .playlist-count,
+    .radio-count {
         white-space: nowrap;
         opacity: 0.8;
     }

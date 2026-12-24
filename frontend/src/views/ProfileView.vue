@@ -57,6 +57,7 @@
                 />
             </Form>
             <ApiKeys />
+            <ExternalAccounts scope="user" />
         </div>
     </section>
 </template>
@@ -67,6 +68,7 @@ import { useI18n } from 'vue-i18n';
 import { Form } from 'vee-validate';
 import AppSheet from '../components/AppSheet.vue';
 import ApiKeys from '../components/ApiKeys.vue';
+import ExternalAccounts from '../components/ExternalAccounts.vue';
 import SaveBar from '../components/SaveBar.vue';
 import FieldRow from '../components/form/FieldRow.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';

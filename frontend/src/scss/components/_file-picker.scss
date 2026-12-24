@@ -1,0 +1,142 @@
+//Where files are picked or dropped, the same in every page and dialog: a tray, or a button when it is compact
+.file-picker {
+    position: relative;
+
+    &:focus-within {
+        outline: 3px solid var(--ov-focus);
+        outline-offset: 3px;
+    }
+
+    //The input stays in the label: the keyboard reaches it there
+    .native {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+    }
+
+    //What is inside does not count as leaving the picker while something is dragged over it
+    > * {
+        pointer-events: none;
+    }
+
+    &.compact.over {
+        background: var(--ov-lcd);
+        color: var(--ov-lcd-ink);
+    }
+
+    //The tray: the mouth of the player, drawn in LCD lines. A disc waits over it and goes in when something is dropped
+    &.tray {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 212px;
+        padding: 14px 18px 18px;
+        border: 2px dashed var(--ov-lcd);
+        border-radius: 4px;
+        background: var(--ov-ground-line);
+        color: var(--ov-lcd);
+        text-align: center;
+        cursor: pointer;
+
+        &:hover .disc {
+            transform: translateY(16px);
+        }
+
+        //Last, so a drop wins over the hover
+        &.over {
+            background: var(--ov-lcd);
+            color: var(--ov-lcd-ink);
+
+            .disc {
+                transform: translateY(40px);
+            }
+
+            .disc .ov-record {
+                animation: ov-spin 1.8s linear infinite;
+            }
+
+            .drop-hint {
+                color: inherit;
+            }
+        }
+    }
+
+    .window {
+        position: relative;
+        display: block;
+        flex: none;
+        width: 132px;
+        height: 92px;
+        overflow: hidden;
+    }
+
+    .disc {
+        position: absolute;
+        left: 8px;
+        top: 22px;
+        display: block;
+        width: 116px;
+        height: 124px;
+        border: 2px solid currentColor;
+        border-radius: 8px;
+        transition: transform 0.35s cubic-bezier(0.3, 0.1, 0.2, 1);
+
+        .ov-record {
+            position: absolute;
+            left: 5px;
+            top: 6px;
+            width: 84px;
+            height: 84px;
+            border: 2px solid currentColor;
+            background:
+                radial-gradient(circle, currentColor 0 12%, transparent 12%),
+                conic-gradient(currentColor 0 30deg, transparent 30deg 180deg, currentColor 180deg 210deg, transparent 210deg);
+        }
+    }
+
+    .shutter {
+        position: absolute;
+        right: 4px;
+        top: 12px;
+        width: 14px;
+        height: 56px;
+        border: 2px solid currentColor;
+        border-radius: 3px;
+    }
+
+    .paper {
+        position: absolute;
+        left: 6px;
+        right: 5px;
+        bottom: 4px;
+        height: 22px;
+        border: 2px solid currentColor;
+        border-radius: 3px;
+    }
+
+    .mouth {
+        display: block;
+        flex: none;
+        width: min(100%, 250px);
+        height: 10px;
+        margin: -6px 0 10px;
+        border: 2px solid currentColor;
+        border-radius: 4px;
+    }
+
+    //The texts of the tray, given by whoever uses it
+    .drop {
+        font-family: var(--ov-font-lcd);
+        font-size: 24px;
+        line-height: 1.1;
+    }
+
+    .drop-hint {
+        font-size: 15px;
+        line-height: 1.35;
+        color: var(--ov-muted);
+    }
+}

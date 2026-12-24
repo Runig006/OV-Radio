@@ -38,7 +38,7 @@ The backend is Python (FastAPI, SQLAlchemy, Alembic); the web app is Vue.
 
 ```
 python -m venv .venv
-.venv/bin/pip install -r requirements.txt -r modules/mcp/requirements.txt -r modules/local/requirements.txt
+.venv/bin/pip install -r requirements.txt -r modules/mcp/requirements.txt -r modules/local/requirements.txt -r modules/youtube/requirements.txt
 .venv/bin/alembic upgrade head
 .venv/bin/uvicorn ov_radio.main:app
 ```

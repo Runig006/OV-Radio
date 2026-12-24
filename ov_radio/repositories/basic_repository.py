@@ -83,8 +83,8 @@ class BasicRepository:
         # What each row of a list loads, the same as its detail unless the repository says otherwise
         return self.build_detail_query()
 
-    def build_visible_conditions(self) -> list[ColumnElement[bool]]:
-        # Conditions of every list
+    def build_visible_conditions(self, filters: dict[str, Any]) -> list[ColumnElement[bool]]:
+        # Conditions of every list; the filters of the list can change which rows are visible
         return []
 
     def build_word_condition(self, word: str) -> ColumnElement[bool]:
@@ -190,10 +190,10 @@ class BasicRepository:
 
     def build_list_conditions(self, list_filter: dict[str, Any]) -> list[ColumnElement[bool]]:
         # Every where of a list in one place: the visible rows, each word of the search and each filter
-        conditions = self.build_visible_conditions()
+        filters = list_filter.get("filters") or {}
+        conditions = self.build_visible_conditions(filters)
         for word in fold_for_search(list_filter.get("search") or "").split():
             conditions.append(self.build_word_condition(word))
-        filters = list_filter.get("filters") or {}
         for name, value in filters.items():
             conditions.append(self.build_filter_condition(name, value))
         return conditions

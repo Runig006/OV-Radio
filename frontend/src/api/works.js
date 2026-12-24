@@ -1,10 +1,13 @@
 import { callApi } from './client.js';
 
 //What every worker does:
-//{workers: [{name, parallel_works, is_paused, running, queued, queued_total, scheduled, scheduled_total}]}; is_paused
-//tells whether the worker starts nothing. A work is
-//{id, type, modules, playlist_id, playlist_name, source: {type, ref} | null, song_count, attempts, last_error, run_at,
-//started_at, last_line: {level, text} | null}, type being sync_source, download, meta or redownload; last_line is the last line a
+//{workers: [{name, parallel_works, is_paused, running, queued, queued_total, scheduled, scheduled_total, blocks}]};
+//is_paused tells whether the worker starts nothing; blocks are the modules whose service refuses everything for now
+//([] for the workers that do not download). A work is
+//{id, type, modules, playlist_id, playlist_name, radio_id, radio_name, source: {type, ref} | null, song_count, attempts,
+//last_error, run_at, started_at, last_line: {level, text} | null}, type being sync_source, download, meta, song_download,
+//suggest (what the modules suggest for a radio, run by the worker 'suggest') or find_song (the search of one suggested song,
+//run by the worker 'find'); last_line is the last line a
 //running work wrote to the log. A meta work is a normal database work: modules are the names of the meta modules it
 //runs, empty means every enabled one. queued are the due works that wait for a slot, scheduled the ones due later;
 //each list holds the next ones only, its total counts them all
@@ -12,13 +15,25 @@ export function getWorkerStatus() {
     return callApi('QUERY', '/api/works/status', {});
 }
 
-//Pauses or resumes a worker by its name ('download' or 'meta'); answers {name, is_paused}
+//Pauses or resumes a worker by its name ('download', 'meta', 'suggest' or 'find'); answers {name, is_paused}
 export function pauseWorker(name, isPaused) {
     const body = {
         worker: name,
         is_paused: isPaused
     };
     return callApi('POST', '/api/works/pause', body);
+}
+
+//Takes away the block of an account of a module that refuses everything its works ask (blocks of the status: [{module,
+//account_id, account_owner, error, blocked_until, is_probing, waiting_work_ids}], blocked_until in UTC; account_id is null for
+//the calls without account, account_owner the name of the user of the account, null for the one of the server); its next
+//download tests it at once. Answers {module, account_id}
+export function unblockModule(name, accountId) {
+    const body = {
+        module: name,
+        account_id: accountId
+    };
+    return callApi('POST', '/api/works/unblock', body);
 }
 
 //A pass of the cleaner now, in the background; answers {started}, false while one runs

@@ -1,0 +1,26 @@
+//The type of a source and the fields of its ref, in the Add page and in the dialog of a radio: the select and the fields share
+//the left and right edges, 18px apart
+.source-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+
+    //A field in it: the label and its hint, then the input at the full width, no side padding
+    .field-row {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 6px;
+        padding: 0;
+
+        & + .field-row {
+            border-top: 0;
+        }
+
+        //In a column the flex-basis of the sheet would be a height: the text and the control take only their own
+        > .text,
+        > .control {
+            flex: none;
+        }
+    }
+}

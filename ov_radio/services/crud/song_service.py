@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,7 @@ from ov_radio.models.base import Entity
 from ov_radio.models.base import utc_now
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
+from ov_radio.models.radio_song import RadioSong
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.song_repository import SongRepository
@@ -27,6 +29,14 @@ class SongService(MergeableCrudService):
 
     async def find_songs_by_external_ids(self, provider: str, key_type: str, external_ids: list[str]) -> list[Song]:
         return await self.repository.find_songs_by_external_ids(provider, key_type, external_ids)
+
+    async def find_songs_by_title_and_artist(self, title_searchable: str, artist_searchable: str,
+                                             variant: str | None) -> list[Song]:
+        return await self.repository.find_songs_by_title_and_artist(title_searchable, artist_searchable, variant)
+
+    async def find_playlist_ids(self, song_ids: list[int]) -> list[int]:
+        # The playlists that have any of the songs
+        return await self.repository.find_playlist_ids_by_song_ids(song_ids)
 
     async def find_meta_songs(self, ids: list[int]) -> list[Song]:
         # The songs a metadata module may write into: not deleted and not blocked by the user
@@ -54,44 +64,66 @@ class SongService(MergeableCrudService):
                 song_id_by_triple[triple] = song_external_id.song_id
         return song_id_by_triple
 
-    async def delete(self, ids: list[int]) -> None:
-        # Soft delete: the rows and external ids stay, the file goes to trash through the change tracker
+    async def delete(self, ids: list[int], trash: bool) -> None:
+        # trash: the rows and external ids stay, the file goes to trash through the change tracker. Not trash: the rows
+        # are deleted, and their external ids, artists, albums, genres and playlist entries fall with them
+        playlist_ids = await self.repository.find_playlist_ids_by_song_ids(ids)
+        radio_ids = await self.repository.find_radio_ids_by_song_ids(ids)
+        if trash:
+            await self.trash_songs(ids)
+        else:
+            await self.repository.delete_models_by_ids(ids)
+        await self.session.commit()
+        self.announce_changes([], ids)
+        # The playlists and the radios that had them lost those entries
+        if playlist_ids:
+            get_ws_hub().publish_change("playlists", playlist_ids, [])
+        if radio_ids:
+            get_ws_hub().publish_change("radios", radio_ids, [])
+
+    async def trash_songs(self, ids: list[int]) -> None:
         songs = await self.repository.find_models_by_ids(ids, for_update=True)
         deleted_at = utc_now()
         for song in songs:
             song.deleted_at = deleted_at
             song.file = None
-        playlist_ids = await self.repository.find_playlist_ids_by_song_ids(ids)
         await self.repository.delete_children_of(PlaylistSong, "song_id", ids)
+        await self.repository.delete_children_of(RadioSong, "song_id", ids)
         await self.session.flush()
-        await self.session.commit()
-        self.announce_changes([], ids)
-        # The playlists that had them lost those entries
-        if playlist_ids:
-            get_ws_hub().publish_change("playlists", playlist_ids, [])
 
     async def merge(self, into_id: int, ids: list[int]) -> None:
         # Every song of ids goes into the one of into_id in one transaction: their external ids, their places in the
-        # playlists and their titles as aliases; the cover when into has none. into keeps its file, artists, albums and
-        # genres. Then they are deleted like delete does. A deleted song is one that does not exist
+        # playlists and the radios and their titles as aliases; the cover when into has none. into keeps its file,
+        # artists, albums and genres, and is permanent when any of them was. Then their rows are deleted, not sent to the
+        # trash. A song in the trash is one that does not exist
         into, removed = await self.lock_merge_rows(into_id, ids)
         removed_ids = [song.id for song in removed]
         await self.repository.move_children(SongExternalId, "song_id", removed_ids, into_id, EXTERNAL_ID_KEY)
         playlist_ids = await self.repository.move_children(PlaylistSong, "song_id", removed_ids, into_id, "playlist_id")
+        radio_ids = await self.repository.move_children(RadioSong, "song_id", removed_ids, into_id, "radio_id")
         await self.repository.move_not_duplicates(removed_ids, into_id)
         self.merge_aliases(into, removed)
-        deleted_at = utc_now()
         for song in removed:
             if into.cover is None and song.cover is not None:
                 into.cover = song.cover
                 song.cover = None
-            song.deleted_at = deleted_at
-            song.file = None
-        await self.session.flush()
+        into.expires_at = self.pick_merged_expiry([into] + removed)
+        await self.repository.delete_models_by_ids(removed_ids)
         await self.session.commit()
         self.announce_changes([into_id], removed_ids)
         if playlist_ids:
             get_ws_hub().publish_change("playlists", sorted(set(playlist_ids)), [])
+        if radio_ids:
+            get_ws_hub().publish_change("radios", sorted(set(radio_ids)), [])
+
+    def pick_merged_expiry(self, songs: list[Song]) -> datetime | None:
+        # None, permanent, when any of the songs is; else the latest one
+        expiries = []
+        for song in songs:
+            if song.expires_at is None:
+                return None
+            expiries.append(song.expires_at)
+        return max(expiries)
 
     def is_mergeable(self, row: Entity) -> bool:
         return row.deleted_at is None

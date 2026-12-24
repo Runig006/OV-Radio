@@ -12,7 +12,7 @@ RECORDING_KEY_TYPE = "recording"
 
 
 class SongMerger:
-    # Merges two songs of the same recording: one is kept, the other goes to the trash. What cannot be merged safely
+    # Merges two songs of the same recording: one is kept, the other is deleted. What cannot be merged safely
     # gets a comment on the song instead; two blocked songs are left alone, without a comment
     def __init__(self, session: AsyncSession, module_name: str, comment_access: ModuleCommentAccess) -> None:
         self.session = session

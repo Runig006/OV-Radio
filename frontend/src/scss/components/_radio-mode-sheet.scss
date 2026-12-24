@@ -1,0 +1,62 @@
+.radio-mode-sheet {
+    .mode-choices {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
+    .mode-choice {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 2px 12px;
+        align-items: center;
+        padding: 10px 14px;
+        border: 1px solid var(--ov-border);
+        border-radius: 10px;
+        cursor: pointer;
+
+        &.is-picked {
+            border-color: var(--ov-lcd);
+        }
+
+        input {
+            grid-row: 1 / span 2;
+        }
+    }
+
+    .mode-name {
+        font-weight: 600;
+    }
+
+    .mode-hint {
+        grid-column: 2;
+        font-size: 15px;
+        color: var(--ov-muted);
+    }
+
+    .party-link {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .party-label {
+        font-weight: 600;
+    }
+
+    .party-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+
+        .dms-input {
+            flex: 1 1 260px;
+            min-width: 0;
+        }
+    }
+}

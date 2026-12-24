@@ -6,19 +6,10 @@
             <span v-if="isFallback && fallbackTag !== null" class="lcd-tag fallback-tag">{{ t(fallbackTag) }}</span>
         </span>
         <div class="buttons">
-            <label class="btn btn-secondary pick">
-                <input
-                    :id="inputId"
-                    class="file"
-                    type="file"
-                    accept="image/*"
-                    :name="name"
-                    :aria-label="t(label)"
-                    @change="pickFile"
-                />
+            <FilePicker :name="name" :label="label" accept="image/*" compact @pick="pickFile" @refuse="refusedNames = $event">
                 <i class="fa-solid fa-image" aria-hidden="true"></i>
                 {{ pickText }}
-            </label>
+            </FilePicker>
             <button v-if="ownUrl !== null" type="button" class="btn btn-danger" @click="removePicture">
                 <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.picture.remove') }}
             </button>
@@ -26,13 +17,16 @@
                 <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> {{ t('app.picture.undo') }}
             </button>
         </div>
+        <p v-if="refusedNames.length > 0" class="refused" aria-live="polite">
+            {{ t('app.picture.refused', { names: refusedNames.join(', ') }) }}
+        </p>
     </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { slugify } from '../../utils.js';
+import FilePicker from './FilePicker.vue';
 
 //The picture of a row in a form, as it will be once saved. The value is the change: null leaves the picture of the row,
 //{file: File} puts that one and {file: null} takes it out; api/images.js applies it after the row is saved
@@ -56,11 +50,8 @@ const { t } = useI18n();
 //The picked file, shown from the browser before it is sent
 const pickedUrl = ref(null);
 const hasFailed = ref(false);
-
-//The id the label of the row points at
-const inputId = computed(function () {
-    return slugify(props.name);
-});
+//The name of the last file picked or dropped when it is not a picture
+const refusedNames = ref([]);
 
 //The picture of its own once saved: the one it has, the one picked, or none when it is taken out
 const ownUrl = computed(function () {
@@ -108,14 +99,8 @@ watch(shownUrl, function () {
 
 onBeforeUnmount(releasePicked);
 
-function pickFile(event) {
-    const input = event.target;
-    const file = input.files.length > 0 ? input.files[0] : null;
-    //Emptied, so the same file can be picked again
-    input.value = '';
-    if (file !== null) {
-        emit('update:modelValue', { file: file });
-    }
+function pickFile(files) {
+    emit('update:modelValue', { file: files[0] });
 }
 
 function removePicture() {

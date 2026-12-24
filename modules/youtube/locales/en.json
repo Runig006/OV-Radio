@@ -5,9 +5,9 @@
             "label": "Time limit (seconds)",
             "help": "How long yt-dlp may take to list a source or download a video before it is stopped."
         },
-        "cookies": {
-            "label": "Cookies",
-            "help": "Optional. The content of a Netscape cookies.txt exported from a browser signed in to YouTube, pasted as it is. Lets yt-dlp download age-restricted videos and get past the bot check."
+        "wait_seconds": {
+            "label": "Seconds between calls",
+            "help": "The least time between the start of two yt-dlp calls to YouTube, shared by all the downloads running at once. 0 spaces nothing."
         },
         "update_interval_hours": {
             "label": "Hours between updates",
@@ -57,6 +57,18 @@
         "url": {
             "label": "Link",
             "help": "A video or a playlist of YouTube or YouTube Music, as the browser shows it, e.g. https://music.youtube.com/playlist?list=PL…"
+        }
+    },
+    "accounts": {
+        "youtube": {
+            "name": "YouTube",
+            "help": "The session of a YouTube account, so yt-dlp can download age-restricted videos and get past the bot check. Export the cookies from a browser signed in to YouTube (a Netscape cookies.txt) and paste them as they are. The session is renewed twice a day; if YouTube signs it out, connect it again.",
+            "fields": {
+                "cookies": {
+                    "label": "Cookies",
+                    "help": "The content of a Netscape cookies.txt exported from a browser signed in to YouTube. Only the cookies of youtube.com and google.com are kept."
+                }
+            }
         }
     },
     "externalKeys": {

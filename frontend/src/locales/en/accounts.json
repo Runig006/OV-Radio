@@ -1,0 +1,19 @@
+{
+    "userTitle": "My accounts",
+    "userIntro": "The accounts of outside services the modules use for you. A download you ask for uses yours; without one it uses the account of the server, if there is one.",
+    "serverTitle": "Accounts of the server",
+    "serverIntro": "The accounts of outside services the module uses when the user that asks has none of their own.",
+    "states": {
+        "none": "Not connected",
+        "connected": "Connected",
+        "expired": "Expired"
+    },
+    "expiredHint": "The session is dead: connect the account again.",
+    "expiredMark": "An account of yours has expired",
+    "connect": "Connect",
+    "replace": "Replace",
+    "disconnect": "Disconnect",
+    "cancel": "Cancel",
+    "disconnectTitle": "Disconnect {name}?",
+    "disconnectText": "The saved account is deleted. The downloads that used it go on without it, or with the one of the server."
+}

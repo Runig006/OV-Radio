@@ -12,9 +12,13 @@ from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.workers.pipelines.download_worker import get_download_worker
+from ov_radio.workers.pipelines.find_worker import get_find_worker
+from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
+from ov_radio.workers.system.account_worker import get_account_worker
 
 # The capabilities the front shows as tags of a module; a song source is not one of them
-FRONT_CAPABILITIES = [ModuleCapability.DOWNLOAD, ModuleCapability.META, ModuleCapability.FIND]
+FRONT_CAPABILITIES = [ModuleCapability.DOWNLOAD, ModuleCapability.META, ModuleCapability.FIND_META,
+                    ModuleCapability.FIND_SONG, ModuleCapability.SUGGEST]
 
 
 class ModuleController(HttpController):
@@ -32,11 +36,15 @@ class ModuleController(HttpController):
         is_enabled: bool = Body(),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
-        # The module starts or stops at once; one that starts wakes the works that waited for it
+        # The module starts or stops at once, which removes its block; one that starts wakes the works that waited for it
         registry = get_module_registry()
         has_started = await registry.switch_module(name, is_enabled, ModuleStateService(session))
+        await get_download_worker().release_blocked_works()
+        get_account_worker().wake_worker()
         if has_started:
             await get_download_worker().unpark_works()
+            await get_suggest_worker().unpark_works()
+            await get_find_worker().unpark_works()
         return self.serialize_module(registry.modules_by_name[name])
 
     async def list_texts(self) -> dict[str, dict[str, Any]]:
