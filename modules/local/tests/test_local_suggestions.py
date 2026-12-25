@@ -68,9 +68,14 @@ class TestLocalSuggestions(DatabaseTestCase):
 
         self.assertEqual(await self.suggest_titles(), [])
 
-    async def test_each_suggestion_has_the_artists_and_the_external_ids_of_its_song(self) -> None:
+    async def test_each_suggestion_has_the_artists_the_external_ids_and_the_md5_of_its_song(self) -> None:
         song_id = await create_song("Same artist", self.artist_id, external_ids=[make_external_id("youtube.com", "id", "abc")])
-        await save_song_values(song_id, {"file_status": FileStatus.PLACED, "duration": 200})
+        values = {
+            "file_status": FileStatus.PLACED,
+            "duration": 200,
+            "md5": "0123456789abcdef0123456789abcdef",
+        }
+        await save_song_values(song_id, values)
 
         async with session_factory() as session:
             hints = await LocalModule().suggest_songs([self.seed_id], 10, ModuleContext(session, {}, {}, None))
@@ -80,6 +85,7 @@ class TestLocalSuggestions(DatabaseTestCase):
         self.assertEqual(hints[0].duration, 200)
         self.assertEqual([(item.provider, item.key_type, item.external_id) for item in hints[0].external_ids],
                          [("youtube.com", "id", "abc")])
+        self.assertEqual(hints[0].md5, "0123456789abcdef0123456789abcdef")
 
     async def test_several_seeds_suggest_the_songs_of_all_of_them_and_none_of_the_seeds(self) -> None:
         other_seed_id = await self.create_placed("Other seed", self.other_artist_id)

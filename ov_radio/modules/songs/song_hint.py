@@ -20,10 +20,12 @@ class SongHint:
     release_date: str | None = None
     isrc: str | None = None
 
-    # Of the song itself, never in info_hint; duration in seconds, external ids of the services it may be found by
+    # Of the song itself, never in info_hint; duration in seconds, external ids of the services it may be found by. The md5
+    # of its file only for a song of the library: the same md5 is the same file
     variant: str | None = None
     duration: int | None = None
     external_ids: list[SongExternalId] = field(default_factory=list)
+    md5: str | None = None
 
     @classmethod
     def from_info_hint(cls, info_hint: dict[str, Any] | None) -> "SongHint":
@@ -69,6 +71,7 @@ class SongHint:
             variant=song.variant,
             duration=song.duration,
             external_ids=external_ids,
+            md5=song.md5,
         )
 
     @classmethod
@@ -91,6 +94,7 @@ class SongHint:
             variant=payload["variant"],
             duration=payload["duration"],
             external_ids=external_ids,
+            md5=payload["md5"],
         )
 
     def to_info_hint(self) -> dict[str, Any]:
@@ -127,6 +131,7 @@ class SongHint:
             "variant": self.variant,
             "duration": self.duration,
             "external_ids": external_ids,
+            "md5": self.md5,
         }
 
     def is_same_song(self, other: "SongHint") -> bool:

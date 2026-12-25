@@ -56,6 +56,10 @@ class SongService(MergeableCrudService):
         # The songs a metadata module may write into: not deleted and not blocked by the user
         return await self.repository.find_meta_detailed_models_by_ids(ids)
 
+    async def find_song_ids_by_md5(self, md5: str) -> list[int]:
+        # The songs whose file has that md5, deleted ones too
+        return await self.repository.find_song_ids_by_md5(md5)
+
     async def find_song_ids_by_file_status(self, file_status: int) -> list[int]:
         return await self.repository.find_song_ids_by_file_status(file_status)
 

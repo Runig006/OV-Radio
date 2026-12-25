@@ -8,13 +8,13 @@ from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import utc_now
 from ov_radio.models.radio import Radio
 from ov_radio.models.radio_song import RadioSongOrigin
-from ov_radio.models.song import Song
+from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.errors.module_off_error import ModuleOffError
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.modules.songs.found_source import FoundSource
-from ov_radio.modules.songs.song_finder import find_library_song, find_source_songs, find_wanted_source
+from ov_radio.modules.songs.song_finder import find_library_song, find_source_songs, find_wanted_source, is_here
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.setting_service import SettingService
@@ -66,13 +66,20 @@ class FindFlow:
             songs = await find_source_songs(session, [found])
             await session.commit()
 
-        # A found song the library has is that one, without a download; one in the trash is never brought back
+        # A found song the library has is that one, without a download; one in the trash is never brought back. One without
+        # its file nor on its way is downloaded again when its download failed; a missing one is left out, nobody brings it
         song = songs[0]
         if song is None:
             await self.queue_download(work, found)
             return
         if song.deleted_at is not None:
             logger.info("Radio %s find: %s is in the trash", radio_id, wanted.title)
+            return
+        if not is_here(song):
+            if song.file_status == FileStatus.FAILED:
+                await self.queue_download(work, found)
+            else:
+                logger.info("Radio %s find: %s has no file", radio_id, wanted.title)
             return
         await self.add_library_song(radio_id, work.payload["target"], song)
 

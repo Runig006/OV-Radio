@@ -17,7 +17,7 @@ class WorkType(IntEnum):
     SYNC_SOURCE = 1
     # payload: type and ref of the source; radio_id for a source of a radio, which loads its songs into the queue; target,
     # as in SUGGEST, for the download of an autodiscover; hint ({title, artists, album, release_date, isrc, variant,
-    # duration, external_ids}) for a source a finder found, what the core believes its song is
+    # duration, external_ids, md5}) for a source a finder found, what the core believes its song is
     DOWNLOAD = 2
     # payload: song_ids and modules, the names of the meta modules to run; empty modules means every enabled one
     META = 3

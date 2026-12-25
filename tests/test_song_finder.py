@@ -32,6 +32,7 @@ OTHER_TYPE = "nobody.test"
 FIRST_ID = "first"
 SECOND_ID = "second"
 USER_ID = 1
+MD5 = "0123456789abcdef0123456789abcdef"
 
 
 def build_hint(title: str, external_ids: list[str], duration: int | None = SAMPLE_DURATION) -> SongHint:
@@ -133,6 +134,23 @@ class TestSongFinder(DatabaseTestCase):
     # endregion
 
     # region Library
+
+    async def test_the_md5_of_the_file_alone_finds_it(self) -> None:
+        song_id = await create_song("Other title", None)
+        await save_song_values(song_id, {"file_status": FileStatus.PLACED, "md5": MD5})
+        wanted = SongHint(title="Wanted", md5=MD5)
+
+        found = await self.find_in_library(wanted)
+
+        self.assertEqual(found.id, song_id)
+
+    async def test_the_md5_of_a_file_that_is_not_there_does_not_find_it(self) -> None:
+        song_id = await create_song("Other title", None)
+        await save_song_values(song_id, {"file_status": FileStatus.MISSING, "md5": MD5})
+        trashed_id = await create_song("Trashed", None)
+        await save_song_values(trashed_id, {"file_status": FileStatus.PLACED, "md5": MD5, "deleted_at": utc_now()})
+
+        self.assertIsNone(await self.find_in_library(SongHint(title="Wanted", md5=MD5)))
 
     async def test_two_external_ids_of_the_wanted_song_find_it(self) -> None:
         song_id = await self.create_stored_song("Stored", [FIRST_ID, SECOND_ID])

@@ -397,6 +397,7 @@ class TestSuggestFlow(DatabaseTestCase):
                     "source": "youtube",
                 },
             ],
+            "md5": None,
         }
         expected_payload = {
             "radio_id": self.radio_id,

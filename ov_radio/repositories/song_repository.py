@@ -128,6 +128,13 @@ class SongRepository(MergeableRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
+    async def find_song_ids_by_md5(self, md5: str) -> list[int]:
+        statement = select(Song.id)
+        statement = statement.where(Song.md5 == md5)
+        statement = statement.order_by(Song.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     async def find_song_ids_by_file_status(self, file_status: int) -> list[int]:
         statement = select(Song.id)
         statement = statement.where(Song.file_status == file_status)

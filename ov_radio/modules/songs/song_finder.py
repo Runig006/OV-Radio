@@ -32,10 +32,14 @@ LIBRARY_FOUND_LIMIT = 10
 # region Library
 
 async def find_library_song(session: AsyncSession, wanted: SongHint) -> Song | None:
-    # Only with proof: two of its external ids, or its title, first artist and duration together with one external id, or
-    # those alone when only one song matches them. A song in the trash, or one whose file is not there nor on its way, is
-    # not found
+    # Only with proof: the md5 of its file, two of its external ids, or its title, first artist and duration together with
+    # one external id, or those alone when only one song matches them. A song in the trash, or one whose file is not there
+    # nor on its way, is not found
     song_service = SongService(session)
+    if wanted.md5 is not None:
+        file_songs = await find_here_songs(song_service, await song_service.find_song_ids_by_md5(wanted.md5))
+        if file_songs:
+            return file_songs[0]
     counts = await count_triples_by_song_id(song_service, wanted)
     best_song = None
     for song in await find_here_songs(song_service, list(counts)):

@@ -62,7 +62,7 @@ class LocalModule(Module):
 
     async def suggest_songs(self, seed_ids: list[int], limit: int, context: ModuleContext) -> list[SongHint]:
         # Songs of the library, never one to download: of the artists of the seeds first, then of their genres. Each hint
-        # has every external id of its song, so the core finds it in the library
+        # has the md5 of the file of its song, so the core finds that song in the library
         hints = []
         for song in await SongService(context.session).find_similar_songs(seed_ids, limit):
             hints.append(SongHint.from_song(song))

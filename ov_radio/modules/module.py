@@ -171,10 +171,10 @@ class Module:
     async def find_song_sources(self, hints: list[SongHint], context: ModuleContext) -> list[FoundSource]:
         raise NotImplementedError
 
-    # The songs the module would like to hear after the seeds, songs of the library, for the autodiscover of a radio. It
-    # answers at most limit hints, in the order it chooses and without the seeds, with their title, variant, duration,
-    # artists and the external ids it knows, so the core finds each one in the library or through the finders. It saves
-    # nothing
+    # The songs the module would like to hear after the seeds, the seeds being songs of the library, for the autodiscover of
+    # a radio. It answers at most limit hints, in the order it chooses and without the seeds, with their title, variant,
+    # duration, artists and the external ids it knows, and the md5 of the file of a song of the library, so the core finds
+    # each one in the library or through the finders. It saves nothing
     async def suggest_songs(self, seed_ids: list[int], limit: int, context: ModuleContext) -> list[SongHint]:
         raise NotImplementedError
 

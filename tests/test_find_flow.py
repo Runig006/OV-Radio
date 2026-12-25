@@ -342,6 +342,35 @@ class TestFindFlow(DatabaseTestCase):
         self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), ["w1"])
         self.assertEqual(await self.list_download_works(), [])
 
+    async def test_a_suggested_song_of_the_library_is_found_by_its_file_whatever_its_ids_and_artists(self) -> None:
+        # A song of the library with no external id, artist nor duration: the suggestion of it only proves it by its file
+        await self.add_to_queue("Seed")
+        song_id = await create_song("Uploaded", None)
+        await save_song_values(song_id, {"file_status": FileStatus.PLACED, "md5": "0123456789abcdef0123456789abcdef"})
+        async with session_factory() as session:
+            songs = await SongService(session).find_by_ids([song_id])
+            wanted = SongHint.from_song(songs[0])
+        payload = {
+            "radio_id": self.radio_id,
+            "target": 50,
+            "wanted": wanted.to_payload(),
+        }
+        item = {
+            "type": WorkType.FIND_SONG,
+            "user_id": self.user_id,
+            "radio_id": self.radio_id,
+            "payload": payload,
+            "run_at": utc_now(),
+        }
+        async with session_factory() as session:
+            works = await WorkService(session).save([item])
+
+        await self.run_find_work(works[0].id)
+
+        self.assertEqual(self.finder.asked, [])
+        self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), ["Uploaded"])
+        self.assertEqual(await self.list_download_works(), [])
+
     async def test_a_found_song_the_library_has_goes_to_the_queue_without_a_download(self) -> None:
         await self.add_to_queue("Seed")
         await self.create_found_song("Known as other", "w1")
@@ -362,6 +391,33 @@ class TestFindFlow(DatabaseTestCase):
         await self.run_find_work(work_id)
 
         self.assertEqual(self.finder.asked, ["w1"])
+        self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), [])
+        self.assertEqual(await self.list_find_works(), [])
+        self.assertEqual(await self.list_download_works(), [])
+
+    async def test_a_found_song_whose_download_failed_is_downloaded_again_instead_of_queued(self) -> None:
+        await self.add_to_queue("Seed")
+        failed_id = await self.create_found_song("w1", "w1")
+        await save_song_values(failed_id, {"file_status": FileStatus.FAILED})
+        work_id = await self.queue_find("w1")
+
+        await self.run_find_work(work_id)
+
+        self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), [])
+        downloads = await self.list_download_works()
+        self.assertEqual(len(downloads), 1)
+        self.assertEqual(downloads[0].payload["ref"], {"key": "w1"})
+
+    async def test_a_found_song_whose_file_is_missing_is_left_out(self) -> None:
+        await self.add_to_queue("Seed")
+        missing_id = await self.create_found_song("w1", "w1")
+        await save_song_values(missing_id, {"file_status": FileStatus.MISSING})
+        work_id = await self.queue_find("w1")
+
+        with self.assertLogs(FLOW_LOGGER, level="INFO") as logs:
+            await self.run_find_work(work_id)
+
+        self.assertIn(f"Radio {self.radio_id} find: w1 has no file", logs.output[-1])
         self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), [])
         self.assertEqual(await self.list_find_works(), [])
         self.assertEqual(await self.list_download_works(), [])
