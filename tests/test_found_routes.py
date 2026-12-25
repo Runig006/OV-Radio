@@ -203,6 +203,33 @@ class TestFoundRoutes(HttpTestCase):
 
         self.assertEqual(response.status_code, 422, msg=response.text)
 
+    async def test_a_hint_whose_title_variant_artists_or_duration_do_not_fit_a_song_is_refused(self) -> None:
+        await self.start_modules({FINDER_NAME: FakeFinderModule([])})
+        good = build_found_hint("New", "new").to_payload()
+        wrongs = [
+            {"title": None},
+            {"title": "  "},
+            {"title": "x" * 256},
+            {"variant": "x" * 21},
+            {"artists": "Ada"},
+            {"artists": [7]},
+            {"duration": "200"},
+        ]
+        for wrong in wrongs:
+            hint = dict(good)
+            hint.update(wrong)
+            body = {
+                "type": SOURCE_TYPE,
+                "ref": build_source("new")["ref"],
+                "hint": hint,
+            }
+
+            response = await self.client.post("/downloads/add", json=body)
+
+            self.assertEqual(response.status_code, 422, msg=f"{wrong}: {response.text}")
+        async with session_factory() as session:
+            self.assertEqual(await WorkService(session).find_waiting_works([WorkType.DOWNLOAD], [], 50), [])
+
     async def test_the_found_route_needs_the_edit_permission(self) -> None:
         await self.start_modules({FINDER_NAME: FakeFinderModule([])})
         await self.log_in_with("viewer", [Permission.LIBRARY_VIEW])

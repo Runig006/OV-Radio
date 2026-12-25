@@ -23,9 +23,9 @@ class WorkType(IntEnum):
     META = 3
     # payload: song_ids, the songs still to download; the modules are asked in their order
     SONG_DOWNLOAD = 4
-    # payload: radio_id, target (how many discovered songs the queue of the radio has when it is done) and account_user_id (whose
-    # accounts the modules use, none when null); it asks the modules for songs the radio would like, adds the ones of the
-    # library and queues a FIND_SONG work for each other one
+    # payload: radio_id, target (how many discovered songs the queue of the radio has when it is done), module (the one that
+    # suggests) and account_user_id (whose accounts the module uses, none when null); it asks the module for songs the radio
+    # would like and queues a FIND_SONG work for each one the queue does not have
     SUGGEST = 5
     # payload: radio_id, target and wanted, the hint of the song to find (as the hint of DOWNLOAD); it ends with the song of
     # the library at the end of the queue of the radio, with a DOWNLOAD work of the source found for it, or with nothing
@@ -57,8 +57,17 @@ class Work(Entity):
     last_error: Mapped[str | None] = mapped_column(Text)
 
     def is_discover_work(self) -> bool:
-        # A work of the discover of a radio: while one of them waits or runs, the radio is discovering. A download is one
-        # when it has the target of a discover
+        # A work of the discover of a radio. A download is one when it has the target of a discover
         if self.type in (WorkType.SUGGEST, WorkType.FIND_SONG):
             return True
         return self.type == WorkType.DOWNLOAD and "target" in self.payload
+
+    def is_parked(self) -> bool:
+        # Waiting for its module, with no time to run
+        return self.run_at >= PARKED_RUN_AT
+
+    def is_discovering_work(self) -> bool:
+        # A work of the discover of a radio that waits or runs: while one of them does, the radio is discovering. A parked
+        # one does not, it may wait for its module for ever: the radio may discover again meanwhile, and the song of a
+        # parked download is not on its way
+        return self.is_discover_work() and not self.is_parked()

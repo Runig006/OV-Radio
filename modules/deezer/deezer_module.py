@@ -33,6 +33,8 @@ class DeezerModule(Module):
         seeds = []
         for song in await SongService(context.session).find_by_ids(seed_ids):
             seeds.append(SongHint.from_song(song))
+        # No transaction stays open while Deezer answers
+        await context.session.commit()
         answers = []
         errors = []
         for seed in seeds:

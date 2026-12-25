@@ -163,22 +163,31 @@ async function findFromFields() {
     }
 }
 
-//Queues the download of the song the user chose, or brings back the one of the trash
+//Queues the download of the song the user chose, or brings back the one of the trash; each says what happened
 async function addFound(moduleName, index, song) {
     addingKey.value = moduleName + ' ' + index;
     try {
         if (song.deleted) {
             const restored = await restoreSongs([song.song_id]);
             song.deleted = !restored.restored.includes(song.song_id);
+            if (song.deleted) {
+                toasts.showError(new Error(t('radio.add.findNotRestored', { title: song.title })));
+            } else {
+                toasts.showSuccess(t('radio.add.findRestored', { title: song.title }));
+            }
         } else {
             const body = {
                 type: song.source.type,
                 ref: song.source.ref,
                 hint: song.hint
             };
-            await addDownload(body);
+            const answer = await addDownload(body);
+            if (answer.queued) {
+                toasts.showSuccess(t('radio.add.findAdded', { title: song.title }));
+            } else {
+                toasts.showSuccess(t('radio.add.findAlreadyQueued', { title: song.title }));
+            }
         }
-        toasts.showSuccess(t('radio.add.findAdded', { title: song.title }));
     } catch (error) {
         toasts.showError(error);
     } finally {

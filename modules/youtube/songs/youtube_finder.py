@@ -71,6 +71,8 @@ class YoutubeFinder:
         seeds = []
         for song in await SongService(self.session).find_by_ids(seed_ids):
             seeds.append(SongHint.from_song(song))
+        # No transaction stays open while YouTube Music answers
+        await self.session.commit()
         seed_video_ids = []
         for seed in seeds:
             seed_video_ids.append(self.read_video_id(seed))

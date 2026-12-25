@@ -184,11 +184,13 @@ def list_finders() -> list[Module]:
 
 
 async def find_wanted_source(session: AsyncSession, wanted: SongHint, user_id: int | None) -> FoundSource | None:
-    # The first song a finder found that is the wanted one, from a source a download module takes; None when none is
+    # The first song a finder found that is the wanted one, from a source a download module takes; None when none is. The
+    # context of each finder is read and its transaction ended before the internet is asked
     registry = get_module_registry()
     context_builder = ModuleContextBuilder(session)
     for module in list_finders():
         context = await context_builder.build_context(module, CallPurpose.PERSONAL, user_id, None)
+        await session.commit()
         for found in await module.find_song_sources([wanted], context):
             if is_downloadable(registry, wanted, found) and wanted.is_same_song(found.hint):
                 return found
@@ -216,8 +218,9 @@ async def list_found_songs(session: AsyncSession, wanted: SongHint, user_id: int
 async def list_module_found_songs(session: AsyncSession, module: Module, wanted: SongHint,
                                   user_id: int) -> dict[str, Any]:
     # A module that fails answers its error, so the others still answer. Only the sources a download module takes are
-    # listed
+    # listed. The context is read and its transaction ended before the internet is asked
     context = await ModuleContextBuilder(session).build_context(module, CallPurpose.PERSONAL, user_id, None)
+    await session.commit()
     try:
         found_sources = await module.find_song_sources([wanted], context)
     except Exception as error:

@@ -27,7 +27,7 @@ class DiscoverQueuer:
         radio_service = RadioService(self.session)
         work_service = WorkService(self.session)
         for work in await work_service.find_works_by_radio_ids([radio_id]):
-            if work.is_discover_work():
+            if work.is_discovering_work():
                 return False
         if await radio_service.count_songs(radio_id, list(SEED_ORIGINS)) == 0:
             raise InvalidInputError("The radio has no songs of its own to discover from: add songs or a source first")

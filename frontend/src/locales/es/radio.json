@@ -68,7 +68,10 @@
         "findLibrary": "Biblioteca",
         "findInTrash": "En la papelera",
         "findRestore": "Restaurar",
-        "findAdded": "En cola: {title}"
+        "findAdded": "En cola: {title}",
+        "findAlreadyQueued": "Ya estaba en cola: {title}",
+        "findRestored": "Restaurada: {title}",
+        "findNotRestored": "No se ha podido restaurar: {title}"
     },
     "upload": {
         "drop": "Suelta aquí los ficheros o pulsa para elegirlos",

@@ -82,6 +82,11 @@ A playlist is what you keep. A queue is what plays, and it is temporary by natur
   slot of their own: with every slot taken by playlist syncs, being first in line is not enough.
 - **Files that move while they play.** Tagging a song can rename its file, and merging a duplicate sends one to the trash.
   Both should wait until the song stops playing.
+- **Two discovers at once.** The check that a radio is not discovering and the save of the new suggest take no lock: an
+  autodiscover and a manual one at the same moment may both queue theirs.
+- **A finder that fails ends the search.** When one finder raises, the ones after it are not asked.
+- **The same download twice.** A download is the same one only with the same payload: the same video found with a hint
+  and pasted without one, or found for two radios, makes two works. The song is not duplicated, the work is done twice.
 
 ### To decide
 

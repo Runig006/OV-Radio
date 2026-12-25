@@ -354,16 +354,16 @@ class RadioController(SharedCrudController):
     async def serialize_radios(self, session: AsyncSession, models: list[Entity], user: User) -> list[dict[str, Any]]:
         # Each radio says its mode, whether the user may change it, the module it discovers with (the default one until
         # somebody chooses), and whether an autodiscover (a suggest, a find or its download) or a source is waiting or
-        # running for it; the token of a party goes only to its editors
+        # running for it; a parked work of a discover is neither. The token of a party goes only to its editors
         radio_ids = []
         for model in models:
             radio_ids.append(model.id)
         discovering_ids = set()
         loading_ids = set()
         for work in await WorkService(session).find_works_by_radio_ids(radio_ids):
-            if work.is_discover_work():
+            if work.is_discovering_work():
                 discovering_ids.add(work.radio_id)
-            else:
+            elif not work.is_discover_work():
                 loading_ids.add(work.radio_id)
         default_module = get_module_registry().find_default_suggest_name()
         rows = self.serialize_for_user(models, user)

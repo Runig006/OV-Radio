@@ -16,6 +16,10 @@ from ov_radio.services.crud.work_service import WorkService
 from ov_radio.workers.pipelines.work_user import find_work_user_id
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
+# The lengths of the title and the variant of a song
+TITLE_MAX_LENGTH = 255
+VARIANT_MAX_LENGTH = 20
+
 
 class DownloadController(HttpController):
     PREFIX: str = "downloads"
@@ -57,10 +61,27 @@ class DownloadController(HttpController):
         return {"queued": True}
 
     def read_hint(self, hint: dict[str, Any]) -> SongHint:
+        # A song may be named by it: a title and a variant that fit the song, the artists as names, the duration in seconds
         try:
-            return SongHint.from_payload(hint)
+            song_hint = SongHint.from_payload(hint)
         except (KeyError, TypeError) as error:
             raise InvalidInputError(f"The hint of the download is not a song hint: {error}") from error
+        if not isinstance(song_hint.title, str) or not song_hint.title.strip():
+            raise InvalidInputError("The hint of the download has no title")
+        if len(song_hint.title) > TITLE_MAX_LENGTH:
+            raise InvalidInputError(f"The title of the hint has more than {TITLE_MAX_LENGTH} characters")
+        if song_hint.variant is not None:
+            if not isinstance(song_hint.variant, str) or len(song_hint.variant) > VARIANT_MAX_LENGTH:
+                raise InvalidInputError(f"The variant of the hint is not a text of at most {VARIANT_MAX_LENGTH} characters")
+        if not isinstance(hint["artists"], list):
+            raise InvalidInputError("The artists of the hint are not a list")
+        for artist in song_hint.artists:
+            if not isinstance(artist, str):
+                raise InvalidInputError("An artist of the hint is not a name")
+        if song_hint.duration is not None:
+            if isinstance(song_hint.duration, bool) or not isinstance(song_hint.duration, int):
+                raise InvalidInputError("The duration of the hint is not a number of seconds")
+        return song_hint
 
     def build_router(self) -> APIRouter:
         router = APIRouter(

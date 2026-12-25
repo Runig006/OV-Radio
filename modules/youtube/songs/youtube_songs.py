@@ -13,7 +13,7 @@ from ov_radio.services.files.backend_builder import get_file_service
 
 from ..audio.silence_cutter import SilenceCutter
 from ..ytdlp.ytdlp_client import YtdlpClient
-from .youtube_entry import YoutubeEntry
+from .youtube_entry import TITLE_MAX_LENGTH, YoutubeEntry
 
 # Provider and key type of the external ids of the videos
 PROVIDER = "youtube.com"
@@ -119,9 +119,9 @@ class YoutubeSongs:
         return songs[0]
 
     async def reserve_song(self, entry: YoutubeEntry, video_id: str, origin: int, hint: SongHint | None) -> Song:
-        # Named by the hint when there is one, else by what YouTube says of the video
+        # Named by the hint when there is one, else by what YouTube says of the video; a long title is cut as YouTube's is
         if hint is not None:
-            title = hint.title
+            title = hint.title[:TITLE_MAX_LENGTH]
             variant = hint.variant
             info_hint = hint.to_info_hint()
         else:

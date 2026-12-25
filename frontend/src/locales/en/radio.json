@@ -68,7 +68,10 @@
         "findLibrary": "Library",
         "findInTrash": "In the trash",
         "findRestore": "Restore",
-        "findAdded": "Queued: {title}"
+        "findAdded": "Queued: {title}",
+        "findAlreadyQueued": "Already queued: {title}",
+        "findRestored": "Restored: {title}",
+        "findNotRestored": "Could not be restored: {title}"
     },
     "upload": {
         "drop": "Drop the files here or click to pick them",

@@ -84,9 +84,18 @@ class FindFlow:
         await self.add_library_song(radio_id, work.payload["target"], song)
 
     async def add_library_song(self, radio_id: int, target: int, song: Song) -> None:
-        # To the end of the queue unless the queue has the target already, which other finds of the radio may have reached
-        # while this one searched. A temporary song has its time extended; a permanent one is as it is
+        # To the end of the queue unless the discover has its songs already, which other finds of the radio may have reached
+        # while this one searched: with the lock of add_songs held to the commit, the queue and the downloads on their way
+        # are counted again, as queue_download does. A temporary song has its time extended; a permanent one is as it is
         async with self.session_factory() as session:
+            await lock_for_save(session, Radio.__tablename__)
+            radio_service = RadioService(session)
+            if not await radio_service.find_plain_by_ids([radio_id]):
+                logger.info("Radio %s does not exist any more: its find ends", radio_id)
+                return
+            if await radio_service.count_discovered_songs(radio_id) >= target:
+                logger.info("Radio %s find: %s not added, the discover has its songs", radio_id, song.title)
+                return
             if song.expires_at is not None:
                 song_hours = await SettingService(session).get_value("radios.song_hours")
                 item = {
@@ -94,7 +103,6 @@ class FindFlow:
                     "expires_at": utc_now() + timedelta(hours=song_hours),
                 }
                 await SongService(session).save([item])
-            radio_service = RadioService(session)
             try:
                 await radio_service.add_songs(radio_id, [song.id], RadioSongOrigin.DISCOVERED, target)
             except NotFoundError:

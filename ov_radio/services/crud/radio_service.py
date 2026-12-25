@@ -59,10 +59,10 @@ class RadioService(SharedCrudService):
 
     async def count_discovered_songs(self, radio_id: int) -> int:
         # The songs the autodiscover brought into the queue, and the ones on their way: each download of a discover of the
-        # radio, waiting or running, brings one
+        # radio, waiting or running, brings one; a parked one is not on its way
         count = await self.count_songs(radio_id, [RadioSongOrigin.DISCOVERED])
         for work in await WorkService(self.session).find_works_by_radio_ids([radio_id]):
-            if work.type == WorkType.DOWNLOAD and work.is_discover_work():
+            if work.type == WorkType.DOWNLOAD and work.is_discovering_work():
                 count += 1
         return count
 
@@ -77,17 +77,6 @@ class RadioService(SharedCrudService):
 
     async def find_queue_keys(self, radio_id: int) -> list[tuple[str, str | None]]:
         return await self.repository.find_queue_keys(radio_id)
-
-    async def find_absent_song_ids(self, radio_id: int, song_ids: list[int]) -> list[int]:
-        # The ones of those songs the queue does not have, each once and in the given order
-        known_ids = await self.repository.find_queue_song_ids(radio_id, song_ids)
-        absent_ids = []
-        for song_id in song_ids:
-            if song_id in known_ids:
-                continue
-            known_ids.add(song_id)
-            absent_ids.append(song_id)
-        return absent_ids
 
     async def add_songs(self, radio_id: int, song_ids: list[int], origin: int, max_count: int | None = None) -> int:
         # The songs go to the end in the given order. The ones the queue has already, and the repeated ones, are skipped.

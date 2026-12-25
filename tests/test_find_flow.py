@@ -20,6 +20,7 @@ from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.pipelines.find_flow import FindFlow
 from ov_radio.modules.songs.found_source import FoundSource
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.radio_service import RadioService
@@ -395,6 +396,22 @@ class TestFindFlow(DatabaseTestCase):
         self.assertEqual(await self.list_find_works(), [])
         self.assertEqual(await self.list_download_works(), [])
 
+    async def test_a_song_of_the_library_is_not_added_when_the_downloads_on_their_way_fill_the_target(self) -> None:
+        # Another find of the radio queued its download while this one searched: the last room is that download's
+        await self.add_to_queue("Seed")
+        await self.run_find_work(await self.queue_find("w1", target=1))
+        song_id = await create_song("Known", self.zed_id)
+        async with session_factory() as session:
+            song = (await SongService(session).find_by_ids([song_id]))[0]
+
+        with self.assertLogs(FLOW_LOGGER, level="INFO") as logs:
+            await FindFlow(session_factory, get_module_registry()).add_library_song(self.radio_id, 1, song)
+
+        self.assertIn(f"Radio {self.radio_id} find: Known not added, the discover has its songs", logs.output[-1])
+        self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), [])
+        await self.run_downloads()
+        self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), ["w1"])
+
     async def test_a_found_song_whose_download_failed_is_downloaded_again_instead_of_queued(self) -> None:
         await self.add_to_queue("Seed")
         failed_id = await self.create_found_song("w1", "w1")
@@ -614,6 +631,24 @@ class TestFindFlow(DatabaseTestCase):
         self.assertEqual(await queue_discover(), {"queued": False})
         await self.run_downloads()
         self.assertEqual(await queue_discover(), {"queued": True})
+
+    async def test_a_parked_download_of_a_discover_neither_counts_nor_keeps_the_radio_discovering(self) -> None:
+        await self.add_to_queue("Seed")
+        await self.run_find_work(await self.queue_find("w1", target=1))
+        download = (await self.list_download_works())[0]
+        async with session_factory() as session:
+            await WorkService(session).save([{"id": download.id, "run_at": PARKED_RUN_AT}])
+
+        async with session_factory() as session:
+            self.assertEqual(await RadioService(session).count_discovered_songs(self.radio_id), 0)
+            answer = await RadioController().queue_discover(
+                radio_id=self.radio_id,
+                count=5,
+                module_name="suggestone",
+                session=session,
+                user=self.build_caller(),
+            )
+        self.assertEqual(answer, {"queued": True})
 
     async def test_the_front_hears_the_radio_changed_when_the_last_work_ends(self) -> None:
         await self.add_to_queue("Seed")
