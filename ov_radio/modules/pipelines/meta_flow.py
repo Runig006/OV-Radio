@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call_builder import ModuleCallBuilder
+from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import ModuleRegistry
 
@@ -51,7 +51,7 @@ class MetaFlow:
     def list_modules_to_run(self, module_names: list[str]) -> list[Module]:
         # Empty names: every running meta module, in the order of the registry
         modules = []
-        for module in self.registry.get_running_modules_with(ModuleCapability.META):
+        for module in self.registry.get_running_modules_with(ModuleCapability.ADD_META):
             if not module_names or module.name in module_names:
                 modules.append(module)
         return modules
@@ -59,9 +59,9 @@ class MetaFlow:
     async def process_pack(self, module: Module, song_ids: list[int]) -> dict[int, str]:
         # The songs that failed, by id, with the error; an exception fails every song of the pack
         async with self.session_factory() as session:
-            call = await ModuleCallBuilder(session).build_call(module, CallPurpose.META, None)
+            context = await ModuleContextBuilder(session).build_context(module, CallPurpose.META, None, None)
             try:
-                error_by_song_id = await module.process_songs(song_ids, call)
+                error_by_song_id = await module.process_songs(song_ids, context)
                 if error_by_song_id:
                     logger.warning(f"Meta module {module.name} failed with {len(error_by_song_id)} songs")
                 return error_by_song_id

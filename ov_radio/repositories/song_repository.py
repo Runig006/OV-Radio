@@ -17,7 +17,7 @@ from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.radio_song import RadioSong
 from ov_radio.models.searchable_aliases import ALIAS_SEPARATOR
-from ov_radio.models.song import Song
+from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.basic_repository import (
     check_count_filter,
@@ -84,6 +84,31 @@ class SongRepository(MergeableRepository):
         statement = statement.where(Song.variant.is_not_distinct_from(variant))
         statement = statement.where(artist_statement.exists())
         statement = statement.order_by(Song.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def find_random_ids_with_artists_of(self, song_ids: list[int], limit: int) -> list[int]:
+        # Random playable songs that share an artist with any of those, without them
+        shared_statement = select(ArtistSong.artist_id).where(ArtistSong.song_id.in_(song_ids))
+        related_statement = select(ArtistSong.song_id).where(ArtistSong.artist_id.in_(shared_statement))
+        return await self.find_random_playable_ids(related_statement, song_ids, limit)
+
+    async def find_random_ids_with_genres_of(self, song_ids: list[int], excluded_ids: list[int], limit: int) -> list[int]:
+        # Random playable songs that share a genre with any of those, without the excluded ones
+        shared_statement = select(GenreSong.genre_id).where(GenreSong.song_id.in_(song_ids))
+        related_statement = select(GenreSong.song_id).where(GenreSong.genre_id.in_(shared_statement))
+        return await self.find_random_playable_ids(related_statement, excluded_ids, limit)
+
+    async def find_random_playable_ids(self, related_statement: Select, excluded_ids: list[int], limit: int) -> list[int]:
+        statement = select(Song.id)
+        statement = statement.where(
+            Song.id.in_(related_statement),
+            Song.id.not_in(excluded_ids),
+            Song.deleted_at.is_(None),
+            Song.file_status.in_(CATALOG_FILE_STATUSES),
+        )
+        statement = statement.order_by(func.random())
+        statement = statement.limit(limit)
         result = await self.session.scalars(statement)
         return list(result.all())
 

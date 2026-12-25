@@ -225,7 +225,7 @@ class TestMigrations(unittest.TestCase):
         self.assertNotIn("expires_at", self.list_columns("playlists"))
         self.assertEqual(self.list_columns("radios"), ["id", "name", "name_searchable", "created_at", "updated_at", "public",
                                                        "party_token", "auto_discover", "auto_discover_below",
-                                                       "auto_discover_count", "auto_discover_user_id"])
+                                                       "auto_discover_count", "auto_discover_user_id", "auto_discover_module"])
         self.assertEqual(self.list_columns("radio_songs"),
                          ["id", "radio_id", "song_id", "sort", "origin", "created_at", "updated_at", "playing"])
         self.assertIn("radio_id", self.list_columns("works"))
@@ -402,6 +402,31 @@ class TestMigrations(unittest.TestCase):
         self.assertNotIn("auto_discover", self.list_columns("radios"))
         self.assertNotIn("auto_discover_user_id", self.list_columns("radios"))
         self.assertEqual(self.read_rows("radios", "id, name"), [(1, "Mix")])
+
+    def test_the_radios_get_their_discover_module_empty_and_it_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0046"])
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            radio = {
+                "id": 1,
+                "name": "Mix",
+                "name_searchable": "mix",
+                "auto_discover": 1,
+                "auto_discover_below": 3,
+                "auto_discover_count": 5,
+            }
+            insert_row(connection, "radios", radio)
+            connection.commit()
+        finally:
+            connection.close()
+
+        self.assert_alembic(["upgrade", "0047"])
+        self.assertEqual(self.read_rows("radios", "id, auto_discover, auto_discover_module"), [(1, 1, None)])
+
+        self.assert_alembic(["downgrade", "0046"])
+        self.assertNotIn("auto_discover_module", self.list_columns("radios"))
+        self.assertEqual(self.read_rows("radios", "id, name, auto_discover"), [(1, "Mix", 1)])
 
     def test_the_external_accounts_come_and_the_works_get_their_user_and_it_all_goes_back(self) -> None:
         DATABASE_PATH.unlink(missing_ok=True)

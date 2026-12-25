@@ -1,5 +1,4 @@
 from collections.abc import AsyncIterator
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -7,8 +6,10 @@ from ytmusicapi import YTMusic
 
 from ov_radio.models.song import Song
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.found_source import FoundSource
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.setting_service import SettingService
 
 from .accounts.youtube_account import YoutubeAccount
@@ -89,13 +90,13 @@ class YoutubeModule(Module):
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         self.reference.build_url(ref)
 
-    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
-                              cache_dir: Path) -> bool | AsyncIterator[tuple[Song, bool]]:
+    async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
+                              hint: SongHint | None) -> bool | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         url = self.reference.build_url(source["ref"])
-        songs = YoutubeSongs(self.client, call, cache_dir, self.name, self.module_comments)
-        return songs.iterate_songs(url, origin)
+        songs = YoutubeSongs(self.client, context, self.name, self.module_comments)
+        return songs.iterate_songs(url, origin, hint)
 
     def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
         # The id is the plain video id
@@ -104,26 +105,18 @@ class YoutubeModule(Module):
     def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
         return {"id": external_id}
 
-    async def download_songs(self, song_ids: list[int], call: ModuleCall,
-                             cache_dir: Path) -> bool | AsyncIterator[tuple[Song, bool]]:
-        songs = YoutubeSongs(self.client, call, cache_dir, self.name, self.module_comments)
+    async def download_songs(self, song_ids: list[int], context: ModuleContext) -> AsyncIterator[tuple[Song, bool]]:
+        songs = YoutubeSongs(self.client, context, self.name, self.module_comments)
         song_by_video_id = await songs.find_video_songs(song_ids)
-        if not song_by_video_id:
-            return False
-        return songs.iterate_song_ids(song_by_video_id)
+        async for song, is_downloaded in songs.iterate_song_ids(song_by_video_id):
+            yield song, is_downloaded
 
-    async def find_song(self, wanted: Song, expires_at: datetime | None, call: ModuleCall) -> Song | None:
-        return await YoutubeFinder(self.music, call.session, self.name).find_song(wanted, expires_at)
+    async def find_song_sources(self, hints: list[SongHint], context: ModuleContext) -> list[FoundSource]:
+        return await YoutubeFinder(self.music, context.session, self.name).find_song_sources(hints)
 
-    async def list_found_songs(self, wanted: Song, call: ModuleCall) -> list[Song]:
-        return await YoutubeFinder(self.music, call.session, self.name).list_found_songs(wanted)
-
-    async def add_found_song(self, found: Song, call: ModuleCall) -> Song:
-        return await YoutubeFinder(self.music, call.session, self.name).add_found_song(found)
-
-    async def suggest_songs(self, seed: Song, limit: int, call: ModuleCall) -> list[Song]:
+    async def suggest_songs(self, seed_ids: list[int], limit: int, context: ModuleContext) -> list[SongHint]:
         # With the own account of the user in the call the radio is the one YouTube Music plays to that account
-        account = call.accounts[YoutubeAccount.NAME]
-        return await YoutubeFinder(self.music, call.session, self.name).suggest_songs(seed, limit, account)
+        account = context.accounts[YoutubeAccount.NAME]
+        return await YoutubeFinder(self.music, context.session, self.name).suggest_songs(seed_ids, limit, account)
 
     # endregion

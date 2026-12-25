@@ -1,13 +1,13 @@
 from collections.abc import AsyncIterator
-from pathlib import Path
 
 from sqlalchemy.exc import IntegrityError
 
 from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.access.module_comment_access import ModuleCommentAccess
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_log import LogSeverity, log, log_exception
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
 
@@ -25,21 +25,21 @@ class YoutubeSongs:
     # downloaded, and one that failed or was asked to download again is downloaded again. A song the user deleted is
     # left out
 
-    def __init__(self, client: YtdlpClient, call: ModuleCall, cache_dir: Path, module_name: str,
+    def __init__(self, client: YtdlpClient, context: ModuleContext, module_name: str,
                  module_comments: ModuleCommentAccess) -> None:
         self.client = client
-        self.call = call
-        self.session = call.session
-        self.song_service = SongService(call.session)
-        self.cache_dir = cache_dir
-        self.settings = call.settings
+        self.context = context
+        self.session = context.session
+        self.song_service = SongService(context.session)
+        self.settings = context.settings
         self.module_name = module_name
         self.module_comments = module_comments
         self.silence_cutter = SilenceCutter()
 
-    async def iterate_songs(self, url: str, origin: int) -> AsyncIterator[tuple[Song, bool]]:
+    async def iterate_songs(self, url: str, origin: int, hint: SongHint | None) -> AsyncIterator[tuple[Song, bool]]:
+        # The hint names the new song of the video it has the id of, instead of what YouTube says of it
         log(LogSeverity.INFO, f"Reading {url}")
-        async for entry in self.client.iterate_entries(url, self.call):
+        async for entry in self.client.iterate_entries(url, self.context):
             video_id = entry.get_video_id()
             if video_id is None:
                 log(LogSeverity.WARNING, f"Entry without id skipped: {entry.data.get('title')}")
@@ -52,7 +52,7 @@ class YoutubeSongs:
                 if not entry.is_available():
                     log(LogSeverity.INFO, f"Video {video_id} is not available, skipped")
                     continue
-                song = await self.reserve_song(entry, video_id, origin)
+                song = await self.reserve_song(entry, video_id, origin, self.find_video_hint(hint, video_id))
                 is_reserved = song.file_status == FileStatus.DOWNLOADING
 
             if song.deleted_at is not None:
@@ -67,9 +67,17 @@ class YoutubeSongs:
                 is_downloaded = song.file_status == FileStatus.PENDING
             yield song, is_downloaded
 
+    def find_video_hint(self, hint: SongHint | None, video_id: str) -> SongHint | None:
+        if hint is None:
+            return None
+        for external_id in hint.external_ids:
+            if external_id.provider == PROVIDER and external_id.key_type == KEY_TYPE and external_id.external_id == video_id:
+                return hint
+        return None
+
     async def find_video_songs(self, song_ids: list[int]) -> dict[str, Song]:
         # The songs of the ids that have the external id of a video, by that video id and in the order of the ids; one read.
-        # A song that does not exist, one the user deleted or one without a video is not the module's to download
+        # A song that does not exist any more or one the user deleted is left out
         songs_by_id = {}
         for song in await self.song_service.find_by_ids(song_ids):
             songs_by_id[song.id] = song
@@ -110,7 +118,16 @@ class YoutubeSongs:
             return None
         return songs[0]
 
-    async def reserve_song(self, entry: YoutubeEntry, video_id: str, origin: int) -> Song:
+    async def reserve_song(self, entry: YoutubeEntry, video_id: str, origin: int, hint: SongHint | None) -> Song:
+        # Named by the hint when there is one, else by what YouTube says of the video
+        if hint is not None:
+            title = hint.title
+            variant = hint.variant
+            info_hint = hint.to_info_hint()
+        else:
+            title = entry.build_title()
+            variant = entry.build_variant()
+            info_hint = entry.build_info_hint()
         external_id = {
             "provider": PROVIDER,
             "key_type": KEY_TYPE,
@@ -118,12 +135,12 @@ class YoutubeSongs:
             "source": self.module_name,
         }
         item = {
-            "title": entry.build_title(),
-            "variant": entry.build_variant(),
+            "title": title,
+            "variant": variant,
             "origin": origin,
             "file_status": FileStatus.DOWNLOADING,
             "info_status": InfoStatus.PENDING,
-            "info_hint": entry.build_info_hint(),
+            "info_hint": info_hint,
             "external_ids": [external_id],
         }
         try:
@@ -162,7 +179,7 @@ class YoutubeSongs:
             await self.save_file_status(song.id, FileStatus.DOWNLOADING)
         log(LogSeverity.INFO, f"Downloading video {video_id} for song {song.id}")
         try:
-            path = await self.client.download_audio(video_id, self.cache_dir, self.call)
+            path = await self.client.download_audio(video_id, self.context)
             if self.settings["cut_silence"]:
                 path = await self.silence_cutter.cut(path)
             file_ref = await get_file_service().stage(path)

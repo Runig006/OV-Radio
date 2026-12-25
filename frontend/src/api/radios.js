@@ -50,21 +50,28 @@ export function addRadioSource(radioId, type, ref) {
 }
 
 //Queues a discover of count songs (1 to 50) in the radio: 202 {queued: true}, or {queued: false} when one is waiting or running
-//for it. A 422 says why it cannot run (no songs of its own to start from, no module that suggests, a count out of limits). The
-//modules that suggest are asked without the account of any user. Needs library.add
-export function discoverRadio(radioId, count) {
-    return callApi('POST', '/api/radios/discover', { id: radioId, count: count });
+//for it. module is the name of the only one that suggests them. A 422 says why it cannot run (no songs of its own to start
+//from, a module that is off, a count out of limits). The module is asked without the account of any user. Needs library.add
+export function discoverRadio(radioId, count, module) {
+    return callApi('POST', '/api/radios/discover', { id: radioId, count: count, module: module });
+}
+
+//The modules that are on and can discover songs for a radio: [{name, has_user_accounts}]; has_user_accounts says whether the
+//account of a user changes what it answers. Needs library.add
+export function getDiscoverModules() {
+    return callApi('QUERY', '/api/radios/discover/modules', {});
 }
 
 //Saves the automatic discover of the radio and answers the radio: enabled, below (1 to 20: it runs when fewer songs than that
-//are ahead of the one that is on), count (1 to 50) and account, whose accounts it asks the modules with: 'mine' the user who
+//are ahead of the one that is on), count (1 to 50), module, the one that suggests, and account, whose accounts it is asked with: 'mine' the user who
 //saves, 'none' the accounts of the server, 'keep' the ones it had. Only its editors, with library.add
-export function saveAutoDiscover(radioId, enabled, below, count, account) {
+export function saveAutoDiscover(radioId, enabled, below, count, module, account) {
     return callApi('POST', '/api/radios/auto-discover', {
         id: radioId,
         enabled: enabled,
         below: below,
         count: count,
+        module: module,
         account: account
     });
 }

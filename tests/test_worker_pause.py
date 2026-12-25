@@ -10,7 +10,7 @@ from ov_radio.database import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
@@ -47,7 +47,7 @@ class FakeMetaModule(Module):
         self.started = asyncio.Event()
         self.gate = asyncio.Event()
 
-    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleContext) -> dict[int, str]:
         self.calls.append(list(song_ids))
         self.started.set()
         await asyncio.wait_for(self.gate.wait(), TIMEOUT_SECONDS)

@@ -15,7 +15,7 @@ from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -75,21 +75,16 @@ class FakeSongModule(Module):
     def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
         return {"id": external_id}
 
-    async def download_songs(self, song_ids: list[int], call: ModuleCall,
-                             cache_dir: Path) -> bool | AsyncIterator[tuple[Song, bool]]:
+    async def download_songs(self, song_ids: list[int], context: ModuleContext) -> AsyncIterator[tuple[Song, bool]]:
+        # The core offers only the songs with an external id of its key
         self.offered.append(list(song_ids))
         external_id_by_song_id = {}
-        for song in await SongService(call.session).find_by_ids(song_ids):
+        for song in await SongService(context.session).find_by_ids(song_ids):
             for external_id in song.external_ids:
                 if external_id.provider == self.key:
                     external_id_by_song_id[song.id] = external_id.external_id
-        own_ids = []
-        for song_id in song_ids:
-            if song_id in external_id_by_song_id:
-                own_ids.append(song_id)
-        if not own_ids:
-            return False
-        return self.yield_songs(own_ids, external_id_by_song_id, call.session)
+        async for song, is_downloaded in self.yield_songs(song_ids, external_id_by_song_id, context.session):
+            yield song, is_downloaded
 
     async def yield_songs(self, own_ids: list[int], external_id_by_song_id: dict[int, str],
                           session: AsyncSession) -> AsyncIterator[tuple[Song, bool]]:
@@ -312,7 +307,7 @@ class TestSongDownload(DatabaseTestCase):
 
         await self.queue_and_run([self.song_id, second_id, third_id])
 
-        self.assertEqual(self.module.offered, [[self.song_id, second_id, third_id]])
+        self.assertEqual(self.module.offered, [[self.song_id, third_id]])
         self.assertEqual(second.offered, [[second_id]])
         self.assertEqual(self.module.downloaded, [self.song_id, third_id])
         self.assertEqual(second.downloaded, [second_id])
@@ -489,7 +484,7 @@ class TestSongDownload(DatabaseTestCase):
         self.assertEqual(work.last_error, BLOCK_TEXT)
 
     async def test_a_blocked_module_that_declares_no_key_of_the_songs_does_not_stop_them(self) -> None:
-        # The block is looked at only for a module that declares an external key of one of the songs
+        # A module that declares no external key of the songs is not offered them, so its block is never looked at
         first = FakeSongModule(UNRELATED_KEY)
         loaded = self.add_module("fakeunrelated", first, priority=5)
         await get_module_registry().start_module(loaded)
@@ -497,7 +492,7 @@ class TestSongDownload(DatabaseTestCase):
 
         work_id = await self.run_one_song()
 
-        self.assertEqual(first.offered, [[self.song_id]])
+        self.assertEqual(first.offered, [])
         self.assertEqual(self.module.downloaded, [self.song_id])
         self.assertIsNone(await self.find_work(work_id))
 

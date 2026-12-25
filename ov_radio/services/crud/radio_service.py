@@ -8,11 +8,13 @@ from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.base import Entity
 from ov_radio.models.radio import AutoDiscoverAccount, Radio, RadioMode
-from ov_radio.models.radio_song import SEED_ORIGINS, RadioSong
+from ov_radio.models.radio_song import SEED_ORIGINS, RadioSong, RadioSongOrigin
 from ov_radio.models.song import Song
+from ov_radio.models.work import WorkType
 from ov_radio.repositories.radio_repository import RadioRepository
 from ov_radio.repositories.song_repository import SongRepository
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
+from ov_radio.services.crud.work_service import WorkService
 
 # Size of the random part of a party token: token_urlsafe turns 32 bytes into 43 characters, 64 fit
 PARTY_TOKEN_BYTES = 32
@@ -55,6 +57,15 @@ class RadioService(SharedCrudService):
         # The songs of the queue that came in by any of the origins
         return await self.repository.count_songs_by_origins(radio_id, origins)
 
+    async def count_discovered_songs(self, radio_id: int) -> int:
+        # The songs the autodiscover brought into the queue, and the ones on their way: each download of a discover of the
+        # radio, waiting or running, brings one
+        count = await self.count_songs(radio_id, [RadioSongOrigin.DISCOVERED])
+        for work in await WorkService(self.session).find_works_by_radio_ids([radio_id]):
+            if work.type == WorkType.DOWNLOAD and work.is_discover_work():
+                count += 1
+        return count
+
     async def count_songs_ahead(self, radio_id: int) -> int:
         # The songs of the queue after the one the radio is on; the whole queue when no entry is marked
         return await self.repository.count_songs_ahead(radio_id)
@@ -66,6 +77,17 @@ class RadioService(SharedCrudService):
 
     async def find_queue_keys(self, radio_id: int) -> list[tuple[str, str | None]]:
         return await self.repository.find_queue_keys(radio_id)
+
+    async def find_absent_song_ids(self, radio_id: int, song_ids: list[int]) -> list[int]:
+        # The ones of those songs the queue does not have, each once and in the given order
+        known_ids = await self.repository.find_queue_song_ids(radio_id, song_ids)
+        absent_ids = []
+        for song_id in song_ids:
+            if song_id in known_ids:
+                continue
+            known_ids.add(song_id)
+            absent_ids.append(song_id)
+        return absent_ids
 
     async def add_songs(self, radio_id: int, song_ids: list[int], origin: int, max_count: int | None = None) -> int:
         # The songs go to the end in the given order. The ones the queue has already, and the repeated ones, are skipped.
@@ -193,7 +215,7 @@ class RadioService(SharedCrudService):
             item["party_token"] = radio.party_token or self.make_party_token()
         await self.save([item])
 
-    async def save_auto_discover(self, radio_id: int, enabled: bool, below: int, count: int,
+    async def save_auto_discover(self, radio_id: int, enabled: bool, below: int, count: int, module_name: str,
                                  account: AutoDiscoverAccount, user_id: int) -> None:
         # The automatic discover as the editor left it; the account is the user who saves, nobody, or the one it had
         radios = await self.find_locked_by_ids([radio_id])
@@ -204,6 +226,7 @@ class RadioService(SharedCrudService):
             "auto_discover": enabled,
             "auto_discover_below": below,
             "auto_discover_count": count,
+            "auto_discover_module": module_name,
         }
         if account == AutoDiscoverAccount.MINE:
             item["auto_discover_user_id"] = user_id

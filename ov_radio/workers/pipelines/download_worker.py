@@ -13,6 +13,7 @@ from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.pipelines.download_flow import DownloadFlow
 from ov_radio.modules.pipelines.song_download_flow import SongDownloadFlow
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.account_service import AccountService
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
@@ -261,7 +262,7 @@ class DownloadWorker(BasicPipelineWorker):
             await self.delete_work(work.id)
             return
 
-        await self.run_download_flow(work, entry, SongOrigin.PLAYLIST_SYNC)
+        await self.run_download_flow(work, entry, SongOrigin.PLAYLIST_SYNC, None)
         await self.reschedule_source_work(work, None)
 
     async def run_download_work(self, work: Work) -> None:
@@ -270,7 +271,10 @@ class DownloadWorker(BasicPipelineWorker):
             "ref": work.payload["ref"],
             "options": {},
         }
-        await self.run_download_flow(work, source, SongOrigin.SINGLE_DOWNLOAD)
+        hint = None
+        if work.payload.get("hint") is not None:
+            hint = SongHint.from_payload(work.payload["hint"])
+        await self.run_download_flow(work, source, SongOrigin.SINGLE_DOWNLOAD, hint)
         await self.delete_work(work.id)
 
     async def run_song_download_work(self, work: Work) -> None:
@@ -280,10 +284,10 @@ class DownloadWorker(BasicPipelineWorker):
         await song_download_flow.download_songs(work)
         await self.delete_work(work.id)
 
-    async def run_download_flow(self, work: Work, source: dict[str, Any], origin: int) -> None:
+    async def run_download_flow(self, work: Work, source: dict[str, Any], origin: int, hint: SongHint | None) -> None:
         pack_size = await self.read_setting("downloads.pack_size")
         download_flow = DownloadFlow(session_factory, get_module_registry(), self.build_download_cache_root(), pack_size)
-        await download_flow.download_source(work, source, origin)
+        await download_flow.download_source(work, source, origin, hint)
 
     async def find_source_entry(self, work: Work) -> dict[str, Any] | None:
         # The source of a SYNC_SOURCE work inside its playlist; None when the playlist or the source is gone

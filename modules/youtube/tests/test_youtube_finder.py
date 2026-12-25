@@ -1,20 +1,20 @@
 from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
 import unittest
-from datetime import datetime
 from typing import Any
 from unittest import mock
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from ytmusicapi.exceptions import YTMusicServerError
 
 from ov_radio.database import session_factory
-from ov_radio.models.song import FileStatus, Song
+from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.modules.errors.account_expired_error import AccountExpiredError
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_capability import ModuleCapability
-from ov_radio.services.crud.song_service import SongService
+from ov_radio.modules.songs.found_source import FoundSource
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.testing.catalog_samples import SAMPLE_DURATION, create_artist, create_song, make_external_id
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
@@ -25,7 +25,6 @@ from ..youtube_module import YoutubeModule
 
 MODULE_NAME = "youtube"
 PROVIDER = "youtube.com"
-EXPIRES_AT = datetime(2030, 1, 1, 12, 0, 0)
 SECRET = "very-secret-value"
 SAPISID = "sapisid-secret-value"
 SIGNED_OUT_ERROR = "Server returned HTTP 401: Unauthorized.\nRequest had invalid authentication credentials."
@@ -65,6 +64,14 @@ class FailingMusic(FakeMusic):
 
     def get_watch_playlist(self, videoId: str, radio: bool, limit: int) -> dict[str, Any]:
         raise self.failure
+
+
+class HalfFailingMusic(FakeMusic):
+    # YTMusic whose radio of the video broken fails, and answers the others
+    def get_watch_playlist(self, videoId: str, radio: bool, limit: int) -> dict[str, Any]:
+        if videoId == "broken":
+            raise YTMusicServerError("Server returned HTTP 500: Internal Server Error.\nTry later")
+        return super().get_watch_playlist(videoId, radio, limit)
 
 
 def build_result(video_id: str, title: str = "Stored", artist: str = "Ada", duration: int = SAMPLE_DURATION,
@@ -107,42 +114,34 @@ class TestYoutubeFinder(DatabaseTestCase):
 
     # region Helpers
 
-    def build_wanted(self, duration: int | None = SAMPLE_DURATION, video_id: str | None = None) -> Song:
-        # A temporary song, never saved: the artist is a name in its hint
-        hint = {
-            "artists": ["ada"],
-        }
+    def build_wanted(self, duration: int | None = SAMPLE_DURATION, video_id: str | None = None) -> SongHint:
+        # A song in memory, never saved
         external_ids = []
         if video_id is not None:
-            external_ids.append(SongExternalId(provider=PROVIDER, key_type="id", external_id=video_id))
-        return Song(
+            external_ids.append(SongExternalId(provider=PROVIDER, key_type="id", external_id=video_id, source=None))
+        return SongHint(
             title="STORED!",
+            artists=["ada"],
             duration=duration,
-            info_hint=hint,
             external_ids=external_ids,
         )
 
-    async def create_library_song(self, video_id: str) -> int:
-        artist_id = await create_artist("Ada")
-        external_ids = [make_external_id(PROVIDER, "id", video_id)]
-        return await create_song("Stored", artist_id, None, None, external_ids)
+    async def create_seed(self, video_id: str | None = None) -> int:
+        # A song of the library, with its video when it has one
+        artist_id = await create_artist("ada")
+        external_ids = []
+        if video_id is not None:
+            external_ids.append(make_external_id(PROVIDER, "id", video_id))
+        return await create_song("STORED!", artist_id, None, None, external_ids)
 
-    async def find(self, music: FakeMusic, wanted: Song) -> Song | None:
+    async def find_sources(self, music: FakeMusic, wanted: SongHint) -> list[FoundSource]:
         async with session_factory() as session:
-            return await YoutubeFinder(music, session, MODULE_NAME).find_song(wanted, EXPIRES_AT)
+            return await YoutubeFinder(music, session, MODULE_NAME).find_song_sources([wanted])
 
-    async def list_found(self, music: FakeMusic, wanted: Song) -> list[Song]:
+    async def list_suggestions(self, music: FakeMusic, seed_ids: list[int], limit: int = 10,
+                               account: YoutubeAccount | None = None) -> list[SongHint]:
         async with session_factory() as session:
-            return await YoutubeFinder(music, session, MODULE_NAME).list_found_songs(wanted)
-
-    async def add(self, music: FakeMusic, found: Song) -> Song:
-        async with session_factory() as session:
-            return await YoutubeFinder(music, session, MODULE_NAME).add_found_song(found)
-
-    async def list_suggestions(self, music: FakeMusic, seed: Song, limit: int = 10,
-                               account: YoutubeAccount | None = None) -> list[Song]:
-        async with session_factory() as session:
-            return await YoutubeFinder(music, session, MODULE_NAME).suggest_songs(seed, limit, account)
+            return await YoutubeFinder(music, session, MODULE_NAME).suggest_songs(seed_ids, limit, account)
 
     def build_account(self) -> YoutubeAccount:
         work_dir = TEMP_DIR / "accounts" / self.id()
@@ -161,260 +160,134 @@ class TestYoutubeFinder(DatabaseTestCase):
         module.music = music
         return module
 
-    async def read_songs(self) -> list[Song]:
+    async def count_songs(self) -> int:
         async with session_factory() as session:
-            ids = list(await session.scalars(select(Song.id).order_by(Song.id)))
-            return await SongService(session).find_by_ids(ids)
+            return await session.scalar(select(func.count()).select_from(Song))
+
+    def read_video_ids(self, hints: list[SongHint]) -> list[str]:
+        video_ids = []
+        for hint in hints:
+            video_ids.append(hint.external_ids[0].external_id)
+        return video_ids
 
     # endregion
 
-    async def test_the_title_artist_and_duration_find_it_and_save_it_requested_with_expiry(self) -> None:
-        music = FakeMusic([build_result("other", title="Other"), build_result("video1")])
+    # region Finding
 
-        found = await self.find(music, self.build_wanted())
+    async def test_the_results_of_the_search_are_found_songs_each_from_the_source_of_its_video(self) -> None:
+        wanted = self.build_wanted()
+        music = FakeMusic([build_result("video1"), build_result("video2", "Other")])
 
-        songs = await self.read_songs()
-        self.assertEqual(len(songs), 1)
-        self.assertEqual(found.id, songs[0].id)
-        self.assertEqual(songs[0].title, "Stored")
-        self.assertEqual(songs[0].file_status, FileStatus.REQUESTED)
-        self.assertEqual(songs[0].expires_at, EXPIRES_AT)
-        self.assertEqual(songs[0].duration, SAMPLE_DURATION)
-        self.assertEqual(songs[0].info_hint, {
-            "title": "Stored",
-            "artists": ["Ada"],
-            "album": "Album",
-        })
-        self.assertEqual(len(songs[0].external_ids), 1)
-        self.assertEqual(songs[0].external_ids[0].provider, PROVIDER)
-        self.assertEqual(songs[0].external_ids[0].key_type, "id")
-        self.assertEqual(songs[0].external_ids[0].external_id, "video1")
+        found = await self.find_sources(music, wanted)
+
         self.assertEqual(music.calls, ["ada STORED!"])
+        self.assertEqual(len(found), 2)
+        self.assertIs(found[0].wanted, wanted)
+        self.assertEqual(found[0].source, {
+            "type": PROVIDER,
+            "ref": {
+                "video_id": "video1",
+            },
+        })
+        self.assertEqual(found[0].hint.title, "Stored")
+        self.assertEqual(found[0].hint.artists, ["Ada"])
+        self.assertEqual(found[0].hint.album, "Album")
+        self.assertEqual(found[0].hint.duration, SAMPLE_DURATION)
+        self.assertEqual([(item.provider, item.key_type, item.external_id, item.source) for item in found[0].hint.external_ids],
+                         [(PROVIDER, "id", "video1", MODULE_NAME)])
+        self.assertEqual(found[1].hint.title, "Other")
 
-    async def test_a_duration_that_differs_by_five_seconds_still_finds_it(self) -> None:
-        music = FakeMusic([build_result("video1", duration=SAMPLE_DURATION + 5)])
+    async def test_the_mark_of_a_variant_leaves_the_title_of_a_result(self) -> None:
+        music = FakeMusic([build_result("video1", "Stored (Nightcore)")])
 
-        self.assertIsNotNone(await self.find(music, self.build_wanted()))
+        found = await self.find_sources(music, self.build_wanted())
 
-    async def test_a_duration_that_differs_by_six_seconds_does_not_find_it(self) -> None:
-        music = FakeMusic([build_result("video1", duration=SAMPLE_DURATION + 6)])
-
-        self.assertIsNone(await self.find(music, self.build_wanted()))
-        self.assertEqual(await self.read_songs(), [])
-
-    async def test_a_wanted_song_without_duration_does_not_find_it(self) -> None:
-        music = FakeMusic([build_result("video1")])
-
-        self.assertIsNone(await self.find(music, self.build_wanted(None)))
-        self.assertEqual(await self.read_songs(), [])
-
-    async def test_another_artist_does_not_find_it(self) -> None:
-        music = FakeMusic([build_result("video1", artist="Someone else")])
-
-        self.assertIsNone(await self.find(music, self.build_wanted()))
+        self.assertEqual(found[0].hint.title, "Stored")
+        self.assertEqual(found[0].hint.variant, "nightcore")
 
     async def test_a_result_that_is_not_the_audio_track_is_dropped(self) -> None:
-        music = FakeMusic([build_result("video1", video_type="MUSIC_VIDEO_TYPE_OMV")])
+        music = FakeMusic([build_result("video1", video_type="MUSIC_VIDEO_TYPE_OMV"), build_result("video2")])
 
-        self.assertIsNone(await self.find(music, self.build_wanted()))
-        self.assertEqual(await self.list_found(music, self.build_wanted()), [])
+        found = await self.find_sources(music, self.build_wanted())
+
+        self.assertEqual(self.read_video_ids([item.hint for item in found]), ["video2"])
 
     async def test_a_wanted_song_with_its_youtube_id_is_that_video_without_a_search(self) -> None:
-        music = FakeMusic([])
+        wanted = self.build_wanted(video_id="known1")
+        music = FakeMusic([build_result("video1")])
 
-        found = await self.find(music, self.build_wanted(video_id="video9"))
+        found = await self.find_sources(music, wanted)
 
         self.assertEqual(music.calls, [])
-        songs = await self.read_songs()
-        self.assertEqual(len(songs), 1)
-        self.assertEqual(found.id, songs[0].id)
-        self.assertEqual(songs[0].file_status, FileStatus.REQUESTED)
-        self.assertEqual(songs[0].external_ids[0].external_id, "video9")
+        self.assertEqual(len(found), 1)
+        self.assertIs(found[0].hint, wanted)
+        self.assertEqual(found[0].source["ref"], {"video_id": "known1"})
 
-    async def test_a_video_the_library_has_comes_back_as_it_is_and_nothing_is_saved(self) -> None:
-        library_id = await self.create_library_song("video1")
-        music = FakeMusic([build_result("video1")])
+    async def test_the_search_gives_at_most_the_found_limit_when_youtube_answers_more(self) -> None:
+        results = []
+        for number in range(FOUND_LIMIT + 5):
+            results.append(build_result(f"video{number}"))
+        music = FakeMusic(results)
 
-        found = await self.find(music, self.build_wanted())
+        found = await self.find_sources(music, self.build_wanted())
 
-        self.assertEqual(found.id, library_id)
-        songs = await self.read_songs()
-        self.assertEqual(len(songs), 1)
-        self.assertEqual(songs[0].file_status, FileStatus.PLACED)
-        self.assertIsNone(songs[0].expires_at)
+        self.assertEqual(len(found), FOUND_LIMIT)
 
-    async def test_the_list_gives_new_songs_not_saved_and_the_library_song_in_place(self) -> None:
-        library_id = await self.create_library_song("video1")
-        music = FakeMusic([build_result("video1"), build_result("video2", title="Second", duration=100)])
+    async def test_finding_saves_nothing(self) -> None:
+        await self.find_sources(FakeMusic([build_result("video1")]), self.build_wanted())
 
-        songs = await self.list_found(music, self.build_wanted(None))
-
-        self.assertEqual(len(songs), 2)
-        self.assertEqual(songs[0].id, library_id)
-        self.assertIsNone(songs[1].id)
-        self.assertEqual(songs[1].title, "Second")
-        self.assertEqual(songs[1].duration, 100)
-        self.assertEqual(songs[1].external_ids[0].external_id, "video2")
-        self.assertEqual(songs[1].info_hint, {
-            "title": "Second",
-            "artists": ["Ada"],
-            "album": "Album",
-        })
-        self.assertEqual(len(await self.read_songs()), 1)
-
-    async def test_adding_a_new_song_saves_it_requested_without_expiry(self) -> None:
-        music = FakeMusic([build_result("video2", title="Second")])
-        listed = await self.list_found(music, self.build_wanted(None))
-
-        added = await self.add(music, listed[0])
-
-        songs = await self.read_songs()
-        self.assertEqual(len(songs), 1)
-        self.assertEqual(added.id, songs[0].id)
-        self.assertEqual(songs[0].title, "Second")
-        self.assertEqual(songs[0].file_status, FileStatus.REQUESTED)
-        self.assertIsNone(songs[0].expires_at)
-        self.assertEqual(songs[0].external_ids[0].external_id, "video2")
-
-    async def test_adding_a_song_of_the_library_returns_it_as_it_is(self) -> None:
-        library_id = await self.create_library_song("video1")
-        music = FakeMusic([build_result("video1")])
-        listed = await self.list_found(music, self.build_wanted(None))
-
-        added = await self.add(music, listed[0])
-
-        self.assertEqual(added.id, library_id)
-        self.assertEqual(len(await self.read_songs()), 1)
-
-    async def test_adding_a_new_song_whose_video_the_library_has_returns_the_library_song(self) -> None:
-        # The list was made before another flow saved the video
-        music = FakeMusic([build_result("video1")])
-        listed = await self.list_found(music, self.build_wanted(None))
-        library_id = await self.create_library_song("video1")
-
-        added = await self.add(music, listed[0])
-
-        self.assertEqual(added.id, library_id)
-        self.assertEqual(len(await self.read_songs()), 1)
-
-    # region Songs in the trash
-
-    async def trash_library_song(self, video_id: str) -> int:
-        library_id = await self.create_library_song(video_id)
-        async with session_factory() as session:
-            await SongService(session).delete([library_id], trash=True)
-        return library_id
-
-    async def test_a_video_whose_song_is_in_the_trash_is_never_found_again(self) -> None:
-        await self.trash_library_song("video1")
-        music = FakeMusic([build_result("video1")])
-
-        self.assertIsNone(await self.find(music, self.build_wanted()))
-        self.assertIsNone(await self.find(FakeMusic([]), self.build_wanted(video_id="video1")))
-
-        songs = await self.read_songs()
-        self.assertEqual(len(songs), 1)
-        self.assertIsNotNone(songs[0].deleted_at)
-
-    async def test_the_list_gives_the_song_in_the_trash_in_its_place(self) -> None:
-        trashed_id = await self.trash_library_song("video1")
-        music = FakeMusic([build_result("video2", title="Second", duration=100), build_result("video1")])
-
-        songs = await self.list_found(music, self.build_wanted(None))
-
-        self.assertEqual(len(songs), 2)
-        self.assertIsNone(songs[0].id)
-        self.assertEqual(songs[1].id, trashed_id)
-        self.assertIsNotNone(songs[1].deleted_at)
-        self.assertEqual(len(await self.read_songs()), 1)
-
-    async def test_adding_a_song_in_the_trash_restores_it_requested_without_expiry(self) -> None:
-        trashed_id = await self.trash_library_song("video1")
-        async with session_factory() as session:
-            await SongService(session).save([{"id": trashed_id, "expires_at": EXPIRES_AT}])
-        music = FakeMusic([build_result("video1")])
-        listed = await self.list_found(music, self.build_wanted(None))
-
-        added = await self.add(music, listed[0])
-
-        self.assertEqual(added.id, trashed_id)
-        songs = await self.read_songs()
-        self.assertEqual(len(songs), 1)
-        self.assertIsNone(songs[0].deleted_at)
-        self.assertIsNone(songs[0].expires_at)
-        self.assertEqual(songs[0].file_status, FileStatus.REQUESTED)
-
-    async def test_adding_a_new_song_whose_video_is_in_the_trash_restores_that_song(self) -> None:
-        # The list was made before the song went to the trash
-        music = FakeMusic([build_result("video1")])
-        listed = await self.list_found(music, self.build_wanted(None))
-        trashed_id = await self.trash_library_song("video1")
-
-        added = await self.add(music, listed[0])
-
-        self.assertEqual(added.id, trashed_id)
-        songs = await self.read_songs()
-        self.assertEqual(len(songs), 1)
-        self.assertIsNone(songs[0].deleted_at)
-        self.assertEqual(songs[0].file_status, FileStatus.REQUESTED)
+        self.assertEqual(await self.count_songs(), 0)
 
     # endregion
-
-    async def test_the_list_has_at_most_the_found_limit_when_the_search_answers_more(self) -> None:
-        # YTMusic.search takes its limit as a minimum: a search of 10 answers 20
-        results = []
-        for number in range(2 * FOUND_LIMIT):
-            results.append(build_result(f"video{number}", title=f"Title {number}", duration=100))
-        music = FakeMusic(results)
-
-        songs = await self.list_found(music, self.build_wanted(None))
-
-        self.assertEqual(len(songs), FOUND_LIMIT)
-        self.assertEqual(songs[0].external_ids[0].external_id, "video0")
-
-    async def test_the_automatic_search_looks_at_all_the_results(self) -> None:
-        results = []
-        for number in range(2 * FOUND_LIMIT):
-            results.append(build_result(f"video{number}", title=f"Title {number}", duration=100))
-        results.append(build_result("last"))
-        music = FakeMusic(results)
-
-        found = await self.find(music, self.build_wanted())
-
-        songs = await self.read_songs()
-        self.assertEqual(found.id, songs[0].id)
-        self.assertEqual(songs[0].external_ids[0].external_id, "last")
 
     # region Suggestions
 
-    async def test_the_module_suggests(self) -> None:
+    async def test_the_module_suggests_and_finds_songs(self) -> None:
         self.assertTrue(YoutubeModule().has_capability(ModuleCapability.SUGGEST))
+        self.assertTrue(YoutubeModule().has_capability(ModuleCapability.FIND_SONG))
 
     async def test_the_suggestions_are_the_tracks_of_the_radio_of_the_seed_without_the_seed_in_their_order(self) -> None:
         music = FakeMusic([], [build_track("seed1"), build_track("next1", "One", "3:45"), build_track("next2", "Two", "1:02:03")])
 
-        songs = await self.list_suggestions(music, self.build_wanted(video_id="seed1"), 10)
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1")], 10)
 
         self.assertEqual(music.watch_calls, [("seed1", True, 11)])
         self.assertEqual(music.calls, [])
-        self.assertEqual([song.title for song in songs], ["One", "Two"])
-        self.assertEqual([song.duration for song in songs], [225, 3723])
-        self.assertEqual([song.external_ids[0].external_id for song in songs], ["next1", "next2"])
-        self.assertEqual(songs[0].external_ids[0].provider, PROVIDER)
-        self.assertEqual(songs[0].external_ids[0].key_type, "id")
-        self.assertEqual(songs[0].info_hint, {
-            "title": "One",
-            "artists": ["Bob"],
-            "album": "Album",
-        })
+        self.assertEqual([hint.title for hint in hints], ["One", "Two"])
+        self.assertEqual([hint.duration for hint in hints], [225, 3723])
+        self.assertEqual(self.read_video_ids(hints), ["next1", "next2"])
+        self.assertEqual(hints[0].external_ids[0].provider, PROVIDER)
+        self.assertEqual(hints[0].external_ids[0].key_type, "id")
+        self.assertEqual(hints[0].artists, ["Bob"])
+        self.assertEqual(hints[0].album, "Album")
+
+    async def test_the_radios_of_several_seeds_come_in_turn_without_any_seed(self) -> None:
+        tracks_by_video_id = {
+            "seed1": [build_track("seed2"), build_track("a1", "A1"), build_track("a2", "A2")],
+            "seed2": [build_track("b1", "B1")],
+        }
+        music = FakeMusic([], tracks_by_video_id=tracks_by_video_id)
+
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1"), await self.create_seed("seed2")])
+
+        self.assertEqual([hint.title for hint in hints], ["A1", "B1", "A2"])
+
+    async def test_a_seed_that_fails_is_logged_and_the_others_go_on(self) -> None:
+        music = HalfFailingMusic([], [build_track("next1", "One")])
+
+        with self.assertLogs(level="WARNING") as logs:
+            hints = await self.list_suggestions(music, [await self.create_seed("broken"), await self.create_seed("seed1")])
+
+        self.assertEqual([hint.title for hint in hints], ["One"])
+        self.assertIn("YouTube Music failed after STORED!", logs.output[0])
 
     async def test_a_music_video_is_suggested_with_its_video_id_in_the_order_of_the_radio(self) -> None:
         music = FakeMusic([], [build_track("next1", "One", video_type="MUSIC_VIDEO_TYPE_OMV"), build_track("next2", "Two")])
 
-        songs = await self.list_suggestions(music, self.build_wanted(video_id="seed1"))
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1")])
 
-        self.assertEqual([song.title for song in songs], ["One", "Two"])
-        self.assertEqual([song.external_ids[0].external_id for song in songs], ["next1", "next2"])
+        self.assertEqual([hint.title for hint in hints], ["One", "Two"])
+        self.assertEqual(self.read_video_ids(hints), ["next1", "next2"])
         self.assertEqual(music.watch_calls, [("seed1", True, 11)])
 
     async def test_a_seed_that_is_a_music_video_suggests_after_its_official_track(self) -> None:
@@ -425,41 +298,37 @@ class TestYoutubeFinder(DatabaseTestCase):
         }
         music = FakeMusic([build_result("track1")], tracks_by_video_id=tracks_by_video_id)
 
-        songs = await self.list_suggestions(music, self.build_wanted(video_id="seed1"))
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1")])
 
         self.assertEqual(music.calls, ["ada STORED!"])
         self.assertEqual(music.watch_calls, [("seed1", True, 11), ("track1", True, 11)])
-        self.assertEqual([song.external_ids[0].external_id for song in songs], ["next1"])
+        self.assertEqual(self.read_video_ids(hints), ["next1"])
 
     async def test_a_music_video_without_official_track_suggests_the_songs_of_its_music_videos(self) -> None:
         # As a song that was just downloaded and still has the title of its video
         music = FakeMusic([], [build_track("clip1", "One", video_type="MUSIC_VIDEO_TYPE_OMV")])
 
-        songs = await self.list_suggestions(music, self.build_wanted(video_id="seed1"))
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1")])
 
-        self.assertEqual([song.title for song in songs], ["One"])
-        self.assertEqual(songs[0].duration, 225)
-        self.assertEqual(songs[0].external_ids[0].external_id, "clip1")
+        self.assertEqual([hint.title for hint in hints], ["One"])
+        self.assertEqual(hints[0].duration, 225)
+        self.assertEqual(self.read_video_ids(hints), ["clip1"])
 
-    async def test_a_suggested_music_video_is_found_by_its_video_id_without_a_search(self) -> None:
+    async def test_a_suggested_music_video_has_its_variant_apart_and_its_video_id(self) -> None:
         music = FakeMusic([], [build_track("clip1", "Nightcore - One", video_type="MUSIC_VIDEO_TYPE_UGC")])
-        songs = await self.list_suggestions(music, self.build_wanted(video_id="seed1"))
-        music.calls.clear()
 
-        found = await self.find(music, songs[0])
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1")])
 
-        self.assertEqual(music.calls, [])
-        self.assertEqual(found.title, "Nightcore - One")
-        self.assertEqual(found.file_status, FileStatus.REQUESTED)
-        saved = await self.read_songs()
-        self.assertEqual(saved[0].external_ids[0].external_id, "clip1")
+        self.assertEqual(hints[0].title, "One")
+        self.assertEqual(hints[0].variant, "nightcore")
+        self.assertEqual(self.read_video_ids(hints), ["clip1"])
 
     async def test_a_track_without_length_has_no_duration(self) -> None:
         music = FakeMusic([], [build_track("next1", length=None)])
 
-        songs = await self.list_suggestions(music, self.build_wanted(video_id="seed1"))
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1")])
 
-        self.assertIsNone(songs[0].duration)
+        self.assertIsNone(hints[0].duration)
 
     async def test_the_suggestions_are_cut_to_the_limit(self) -> None:
         tracks = []
@@ -467,45 +336,40 @@ class TestYoutubeFinder(DatabaseTestCase):
             tracks.append(build_track(f"next{number}", f"Title {number}"))
         music = FakeMusic([], tracks)
 
-        songs = await self.list_suggestions(music, self.build_wanted(video_id="seed1"), 2)
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1")], 2)
 
-        self.assertEqual([song.title for song in songs], ["Title 0", "Title 1"])
+        self.assertEqual([hint.title for hint in hints], ["Title 0", "Title 1"])
         self.assertEqual(music.watch_calls, [("seed1", True, 3)])
 
-    async def test_a_seed_without_video_id_is_looked_for_as_a_wanted_song_is(self) -> None:
+    async def test_a_seed_without_video_id_is_looked_for_by_the_search(self) -> None:
         music = FakeMusic([build_result("video1")], [build_track("video1"), build_track("next1", "One")])
 
-        songs = await self.list_suggestions(music, self.build_wanted())
+        hints = await self.list_suggestions(music, [await self.create_seed()])
 
         self.assertEqual(music.calls, ["ada STORED!"])
         self.assertEqual(music.watch_calls, [("video1", True, 11)])
-        self.assertEqual([song.title for song in songs], ["One"])
+        self.assertEqual([hint.title for hint in hints], ["One"])
 
     async def test_a_seed_that_is_not_found_has_no_suggestions_and_leaves_a_log_line(self) -> None:
         music = FakeMusic([build_result("video1", artist="Someone else")], [build_track("next1")])
 
         with self.assertLogs(level="INFO") as logs:
-            songs = await self.list_suggestions(music, self.build_wanted())
+            hints = await self.list_suggestions(music, [await self.create_seed()])
 
-        self.assertEqual(songs, [])
+        self.assertEqual(hints, [])
         self.assertEqual(music.watch_calls, [])
         self.assertIn("STORED! is not on YouTube Music", logs.output[0])
 
     async def test_nothing_is_saved_and_a_suggested_song_needs_no_search_to_be_found(self) -> None:
         music = FakeMusic([], [build_track("next1", "One")])
-        songs = await self.list_suggestions(music, self.build_wanted(video_id="seed1"))
-        self.assertEqual(await self.read_songs(), [])
+        hints = await self.list_suggestions(music, [await self.create_seed("seed1")])
+        self.assertEqual(await self.count_songs(), 1)
 
-        found = await self.find(music, songs[0])
+        found = await self.find_sources(music, hints[0])
 
         self.assertEqual(music.calls, [])
-        saved = await self.read_songs()
-        self.assertEqual(len(saved), 1)
-        self.assertEqual(found.id, saved[0].id)
-        self.assertEqual(saved[0].title, "One")
-        self.assertEqual(saved[0].file_status, FileStatus.REQUESTED)
-        self.assertEqual(saved[0].expires_at, EXPIRES_AT)
-        self.assertEqual(saved[0].external_ids[0].external_id, "next1")
+        self.assertEqual(found[0].source["ref"], {"video_id": "next1"})
+        self.assertEqual(await self.count_songs(), 1)
 
     # endregion
 
@@ -516,9 +380,9 @@ class TestYoutubeFinder(DatabaseTestCase):
         own = FakeMusic([], [build_track("next1", "Own")])
         factory = self.patch_account_clients(own)
 
-        songs = await self.list_suggestions(shared, self.build_wanted(video_id="seed1"), 10, self.build_account())
+        hints = await self.list_suggestions(shared, [await self.create_seed("seed1")], 10, self.build_account())
 
-        self.assertEqual([song.title for song in songs], ["Own"])
+        self.assertEqual([hint.title for hint in hints], ["Own"])
         self.assertEqual(own.watch_calls, [("seed1", True, 11)])
         self.assertEqual(shared.watch_calls, [])
         headers = factory.call_args.args[0]
@@ -530,9 +394,10 @@ class TestYoutubeFinder(DatabaseTestCase):
         first = FakeMusic([], [build_track("next1")])
         second = FakeMusic([], [build_track("next1")])
         factory = self.patch_account_clients(first, second)
+        seed_id = await self.create_seed("seed1")
 
-        await self.list_suggestions(shared, self.build_wanted(video_id="seed1"), 10, self.build_account())
-        await self.list_suggestions(shared, self.build_wanted(video_id="seed1"), 10, self.build_account())
+        await self.list_suggestions(shared, [seed_id], 10, self.build_account())
+        await self.list_suggestions(shared, [seed_id], 10, self.build_account())
 
         self.assertEqual(factory.call_count, 2)
         self.assertEqual(len(first.watch_calls), 1)
@@ -543,17 +408,18 @@ class TestYoutubeFinder(DatabaseTestCase):
         shared = FakeMusic([], [build_track("next1", "Shared")])
         factory = self.patch_account_clients()
 
-        songs = await self.list_suggestions(shared, self.build_wanted(video_id="seed1"))
+        hints = await self.list_suggestions(shared, [await self.create_seed("seed1")])
 
-        self.assertEqual([song.title for song in songs], ["Shared"])
+        self.assertEqual([hint.title for hint in hints], ["Shared"])
         factory.assert_not_called()
 
     async def test_an_answer_that_says_the_session_is_signed_out_is_an_expired_account_without_secrets(self) -> None:
         self.patch_account_clients(FailingMusic(YTMusicServerError(SIGNED_OUT_ERROR)))
+        seed_id = await self.create_seed("seed1")
 
         with self.assertNoLogs():
             with self.assertRaises(AccountExpiredError) as raised:
-                await self.list_suggestions(FakeMusic([]), self.build_wanted(video_id="seed1"), 10, self.build_account())
+                await self.list_suggestions(FakeMusic([]), [seed_id], 10, self.build_account())
 
         self.assertIn("signed out", str(raised.exception))
         self.assertNotIn(SECRET, repr(raised.exception))
@@ -563,21 +429,24 @@ class TestYoutubeFinder(DatabaseTestCase):
     async def test_any_other_failure_of_the_service_is_not_an_expired_account(self) -> None:
         failure = YTMusicServerError("Server returned HTTP 500: Internal Server Error.\nTry later")
         self.patch_account_clients(FailingMusic(failure))
+        seed_id = await self.create_seed("seed1")
 
-        with self.assertRaises(YTMusicServerError):
-            await self.list_suggestions(FakeMusic([]), self.build_wanted(video_id="seed1"), 10, self.build_account())
+        with self.assertLogs(level="WARNING"):
+            with self.assertRaisesRegex(RuntimeError, "Every suggestion failed: Server returned HTTP 500"):
+                await self.list_suggestions(FakeMusic([]), [seed_id], 10, self.build_account())
 
     async def test_the_module_suggests_with_the_account_of_the_call_and_leaves_its_shared_client_without_it(self) -> None:
         shared = FakeMusic([], [build_track("next1", "Shared")])
         own = FakeMusic([], [build_track("next1", "Own")])
         self.patch_account_clients(own)
         module = self.build_module(shared)
+        seed_id = await self.create_seed("seed1")
 
         async with session_factory() as session:
-            call = ModuleCall(session, {}, {"youtube": self.build_account()})
-            songs = await module.suggest_songs(self.build_wanted(video_id="seed1"), 10, call)
+            context = ModuleContext(session, {}, {"youtube": self.build_account()}, None)
+            hints = await module.suggest_songs([seed_id], 10, context)
 
-        self.assertEqual([song.title for song in songs], ["Own"])
+        self.assertEqual([hint.title for hint in hints], ["Own"])
         self.assertEqual(shared.watch_calls, [])
         self.assertIs(module.music, shared)
 
@@ -585,12 +454,13 @@ class TestYoutubeFinder(DatabaseTestCase):
         shared = FakeMusic([], [build_track("next1", "Shared")])
         factory = self.patch_account_clients()
         module = self.build_module(shared)
+        seed_id = await self.create_seed("seed1")
 
         async with session_factory() as session:
-            call = ModuleCall(session, {}, {"youtube": None})
-            songs = await module.suggest_songs(self.build_wanted(video_id="seed1"), 10, call)
+            context = ModuleContext(session, {}, {"youtube": None}, None)
+            hints = await module.suggest_songs([seed_id], 10, context)
 
-        self.assertEqual([song.title for song in songs], ["Shared"])
+        self.assertEqual([hint.title for hint in hints], ["Shared"])
         factory.assert_not_called()
 
     # endregion

@@ -345,10 +345,35 @@ class ModuleRegistry:
                 modules.append(module)
         return modules
 
+    def find_module_with(self, name: str, capability: ModuleCapability) -> Module | None:
+        # The loaded module of that name when it has the capability, running or not
+        for module in self.get_modules_with(capability):
+            if module.name == name:
+                return module
+        return None
+
+    def find_running_module_with(self, name: str, capability: ModuleCapability) -> Module | None:
+        for module in self.get_running_modules_with(capability):
+            if module.name == name:
+                return module
+        return None
+
+    def find_default_suggest_name(self) -> str | None:
+        # The module a radio discovers with until somebody chooses: the first one that suggests songs and downloads sources
+        # too, else the first one that suggests. Switched off it is still the default: a radio never changes of module by
+        # itself, because another one may download what this one would not
+        suggest_modules = self.get_modules_with(ModuleCapability.SUGGEST)
+        for module in suggest_modules:
+            if module.has_capability(ModuleCapability.DOWNLOAD_SOURCE):
+                return module.name
+        if suggest_modules:
+            return suggest_modules[0].name
+        return None
+
     def list_download_types(self) -> list[dict[str, Any]]:
         # Every source type with the module that downloads it and the fields of its ref
         download_types = []
-        for module in self.get_modules_with(ModuleCapability.DOWNLOAD):
+        for module in self.get_modules_with(ModuleCapability.DOWNLOAD_SOURCE):
             for source_type in module.SOURCE_TYPES:
                 download_type = {
                     "type": source_type,
@@ -361,10 +386,17 @@ class ModuleRegistry:
 
     def find_source_module(self, source_type: str) -> Module:
         # The first download module that lists the type
-        for module in self.get_modules_with(ModuleCapability.DOWNLOAD):
+        for module in self.get_modules_with(ModuleCapability.DOWNLOAD_SOURCE):
             if source_type in module.SOURCE_TYPES:
                 return module
         raise InvalidRefError(f"No module downloads sources of type {source_type}")
+
+    def has_source_module(self, source_type: str) -> bool:
+        # Whether a download module lists the type, running or not, as for a source the user adds
+        for module in self.get_modules_with(ModuleCapability.DOWNLOAD_SOURCE):
+            if source_type in module.SOURCE_TYPES:
+                return True
+        return False
 
     def check_source_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         module = self.find_source_module(source_type)

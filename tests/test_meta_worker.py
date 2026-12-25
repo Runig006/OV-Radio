@@ -12,7 +12,7 @@ from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.user import User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -56,7 +56,7 @@ class FakeMetaModule(Module):
         # An exception that fails the whole pack
         self.raise_error: Exception | None = None
 
-    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleContext) -> dict[int, str]:
         self.events.append(self.name)
         self.calls.append(list(song_ids))
         if self.raise_error is not None:

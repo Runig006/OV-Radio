@@ -20,13 +20,16 @@ from ov_radio.models.radio import (
 from ov_radio.models.radio_song import RadioSongOrigin
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import WorkType
+from ov_radio.modules.accounts.account_scope import AccountScope
+from ov_radio.modules.module import Module
+from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.workers.radios.radio_auto_discover import get_radio_auto_discover
 from ov_radio.workers.radios.radio_player import get_radio_player
-from ov_radio.workers.pipelines.discover_queuer import DISCOVER_WORK_TYPES, DiscoverQueuer
+from ov_radio.workers.pipelines.discover_queuer import DiscoverQueuer
 from ov_radio.workers.pipelines.work_user import find_work_user_id
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
@@ -34,6 +37,12 @@ from ov_radio.workers.pipelines.download_worker import get_download_worker
 def check_discover_count(count: int) -> None:
     if count < MIN_DISCOVER_COUNT or count > MAX_DISCOVER_COUNT:
         raise InvalidInputError(f"The songs of a discover are from {MIN_DISCOVER_COUNT} to {MAX_DISCOVER_COUNT}")
+
+
+def check_suggest_module(name: str) -> None:
+    # Any loaded module that suggests may be kept in a radio, also while it is off: the discover is what refuses it then
+    if get_module_registry().find_module_with(name, ModuleCapability.SUGGEST) is None:
+        raise InvalidInputError(f"{name} is not a module that suggests songs")
 
 
 class RadioController(SharedCrudController):
@@ -279,18 +288,37 @@ class RadioController(SharedCrudController):
         get_download_worker().wake_worker()
         return {"queued": True}
 
+    async def list_discover_modules(self) -> list[dict[str, Any]]:
+        # The running modules a radio can discover with, for its editors to choose one, and whether each one uses the
+        # account of a user
+        modules = []
+        for module in get_module_registry().get_running_modules_with(ModuleCapability.SUGGEST):
+            item = {
+                "name": module.name,
+                "has_user_accounts": self.has_user_accounts(module),
+            }
+            modules.append(item)
+        return modules
+
+    def has_user_accounts(self, module: Module) -> bool:
+        for account_class in module.ACCOUNTS:
+            if AccountScope.USER in account_class.SCOPES:
+                return True
+        return False
+
     async def queue_discover(
         self,
         radio_id: int = Body(alias="id", embed=True),
         count: int = Body(embed=True),
+        module_name: str = Body(alias="module", embed=True),
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        # The manual discover adds count songs to the queue, asking the modules without the account of any user. While a
+        # The manual discover adds count songs to the queue, asking that module without the account of any user. While a
         # suggest or a find of the radio waits or runs another is not queued
         await RadioService(session).check_can_edit([radio_id], user.id)
         check_discover_count(count)
-        return {"queued": await DiscoverQueuer(session).queue_discover(radio_id, count, None, user.id)}
+        return {"queued": await DiscoverQueuer(session).queue_discover(radio_id, count, module_name, None, user.id)}
 
     async def save_auto_discover(
         self,
@@ -298,21 +326,23 @@ class RadioController(SharedCrudController):
         enabled: bool = Body(embed=True),
         below: int = Body(embed=True),
         count: int = Body(embed=True),
+        module_name: str = Body(alias="module", embed=True),
         account: AutoDiscoverAccount = Body(embed=True),
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        # The automatic discover of a radio, for its editors: on or off, when it runs and how many songs it adds. Whose
-        # accounts it uses: the one of the editor who saves (mine), nobody (none) or the ones it had (keep). Switched on, it
+        # The automatic discover of a radio, for its editors: on or off, when it runs, how many songs it adds and the module
+        # that suggests them. Whose accounts it uses: the one of the editor who saves (mine), nobody (none) or the ones it had (keep). Switched on, it
         # looks at once whether the queue is short
         service = RadioService(session)
         await service.check_can_edit([radio_id], user.id)
         check_discover_count(count)
+        check_suggest_module(module_name)
         if below < MIN_AUTO_DISCOVER_BELOW or below > MAX_AUTO_DISCOVER_BELOW:
             raise InvalidInputError(
                 f"The songs ahead that start the automatic discover are from {MIN_AUTO_DISCOVER_BELOW} to {MAX_AUTO_DISCOVER_BELOW}"
             )
-        await service.save_auto_discover(radio_id, enabled, below, count, account, user.id)
+        await service.save_auto_discover(radio_id, enabled, below, count, module_name, account, user.id)
         if enabled:
             await get_radio_auto_discover().check_radio(session, radio_id)
         return (await self.serialize_radios(session, await service.find_by_ids([radio_id]), user))[0]
@@ -322,22 +352,26 @@ class RadioController(SharedCrudController):
     # region Serialization
 
     async def serialize_radios(self, session: AsyncSession, models: list[Entity], user: User) -> list[dict[str, Any]]:
-        # Each radio says its mode, whether the user may change it, and whether an autodiscover (a suggest or a find) or a
-        # source is waiting or running for it; the token of a party goes only to its editors
+        # Each radio says its mode, whether the user may change it, the module it discovers with (the default one until
+        # somebody chooses), and whether an autodiscover (a suggest, a find or its download) or a source is waiting or
+        # running for it; the token of a party goes only to its editors
         radio_ids = []
         for model in models:
             radio_ids.append(model.id)
         discovering_ids = set()
         loading_ids = set()
         for work in await WorkService(session).find_works_by_radio_ids(radio_ids):
-            if work.type in DISCOVER_WORK_TYPES:
+            if work.is_discover_work():
                 discovering_ids.add(work.radio_id)
             else:
                 loading_ids.add(work.radio_id)
+        default_module = get_module_registry().find_default_suggest_name()
         rows = self.serialize_for_user(models, user)
         for index, model in enumerate(models):
             values = rows[index]
             values["mode"] = model.get_mode().value
+            if values["auto_discover_module"] is None:
+                values["auto_discover_module"] = default_module
             values["is_discovering"] = model.id in discovering_ids
             values["is_loading_source"] = model.id in loading_ids
             discover_user = values.pop("auto_discover_user", None)
@@ -366,6 +400,8 @@ class RadioController(SharedCrudController):
         router.add_api_route("/playback/next", self.play_next_song, methods=["POST"], name="next", dependencies=view)
         router.add_api_route("/playback/previous", self.play_previous_song, methods=["POST"], name="previous", dependencies=view)
         router.add_api_route("/sources/add", self.add_source, methods=["POST"], status_code=202, name="add_source",
+                             dependencies=add)
+        router.add_api_route("/discover/modules", self.list_discover_modules, methods=["QUERY"], name="discover_modules",
                              dependencies=add)
         router.add_api_route("/discover", self.queue_discover, methods=["POST"], status_code=202, name="discover",
                              dependencies=add)

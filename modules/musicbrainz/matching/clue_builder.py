@@ -86,6 +86,15 @@ def build_song_clues(song: Song) -> list[SongClue]:
     return remove_repeated_clues(candidates)
 
 
+def build_written_clues(song: Song, written: SongHint) -> list[SongClue]:
+    # What the user wrote for the search by hand, in place of what the song has: the written title, the one of the song when
+    # none is written, and only the artists and the album written. Written artists are searched as the song's own ones
+    title = written.title or song.title
+    clues = [SongClue(clean_title(title), list(written.artists), written.album)]
+    clues.extend(build_split_artist_clues(clues))
+    return remove_repeated_clues(clues)
+
+
 def build_split_artist_clues(clues: list[SongClue]) -> list[SongClue]:
     # "Crush 40 & X - Song" also looks for "Crush 40" and "X" as two artists
     split_clues = []

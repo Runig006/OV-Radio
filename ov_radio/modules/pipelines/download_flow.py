@@ -18,10 +18,11 @@ from ov_radio.modules.errors.module_off_error import ModuleOffError
 from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
-from ov_radio.modules.module_call_builder import ModuleCallBuilder
 from ov_radio.modules.module_capability import ModuleCapability
+from ov_radio.modules.module_context import ModuleContext
+from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.modules.module_registry import ModuleRegistry
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.setting_service import SettingService
@@ -39,14 +40,15 @@ class DownloadFlow:
         self.cache_root = cache_root
         self.pack_size = pack_size
 
-    async def download_source(self, work: Work, source: dict[str, Any], origin: int) -> None:
-        # The cache dir of the flow goes away whatever happens
+    async def download_source(self, work: Work, source: dict[str, Any], origin: int, hint: SongHint | None) -> None:
+        # The cache dir of the flow goes away whatever happens. The hint is what the core believes the song of the source is,
+        # None when nobody found it
         cache_dir = self.cache_root / str(work.id)
         cache_dir.mkdir(parents=True, exist_ok=True)
         try:
             async with self.session_factory() as session:
                 try:
-                    await self.offer_source_to_modules(session, work, source, origin, cache_dir)
+                    await self.offer_source_to_modules(session, work, source, origin, hint, cache_dir)
                 except Exception as error:
                     # Whatever failed, the source keeps it: the front sees there that the sync ended
                     await session.rollback()
@@ -57,16 +59,16 @@ class DownloadFlow:
             shutil.rmtree(cache_dir)
 
     async def offer_source_to_modules(self, session: AsyncSession, work: Work, source: dict[str, Any], origin: int,
-                                      cache_dir: Path) -> None:
+                                      hint: SongHint | None, cache_dir: Path) -> None:
         # A module that is not running (switched off or failed to start) is not asked; when the type of the source is one
         # of its own and nobody else takes it, the work waits for it
         off_name = None
-        for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD):
+        for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD_SOURCE):
             if not self.registry.is_module_running(module.name):
                 if off_name is None and source["type"] in module.SOURCE_TYPES:
                     off_name = module.name
                 continue
-            if await self.download_with_module(session, module, work, source, origin, cache_dir):
+            if await self.download_with_module(session, module, work, source, origin, hint, cache_dir):
                 return
 
         if off_name is not None:
@@ -74,25 +76,25 @@ class DownloadFlow:
         raise LookupError(f"No module downloads sources of type {source['type']}")
 
     async def download_with_module(self, session: AsyncSession, module: Module, work: Work, source: dict[str, Any],
-                                   origin: int, cache_dir: Path) -> bool:
+                                   origin: int, hint: SongHint | None, cache_dir: Path) -> bool:
         # False when the source is not the module's. The account of the call is the one of the user of the work, else the
         # server's. An account whose service refuses everything is blocked: a source of the types of its module is not
         # offered to it while the block lasts, and its next one after that is the probe. The refusal of a call blocks
         # that account only, and the work gets the error to wait for the block to end
-        call = await ModuleCallBuilder(session).build_call(module, CallPurpose.DOWNLOAD, work.user_id)
-        account_id = module.find_download_account_id(call)
+        context = await ModuleContextBuilder(session).build_context(module, CallPurpose.DOWNLOAD, work.user_id, cache_dir)
+        account_id = module.find_download_account_id(context)
         blocks = self.registry.blocks
         is_guarded = source["type"] in module.SOURCE_TYPES
         with blocks.guard_module_call(module.name, account_id, work.id, is_guarded) as is_probe:
-            is_taken = await self.run_module_download(call, module, account_id, work, source, origin, cache_dir)
+            is_taken = await self.run_module_download(context, module, account_id, work, source, origin, hint)
             if is_probe and is_taken:
                 blocks.end_probe_well(module.name, account_id, work.id)
         return is_taken
 
-    async def run_module_download(self, call: ModuleCall, module: Module, account_id: int | None, work: Work,
-                                  source: dict[str, Any], origin: int, cache_dir: Path) -> bool:
-        session = call.session
-        result = await module.download_source(source, origin, call, cache_dir)
+    async def run_module_download(self, context: ModuleContext, module: Module, account_id: int | None, work: Work,
+                                  source: dict[str, Any], origin: int, hint: SongHint | None) -> bool:
+        session = context.session
+        result = await module.download_source(source, origin, context, hint)
 
         # False: not mine, next module
         if result is False:
@@ -187,7 +189,8 @@ class DownloadFlow:
     async def add_radio_song(self, work: Work, song_id: int, external_id_by_song_id: dict[int, dict[str, Any]]) -> None:
         # The song goes to the end of the queue as soon as it is there, with the id meta merged it into when it did. It
         # is temporary when it is new and no playlist has it; an old one keeps what it has, a temporary one gets its time
-        # extended. A song that is deleted meanwhile is left out
+        # extended. A song that is deleted meanwhile is left out. The download of an autodiscover has the target of its
+        # discover: the song goes in as discovered, unless the queue has that many discovered songs already
         remembered = {}
         if song_id in external_id_by_song_id:
             remembered[song_id] = external_id_by_song_id[song_id]
@@ -212,7 +215,10 @@ class DownloadFlow:
                     "expires_at": utc_now() + timedelta(hours=song_hours),
                 }
                 await song_service.save([item])
-            await radio_service.add_songs(work.radio_id, [current_id], RadioSongOrigin.SOURCE)
+            if "target" in work.payload:
+                await radio_service.add_songs(work.radio_id, [current_id], RadioSongOrigin.DISCOVERED, work.payload["target"])
+            else:
+                await radio_service.add_songs(work.radio_id, [current_id], RadioSongOrigin.SOURCE)
 
     # endregion
 

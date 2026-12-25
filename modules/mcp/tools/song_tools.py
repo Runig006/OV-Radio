@@ -5,10 +5,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 import ov_radio.modules.songs.song_candidates as song_candidates
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
+from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.services.crud.song_service import SongService
 
 from ..resources.library_resource import get_resources, get_song_resource
-from ..server.mcp_caller import get_caller_session
+from ..server.mcp_caller import get_caller_session, get_caller_user
 from .tool_access import (
     DEFAULT_LIMIT,
     PageLimit,
@@ -81,11 +82,15 @@ async def find_song_candidates(
         raise ToolError(str(error)) from None
 
 
-async def pick_song_candidate(id: int, module: str, provider: str, key_type: str, external_id: str) -> dict[str, Any]:
+async def pick_song_candidate(id: int, module: str, candidate: dict[str, Any]) -> dict[str, Any]:
     require_library_edit()
     session = get_caller_session()
     try:
-        await song_candidates.pick_song_candidate(session, id, module, provider, key_type, external_id)
+        picked = SongCandidate.from_dict(candidate)
+    except KeyError as error:
+        raise ToolError(f"The candidate has no {error}") from None
+    try:
+        await song_candidates.pick_song_candidate(session, id, module, picked, get_caller_user().id)
     except (InvalidInputError, NotFoundError) as error:
         await session.rollback()
         raise ToolError(str(error)) from None
@@ -133,8 +138,8 @@ SONG_TOOLS: list[dict[str, Any]] = [
     {
         "name": "pick_song_candidate",
         "function": pick_song_candidate,
-        "description": "Choose one candidate of find_song_candidates for the song: pass the module, provider, key_type "
-                       "and external_id of the candidate. The module writes it into the song and the metadata modules do "
-                       "the song again from it. Needs a user that can manage the library.",
+        "description": "Choose one candidate of find_song_candidates for the song: pass the module and the candidate as "
+                       "it came. The module writes it into the song and the metadata modules do the song again from it. "
+                       "Needs a user that can manage the library.",
     },
 ]

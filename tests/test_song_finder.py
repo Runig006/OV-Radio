@@ -1,93 +1,86 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
 from collections.abc import AsyncIterator
-from datetime import datetime
-from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 from ov_radio.database import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.models.work import Work, WorkType
-from ov_radio.modules.access.external_key import ExternalKey
+from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.modules.songs.song_finder import add_found_song, find_wanted_song, list_found_songs
-from ov_radio.services.crud.song_service import SongService
-from ov_radio.services.crud.user_service import UserService
-from ov_radio.services.crud.work_service import WorkService
-from ov_radio.testing.catalog_samples import create_artist, create_song, make_external_id, save_song_values
+from ov_radio.modules.songs.found_source import FoundSource
+from ov_radio.modules.songs.song_finder import (
+    LIBRARY_FOUND_LIMIT,
+    find_library_song,
+    find_wanted_source,
+    list_found_songs,
+    list_library_songs,
+)
+from ov_radio.modules.songs.song_hint import SongHint
+from ov_radio.testing.catalog_samples import SAMPLE_DURATION, create_artist, create_song, make_external_id, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
 FIRST_NAME = "fakefirst"
 SECOND_NAME = "fakesecond"
-THIRD_NAME = "fakethird"
 DOWNLOAD_NAME = "fakedownload"
-FAKE_KEY = "fakefinder.test"
-FAKE_ID = "abc"
+PROVIDER = "fakeprovider.test"
+SOURCE_TYPE = "fakesource.test"
+OTHER_TYPE = "nobody.test"
+FIRST_ID = "first"
+SECOND_ID = "second"
 USER_ID = 1
 
 
+def build_hint(title: str, external_ids: list[str], duration: int | None = SAMPLE_DURATION) -> SongHint:
+    song_external_ids = []
+    for external_id in external_ids:
+        song_external_ids.append(SongExternalId(provider=PROVIDER, key_type="id", external_id=external_id, source=None))
+    return SongHint(
+        title=title,
+        artists=["Ada"],
+        duration=duration,
+        external_ids=song_external_ids,
+    )
+
+
+def build_source(source_type: str, key: str) -> dict[str, Any]:
+    return {
+        "type": source_type,
+        "ref": {
+            "key": key,
+        },
+    }
+
+
 class FakeFinderModule(Module):
-    # Finds songs: answers the song of the id it was given, or none, and remembers the songs it was asked for
-    def __init__(self, answer_id: int | None) -> None:
-        self.answer_id = answer_id
-        self.asked: list[Song] = []
-        self.added: list[Song] = []
+    # Finds for each wanted song the songs it was given, each from its source, and remembers what it was asked for
+    def __init__(self, found: list[tuple[SongHint, dict[str, Any]]]) -> None:
+        self.found = found
+        self.asked: list[SongHint] = []
 
-    async def find_song(self, wanted: Song, expires_at: datetime | None, call: ModuleCall) -> Song | None:
-        self.asked.append(wanted)
-        if self.answer_id is None:
-            return None
-        songs = await SongService(call.session).find_by_ids([self.answer_id])
-        return songs[0]
-
-    async def list_found_songs(self, wanted: Song, call: ModuleCall) -> list[Song]:
-        self.asked.append(wanted)
-        if self.answer_id is None:
-            return []
-        songs = await SongService(call.session).find_by_ids([self.answer_id])
-        return songs
-
-    async def add_found_song(self, found: Song, call: ModuleCall) -> Song:
-        self.added.append(found)
-        songs = await SongService(call.session).find_by_ids([self.answer_id])
-        return songs[0]
+    async def find_song_sources(self, hints: list[SongHint], context: ModuleContext) -> list[FoundSource]:
+        found_sources = []
+        for hint in hints:
+            self.asked.append(hint)
+            for found_hint, source in self.found:
+                found_sources.append(FoundSource(hint, found_hint, source))
+        return found_sources
 
 
-class FailingFinderModule(FakeFinderModule):
-    # A finder whose search by hand fails
-    async def list_found_songs(self, wanted: Song, call: ModuleCall) -> list[Song]:
+class FailingFinderModule(Module):
+    async def find_song_sources(self, hints: list[SongHint], context: ModuleContext) -> list[FoundSource]:
         raise RuntimeError("The service is down")
 
 
 class FakeDownloadModule(Module):
-    # Downloads songs from their key
-    EXTERNAL_KEYS = {
-        FAKE_KEY: {
-            "key_types": {
-                "id": {
-                    "entities": ["songs"],
-                    "fields": ["id"],
-                    "url": "https://fake.test/{id}",
-                },
-            },
-        },
-    }
+    # Takes the sources of its type; never asked in these tests
+    SOURCE_TYPES = (SOURCE_TYPE,)
 
-    def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
-        return values["id"]
-
-    def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
-        values = {
-            "id": external_id,
-        }
-        return values
-
-    async def download_songs(self, song_ids: list[int], call: ModuleCall,
-                             cache_dir: Path) -> bool | AsyncIterator[tuple[Song, bool]]:
+    async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
+                              hint: SongHint | None) -> bool | AsyncIterator[tuple[Song, bool]]:
         return False
 
 
@@ -95,24 +88,25 @@ class TestSongFinder(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        keys = {FAKE_KEY: ExternalKey(FAKE_KEY, FakeDownloadModule.EXTERNAL_KEYS[FAKE_KEY])}
-        patcher = patch.dict(get_module_registry().external_keys_by_name, keys)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        artist_id = await create_artist("Ada")
-        self.placed_id = await create_song("Placed", artist_id)
-        external_ids = [make_external_id(FAKE_KEY, "id", FAKE_ID)]
-        self.requested_id = await create_song("Requested", artist_id, None, None, external_ids)
-        values = {
-            "file_status": FileStatus.REQUESTED,
-        }
-        await save_song_values(self.requested_id, values)
-        self.wanted = Song(title="Wanted", external_ids=[])
+        self.artist_id = await create_artist("Ada")
 
     # region Helpers
 
-    async def start_modules(self, finders: list[FakeFinderModule]) -> None:
-        names = [FIRST_NAME, SECOND_NAME, THIRD_NAME]
+    async def create_stored_song(self, title: str, external_ids: list[str], file_status: FileStatus = FileStatus.PLACED,
+                                 duration: int = SAMPLE_DURATION) -> int:
+        items = []
+        for external_id in external_ids:
+            items.append(make_external_id(PROVIDER, "id", external_id))
+        song_id = await create_song(title, self.artist_id, None, None, items)
+        values = {
+            "file_status": file_status,
+            "duration": duration,
+        }
+        await save_song_values(song_id, values)
+        return song_id
+
+    async def start_modules(self, finders: list[Module]) -> None:
+        names = [FIRST_NAME, SECOND_NAME]
         for index, finder in enumerate(finders):
             loaded = self.add_module(names[index], finder, priority=10 * (index + 1))
             await get_module_registry().start_module(loaded)
@@ -120,176 +114,237 @@ class TestSongFinder(DatabaseTestCase):
         await get_module_registry().start_module(download_loaded)
         await self.register_settings()
 
-    async def find(self) -> Song | None:
+    async def find_in_library(self, wanted: SongHint) -> Song | None:
         async with session_factory() as session:
-            return await find_wanted_song(session, self.wanted, None, USER_ID)
+            return await find_library_song(session, wanted)
 
-    async def list_found(self) -> list[dict[str, Any]]:
+    async def list_library(self, wanted: SongHint) -> list[Song]:
         async with session_factory() as session:
-            return await list_found_songs(session, self.wanted, USER_ID)
+            return await list_library_songs(session, wanted)
 
-    async def add_found(self, module_name: str, found: Song) -> Song:
+    async def find_source(self, wanted: SongHint) -> FoundSource | None:
         async with session_factory() as session:
-            return await add_found_song(session, module_name, found, USER_ID)
+            return await find_wanted_source(session, wanted, USER_ID)
 
-    async def find_song_download_works(self) -> list[Work]:
+    async def list_found(self, wanted: SongHint) -> dict[str, Any]:
         async with session_factory() as session:
-            return await WorkService(session).find_waiting_works([WorkType.SONG_DOWNLOAD], [], 50)
+            return await list_found_songs(session, wanted, USER_ID)
 
     # endregion
 
-    async def test_the_first_module_that_answers_ends_the_chain(self) -> None:
-        first = FakeFinderModule(None)
-        second = FakeFinderModule(self.placed_id)
-        third = FakeFinderModule(self.requested_id)
-        await self.start_modules([first, second, third])
+    # region Library
 
-        song = await self.find()
+    async def test_two_external_ids_of_the_wanted_song_find_it(self) -> None:
+        song_id = await self.create_stored_song("Stored", [FIRST_ID, SECOND_ID])
 
-        self.assertEqual(song.id, self.placed_id)
+        found = await self.find_in_library(build_hint("Another title", [FIRST_ID, SECOND_ID], None))
+
+        self.assertEqual(found.id, song_id)
+
+    async def test_one_external_id_and_the_text_find_it(self) -> None:
+        await self.create_stored_song("Other", [], duration=100)
+        song_id = await self.create_stored_song("Stored", [FIRST_ID])
+        await self.create_stored_song("Stored", [])
+
+        found = await self.find_in_library(build_hint("Stored", [FIRST_ID]))
+
+        self.assertEqual(found.id, song_id)
+
+    async def test_one_external_id_alone_does_not_find_it(self) -> None:
+        await self.create_stored_song("Stored", [FIRST_ID])
+
+        self.assertIsNone(await self.find_in_library(build_hint("Another title", [FIRST_ID])))
+
+    async def test_a_single_text_match_finds_it(self) -> None:
+        song_id = await self.create_stored_song("Stored", [])
+
+        found = await self.find_in_library(build_hint(" STORED! ", []))
+
+        self.assertEqual(found.id, song_id)
+
+    async def test_two_text_matches_do_not_find_it(self) -> None:
+        await self.create_stored_song("Stored", [])
+        await self.create_stored_song("Stored", [])
+
+        self.assertIsNone(await self.find_in_library(build_hint("Stored", [])))
+
+    async def test_a_duration_that_differs_by_five_seconds_still_finds_it(self) -> None:
+        song_id = await self.create_stored_song("Stored", [])
+
+        found = await self.find_in_library(build_hint("Stored", [], SAMPLE_DURATION + 5))
+
+        self.assertEqual(found.id, song_id)
+
+    async def test_a_duration_that_differs_by_six_seconds_does_not_find_it(self) -> None:
+        await self.create_stored_song("Stored", [])
+
+        self.assertIsNone(await self.find_in_library(build_hint("Stored", [], SAMPLE_DURATION + 6)))
+
+    async def test_a_wanted_song_without_duration_does_not_find_it_by_text(self) -> None:
+        await self.create_stored_song("Stored", [])
+
+        self.assertIsNone(await self.find_in_library(build_hint("Stored", [], None)))
+
+    async def test_a_song_whose_file_is_missing_is_not_found(self) -> None:
+        await self.create_stored_song("Stored", [FIRST_ID, SECOND_ID], FileStatus.MISSING)
+
+        self.assertIsNone(await self.find_in_library(build_hint("Stored", [FIRST_ID, SECOND_ID])))
+
+    async def test_a_song_whose_file_is_on_its_way_is_found(self) -> None:
+        song_id = await self.create_stored_song("Stored", [], FileStatus.REQUESTED)
+
+        found = await self.find_in_library(build_hint("Stored", []))
+
+        self.assertEqual(found.id, song_id)
+
+    async def test_a_wanted_song_without_artists_skips_the_text(self) -> None:
+        await self.create_stored_song("Stored", [])
+        wanted = SongHint(title="Stored", duration=SAMPLE_DURATION)
+
+        self.assertIsNone(await self.find_in_library(wanted))
+
+    async def test_the_list_gives_the_songs_of_the_library_with_the_words_of_the_title_and_the_artist(self) -> None:
+        song_id = await self.create_stored_song("Stored song", [], duration=100)
+        await self.create_stored_song("Other", [])
+        other_artist_id = await create_artist("Bob")
+        await create_song("Stored song", other_artist_id)
+
+        songs = await self.list_library(build_hint("stored", [], None))
+
+        self.assertEqual([song.id for song in songs], [song_id])
+
+    async def test_the_list_leaves_out_a_song_whose_file_is_missing(self) -> None:
+        await self.create_stored_song("Stored", [], FileStatus.MISSING)
+        song_id = await self.create_stored_song("Stored", [], FileStatus.REQUESTED)
+
+        songs = await self.list_library(build_hint("Stored", []))
+
+        self.assertEqual([song.id for song in songs], [song_id])
+
+    async def test_the_list_gives_at_most_the_limit(self) -> None:
+        for _ in range(LIBRARY_FOUND_LIMIT + 1):
+            await self.create_stored_song("Stored", [])
+
+        songs = await self.list_library(build_hint("Stored", []))
+
+        self.assertEqual(len(songs), LIBRARY_FOUND_LIMIT)
+
+    # endregion
+
+    # region Same song
+
+    def test_the_same_title_variant_and_one_artist_with_a_duration_five_seconds_off_are_the_same_song(self) -> None:
+        found = build_hint(" STORED! ", [], SAMPLE_DURATION + 5)
+        found.artists = ["Bob", "ADA"]
+
+        self.assertTrue(build_hint("Stored", []).is_same_song(found))
+
+    def test_a_duration_six_seconds_off_or_unknown_is_not_the_same_song(self) -> None:
+        self.assertFalse(build_hint("Stored", []).is_same_song(build_hint("Stored", [], SAMPLE_DURATION + 6)))
+        self.assertFalse(build_hint("Stored", []).is_same_song(build_hint("Stored", [], None)))
+
+    def test_another_variant_or_artist_is_not_the_same_song(self) -> None:
+        variant = build_hint("Stored", [])
+        variant.variant = "nightcore"
+        other_artist = build_hint("Stored", [])
+        other_artist.artists = ["Bob"]
+
+        self.assertFalse(build_hint("Stored", []).is_same_song(variant))
+        self.assertFalse(build_hint("Stored", []).is_same_song(other_artist))
+
+    def test_one_external_id_in_common_is_the_same_song_whatever_the_rest(self) -> None:
+        self.assertTrue(build_hint("Stored", [FIRST_ID], None).is_same_song(build_hint("Other", [SECOND_ID, FIRST_ID], None)))
+
+    # endregion
+
+    # region Finders
+
+    async def test_the_first_finder_that_found_the_same_song_ends_the_chain(self) -> None:
+        wanted = build_hint("Wanted", [])
+        first = FakeFinderModule([(build_hint("Another", []), build_source(SOURCE_TYPE, "another"))])
+        second = FakeFinderModule([(build_hint("Wanted", [FIRST_ID]), build_source(SOURCE_TYPE, "wanted"))])
+        await self.start_modules([first, second])
+
+        found = await self.find_source(wanted)
+
+        self.assertEqual(found.source, build_source(SOURCE_TYPE, "wanted"))
+        self.assertIs(found.wanted, wanted)
         self.assertEqual(len(first.asked), 1)
         self.assertEqual(len(second.asked), 1)
-        self.assertEqual(third.asked, [])
-        self.assertEqual(second.asked[0].title, "Wanted")
 
-    async def test_a_song_that_is_not_requested_queues_no_download(self) -> None:
-        await self.start_modules([FakeFinderModule(self.placed_id)])
+    async def test_a_source_no_download_module_takes_is_left_out(self) -> None:
+        first = FakeFinderModule([
+            (build_hint("Wanted", []), build_source(OTHER_TYPE, "elsewhere")),
+            (build_hint("Wanted", []), build_source(SOURCE_TYPE, "here")),
+        ])
+        await self.start_modules([first])
 
-        await self.find()
+        found = await self.find_source(build_hint("Wanted", []))
 
-        self.assertEqual(await self.find_song_download_works(), [])
+        self.assertEqual(found.source, build_source(SOURCE_TYPE, "here"))
 
-    async def test_a_requested_song_queues_one_song_download_and_a_second_call_queues_no_other(self) -> None:
-        await self.start_modules([FakeFinderModule(self.requested_id)])
+    async def test_a_found_song_with_an_external_id_of_the_wanted_one_is_it(self) -> None:
+        first = FakeFinderModule([(build_hint("Other title", [FIRST_ID], None), build_source(SOURCE_TYPE, "by-id"))])
+        await self.start_modules([first])
 
-        first_song = await self.find()
-        second_song = await self.find()
+        found = await self.find_source(build_hint("Wanted", [FIRST_ID], None))
 
-        self.assertEqual(first_song.id, self.requested_id)
-        self.assertEqual(second_song.id, self.requested_id)
-        works = await self.find_song_download_works()
-        self.assertEqual(len(works), 1)
-        self.assertEqual(works[0].payload, {
-            "song_ids": [self.requested_id],
-        })
-
-    async def test_the_download_of_a_requested_song_is_of_the_user_the_search_is_for(self) -> None:
-        item = {
-            "name": "owner",
-            "password": "test",
-            "permissions": [],
-        }
-        async with session_factory() as session:
-            users = await UserService(session).save([item])
-        await self.start_modules([FakeFinderModule(self.requested_id)])
-
-        async with session_factory() as session:
-            await find_wanted_song(session, self.wanted, None, users[0].id)
-
-        works = await self.find_song_download_works()
-        self.assertEqual(len(works), 1)
-        self.assertEqual(works[0].user_id, users[0].id)
-
-    async def test_the_download_of_a_requested_song_of_nobody_has_no_user(self) -> None:
-        await self.start_modules([FakeFinderModule(self.requested_id)])
-
-        async with session_factory() as session:
-            await find_wanted_song(session, self.wanted, None, None)
-            await find_wanted_song(session, self.wanted, None, USER_ID)
-
-        works = await self.find_song_download_works()
-        self.assertEqual(len(works), 1)
-        self.assertIsNone(works[0].user_id)
+        self.assertEqual(found.source, build_source(SOURCE_TYPE, "by-id"))
 
     async def test_nobody_finding_the_song_answers_none(self) -> None:
-        first = FakeFinderModule(None)
-        second = FakeFinderModule(None)
+        first = FakeFinderModule([])
+        second = FakeFinderModule([(build_hint("Another", []), build_source(SOURCE_TYPE, "another"))])
         await self.start_modules([first, second])
 
-        self.assertIsNone(await self.find())
-        self.assertEqual(len(first.asked), 1)
-        self.assertEqual(len(second.asked), 1)
+        self.assertIsNone(await self.find_source(build_hint("Wanted", [])))
 
-    async def test_without_a_running_finder_the_call_fails(self) -> None:
+    async def test_without_a_running_finder_the_search_fails(self) -> None:
         await self.start_modules([])
 
         with self.assertRaisesRegex(InvalidInputError, "No running module finds songs"):
-            await self.find()
+            await self.find_source(build_hint("Wanted", []))
 
-    async def test_a_requested_song_without_a_download_module_fails(self) -> None:
-        finder = FakeFinderModule(self.requested_id)
-        loaded = self.add_module(FIRST_NAME, finder)
-        await get_module_registry().start_module(loaded)
-        await self.register_settings()
+    async def test_the_search_by_hand_gives_the_library_and_each_finder_with_the_song_the_library_has(self) -> None:
+        library_id = await self.create_stored_song("Wanted", [])
+        known_id = await self.create_stored_song("Known", [SECOND_ID])
+        first = FakeFinderModule([
+            (build_hint("Known", [SECOND_ID]), build_source(SOURCE_TYPE, "known")),
+            (build_hint("New", [FIRST_ID]), build_source(SOURCE_TYPE, "new")),
+            (build_hint("Elsewhere", []), build_source(OTHER_TYPE, "elsewhere")),
+        ])
+        await self.start_modules([first, FailingFinderModule()])
 
-        with self.assertRaisesRegex(LookupError, "No running module downloads song"):
-            await self.find()
-        self.assertEqual(await self.find_song_download_works(), [])
+        answer = await self.list_found(build_hint("Wanted", [], None))
 
-    async def test_the_list_asks_every_module_and_does_not_stop_at_the_first_answer(self) -> None:
-        first = FakeFinderModule(self.placed_id)
-        second = FakeFinderModule(None)
-        third = FakeFinderModule(self.requested_id)
-        await self.start_modules([first, second, third])
-
-        answers = await self.list_found()
-
-        self.assertEqual([answer["module"] for answer in answers], [FIRST_NAME, SECOND_NAME, THIRD_NAME])
-        self.assertEqual(len(first.asked), 1)
-        self.assertEqual(len(second.asked), 1)
-        self.assertEqual(len(third.asked), 1)
-        self.assertEqual(answers[0]["songs"][0].id, self.placed_id)
-        self.assertEqual(answers[1]["songs"], [])
-        self.assertEqual(answers[2]["songs"][0].id, self.requested_id)
-        self.assertEqual(await self.find_song_download_works(), [])
-
-    async def test_a_module_that_fails_in_the_list_answers_its_error_and_the_others_answer(self) -> None:
-        failing = FailingFinderModule(None)
-        working = FakeFinderModule(self.placed_id)
-        await self.start_modules([failing, working])
-
-        answers = await self.list_found()
-
-        self.assertEqual(len(answers), 2)
-        self.assertEqual(answers[0], {
-            "module": FIRST_NAME,
+        library_ids = []
+        for song in answer["library"]:
+            library_ids.append(song.id)
+        self.assertEqual(library_ids, [library_id])
+        self.assertEqual(answer["answers"][0]["module"], FIRST_NAME)
+        sources = []
+        for found in answer["answers"][0]["found"]:
+            sources.append(found.source["ref"]["key"])
+        self.assertEqual(sources, ["known", "new"])
+        self.assertEqual(answer["answers"][0]["songs"][0].id, known_id)
+        self.assertIsNone(answer["answers"][0]["songs"][1])
+        self.assertEqual(answer["answers"][1], {
+            "module": SECOND_NAME,
             "error": "The service is down",
         })
-        self.assertEqual(answers[1]["module"], SECOND_NAME)
-        self.assertEqual(answers[1]["songs"][0].id, self.placed_id)
 
-    async def test_the_list_without_a_running_finder_fails(self) -> None:
-        await self.start_modules([])
+    async def test_the_search_by_hand_gives_the_song_of_the_trash_that_has_a_found_one(self) -> None:
+        song_id = await self.create_stored_song("Known", [FIRST_ID])
+        values = {
+            "deleted_at": utc_now(),
+        }
+        await save_song_values(song_id, values)
+        first = FakeFinderModule([(build_hint("Known", [FIRST_ID]), build_source(SOURCE_TYPE, "known"))])
+        await self.start_modules([first])
 
-        with self.assertRaisesRegex(InvalidInputError, "No running module finds songs"):
-            await self.list_found()
+        answer = await self.list_found(build_hint("Known", [], None))
 
-    async def test_adding_a_requested_song_queues_its_download(self) -> None:
-        first = FakeFinderModule(self.placed_id)
-        second = FakeFinderModule(self.requested_id)
-        await self.start_modules([first, second])
+        song = answer["answers"][0]["songs"][0]
+        self.assertEqual(song.id, song_id)
+        self.assertIsNotNone(song.deleted_at)
 
-        song = await self.add_found(SECOND_NAME, self.wanted)
-
-        self.assertEqual(song.id, self.requested_id)
-        self.assertEqual(first.added, [])
-        self.assertEqual(len(second.added), 1)
-        works = await self.find_song_download_works()
-        self.assertEqual(len(works), 1)
-        self.assertEqual(works[0].payload, {
-            "song_ids": [self.requested_id],
-        })
-
-    async def test_adding_a_song_that_is_not_requested_queues_no_download(self) -> None:
-        await self.start_modules([FakeFinderModule(self.placed_id)])
-
-        song = await self.add_found(FIRST_NAME, self.wanted)
-
-        self.assertEqual(song.id, self.placed_id)
-        self.assertEqual(await self.find_song_download_works(), [])
-
-    async def test_adding_with_a_module_that_does_not_run_fails(self) -> None:
-        await self.start_modules([FakeFinderModule(self.placed_id)])
-
-        with self.assertRaisesRegex(InvalidInputError, "nobody is not a running module that finds songs"):
-            await self.add_found("nobody", self.wanted)
+    # endregion

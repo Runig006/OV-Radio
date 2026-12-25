@@ -2,7 +2,6 @@ import ov_radio.testing.test_environment  # noqa: F401
 
 from collections.abc import AsyncIterator
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -20,7 +19,7 @@ from ov_radio.models.user import Permission
 from ov_radio.models.work import WorkType
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.genre_service import GenreService
 from ov_radio.services.crud.song_service import SongService
@@ -66,9 +65,11 @@ class FakeDownloadModule(Module):
         }
         return values
 
-    async def download_songs(self, song_ids: list[int], call: ModuleCall,
-                             cache_dir: Path) -> bool | AsyncIterator[tuple[Song, bool]]:
-        return False
+    async def download_songs(self, song_ids: list[int], context: ModuleContext) -> AsyncIterator[tuple[Song, bool]]:
+        # It downloads none of the songs it is offered: they stay untaken
+        downloaded: list[tuple[Song, bool]] = []
+        for song, is_downloaded in downloaded:
+            yield song, is_downloaded
 
 
 class TestSongTrash(HttpTestCase):

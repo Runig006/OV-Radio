@@ -20,7 +20,7 @@ from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.models.user import Permission, User
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.pipelines.download_flow import DownloadFlow
 from ov_radio.services.crud.playlist_service import PlaylistService
@@ -60,8 +60,8 @@ class FakeSourceModule(Module):
         if "keys" not in ref:
             raise InvalidRefError("The ref has no keys")
 
-    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
-                              cache_dir: Path) -> bool | AsyncIterator[tuple[Song, bool]]:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
+                              hint: Any) -> bool | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         return self.iterate_songs(source, origin, call.session)
@@ -302,7 +302,7 @@ class TestRadioExpiry(DatabaseTestCase):
             answer = await RadioController().add_source(radio_id=self.radio_id, type=FAKE_TYPE, ref={"keys": ["a"]},
                                                         session=session, user=self.build_caller())
             self.assertEqual(answer, {"queued": False})
-            answer = await DownloadController().queue_download(type=FAKE_TYPE, ref={"keys": ["a"]}, session=session,
+            answer = await DownloadController().queue_download(type=FAKE_TYPE, ref={"keys": ["a"]}, hint=None, session=session,
                                                               user=self.build_caller())
             self.assertEqual(answer, {"queued": True})
 

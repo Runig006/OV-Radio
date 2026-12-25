@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 from ov_radio.modules.module_blocks import ModuleBlocks
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 
 from ..binaries.binary_runner import BinaryRunner
 from ..binaries.process_result import ProcessResult
@@ -35,21 +35,21 @@ class YtdlpClient:
         self.failure = YtdlpFailure()
         self.output_log = YtdlpOutputLog()
 
-    async def wait_youtube_turn(self, call: ModuleCall) -> None:
+    async def wait_youtube_turn(self, context: ModuleContext) -> None:
         # The turn is one for the module, for the IP; the block is the one of the account of the call
-        await self.gate.wait_turn(call.settings["wait_seconds"])
-        account = call.accounts["youtube"]
+        await self.gate.wait_turn(context.settings["wait_seconds"])
+        account = context.accounts["youtube"]
         account_id = None
         if account is not None:
             account_id = account.account_id
         self.blocks.check_module_not_blocked(self.module_name, account_id)
 
-    async def iterate_entries(self, url: str, call: ModuleCall) -> AsyncIterator[YoutubeEntry]:
+    async def iterate_entries(self, url: str, context: ModuleContext) -> AsyncIterator[YoutubeEntry]:
         # No line waits more than timeout_seconds; a yt-dlp that stops early or is left goes away
-        settings = call.settings
+        settings = context.settings
         ytdlp = await self.binaries.prepare_ytdlp(settings["update_interval_hours"])
-        args = INFO_FLAGS + await self.access.build_args(call) + [url]
-        await self.wait_youtube_turn(call)
+        args = INFO_FLAGS + await self.access.build_args(context) + [url]
+        await self.wait_youtube_turn(context)
         process = await self.runner.start(ytdlp, args, None)
         stderr_task = asyncio.create_task(process.stderr.read())
         try:
@@ -72,11 +72,11 @@ class YtdlpClient:
         except TimeoutError as error:
             raise TimeoutError(f"yt-dlp printed nothing in {timeout_seconds} seconds") from error
 
-    async def download_audio(self, video_id: str, cache_dir: Path, call: ModuleCall) -> Path:
+    async def download_audio(self, video_id: str, context: ModuleContext) -> Path:
         # The best audio as it comes, into a folder of its own; the file service converts it. The last printed line is the file.
         # The SponsorBlock categories of the settings are cut out by yt-dlp, with the ffmpeg of the module's own bin/
-        settings = call.settings
-        target_dir = cache_dir / video_id
+        settings = context.settings
+        target_dir = context.get_cache_dir() / video_id
         target_dir.mkdir(parents=True, exist_ok=True)
         ytdlp = await self.binaries.prepare_ytdlp(settings["update_interval_hours"])
         args = [
@@ -93,9 +93,9 @@ class YtdlpClient:
             ffmpeg_dir = await self.binaries.prepare_ffmpeg()
             args.extend(["--sponsorblock-remove", ",".join(settings["sponsorblock_categories"])])
             args.extend(["--ffmpeg-location", str(ffmpeg_dir)])
-        args.extend(await self.access.build_args(call))
+        args.extend(await self.access.build_args(context))
         args.append(VIDEO_URL + video_id)
-        await self.wait_youtube_turn(call)
+        await self.wait_youtube_turn(context)
         result = await self.runner.run(ytdlp, args, settings["timeout_seconds"], None)
         self.output_log.write(video_id, result.stderr)
         self.failure.raise_for_result(result)

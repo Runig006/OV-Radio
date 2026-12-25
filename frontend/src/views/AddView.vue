@@ -53,8 +53,21 @@
                             >
                         </div>
                         <p v-if="isFinding" class="message">{{ t('radio.add.findSearching') }}</p>
-                        <!-- One block per module: a failed one is its name and its error -->
-                        <template v-else>
+                        <!-- The library first, then one block per module: a failed one is its name and its error -->
+                        <template v-else-if="findLibrary !== null">
+                            <div class="found-module">
+                                <p class="found-module-name">{{ t('radio.add.findLibrary') }}</p>
+                                <p v-if="findLibrary.length === 0" class="found-module-empty">{{ t('radio.add.findNoSongs') }}</p>
+                                <ul v-else class="found-songs">
+                                    <li v-for="song in findLibrary" :key="song.id" class="found-song">
+                                        <span class="found-song-text">
+                                            <span class="found-song-title">{{ song.title }}</span>
+                                            <span class="found-song-facts">{{ factsText(song) }}</span>
+                                        </span>
+                                        <span class="found-badge">{{ t('radio.add.findInLibrary') }}</span>
+                                    </li>
+                                </ul>
+                            </div>
                             <div v-for="result in findResults" :key="result.module" class="found-module">
                                 <p class="found-module-name">{{ moduleLabel(result.module) }}</p>
                                 <p v-if="result.error !== undefined" class="found-module-error">{{ result.error }}</p>
@@ -66,9 +79,9 @@
                                             <span class="found-song-facts">{{ factsText(song) }}</span>
                                         </span>
                                         <span v-if="song.deleted" class="found-badge">{{ t('radio.add.findInTrash') }}</span>
-                                        <span v-else-if="song.id !== null" class="found-badge">{{ t('radio.add.findInLibrary') }}</span>
+                                        <span v-else-if="song.song_id !== null" class="found-badge">{{ t('radio.add.findInLibrary') }}</span>
                                         <button
-                                            v-if="song.deleted || song.id === null"
+                                            v-if="song.deleted || song.song_id === null"
                                             type="button"
                                             class="btn btn-secondary"
                                             :class="{ loading: addingKey === result.module + ' ' + index }"
@@ -105,7 +118,7 @@ import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
 import SourceFields from '../components/SourceFields.vue';
 import { addDownload } from '../api/downloads.js';
-import { addFoundSong, findSongs } from '../api/songs.js';
+import { findSongs, restoreSongs } from '../api/songs.js';
 import { moduleLabel } from '../i18n.js';
 import { useSourceForm } from '../sourceForm.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -113,17 +126,19 @@ import { refText } from '../utils.js';
 
 //Adds one download: the type of the source and its ref, drawn from the fields its module asks for. The backend answers
 //202 {queued: true}, or {queued: false} when the same download is already in the queue; its errors (422 when the module
-//cannot read the ref) go to a toast with the text it sends. The Finder sheet searches the songs the user wants in every module
-//that finds songs and adds the one chosen: a row of the library has no button, one in the trash has a Restore one that adds it
+//cannot read the ref) go to a toast with the text it sends. The Finder sheet searches the songs the user wants in the library
+//and in every module that finds songs: a song found is added as any download, with its source and its hint; one the library
+//has has no button, and one in the trash has a Restore one that brings it back
 const { t } = useI18n();
 const toasts = useToastStore();
 const { types, type, reference, selectedType, isComplete, typeOptions, loadTypes } = useSourceForm();
 const isSending = ref(false);
 
-//Add by Finder: what the user writes, the answer of every module that finds songs (null before the first search) and the
-//song being added, as its module and place in the answer
+//Add by Finder: what the user writes, the songs of the library and the answer of every module that finds songs (null before
+//the first search) and the song being added, as its module and place in the answer
 const findTitle = ref('');
 const findArtist = ref('');
+const findLibrary = ref(null);
 const findResults = ref(null);
 const isFinding = ref(false);
 const addingKey = ref(null);
@@ -139,6 +154,7 @@ async function findFromFields() {
     }
     try {
         const answer = await findSongs(findTitle.value.trim(), artists, null);
+        findLibrary.value = answer.library;
         findResults.value = answer.results;
     } catch (error) {
         toasts.showError(error);
@@ -147,23 +163,22 @@ async function findFromFields() {
     }
 }
 
-//Adds the song the user chose; the row becomes one of the library
+//Queues the download of the song the user chose, or brings back the one of the trash
 async function addFound(moduleName, index, song) {
     addingKey.value = moduleName + ' ' + index;
-    const body = {
-        id: song.id,
-        title: song.title,
-        artists: song.artists,
-        album: song.album,
-        duration: song.duration,
-        external_ids: song.external_ids
-    };
     try {
-        const added = await addFoundSong(moduleName, body);
-        song.id = added.id;
-        song.file_status = added.file_status;
-        song.deleted = false;
-        toasts.showSuccess(t('radio.add.findAdded', { title: added.title }));
+        if (song.deleted) {
+            const restored = await restoreSongs([song.song_id]);
+            song.deleted = !restored.restored.includes(song.song_id);
+        } else {
+            const body = {
+                type: song.source.type,
+                ref: song.source.ref,
+                hint: song.hint
+            };
+            await addDownload(body);
+        }
+        toasts.showSuccess(t('radio.add.findAdded', { title: song.title }));
     } catch (error) {
         toasts.showError(error);
     } finally {

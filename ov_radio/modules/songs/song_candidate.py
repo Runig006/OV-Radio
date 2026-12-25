@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -14,3 +15,18 @@ class SongCandidate:
     year: int | None
     duration: int | None
     note: str | None
+
+    @classmethod
+    def from_dict(cls, values: dict[str, Any]) -> "SongCandidate":
+        # A candidate as find_song_candidates answered it, back from the user; its url is only for showing it
+        return cls(
+            provider=values["provider"],
+            key_type=values["key_type"],
+            external_id=values["external_id"],
+            title=values["title"],
+            artists=list(values["artists"]),
+            album=values["album"],
+            year=values["year"],
+            duration=values["duration"],
+            note=values["note"],
+        )

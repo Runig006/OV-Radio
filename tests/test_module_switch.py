@@ -14,7 +14,7 @@ from ov_radio.models.module_state import ModuleState
 from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
@@ -42,14 +42,14 @@ class FakeSwitchModule(Module):
     async def stop_module(self) -> None:
         self.events.append("stop")
 
-    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
-                              cache_dir: Path) -> bool:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
+                              hint: Any) -> bool:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         self.events.append("download")
         return True
 
-    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleContext) -> dict[int, str]:
         self.events.append("meta")
         return {}
 

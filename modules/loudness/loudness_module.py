@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.song import FileStatus
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_log import LogSeverity, log
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
@@ -29,8 +29,8 @@ class LoudnessModule(Module):
 
     # region Module
 
-    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
-        session = call.session
+    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> dict[int, str]:
+        session = context.session
         songs = await SongService(session).find_meta_songs(song_ids)
         file_by_song_id: dict[int, str] = {}
         for song in songs:

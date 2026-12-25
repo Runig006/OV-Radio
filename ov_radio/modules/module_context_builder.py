@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,12 +9,12 @@ from ov_radio.modules.accounts.account_scope import AccountScope
 from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.services.crud.account_service import AccountService
 from ov_radio.services.crud.setting_service import SettingService
 
 
-class ModuleCallBuilder:
+class ModuleContextBuilder:
     # The only place that reads the settings of a module for a call and the only one that chooses its accounts. By purpose:
     # a download gets the account of the user of the work, else the server's, else none; a personal call (suggest, find)
     # only the user's own, never the server's; meta none. An expired account counts as not there; a blocked one does not,
@@ -23,12 +24,14 @@ class ModuleCallBuilder:
         self.session = session
         self.account_service = AccountService(session)
 
-    async def build_call(self, module: Module, purpose: CallPurpose, user_id: int | None) -> ModuleCall:
+    async def build_context(self, module: Module, purpose: CallPurpose, user_id: int | None,
+                            cache_dir: Path | None) -> ModuleContext:
+        # cache_dir only for a download, the folder its flow made
         settings = await SettingService(self.session).get_values_by_prefix(module.name + ".")
         accounts = {}
         for account_class in module.ACCOUNTS:
             accounts[account_class.NAME] = await self.choose_account(account_class, purpose, user_id)
-        return ModuleCall(self.session, settings, accounts)
+        return ModuleContext(self.session, settings, accounts, cache_dir)
 
     async def choose_account(self, account_class: type[ExternalAccount], purpose: CallPurpose,
                              user_id: int | None) -> ExternalAccount | None:

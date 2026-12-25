@@ -11,11 +11,12 @@ from ov_radio.database import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.song import CATALOG_FILE_STATUSES, FileStatus, Song
-from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.user import Permission, User
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs import song_candidates, song_finder
+from ov_radio.modules.songs.found_source import FoundSource
+from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.song_service import SongService
@@ -79,7 +80,7 @@ class SongController(MergeableCrudController):
             raise InvalidInputError(f"Songs {not_deleted_ids} are not in the trash")
 
         registry = get_module_registry()
-        running_modules = registry.get_running_modules_with(ModuleCapability.SONG_DOWNLOAD)
+        running_modules = registry.get_running_modules_with(ModuleCapability.DOWNLOAD_SONG)
         downloadable_ids = registry.find_declared_song_ids(songs, running_modules)
         not_downloadable_ids = []
         items = []
@@ -110,7 +111,7 @@ class SongController(MergeableCrudController):
     ) -> dict[str, Any]:
         # Without a meta module nobody would look for the songs
         running_names = []
-        for module in get_module_registry().get_running_modules_with(ModuleCapability.META):
+        for module in get_module_registry().get_running_modules_with(ModuleCapability.ADD_META):
             running_names.append(module.name)
         if not running_names:
             raise InvalidInputError("No module looks for the metadata of songs")
@@ -144,21 +145,25 @@ class SongController(MergeableCrudController):
         self,
         id: int = Body(embed=True),
         module: str = Body(embed=True),
-        provider: str = Body(embed=True),
-        key_type: str = Body(embed=True),
-        external_id: str = Body(embed=True),
+        candidate: dict[str, Any] = Body(embed=True),
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, int]:
-        await song_candidates.pick_song_candidate(session, id, module, provider, key_type, external_id, user.id)
+        # The candidate as find_song_candidates answered it
+        try:
+            picked = SongCandidate.from_dict(candidate)
+        except KeyError as error:
+            raise InvalidInputError(f"The candidate has no {error}") from error
+        await song_candidates.pick_song_candidate(session, id, module, picked, user.id)
         return {"queued": 1}
 
     # endregion
 
     # region Found
 
-    # The search by hand of a song the user wants, in every module that finds songs: the ones of the library and the ones
-    # of the internet, which are not saved until the user adds one
+    # The search by hand of a song the user wants: the songs of the library, and the ones every module that finds songs
+    # found, with the source a download module takes. Nothing is saved: the user adds one as any download, with its source
+    # and its hint, and brings back one of the trash with restore
 
     async def list_found_songs(
         self,
@@ -168,103 +173,68 @@ class SongController(MergeableCrudController):
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        hint = SongHint(
+        wanted = SongHint(
             title=title,
             artists=artists,
-        )
-        wanted = Song(
-            title=title,
             duration=duration,
-            info_hint=hint.to_info_hint(),
-            external_ids=[],
         )
+        found = await song_finder.list_found_songs(session, wanted, user.id)
+        library = []
+        for song in found["library"]:
+            library.append(self.serialize_library_song(song))
         results = []
-        for answer in await song_finder.list_found_songs(session, wanted, user.id):
+        for answer in found["answers"]:
             if "error" in answer:
                 results.append(answer)
                 continue
+            songs = []
+            for index, found_source in enumerate(answer["found"]):
+                songs.append(self.serialize_found_source(found_source, answer["songs"][index]))
             result = {
                 "module": answer["module"],
-                "songs": self.serialize_found_songs(answer["songs"]),
+                "songs": songs,
             }
             results.append(result)
         return {
+            "library": library,
             "results": results,
         }
 
-    async def add_found_song(
-        self,
-        module: str = Body(embed=True),
-        song: dict[str, Any] = Body(embed=True),
-        session: AsyncSession = Depends(get_session),
-        user: User = Depends(current_user),
-    ) -> dict[str, Any]:
-        external_ids = []
-        for item in song["external_ids"]:
-            external_id = SongExternalId(
-                provider=item["provider"],
-                key_type=item["key_type"],
-                external_id=item["external_id"],
-            )
-            external_ids.append(external_id)
-        hint = SongHint(
-            title=song["title"],
-            artists=song["artists"],
-            album=song.get("album"),
-        )
-        found = Song(
-            id=song.get("id"),
-            title=song["title"],
-            duration=song["duration"],
-            info_hint=hint.to_info_hint(),
-            external_ids=external_ids,
-        )
-        added = await song_finder.add_found_song(session, module, found, user.id)
-        return {
-            "id": added.id,
-            "title": added.title,
-            "file_status": added.file_status,
-        }
-
-    def serialize_found_songs(self, songs: list[Song]) -> list[dict[str, Any]]:
-        result = []
-        for song in songs:
-            result.append(self.serialize_found_song(song))
-        return result
-
-    def serialize_found_song(self, song: Song) -> dict[str, Any]:
-        # A song of the library has its artists and album; one that is not saved has them in its hint
-        external_ids = []
-        for external_id in song.external_ids:
-            item = {
-                "provider": external_id.provider,
-                "key_type": external_id.key_type,
-                "external_id": external_id.external_id,
-            }
-            external_ids.append(item)
-        if song.id is None:
-            hint = SongHint.from_info_hint(song.info_hint)
-            artists = hint.artists
-            album = hint.album
-            file_status = None
-        else:
-            artists = []
-            for artist_song in song.artist_songs:
-                artists.append(artist_song.artist.name)
-            album = None
-            primary_album = song.get_primary_album()
-            if primary_album is not None:
-                album = primary_album.name
-            file_status = song.file_status
+    def serialize_library_song(self, song: Song) -> dict[str, Any]:
+        artists = []
+        for artist_song in song.artist_songs:
+            artists.append(artist_song.artist.name)
+        album = None
+        primary_album = song.get_primary_album()
+        if primary_album is not None:
+            album = primary_album.name
         return {
             "id": song.id,
             "title": song.title,
+            "variant": song.variant,
             "artists": artists,
             "album": album,
             "duration": song.duration,
-            "file_status": file_status,
-            "deleted": song.deleted_at is not None,
-            "external_ids": external_ids,
+            "file_status": song.file_status,
+        }
+
+    def serialize_found_source(self, found: FoundSource, library_song: Song | None) -> dict[str, Any]:
+        # A found song the library has carries the id of that song and whether it is in the trash
+        song_id = None
+        is_deleted = False
+        if library_song is not None:
+            song_id = library_song.id
+            is_deleted = library_song.deleted_at is not None
+        return {
+            "title": found.hint.title,
+            "variant": found.hint.variant,
+            "artists": found.hint.artists,
+            "album": found.hint.album,
+            "duration": found.hint.duration,
+            "source": found.source,
+            "hint": found.hint.to_payload(),
+            "song_id": song_id,
+            "deleted": is_deleted,
         }
 
     # endregion
@@ -283,7 +253,7 @@ class SongController(MergeableCrudController):
         # The songs no running module can download are skipped, and so are the ones already waiting or running in a download
         registry = get_module_registry()
         songs = await self.find_songs(session, ids)
-        running_modules = registry.get_running_modules_with(ModuleCapability.SONG_DOWNLOAD)
+        running_modules = registry.get_running_modules_with(ModuleCapability.DOWNLOAD_SONG)
         downloadable_ids = registry.find_declared_song_ids(songs, running_modules)
         queued_ids = await get_download_worker().queue_songs(downloadable_ids, user.id)
         return {
@@ -388,7 +358,6 @@ class SongController(MergeableCrudController):
         router.add_api_route("/pick", self.pick_song_candidate, methods=["POST"], status_code=202, name="pick",
                              dependencies=manage)
         router.add_api_route("/found", self.list_found_songs, methods=["QUERY"], name="found", dependencies=manage)
-        router.add_api_route("/found/add", self.add_found_song, methods=["POST"], name="found_add", dependencies=manage)
         router.add_api_route("/cut", self.cut_song_file, methods=["POST"], status_code=204, name="cut", dependencies=manage)
         router.add_api_route("/retag", self.retag_songs, methods=["POST"], status_code=202, name="retag",
                              dependencies=[Depends(require_permission(Permission.USERS_MANAGE))])

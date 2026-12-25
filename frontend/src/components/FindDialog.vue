@@ -323,7 +323,7 @@ async function pickCandidate() {
     const candidate = picked.value.candidate;
     isSending.value = true;
     try {
-        await pickSongCandidate(openedId.value, picked.value.module, candidate.provider, candidate.key_type, candidate.external_id);
+        await pickSongCandidate(openedId.value, picked.value.module, candidate);
     } catch (error) {
         toasts.showError(error);
         return;

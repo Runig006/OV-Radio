@@ -1,30 +1,71 @@
-//The dialog of the discover of a radio: the manual one, the automatic one and the account it uses
+//The dialog of the discover of a radio: one number for the manual and the automatic one, and what only the automatic one has
 .radio-discover {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
 
+    //The text on the left and its number on the right, like the switches; the number goes under it when there is no room
     .discover-field {
         display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 16px;
     }
 
-    .discover-label {
-        color: var(--ov-muted);
-    }
-
-    //The automatic part starts under a rule
+    //What hangs from the automatic switch
     .discover-auto {
-        margin-top: 8px;
-        padding-top: 12px;
-        border-top: 1px solid var(--ov-border);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding-left: 20px;
+    }
+
+    .discover-module {
+        width: 240px;
+        max-width: 100%;
+    }
+
+    .discover-off {
+        margin: 6px 0 0;
+        font-size: 15px;
+        color: var(--ov-danger);
     }
 
     .discover-account {
         margin: 0;
         font-size: 15px;
         color: var(--ov-muted);
+    }
+}
+
+//Wide enough for its three buttons in one line: discover now on the left, away from cancel and save
+.app-dialog.radio-discover-dialog {
+    width: 540px;
+
+    .discover-now {
+        margin-right: auto;
+    }
+
+    //The list of the select is longer than what is under it: it goes over the edge of the dialog instead of being cut. On a
+    //low screen the dialog scrolls, as any other
+    @media (min-height: 700px) {
+        overflow: visible;
+
+        .title {
+            border-radius: var(--dms-dialog-border-radius) var(--dms-dialog-border-radius) 0 0;
+        }
+
+        .body {
+            overflow: visible;
+        }
+    }
+
+    //On a phone they do not fit: discover now takes a line of its own
+    @media (max-width: 575px) {
+        .discover-now {
+            flex: 1 0 100%;
+            justify-content: center;
+        }
     }
 }

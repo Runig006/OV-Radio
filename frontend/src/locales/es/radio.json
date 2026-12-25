@@ -16,9 +16,9 @@
         "viewLog": "Ver el log",
         "capabilities": "Hace",
         "capability": {
-            "download": "Descarga",
-            "meta": "Metadatos",
-            "find_meta": "Búsqueda a mano",
+            "download_source": "Descarga",
+            "add_meta": "Metadatos",
+            "identify_song": "Búsqueda a mano",
             "find_song": "Busca canciones",
             "suggest": "Sugiere canciones"
         },
@@ -65,9 +65,10 @@
         "findNoSongs": "Ninguna canción.",
         "findAdd": "Añadir",
         "findInLibrary": "En la biblioteca",
+        "findLibrary": "Biblioteca",
         "findInTrash": "En la papelera",
         "findRestore": "Restaurar",
-        "findAdded": "Añadida: {title}"
+        "findAdded": "En cola: {title}"
     },
     "upload": {
         "drop": "Suelta aquí los ficheros o pulsa para elegirlos",

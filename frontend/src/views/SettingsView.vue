@@ -325,7 +325,7 @@ function capabilitiesText(module) {
     const names = [];
     for (const capability of module.capabilities) {
         let name = t('radio.settings.capability.' + capability);
-        if (capability === 'download' && module.source_types.length > 0) {
+        if (capability === 'download_source' && module.source_types.length > 0) {
             name = name + ' (' + module.source_types.join(', ') + ')';
         }
         names.push(name);

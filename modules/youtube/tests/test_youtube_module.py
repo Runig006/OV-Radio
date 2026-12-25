@@ -6,6 +6,7 @@ import sys
 import tarfile
 import unittest
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -14,13 +15,15 @@ from sqlalchemy import select
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
+from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.module_blocks import ModuleBlocks
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.files.file_service import FileService
@@ -51,7 +54,7 @@ SETTINGS = {
 }
 
 # A call without account: what the client needs of it is the settings
-CALL = ModuleCall(None, SETTINGS, {"youtube": None})
+CALL = ModuleContext(None, SETTINGS, {"youtube": None}, None)
 
 # The instance of the run, the one ModuleTestCase puts in the registry
 YOUTUBE = load_module_folder(MODULE_DIR).instance
@@ -215,6 +218,8 @@ class TestYoutubeEntryVariant(unittest.TestCase):
             "Song - speed up": ("Song", "sped_up"),
             "Song (Slowed + Reverb)": ("Song", "slowed"),
             "Song [slowed down version]": ("Song", "slowed"),
+            "Nightcore → Song": ("Song", "nightcore"),
+            "Song - Nightcore - HD": ("Song - HD", "nightcore"),
         }
         for title, expected in cases.items():
             entry = YoutubeEntry({"id": "dQw4w9WgXcQ", "title": title})
@@ -222,7 +227,7 @@ class TestYoutubeEntryVariant(unittest.TestCase):
             self.assertEqual(entry.build_info_hint()["title"], expected[0], msg=title)
 
     def test_a_title_without_a_mark_is_kept(self) -> None:
-        cases = ("Song", "Nightcore", "Slowly - Live", "The Nightcore Song")
+        cases = ("Song", "Nightcore", "Slowly - Live", "The Nightcore Song", "Song - Nightcore Zodiac")
         for title in cases:
             entry = YoutubeEntry({"id": "dQw4w9WgXcQ", "title": title})
             self.assertEqual((entry.build_title(), entry.build_variant()), (title, None), msg=title)
@@ -284,11 +289,11 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
         # The listing and the download share the gate: the second starts the wait after the first
         time = FakeGateTime()
         self.client.gate = YtdlpGate(time.read_clock, time.sleep)
-        call = ModuleCall(None, {**SETTINGS, "wait_seconds": 5}, {"youtube": None})
+        call = ModuleContext(None, {**SETTINGS, "wait_seconds": 5}, {"youtube": None}, None)
 
         async for entry in self.client.iterate_entries("https://www.youtube.com/playlist?list=PLx", call):
             pass
-        await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, call)
+        await self.client.download_audio("aaaaaaaaaa0", replace(call, cache_dir=self.cache_dir))
 
         self.assertEqual(time.delays, [5])
 
@@ -301,7 +306,7 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
 
         time = FakeGateTime()
         self.client.gate = YtdlpGate(time.read_clock, sleep_while_blocked)
-        call = ModuleCall(None, {**SETTINGS, "wait_seconds": 5}, {"youtube": None})
+        call = ModuleContext(None, {**SETTINGS, "wait_seconds": 5}, {"youtube": None}, None)
         await self.client.gate.wait_turn(5)
 
         with mock.patch.object(self.client.runner, "start", wraps=self.client.runner.start) as start:
@@ -310,7 +315,7 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
                     async for entry in self.client.iterate_entries("https://www.youtube.com/playlist?list=PLx", call):
                         pass
                 with self.assertRaisesRegex(ModuleBlockedError, "sign-in"):
-                    await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, call)
+                    await self.client.download_audio("aaaaaaaaaa0", replace(call, cache_dir=self.cache_dir))
 
         start.assert_not_called()
         run.assert_not_called()
@@ -322,15 +327,15 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first.get_video_id(), "aaaaaaaaaa0")
 
     async def test_download(self) -> None:
-        path = await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, CALL)
+        path = await self.client.download_audio("aaaaaaaaaa0", replace(CALL, cache_dir=self.cache_dir))
         self.assertEqual(path, self.cache_dir / "aaaaaaaaaa0" / "aaaaaaaaaa0.webm")
         self.assertTrue(path.is_file())
         with self.assertLogs(MODULE_LOGGER, level="ERROR"):
             with self.assertRaisesRegex(PermanentError, "Video unavailable"):
-                await self.client.download_audio("gone0000000", self.cache_dir, CALL)
+                await self.client.download_audio("gone0000000", replace(CALL, cache_dir=self.cache_dir))
 
     async def test_download_cuts_the_sponsorblock_categories(self) -> None:
-        call = ModuleCall(None, {**SETTINGS, "sponsorblock_categories": ["sponsor", "outro"]}, {"youtube": None})
+        call = ModuleContext(None, {**SETTINGS, "sponsorblock_categories": ["sponsor", "outro"]}, {"youtube": None}, None)
         ffmpeg_dir = TEMP_DIR / "ffmpeg"
 
         async def prepare_ffmpeg() -> Path:
@@ -338,7 +343,7 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
 
         with mock.patch.object(self.client.binaries, "prepare_ffmpeg", prepare_ffmpeg):
             with mock.patch.object(self.client.runner, "run", wraps=self.client.runner.run) as run:
-                await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, call)
+                await self.client.download_audio("aaaaaaaaaa0", replace(call, cache_dir=self.cache_dir))
 
         args = run.call_args.args[1]
         index = args.index("--sponsorblock-remove")
@@ -348,7 +353,7 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
 
     async def test_download_without_categories_cuts_nothing(self) -> None:
         with mock.patch.object(self.client.runner, "run", wraps=self.client.runner.run) as run:
-            await self.client.download_audio("aaaaaaaaaa0", self.cache_dir, CALL)
+            await self.client.download_audio("aaaaaaaaaa0", replace(CALL, cache_dir=self.cache_dir))
 
         self.assertNotIn("--sponsorblock-remove", run.call_args.args[1])
 
@@ -431,7 +436,7 @@ class TestYoutubeDownloads(ModuleTestCase):
             for key in self.listing:
                 yield YoutubeEntry(dict(ENTRIES[key]))
 
-        async def download_audio(video_id, cache_dir, call):
+        async def download_audio(video_id, context):
             self.downloads.append(video_id)
             if self.deleted_on_download is not None:
                 song_id, trash = self.deleted_on_download
@@ -442,7 +447,7 @@ class TestYoutubeDownloads(ModuleTestCase):
                 raise RuntimeError("yt-dlp exited with 1: ERROR: fake")
             if video_id == "aaaaaaaaaa7" and self.is_bot:
                 raise YtdlpSignInError("YouTube asks for a sign-in: fake")
-            return cache_dir / (video_id + ".webm")
+            return context.get_cache_dir() / (video_id + ".webm")
 
         async def stage(file_service, local):
             return "temp://" + local.stem + ".opus"
@@ -456,12 +461,18 @@ class TestYoutubeDownloads(ModuleTestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    async def run_download(self, keys: list[str], ref: dict) -> int:
+    async def run_download(self, keys: list[str], ref: dict, hint: SongHint | None = None) -> int:
         self.listing = keys
+        payload = {
+            "type": "youtube.com",
+            "ref": ref,
+        }
+        if hint is not None:
+            payload["hint"] = hint.to_payload()
         async with session_factory() as session:
             item = {
                 "type": WorkType.DOWNLOAD,
-                "payload": {"type": "youtube.com", "ref": ref},
+                "payload": payload,
                 "run_at": utc_now(),
             }
             works = await WorkService(session).save([item])
@@ -547,13 +558,41 @@ class TestYoutubeDownloads(ModuleTestCase):
             existing = (await SongService(session).save([item]))[0]
 
         async with session_factory() as session:
-            youtube_songs = YoutubeSongs(None, ModuleCall(session, SETTINGS, {"youtube": None}), TEMP_DIR, "youtube", None)
+            youtube_songs = YoutubeSongs(None, ModuleContext(session, SETTINGS, {"youtube": None}, TEMP_DIR), "youtube", None)
             entry = YoutubeEntry({"id": "aaaaaaaaaa1", "title": "Again"})
-            song = await youtube_songs.reserve_song(entry, "aaaaaaaaaa1", SongOrigin.UPLOAD)
+            song = await youtube_songs.reserve_song(entry, "aaaaaaaaaa1", SongOrigin.UPLOAD, None)
 
         self.assertEqual(song.id, existing.id)
         self.assertEqual(song.title, "First")
         self.assertEqual(len(await self.find_songs()), 1)
+
+    async def test_a_new_video_of_a_source_found_with_a_hint_is_named_by_the_hint(self) -> None:
+        hint = SongHint(
+            title="Song One",
+            artists=["Artist One"],
+            album="Album",
+            external_ids=[SongExternalId(provider="youtube.com", key_type="id", external_id="aaaaaaaaaa1", source="youtube")],
+        )
+
+        await self.run_download(["v1"], {"video_id": "aaaaaaaaaa1"}, hint)
+
+        songs = await self.find_songs()
+        self.assertEqual(list(songs), ["Song One"])
+        self.assertEqual(songs["Song One"].info_hint, {
+            "title": "Song One",
+            "artists": ["Artist One"],
+            "album": "Album",
+        })
+
+    async def test_a_hint_of_another_video_names_nothing(self) -> None:
+        hint = SongHint(
+            title="Other",
+            external_ids=[SongExternalId(provider="youtube.com", key_type="id", external_id="other000000", source="youtube")],
+        )
+
+        await self.run_download(["v1"], {"url": "PLabcdefghijkl"}, hint)
+
+        self.assertEqual(list(await self.find_songs()), ["Artist One - Song One (Official Video)"])
 
     async def test_failed_song_downloads_again(self) -> None:
         self.broken_ids.add("aaaaaaaaaa3")
@@ -654,7 +693,7 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(songs["Placed"].file, "temp://aaaaaaaaaa1.opus")
         self.assertIsNone(await self.find_work(work_id))
 
-    async def test_a_song_download_answers_false_when_no_song_has_a_video(self) -> None:
+    async def test_a_song_without_a_video_is_not_downloaded(self) -> None:
         item = {
             "title": "No video",
             "origin": SongOrigin.UPLOAD,
@@ -663,10 +702,12 @@ class TestYoutubeDownloads(ModuleTestCase):
         }
         async with session_factory() as session:
             songs = await SongService(session).save([item])
-            call = ModuleCall(session, SETTINGS, {"youtube": None})
-            answer = await self.module.download_songs([songs[0].id], call, TEMP_DIR)
+            context = ModuleContext(session, SETTINGS, {"youtube": None}, TEMP_DIR)
+            downloaded = []
+            async for song, is_downloaded in self.module.download_songs([songs[0].id], context):
+                downloaded.append(song)
 
-        self.assertIs(answer, False)
+        self.assertEqual(downloaded, [])
         self.assertEqual(self.downloads, [])
 
     async def test_a_song_that_fails_does_not_stop_the_other_songs_of_the_pack(self) -> None:

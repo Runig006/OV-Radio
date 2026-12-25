@@ -34,6 +34,20 @@ class SongService(MergeableCrudService):
                                              variant: str | None) -> list[Song]:
         return await self.repository.find_songs_by_title_and_artist(title_searchable, artist_searchable, variant)
 
+    async def find_similar_songs(self, song_ids: list[int], limit: int) -> list[Song]:
+        # Random playable songs of the library like those, without them: the ones of their artists first, then the ones of
+        # their genres
+        ids = await self.repository.find_random_ids_with_artists_of(song_ids, limit)
+        if len(ids) < limit:
+            ids += await self.repository.find_random_ids_with_genres_of(song_ids, [*song_ids, *ids], limit - len(ids))
+        songs_by_id = {}
+        for song in await self.find_by_ids(ids):
+            songs_by_id[song.id] = song
+        songs = []
+        for similar_id in ids:
+            songs.append(songs_by_id[similar_id])
+        return songs
+
     async def find_playlist_ids(self, song_ids: list[int]) -> list[int]:
         # The playlists that have any of the songs
         return await self.repository.find_playlist_ids_by_song_ids(song_ids)

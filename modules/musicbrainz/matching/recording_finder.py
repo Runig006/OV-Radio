@@ -5,7 +5,7 @@ from ov_radio.models.song import Song
 from ov_radio.modules.songs.song_hint import SongHint
 
 from ..clients.musicbrainz_client import MusicbrainzClient
-from .clue_builder import build_song_clues
+from .clue_builder import build_song_clues, build_written_clues
 from .name_cleaner import build_artist_variants, clean_title, fold_name, remove_plain_version
 from .recording_info import MUSICBRAINZ_PROVIDER, RECORDING_KEY_TYPE, RecordingInfo
 from .recording_matcher import RecordingMatcher
@@ -58,9 +58,15 @@ class RecordingFinder:
         clues = build_song_clues(song)
         if not clues:
             clues = [SongClue(clean_title(song.title), [])]
+        return await self.search_clues(clues, SongHint.from_info_hint(song.info_hint).isrc, duration)
+
+    async def search_written(self, song: Song, written: SongHint, duration: int | None) -> RecordingSearch:
+        # The search by hand with what the user wrote in place of what the song has: no ISRC, only the written clues
+        return await self.search_clues(build_written_clues(song, written), None, duration)
+
+    async def search_clues(self, clues: list[SongClue], isrc: str | None, duration: int | None) -> RecordingSearch:
         recordings: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
-        isrc = SongHint.from_info_hint(song.info_hint).isrc
         if isrc:
             isrc_recordings = await self.client.search_recordings_by_isrc(isrc)
             self.add_new_recordings(recordings, seen_ids, isrc_recordings)

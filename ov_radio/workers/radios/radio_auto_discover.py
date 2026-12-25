@@ -33,7 +33,13 @@ class RadioAutoDiscover:
         if await service.count_songs_ahead(radio_id) >= radio.auto_discover_below:
             return
         queuer = DiscoverQueuer(session)
-        await queuer.queue_discover(radio_id, radio.auto_discover_count, radio.auto_discover_user_id, radio.auto_discover_user_id)
+        await queuer.queue_discover(
+            radio_id,
+            radio.auto_discover_count,
+            radio.auto_discover_module,
+            radio.auto_discover_user_id,
+            radio.auto_discover_user_id,
+        )
 
 
 @lru_cache

@@ -1,4 +1,4 @@
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.testing.test_environment import TEMP_DIR
 
 import shutil
@@ -48,7 +48,7 @@ class TestLoudnessModule(ModuleTestCase):
 
     async def process(self, song_ids: list[int]) -> dict[int, str]:
         async with session_factory() as session:
-            return await self.module.process_songs(song_ids, ModuleCall(session, SETTINGS, {}))
+            return await self.module.process_songs(song_ids, ModuleContext(session, SETTINGS, {}, None))
 
     async def test_the_gain_brings_the_song_to_the_reference(self) -> None:
         song_id = await self.create_song_with_file("sine.opus", OPUS_ARGS)

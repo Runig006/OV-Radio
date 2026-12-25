@@ -10,7 +10,9 @@ import httpx
 
 from ov_radio.database import session_factory
 from ov_radio.models.song import InfoStatus
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
+from ov_radio.modules.songs.song_candidate import SongCandidate
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.file_service import FileService
 from ov_radio.testing.catalog_samples import (
@@ -128,19 +130,31 @@ class TestCandidateSearch(ModuleTestCase):
                 queries.append(request.url.params["query"])
         return queries
 
-    async def find(self, song_id: int) -> list[Any]:
+    async def find(self, song_id: int, written: SongHint | None = None) -> list[Any]:
+        if written is None:
+            written = SongHint()
         async with session_factory() as session:
-            song = (await SongService(session).find_by_ids([song_id]))[0]
-            return await self.module.find_song_candidates(song, ModuleCall(session, SETTINGS, {}))
+            return await self.module.find_song_candidates(song_id, written, ModuleContext(session, SETTINGS, {}, None))
 
     async def pick(self, song_id: int, provider: str, key_type: str, external_id: str) -> None:
+        candidate = SongCandidate(
+            provider=provider,
+            key_type=key_type,
+            external_id=external_id,
+            title="Song",
+            artists=[],
+            album=None,
+            year=None,
+            duration=None,
+            note=None,
+        )
         async with session_factory() as session:
-            song = (await SongService(session).find_by_ids([song_id]))[0]
-            await self.module.pick_song_candidate(song, provider, key_type, external_id, ModuleCall(session, SETTINGS, {}))
+            await self.module.pick_song_candidate(song_id, candidate, ModuleContext(session, SETTINGS, {}, None))
+            await session.commit()
 
     async def process(self, song_id: int) -> dict[int, str]:
         async with session_factory() as session:
-            return await self.module.process_songs([song_id], ModuleCall(session, SETTINGS, {}))
+            return await self.module.process_songs([song_id], ModuleContext(session, SETTINGS, {}, None))
 
     async def list_external_ids(self, song_id: int) -> list[tuple[str, str, str, str | None]]:
         async with session_factory() as session:
@@ -241,13 +255,32 @@ class TestCandidateSearch(ModuleTestCase):
             "album", "artists", "duration", "external_id", "key_type", "note", "provider", "title", "year",
         ])
 
+    async def test_what_is_written_replaces_the_title_artists_and_album_of_the_song(self) -> None:
+        song_id = await create_song("Other title")
+        await save_song_values(song_id, {"file": PLACED_REF})
+        written = SongHint(
+            title="Song",
+            artists=["Ada"],
+            album="First Album",
+        )
+
+        candidates = await self.find(song_id, written)
+
+        query = self.list_queries()[0]
+        self.assertIn('recording:"Song"', query)
+        self.assertIn(ALBUM_PART, query)
+        self.assertEqual(candidates[0].external_id, MATCH_ID)
+
     async def test_a_song_without_contact_is_refused(self) -> None:
         song_id = await create_song("Song", self.artist_id)
-        async with session_factory() as session:
-            song = (await SongService(session).find_by_ids([song_id]))[0]
+        context_settings = {
+            "contact": None,
+            "merge_songs": True,
+        }
 
-        with self.assertRaisesRegex(ValueError, "The contact setting is empty"):
-            await self.module.find_song_candidates(song, ModuleCall(session, {"contact": None, "merge_songs": True}, {}))
+        async with session_factory() as session:
+            with self.assertRaisesRegex(ValueError, "The contact setting is empty"):
+                await self.module.find_song_candidates(song_id, SongHint(), ModuleContext(session, context_settings, {}, None))
 
     async def test_the_automatic_search_tags_only_with_the_match(self) -> None:
         song_id = await create_song("Song", self.artist_id)

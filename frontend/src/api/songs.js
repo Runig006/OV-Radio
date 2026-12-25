@@ -41,17 +41,13 @@ export function findSongCandidates(id, query) {
     });
 }
 
-//Searches a song the user wants by hand in every module that finds songs: {results}, one per module, the one with more
-//weight first, each {module, songs} or {module, error}. songs are [{id, title, artists, album, duration, file_status,
-//deleted, external_ids}]: id and file_status are null when the song is not in the library; deleted is true for one in the trash. duration is in seconds or null
+//Searches a song the user wants by hand: {library, results}. library are the songs of the library [{id, title, variant,
+//artists, album, duration, file_status}]; results one per module that finds songs, the one with more weight first, each
+//{module, songs} or {module, error}. songs are [{title, variant, artists, album, duration, source, hint, song_id,
+//deleted}]: source {type, ref} and hint go to addDownload as they are; song_id is the song of the library that has it,
+//null when none, and deleted is true when that one is in the trash. duration is in seconds or null
 export function findSongs(title, artists, duration) {
     return callApi('QUERY', '/api/songs/found', { title: title, artists: artists, duration: duration });
-}
-
-//Adds the song the user chose of findSongs to the library: the module that listed it saves it when it is new and its
-//download is queued. Answers {id, title, file_status}
-export function addFoundSong(module, song) {
-    return callApi('POST', '/api/songs/found/add', { module: module, song: song });
 }
 
 //The URL of the file of the song, streamed by the backend with ranges: for an audio element or the waveform
@@ -71,14 +67,13 @@ export function cutSongFile(id, startMs, endMs) {
     return callApi('POST', '/api/songs/cut', { id: id, start_ms: startMs, end_ms: endMs });
 }
 
-//The candidate the user chose: the module writes it into the song and meta looks at it again. 202 {queued}
-export function pickSongCandidate(id, module, provider, keyType, externalId) {
+//The candidate the user chose, as findSongCandidates answered it: the module writes it into the song and meta looks at it
+//again. 202 {queued}
+export function pickSongCandidate(id, module, candidate) {
     const body = {
         id: id,
         module: module,
-        provider: provider,
-        key_type: keyType,
-        external_id: externalId
+        candidate: candidate
     };
     return callApi('POST', '/api/songs/pick', body);
 }

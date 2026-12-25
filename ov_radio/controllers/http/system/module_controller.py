@@ -17,7 +17,7 @@ from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
 from ov_radio.workers.system.account_worker import get_account_worker
 
 # The capabilities the front shows as tags of a module; a song source is not one of them
-FRONT_CAPABILITIES = [ModuleCapability.DOWNLOAD, ModuleCapability.META, ModuleCapability.FIND_META,
+FRONT_CAPABILITIES = [ModuleCapability.DOWNLOAD_SOURCE, ModuleCapability.ADD_META, ModuleCapability.IDENTIFY_SONG,
                     ModuleCapability.FIND_SONG, ModuleCapability.SUGGEST]
 
 
@@ -59,7 +59,7 @@ class ModuleController(HttpController):
             for capability in FRONT_CAPABILITIES:
                 if loaded.instance.has_capability(capability):
                     capabilities.append(capability.value)
-            if loaded.instance.has_capability(ModuleCapability.DOWNLOAD):
+            if loaded.instance.has_capability(ModuleCapability.DOWNLOAD_SOURCE):
                 source_types = list(loaded.instance.SOURCE_TYPES)
         # A module that loaded fine but is switched off says so
         state = loaded.state

@@ -48,10 +48,12 @@ class Radio(SearchableName, Entity):
 
     # Automatic discover: when the queue ahead of the song that is on has fewer than auto_discover_below songs, a discover of
     # auto_discover_count songs is queued by itself; auto_discover_user_id is the user whose accounts its modules use, null for
-    # the accounts of the server. auto_discover_count is also the number the manual discover of the dialog starts at
+    # the accounts of the server. auto_discover_module is the name of the only module that suggests the songs, null for the
+    # default one. The count and the module are also the ones the manual discover of the dialog starts at
     auto_discover: Mapped[bool] = mapped_column(default=False)
     auto_discover_below: Mapped[int] = mapped_column(default=3)
     auto_discover_count: Mapped[int] = mapped_column(default=5)
+    auto_discover_module: Mapped[str | None] = mapped_column(String(64))
     auto_discover_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
     # Songs it has, deleted ones out; only filled by the queries of its repository

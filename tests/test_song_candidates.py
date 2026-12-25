@@ -5,15 +5,15 @@ from unittest.mock import patch
 
 from ov_radio.controllers.http.library.song_controller import SongController
 from ov_radio.database import session_factory
-from ov_radio.models.song import Song
 from ov_radio.models.user import User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs.song_candidate import SongCandidate
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.testing.catalog_samples import create_album, create_artist, create_song, find_song, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
@@ -39,7 +39,7 @@ class FakeFindModule(Module):
     }
 
     def __init__(self) -> None:
-        self.searched: list[Song] = []
+        self.searched: list[tuple[int, SongHint]] = []
         self.picks: list[tuple[int, str, str, str]] = []
 
     def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
@@ -48,8 +48,8 @@ class FakeFindModule(Module):
     def read_external_id(self, provider: str, key_type: str, external_id: str) -> dict[str, str]:
         return {"id": external_id}
 
-    async def find_song_candidates(self, song: Song, call: ModuleCall) -> list[SongCandidate]:
-        self.searched.append(song)
+    async def find_song_candidates(self, song_id: int, written: SongHint, context: ModuleContext) -> list[SongCandidate]:
+        self.searched.append((song_id, written))
         candidate = SongCandidate(
             provider=FAKE_KEY,
             key_type="id",
@@ -63,15 +63,14 @@ class FakeFindModule(Module):
         )
         return [candidate]
 
-    async def pick_song_candidate(self, song: Song, provider: str, key_type: str, external_id: str,
-                                  call: ModuleCall) -> None:
-        self.picks.append((song.id, provider, key_type, external_id))
+    async def pick_song_candidate(self, song_id: int, candidate: SongCandidate, context: ModuleContext) -> None:
+        self.picks.append((song_id, candidate.provider, candidate.key_type, candidate.external_id))
 
 
 class FailingFindModule(FakeFindModule):
     # Finds songs, but its service does not answer
-    async def find_song_candidates(self, song: Song, call: ModuleCall) -> list[SongCandidate]:
-        self.searched.append(song)
+    async def find_song_candidates(self, song_id: int, written: SongHint, context: ModuleContext) -> list[SongCandidate]:
+        self.searched.append((song_id, written))
         raise ValueError("Service does not answer: status 503")
 
 
@@ -110,9 +109,21 @@ class TestSongCandidates(DatabaseTestCase):
                                                                album=album, session=session)
 
     async def pick(self, song_id: int, module: str, provider: str, key_type: str, external_id: str) -> dict[str, int]:
+        # The candidate as the search answers it, with its url
+        candidate = {
+            "provider": provider,
+            "key_type": key_type,
+            "external_id": external_id,
+            "url": "https://fake.test/" + external_id,
+            "title": "Song",
+            "artists": [],
+            "album": None,
+            "year": None,
+            "duration": None,
+            "note": None,
+        }
         async with session_factory() as session:
-            return await SongController().pick_song_candidate(id=song_id, module=module, provider=provider,
-                                                              key_type=key_type, external_id=external_id,
+            return await SongController().pick_song_candidate(id=song_id, module=module, candidate=candidate,
                                                               session=session, user=self.build_caller())
 
     def build_caller(self) -> User:
@@ -126,7 +137,7 @@ class TestSongCandidates(DatabaseTestCase):
 
     async def test_only_the_modules_that_find_are_listed(self) -> None:
         names = []
-        for module in get_module_registry().get_modules_with(ModuleCapability.FIND_META):
+        for module in get_module_registry().get_modules_with(ModuleCapability.IDENTIFY_SONG):
             names.append(module.name)
         self.assertEqual(names, [FIRST_NAME, SECOND_NAME])
 
@@ -139,8 +150,8 @@ class TestSongCandidates(DatabaseTestCase):
             self.assertEqual(len(entry["candidates"]), 1)
             self.assertIsNone(entry["error"])
         self.assertEqual(names, [FIRST_NAME, SECOND_NAME])
-        self.assertEqual(self.first.searched[0].id, self.song_id)
-        self.assertEqual(self.second.searched[0].id, self.song_id)
+        self.assertEqual(self.first.searched[0][0], self.song_id)
+        self.assertEqual(self.second.searched[0][0], self.song_id)
 
     async def test_with_a_module_only_that_one_searches(self) -> None:
         answer = await self.find(self.song_id, SECOND_NAME)
@@ -179,53 +190,38 @@ class TestSongCandidates(DatabaseTestCase):
 
         self.assertEqual(answer[0]["candidates"][0]["url"], "https://fake.test/abc")
 
-    async def test_nothing_written_searches_the_song_as_it_is(self) -> None:
+    async def test_nothing_written_gives_an_empty_hint(self) -> None:
         await self.find(self.song_id)
 
-        searched = self.first.searched[0]
-        names = []
-        for artist_song in searched.artist_songs:
-            names.append(artist_song.artist.name)
-        self.assertEqual(names, ["Ada"])
+        self.assertEqual(self.first.searched[0], (self.song_id, SongHint()))
 
-    async def test_a_written_title_and_artist_make_a_temporary_song_that_is_not_saved(self) -> None:
+    async def test_what_is_written_goes_as_a_hint_and_the_song_is_not_changed(self) -> None:
         await self.find(self.song_id, SECOND_NAME, " Title ", None, "Written Artist", None, "Written Album")
 
-        searched = self.second.searched[0]
-        self.assertEqual(searched.title, "Title")
-        self.assertEqual(searched.artist_songs, [])
-        self.assertEqual(searched.info_hint, {
-            "title": "Title",
-            "artists": ["Written Artist"],
-            "album": "Written Album",
-        })
+        written = SongHint(
+            title="Title",
+            artists=["Written Artist"],
+            album="Written Album",
+        )
+        self.assertEqual(self.second.searched[0], (self.song_id, written))
         saved = await find_song(self.song_id)
         self.assertEqual(saved.title, "Song")
         self.assertIsNone(saved.info_hint)
 
-    async def test_existing_artists_are_the_artists_of_the_temporary_song(self) -> None:
+    async def test_existing_artists_go_by_their_names_in_the_order_written(self) -> None:
         bo_id = await create_artist("Bo")
 
         await self.find(self.song_id, FIRST_NAME, None, [bo_id, self.artist_id])
 
-        searched = self.first.searched[0]
-        names = []
-        primaries = []
-        for artist_song in searched.artist_songs:
-            names.append(artist_song.artist.name)
-            primaries.append(artist_song.is_primary)
-        self.assertEqual(names, ["Bo", "Ada"])
-        self.assertEqual(primaries, [True, False])
-        self.assertNotIn("artists", searched.info_hint)
+        self.assertEqual(self.first.searched[0][1].artists, ["Bo", "Ada"])
 
-    async def test_an_existing_album_is_the_album_of_the_temporary_song(self) -> None:
+    async def test_an_existing_album_goes_by_its_name(self) -> None:
         album_id = await create_album("Album", self.artist_id, [])
 
         await self.find(self.song_id, FIRST_NAME, None, None, None, album_id, None)
 
-        searched = self.first.searched[0]
-        self.assertEqual(searched.get_primary_album().name, "Album")
-        self.assertEqual(searched.artist_songs, [])
+        self.assertEqual(self.first.searched[0][1].album, "Album")
+        self.assertEqual(self.first.searched[0][1].artists, [])
 
     async def test_a_missing_artist_or_album_fails_the_call(self) -> None:
         with self.assertRaisesRegex(LookupError, "Artist 999999 does not exist"):
@@ -277,8 +273,8 @@ class TestSongCandidates(DatabaseTestCase):
     async def test_a_switched_off_or_plain_module_does_not_search(self) -> None:
         await get_module_registry().stop_module(self.second_loaded)
 
-        with self.assertRaisesRegex(ValueError, "fakelater is not a running module that finds songs"):
+        with self.assertRaisesRegex(ValueError, "fakelater is not a running module that identifies songs"):
             await self.find(self.song_id, SECOND_NAME)
-        with self.assertRaisesRegex(ValueError, "fakeplain is not a running module that finds songs"):
+        with self.assertRaisesRegex(ValueError, "fakeplain is not a running module that identifies songs"):
             await self.find(self.song_id, PLAIN_NAME)
 

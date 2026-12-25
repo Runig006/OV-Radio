@@ -7,7 +7,7 @@ from unittest import mock
 import httpx
 
 from ov_radio.database import session_factory
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.services.files.image_saver import ImageSaver
 from ov_radio.testing.catalog_samples import create_album, create_artist, create_song, make_external_id, save_song_values
 from ov_radio.testing.module_test_case import ModuleTestCase
@@ -68,7 +68,7 @@ class TestCoverPictures(ModuleTestCase):
 
     async def process(self, song_ids: list[int]) -> dict[int, str]:
         async with session_factory() as session:
-            return await self.module.process_songs(song_ids, ModuleCall(session, SETTINGS, {}))
+            return await self.module.process_songs(song_ids, ModuleContext(session, SETTINGS, {}, None))
 
     async def test_a_failed_cover_fails_only_its_songs(self) -> None:
         self.status_by_mbid = {FIRST_MBID: 500}

@@ -47,7 +47,7 @@ class FakeDownloader(Module):
         if "url" not in ref:
             raise InvalidRefError("No url")
 
-    async def download_source(self, source, origin, call, cache_dir):
+    async def download_source(self, source, origin, context, hint):
         return False
 """
 
@@ -73,7 +73,7 @@ SHARED_CODE = """from ov_radio.modules.module import Module
 class FakeShared(Module):
     SOURCE_TYPES = ("shared.example",)
 
-    async def download_source(self, source, origin, call, cache_dir):
+    async def download_source(self, source, origin, context, hint):
         return False
 """
 
@@ -192,10 +192,10 @@ class TestModuleRegistry(DatabaseTestCase):
 
     def test_the_capabilities_come_from_what_the_class_overrides(self) -> None:
         downloads = []
-        for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD):
+        for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD_SOURCE):
             downloads.append(module.name)
         metas = []
-        for module in self.registry.get_modules_with(ModuleCapability.META):
+        for module in self.registry.get_modules_with(ModuleCapability.ADD_META):
             metas.append(module.name)
         self.assertEqual(downloads, ["regdownloader", "regshared"])
         self.assertEqual(metas, ["regmeta"])

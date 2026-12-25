@@ -6,12 +6,12 @@ from ov_radio.controllers.http.library.radio_controller import RadioController
 from ov_radio.database import session_factory
 from ov_radio.models.base import utc_now
 from ov_radio.models.radio_song import RadioSongOrigin
-from ov_radio.models.song import Song
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -26,7 +26,7 @@ FILE_SIZE = 4000
 
 
 class FakeSuggestModule(Module):
-    async def suggest_songs(self, seed: Song, limit: int, call: ModuleCall) -> list[Song]:
+    async def suggest_songs(self, seed_ids: list[int], limit: int, context: ModuleContext) -> list[SongHint]:
         return []
 
 
@@ -137,6 +137,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
         expected_payload = {
             "radio_id": self.radio_id,
             "target": 9,
+            "module": "suggester",
             "account_user_id": self.account_user_id,
         }
         self.assertEqual(works[0].payload, expected_payload)
@@ -195,7 +196,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
             await self.check()
 
         self.assertEqual(await self.list_works(), [])
-        self.assertIn("No running module suggests songs", logs.output[0])
+        self.assertIn("suggester is not a running module that suggests songs", logs.output[0])
 
     async def test_any_other_failure_is_logged_and_never_raised(self) -> None:
         await self.add_songs(1)

@@ -1,6 +1,6 @@
 from typing import Any
 
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_log import LogSeverity, log
 
 from ..binaries.ytdlp_binaries import YtdlpBinaries
@@ -15,13 +15,13 @@ class YtdlpAccess:
         self.binaries = binaries
         self.pot_server = pot_server
 
-    async def build_args(self, call: ModuleCall) -> list[str]:
+    async def build_args(self, context: ModuleContext) -> list[str]:
         # On every call, not only on downloads
         args = []
-        settings = call.settings
+        settings = context.settings
 
         # Cookies, the file of the account of the call; a call without account goes without them
-        account = call.accounts["youtube"]
+        account = context.accounts["youtube"]
         if account is not None:
             cookies_path = await account.get_cookies_file()
             args.extend(["--cookies", str(cookies_path)])

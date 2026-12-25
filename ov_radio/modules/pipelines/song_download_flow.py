@@ -12,7 +12,7 @@ from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.errors.module_off_error import ModuleOffError
 from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call_builder import ModuleCallBuilder
+from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.services.crud.song_service import SongService
@@ -119,7 +119,7 @@ class SongDownloadFlow:
         # declares the external key of a song nobody else takes
         async with self.session_factory() as session:
             try:
-                for module in self.registry.get_modules_with(ModuleCapability.SONG_DOWNLOAD):
+                for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD_SONG):
                     if not self.untaken_ids:
                         break
                     if not self.registry.is_module_running(module.name):
@@ -131,21 +131,18 @@ class SongDownloadFlow:
                 raise
 
     async def offer_songs_to_module(self, session: AsyncSession, module: Module, work: Work, cache_dir: Path) -> None:
-        # The account of the call is the one of the user of the work, else the server's. The blocks of its account are
-        # kept only when the module declares the external key of one of the songs offered; the refusal of the whole service
-        # blocks that account and the work waits for the block to end
-        call = await ModuleCallBuilder(session).build_call(module, CallPurpose.DOWNLOAD, work.user_id)
-        account_id = module.find_download_account_id(call)
-        offered_ids = list(self.untaken_ids)
-        declared_ids = self.registry.find_declared_song_ids(self.list_songs(offered_ids), [module])
+        # The module is offered only the songs that carry an external id of a key it declares; none, and the next module is
+        # asked. The account of the call is the one of the user of the work, else the server's; the refusal of the whole
+        # service blocks that account and the work waits for the block to end
+        declared_ids = self.registry.find_declared_song_ids(self.list_songs(self.untaken_ids), [module])
+        if not declared_ids:
+            return
+        context = await ModuleContextBuilder(session).build_context(module, CallPurpose.DOWNLOAD, work.user_id, cache_dir)
+        account_id = module.find_download_account_id(context)
         blocks = self.registry.blocks
-        with blocks.guard_module_call(module.name, account_id, work.id, len(declared_ids) > 0) as is_probe:
-            result = await module.download_songs(offered_ids, call, cache_dir)
-
-            # False: none is its own, next module
-            if result is False:
-                return
-            taken_count = await self.consume_songs(session, module, account_id, work, result)
+        with blocks.guard_module_call(module.name, account_id, work.id, True) as is_probe:
+            songs = module.download_songs(declared_ids, context)
+            taken_count = await self.consume_songs(session, module, account_id, work, songs)
             if is_probe and taken_count > 0:
                 blocks.end_probe_well(module.name, account_id, work.id)
 

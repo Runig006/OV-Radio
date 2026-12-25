@@ -7,8 +7,8 @@ export function getDownloadTypes() {
 }
 
 //Queues a download, answered with 202 {queued: true}, or {queued: false} when it was already in the queue. body: {type,
-//ref}, ref holding the fields of the type; a 422 (a ref the module cannot read) comes as an ApiError with the text of the
-//backend in detail
+//ref, hint}, ref holding the fields of the type; hint only for a song of findSongs, as it came. A 422 (a ref the module
+//cannot read) comes as an ApiError with the text of the backend in detail
 export function addDownload(body) {
     return callApi('POST', '/api/downloads/add', body);
 }

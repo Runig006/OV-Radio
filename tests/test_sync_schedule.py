@@ -13,7 +13,7 @@ from ov_radio.models.base import utc_now
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
@@ -37,8 +37,8 @@ class FakeSyncModule(Module):
         self.calls: list[str] = []
         self.failure: str | None = None
 
-    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
-                              cache_dir: Path) -> bool:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
+                              hint: Any) -> bool:
         self.calls.append(source["id"])
         if self.failure is not None:
             raise RuntimeError(self.failure)

@@ -11,10 +11,11 @@ TITLE_MAX_LENGTH = 255
 
 # The word an upload uses for a sped or slowed version of a song, in group 1
 VARIANT_WORD = r"(nightcore|daycore|spee?d[\s-]*up|slowed(?:\s*(?:\+|&|and)\s*reverb(?:ed)?|\s+down)?)"
-# Where the word goes: "Nightcore - Song", "Song (Sped Up)", "Song [Slowed + Reverb Version]", "Song - Nightcore"
-VARIANT_PREFIX_PATTERN = re.compile(r"^\s*" + VARIANT_WORD + r"\s*[-–—|:]\s*", re.IGNORECASE)
+# Where the word goes: "Nightcore - Song", "Song (Sped Up)", "Song [Slowed + Reverb Version]", "Song - Nightcore",
+# "Song - Nightcore - HD"
+VARIANT_PREFIX_PATTERN = re.compile(r"^\s*" + VARIANT_WORD + r"\s*[-–—|:→]\s*", re.IGNORECASE)
 VARIANT_BRACKET_PATTERN = re.compile(r"\s*[(\[]\s*" + VARIANT_WORD + r"(?:\s+version)?\s*[)\]]", re.IGNORECASE)
-VARIANT_SUFFIX_PATTERN = re.compile(r"\s+[-–—|]\s+" + VARIANT_WORD + r"(?:\s+version)?\s*$", re.IGNORECASE)
+VARIANT_SUFFIX_PATTERN = re.compile(r"\s+[-–—|]\s+" + VARIANT_WORD + r"(?:\s+version)?\s*(?=$|\s[-–—|]\s)", re.IGNORECASE)
 VARIANT_PATTERNS = (VARIANT_PREFIX_PATTERN, VARIANT_BRACKET_PATTERN, VARIANT_SUFFIX_PATTERN)
 
 # The variant of the song for the start of the word, as the column keeps it

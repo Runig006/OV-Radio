@@ -12,12 +12,14 @@ from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.radio import Radio
 from ov_radio.models.radio_song import RadioSongOrigin
-from ov_radio.models.song import Song
 from ov_radio.models.user import Permission
 from ov_radio.models.work import WorkType
+from ov_radio.modules.accounts.account_scope import AccountScope
+from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.user_service import UserService
@@ -44,15 +46,24 @@ def build_songs_body(radio_id: int, song_ids: list[int]) -> dict[str, Any]:
 
 
 class FakeSuggestModule(Module):
-    async def suggest_songs(self, seed: Song, limit: int, call: ModuleCall) -> list[Song]:
+    async def suggest_songs(self, seed_ids: list[int], limit: int, context: ModuleContext) -> list[SongHint]:
         return []
+
+
+class FakeUserAccount(ExternalAccount):
+    NAME = "useraccount"
+    SCOPES = (AccountScope.USER,)
+
+
+class FakeAccountSuggestModule(FakeSuggestModule):
+    ACCOUNTS = (FakeUserAccount,)
 
 
 class FakeDownloadModule(Module):
     SOURCE_TYPES = ("fakesource.test",)
 
-    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
-                              cache_dir: Path) -> bool:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
+                              hint: Any) -> bool:
         return False
 
 
@@ -71,6 +82,8 @@ class TestRadios(HttpTestCase):
             self.song_ids.append(await create_song(title))
         self.queue = get_ws_hub().open_queue()
         self.addCleanup(get_ws_hub().close_queue, self.queue)
+        # There, but off until a test starts it
+        self.suggester = self.add_module("suggester", FakeSuggestModule())
 
     # region Helpers
 
@@ -166,6 +179,7 @@ class TestRadios(HttpTestCase):
             "enabled": True,
             "below": 3,
             "count": 5,
+            "module": "suggester",
             "account": "mine",
         }
         calls = {
@@ -176,7 +190,7 @@ class TestRadios(HttpTestCase):
             "remove": ("DELETE", "/radios/songs/remove", songs),
             "delete": ("DELETE", "/radios/delete", {"ids": [radio_id]}),
             "source": ("POST", "/radios/sources/add", source),
-            "discover": ("POST", "/radios/discover", {"id": radio_id, "count": 5}),
+            "discover": ("POST", "/radios/discover", {"id": radio_id, "count": 5, "module": "suggester"}),
             "auto_discover": ("POST", "/radios/auto-discover", auto_discover),
         }
         for name, (method, path, body) in calls.items():
@@ -339,12 +353,12 @@ class TestRadios(HttpTestCase):
         response = await self.client.post("/radios/sources/add", json=source)
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json(), {"detail": "Missing permission library.add"})
-        response = await self.client.post("/radios/discover", json={"id": radio_id, "count": 5})
+        response = await self.client.post("/radios/discover", json={"id": radio_id, "count": 5, "module": "suggester"})
         self.assertEqual(response.status_code, 403)
 
     async def test_the_discover_and_the_source_are_accepted_and_the_radio_says_they_wait(self) -> None:
-        for name, module in (("suggester", FakeSuggestModule()), ("downloader", FakeDownloadModule())):
-            await get_module_registry().start_module(self.add_module(name, module))
+        await self.start_suggester()
+        await get_module_registry().start_module(self.add_module("downloader", FakeDownloadModule()))
         radio_id = await self.make_radio()
         await self.add_songs(radio_id, [self.song_ids[0]])
         source = {
@@ -354,7 +368,7 @@ class TestRadios(HttpTestCase):
         }
 
         for expected in (True, False):
-            response = await self.client.post("/radios/discover", json={"id": radio_id, "count": 5})
+            response = await self.client.post("/radios/discover", json={"id": radio_id, "count": 5, "module": "suggester"})
             self.assertEqual(response.status_code, 202, msg=response.text)
             self.assertEqual(response.json(), {"queued": expected})
             response = await self.client.post("/radios/sources/add", json=source)
@@ -404,7 +418,7 @@ class TestRadios(HttpTestCase):
     # region Discover
 
     async def start_suggester(self) -> None:
-        await get_module_registry().start_module(self.add_module("suggester", FakeSuggestModule()))
+        await get_module_registry().start_module(self.suggester)
 
     async def post_auto_discover(self, radio_id: int, **extra: Any) -> httpx.Response:
         body = {
@@ -412,6 +426,7 @@ class TestRadios(HttpTestCase):
             "enabled": False,
             "below": 3,
             "count": 5,
+            "module": "suggester",
             "account": "keep",
         }
         body.update(extra)
@@ -438,6 +453,7 @@ class TestRadios(HttpTestCase):
         self.assertFalse(row["auto_discover"])
         self.assertEqual(row["auto_discover_below"], 3)
         self.assertEqual(row["auto_discover_count"], 5)
+        self.assertEqual(row["auto_discover_module"], "suggester")
         self.assertIsNone(row["auto_discover_user_id"])
         self.assertIsNone(row["auto_discover_user_name"])
         self.assertNotIn("auto_discover_user", row)
@@ -445,7 +461,8 @@ class TestRadios(HttpTestCase):
     async def test_the_automatic_discover_is_not_saved_by_the_save_route(self) -> None:
         radio_id = await self.make_radio()
 
-        for field in ("auto_discover", "auto_discover_below", "auto_discover_count", "auto_discover_user_id"):
+        for field in ("auto_discover", "auto_discover_below", "auto_discover_count", "auto_discover_module",
+                      "auto_discover_user_id"):
             response = await self.client.post("/radios/save", json=[{"id": radio_id, field: 1}])
             self.assertEqual(response.status_code, 422, msg=field)
             self.assertEqual(response.json(), {"detail": f"'{field}' cannot be saved in radios"})
@@ -455,17 +472,17 @@ class TestRadios(HttpTestCase):
         radio_id = await self.make_radio()
         await self.add_songs(radio_id, [self.song_ids[0]])
 
-        response = await self.client.post("/radios/discover", json={"id": radio_id})
+        response = await self.client.post("/radios/discover", json={"id": radio_id, "module": "suggester"})
         self.assertEqual(response.status_code, 422, msg=response.text)
         for count in (0, -1, 51):
-            response = await self.client.post("/radios/discover", json={"id": radio_id, "count": count})
+            response = await self.client.post("/radios/discover", json={"id": radio_id, "count": count, "module": "suggester"})
             self.assertEqual(response.status_code, 422, msg=response.text)
             self.assertEqual(response.json(), {"detail": "The songs of a discover are from 1 to 50"})
         async with session_factory() as session:
             self.assertEqual(await WorkService(session).find_works_by_radio_ids([radio_id]), [])
 
         for count in (1, 50):
-            response = await self.client.post("/radios/discover", json={"id": radio_id, "count": count})
+            response = await self.client.post("/radios/discover", json={"id": radio_id, "count": count, "module": "suggester"})
             self.assertEqual(response.status_code, 202, msg=response.text)
 
     async def test_the_discover_queues_the_discovered_songs_plus_the_count_and_asks_with_no_account(self) -> None:
@@ -475,7 +492,7 @@ class TestRadios(HttpTestCase):
         async with session_factory() as session:
             await RadioService(session).add_songs(radio_id, self.song_ids[1:3], RadioSongOrigin.DISCOVERED)
 
-        response = await self.client.post("/radios/discover", json={"id": radio_id, "count": 4})
+        response = await self.client.post("/radios/discover", json={"id": radio_id, "count": 4, "module": "suggester"})
 
         self.assertEqual(response.json(), {"queued": True})
         async with session_factory() as session:
@@ -484,10 +501,62 @@ class TestRadios(HttpTestCase):
         expected_payload = {
             "radio_id": radio_id,
             "target": 6,
+            "module": "suggester",
             "account_user_id": None,
         }
         self.assertEqual(works[0].payload, expected_payload)
         self.assertEqual(works[0].user_id, self.owner_id)
+
+    async def test_the_modules_to_discover_with_are_the_running_ones_and_say_whether_they_use_an_account(self) -> None:
+        other = self.add_module("withaccount", FakeAccountSuggestModule())
+        await get_module_registry().start_module(other)
+        with_account = {
+            "name": "withaccount",
+            "has_user_accounts": True,
+        }
+        without_account = {
+            "name": "suggester",
+            "has_user_accounts": False,
+        }
+
+        await self.log_in("owner")
+        response = await self.client.request("QUERY", "/radios/discover/modules", json={})
+        self.assertEqual(response.status_code, 200, msg=response.text)
+        self.assertEqual(response.json(), [with_account])
+
+        await self.start_suggester()
+        response = await self.client.request("QUERY", "/radios/discover/modules", json={})
+        self.assertEqual(response.json(), [without_account, with_account])
+
+        await self.log_in("viewer")
+        response = await self.client.request("QUERY", "/radios/discover/modules", json={})
+        self.assertEqual(response.status_code, 403)
+
+    async def test_the_module_of_the_radio_is_saved_and_kept_while_it_is_off(self) -> None:
+        await self.start_suggester()
+        other = self.add_module("withaccount", FakeAccountSuggestModule())
+        radio_id = await self.make_radio()
+        await self.add_songs(radio_id, [self.song_ids[0]])
+
+        # The chosen one is off: the radio keeps it and discovers nothing, though the default one is running
+        response = await self.post_auto_discover(radio_id, enabled=True, module="withaccount")
+        self.assertEqual(response.status_code, 200, msg=response.text)
+        self.assertEqual(response.json()["auto_discover_module"], "withaccount")
+        async with session_factory() as session:
+            self.assertEqual(await WorkService(session).find_works_by_radio_ids([radio_id]), [])
+        response = await self.client.post("/radios/discover", json={"id": radio_id, "count": 5, "module": "withaccount"})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json(), {"detail": "withaccount is not a running module that suggests songs"})
+
+        await get_module_registry().start_module(other)
+        await self.post_auto_discover(radio_id, enabled=True, module="withaccount")
+        async with session_factory() as session:
+            works = await WorkService(session).find_works_by_radio_ids([radio_id])
+        self.assertEqual([work.payload["module"] for work in works], ["withaccount"])
+
+        response = await self.post_auto_discover(radio_id, module="nobody")
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json(), {"detail": "nobody is not a module that suggests songs"})
 
     async def test_the_auto_discover_is_for_the_editors_with_library_add(self) -> None:
         radio_id = await self.make_radio()
@@ -614,6 +683,7 @@ class TestRadios(HttpTestCase):
         expected_payload = {
             "radio_id": radio_id,
             "target": 6,
+            "module": "suggester",
             "account_user_id": self.owner_id,
         }
         self.assertEqual(works[0].payload, expected_payload)

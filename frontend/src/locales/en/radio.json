@@ -16,9 +16,9 @@
         "viewLog": "See the log",
         "capabilities": "Does",
         "capability": {
-            "download": "Download",
-            "meta": "Metadata",
-            "find_meta": "Search by hand",
+            "download_source": "Download",
+            "add_meta": "Metadata",
+            "identify_song": "Search by hand",
             "find_song": "Finds songs",
             "suggest": "Suggests songs"
         },
@@ -65,9 +65,10 @@
         "findNoSongs": "No songs.",
         "findAdd": "Add",
         "findInLibrary": "In the library",
+        "findLibrary": "Library",
         "findInTrash": "In the trash",
         "findRestore": "Restore",
-        "findAdded": "Added: {title}"
+        "findAdded": "Queued: {title}"
     },
     "upload": {
         "drop": "Drop the files here or click to pick them",

@@ -15,17 +15,21 @@ PARKED_RUN_AT = datetime(9999, 1, 1)
 
 class WorkType(IntEnum):
     SYNC_SOURCE = 1
+    # payload: type and ref of the source; radio_id for a source of a radio, which loads its songs into the queue; target,
+    # as in SUGGEST, for the download of an autodiscover; hint ({title, artists, album, release_date, isrc, variant,
+    # duration, external_ids}) for a source a finder found, what the core believes its song is
     DOWNLOAD = 2
     # payload: song_ids and modules, the names of the meta modules to run; empty modules means every enabled one
     META = 3
     # payload: song_ids, the songs still to download; the modules are asked in their order
     SONG_DOWNLOAD = 4
     # payload: radio_id, target (how many discovered songs the queue of the radio has when it is done) and account_user_id (whose
-    # accounts the modules use, none when null); it asks the modules for songs the radio would like and queues a FIND_SONG
-    # work for each one
+    # accounts the modules use, none when null); it asks the modules for songs the radio would like, adds the ones of the
+    # library and queues a FIND_SONG work for each other one
     SUGGEST = 5
-    # payload: radio_id, target and wanted, the song to find ({title, variant, duration, info_hint, external_ids}); it ends
-    # with the song at the end of the queue of the radio, or without it when no module finds it
+    # payload: radio_id, target and wanted, the hint of the song to find (as the hint of DOWNLOAD); it ends with the song of
+    # the library at the end of the queue of the radio, with a DOWNLOAD work of the source found for it, or with nothing
+    # when no module finds it
     FIND_SONG = 6
 
 
@@ -51,3 +55,10 @@ class Work(Entity):
     attempts: Mapped[int] = mapped_column(default=0)
     run_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     last_error: Mapped[str | None] = mapped_column(Text)
+
+    def is_discover_work(self) -> bool:
+        # A work of the discover of a radio: while one of them waits or runs, the radio is discovering. A download is one
+        # when it has the target of a discover
+        if self.type in (WorkType.SUGGEST, WorkType.FIND_SONG):
+            return True
+        return self.type == WorkType.DOWNLOAD and "target" in self.payload

@@ -28,11 +28,11 @@ from ov_radio.modules.errors.account_expired_error import AccountExpiredError
 from ov_radio.modules.errors.account_rejected_error import AccountRejectedError
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
-from ov_radio.modules.module_call_builder import ModuleCallBuilder
-from ov_radio.modules.pipelines.find_flow import FindFlow
+from ov_radio.modules.module_context import ModuleContext
+from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.modules.pipelines.suggest_flow import SuggestFlow
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.account_service import AccountService
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.user_service import UserService
@@ -145,11 +145,11 @@ class FakeAccountModule(Module):
     def __init__(self) -> None:
         # The id of the account of each call to download_source (None without), and the calls of the other methods
         self.used_account_ids: list[int | None] = []
-        self.personal_calls: list[ModuleCall] = []
-        self.meta_calls: list[ModuleCall] = []
+        self.personal_calls: list[ModuleContext] = []
+        self.meta_calls: list[ModuleContext] = []
 
-    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
-                              cache_dir: Path) -> bool | AsyncIterator[tuple[Song, bool]]:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
+                              hint: Any) -> bool | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         account = call.accounts[ACCOUNT_NAME]
@@ -161,12 +161,12 @@ class FakeAccountModule(Module):
             raise ModuleBlockedError("The service refuses everything")
         return True
 
-    async def process_songs(self, song_ids: list[int], call: ModuleCall) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleContext) -> dict[int, str]:
         self.meta_calls.append(call)
         return {}
 
-    async def suggest_songs(self, seed: Song, limit: int, call: ModuleCall) -> list[Song]:
-        self.personal_calls.append(call)
+    async def suggest_songs(self, seed_ids: list[int], limit: int, context: ModuleContext) -> list[SongHint]:
+        self.personal_calls.append(context)
         return []
 
 
@@ -240,9 +240,9 @@ class TestExternalAccounts(HttpTestCase):
         }
         return await self.client.request("DELETE", "/accounts/delete", json=body)
 
-    async def build_call(self, purpose: CallPurpose, user_id: int | None) -> ModuleCall:
+    async def build_context(self, purpose: CallPurpose, user_id: int | None) -> ModuleContext:
         async with session_factory() as session:
-            return await ModuleCallBuilder(session).build_call(self.module, purpose, user_id)
+            return await ModuleContextBuilder(session).build_context(self.module, purpose, user_id, None)
 
     async def save_download_work(self, user_id: int | None) -> int:
         item = {
@@ -409,13 +409,13 @@ class TestExternalAccounts(HttpTestCase):
     # region The choice of account
 
     async def test_a_download_gets_the_account_of_the_user_else_the_one_of_the_server_else_none(self) -> None:
-        self.assertIsNone((await self.build_call(CallPurpose.DOWNLOAD, self.first_id)).accounts[ACCOUNT_NAME])
+        self.assertIsNone((await self.build_context(CallPurpose.DOWNLOAD, self.first_id)).accounts[ACCOUNT_NAME])
         server_id = await self.save_account(None, "server")
         user_id = await self.save_account(self.first_id, "user")
 
-        own = await self.build_call(CallPurpose.DOWNLOAD, self.first_id)
-        other = await self.build_call(CallPurpose.DOWNLOAD, self.second_id)
-        nobody = await self.build_call(CallPurpose.DOWNLOAD, None)
+        own = await self.build_context(CallPurpose.DOWNLOAD, self.first_id)
+        other = await self.build_context(CallPurpose.DOWNLOAD, self.second_id)
+        nobody = await self.build_context(CallPurpose.DOWNLOAD, None)
 
         self.assertEqual(own.accounts[ACCOUNT_NAME].account_id, user_id)
         self.assertEqual(own.accounts[ACCOUNT_NAME].values["secret"], "user")
@@ -427,17 +427,17 @@ class TestExternalAccounts(HttpTestCase):
     async def test_the_account_of_a_call_has_a_folder_of_its_own(self) -> None:
         user_id = await self.save_account(self.first_id, "user")
 
-        call = await self.build_call(CallPurpose.DOWNLOAD, self.first_id)
+        call = await self.build_context(CallPurpose.DOWNLOAD, self.first_id)
 
         self.assertEqual(call.accounts[ACCOUNT_NAME].work_dir, get_account_dir(user_id))
 
     async def test_a_personal_call_gets_only_the_own_account_of_the_user_never_the_server_one(self) -> None:
         await self.save_account(None, "server")
 
-        without_own = await self.build_call(CallPurpose.PERSONAL, self.first_id)
+        without_own = await self.build_context(CallPurpose.PERSONAL, self.first_id)
         user_id = await self.save_account(self.first_id, "user")
-        with_own = await self.build_call(CallPurpose.PERSONAL, self.first_id)
-        nobody = await self.build_call(CallPurpose.PERSONAL, None)
+        with_own = await self.build_context(CallPurpose.PERSONAL, self.first_id)
+        nobody = await self.build_context(CallPurpose.PERSONAL, None)
 
         self.assertIsNone(without_own.accounts[ACCOUNT_NAME])
         self.assertEqual(with_own.accounts[ACCOUNT_NAME].account_id, user_id)
@@ -447,7 +447,7 @@ class TestExternalAccounts(HttpTestCase):
         await self.save_account(None, "server")
         await self.save_account(self.first_id, "user")
 
-        call = await self.build_call(CallPurpose.META, self.first_id)
+        call = await self.build_context(CallPurpose.META, self.first_id)
 
         self.assertIsNone(call.accounts[ACCOUNT_NAME])
         self.assertEqual(call.settings, {})
@@ -459,8 +459,8 @@ class TestExternalAccounts(HttpTestCase):
         async with session_factory() as session:
             await AccountService(session).save_expired(user_id, user_account.values_encrypted, "dead")
 
-        download = await self.build_call(CallPurpose.DOWNLOAD, self.first_id)
-        personal = await self.build_call(CallPurpose.PERSONAL, self.first_id)
+        download = await self.build_context(CallPurpose.DOWNLOAD, self.first_id)
+        personal = await self.build_context(CallPurpose.PERSONAL, self.first_id)
 
         self.assertEqual(download.accounts[ACCOUNT_NAME].account_id, server_id)
         self.assertIsNone(personal.accounts[ACCOUNT_NAME])
@@ -683,11 +683,9 @@ class TestExternalAccounts(HttpTestCase):
         server_id = await self.save_account(None, "server")
         user_id = await self.save_account(self.first_id, "user")
         flow = SuggestFlow(session_factory, get_module_registry())
-        seed = Song(title="Seed", external_ids=[])
-
-        await flow.ask_suggestions([self.module], [seed], 3, self.first_id)
-        await flow.ask_suggestions([self.module], [seed], 3, self.second_id)
-        await flow.ask_suggestions([self.module], [seed], 3, None)
+        await flow.ask_suggestions(self.module, [1], 3, self.first_id)
+        await flow.ask_suggestions(self.module, [1], 3, self.second_id)
+        await flow.ask_suggestions(self.module, [1], 3, None)
 
         used = []
         for call in self.module.personal_calls:
@@ -699,25 +697,16 @@ class TestExternalAccounts(HttpTestCase):
         self.assertEqual(used, [user_id, None, None])
         self.assertNotIn(server_id, used)
 
-    async def test_a_find_asks_the_chain_of_finders_for_the_user_of_its_work(self) -> None:
-        flow = FindFlow(session_factory, get_module_registry())
-        wanted = Song(title="Wanted", external_ids=[])
-
-        with mock.patch("ov_radio.modules.pipelines.find_flow.find_wanted_song", return_value=None) as finder:
-            await flow.find_song(wanted, self.first_id)
-
-        self.assertEqual(finder.call_args.args[3], self.first_id)
-
     # endregion
 
     # region Who asked
 
     async def test_a_download_already_queued_is_not_queued_again_whoever_asks(self) -> None:
         async with session_factory() as session:
-            first = await DownloadController().queue_download(type=SOURCE_TYPE, ref={}, session=session,
+            first = await DownloadController().queue_download(type=SOURCE_TYPE, ref={}, hint=None, session=session,
                                                               user=self.build_caller(self.first_id))
         async with session_factory() as session:
-            second = await DownloadController().queue_download(type=SOURCE_TYPE, ref={}, session=session,
+            second = await DownloadController().queue_download(type=SOURCE_TYPE, ref={}, hint=None, session=session,
                                                                user=self.build_caller(self.second_id))
 
         self.assertTrue(first["queued"])

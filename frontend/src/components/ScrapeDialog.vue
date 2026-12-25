@@ -106,7 +106,7 @@ async function loadModules() {
         const listed = [];
         const names = [];
         for (const entry of found) {
-            if (entry.is_enabled && entry.capabilities.includes('meta')) {
+            if (entry.is_enabled && entry.capabilities.includes('add_meta')) {
                 listed.push(entry);
                 names.push(entry.name);
             }

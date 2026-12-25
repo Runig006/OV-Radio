@@ -23,7 +23,7 @@ from ov_radio.models.work import Work, WorkType
 from ov_radio.modules import module_blocks
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_call import ModuleCall
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_blocks import PROBE_WAIT_SECONDS, ModuleBlocks
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
@@ -76,8 +76,8 @@ class FakeServiceModule(Module):
     async def register_module_settings(self, setting_service: Any) -> None:
         await setting_service.register(self.name + ".cookies", "string", None, {})
 
-    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
-                              cache_dir: Any) -> bool | AsyncIterator[tuple[Song, bool]]:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
+                              hint: Any) -> bool | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         key = source["ref"]["key"]
@@ -118,8 +118,8 @@ class FakeOtherModule(Module):
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleCall,
-                              cache_dir: Any) -> bool:
+    async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
+                              hint: Any) -> bool:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         self.calls.append(source["ref"]["key"])
