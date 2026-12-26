@@ -160,10 +160,13 @@ class LocalSongs:
             failed_song = await self.save_song(item)
             return failed_song, False, False
 
+        # The gain was of the audio it had
         item = {
             "id": song.id,
             "file": file_ref,
             "file_status": FileStatus.PENDING,
+            "replaygain_track_gain": None,
+            "replaygain_track_peak": None,
         }
         staged_song = await self.save_song(item)
         return staged_song, True, True

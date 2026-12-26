@@ -252,6 +252,9 @@
             <button v-if="canCut" type="button" class="btn btn-secondary" @click="isCutOpen = true">
                 <i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ t('app.songWindow.cut') }}
             </button>
+            <button v-if="canCut" type="button" class="btn btn-secondary" @click="isGainOpen = true">
+                <i class="fa-solid fa-volume-high" aria-hidden="true"></i> {{ t('app.songWindow.gain') }}
+            </button>
             <a v-if="canDownload" class="btn btn-secondary" :href="downloadUrl" download>
                 <i class="fa-solid fa-download" aria-hidden="true"></i> {{ t('app.songWindow.download') }}
             </a>
@@ -268,6 +271,7 @@
     <AddToRadioDialog v-if="song !== null" v-model="isRadioOpen" :song-ids="[song.id]" />
     <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
     <SongCutDialog v-if="song !== null" v-model="isCutOpen" :song="song" />
+    <SongGainDialog v-if="song !== null" v-model="isGainOpen" :song="song" />
     <AppDialog
         v-if="song !== null"
         v-model="isDeleteOpen"
@@ -331,6 +335,7 @@ import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import AddToRadioDialog from './AddToRadioDialog.vue';
 import FindDialog from './FindDialog.vue';
 import SongCutDialog from './SongCutDialog.vue';
+import SongGainDialog from './SongGainDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
 import { getSongCover, useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
@@ -382,6 +387,7 @@ const isRadioOpen = ref(false);
 const isKeeping = ref(false);
 const isFindOpen = ref(false);
 const isCutOpen = ref(false);
+const isGainOpen = ref(false);
 const isCleaning = ref(false);
 
 const song = computed(function () {
@@ -527,7 +533,7 @@ const canDelete = computed(function () {
     return DELETE_STATUSES.includes(song.value.status) && auth.can('library.edit') && !isInTrash.value;
 });
 
-//Only a file that is in the catalog is cut
+//Only a file that is in the catalog is cut, or has its gain set by ear
 const canCut = computed(function () {
     return auth.can('library.edit') && !isInTrash.value && CATALOG_FILE_STATUSES.includes(song.value.file_status);
 });
@@ -615,7 +621,7 @@ onBeforeUnmount(function () {
 
 function closeOnEscape(event) {
     //Escape in one of the dialogs closes only that dialog
-    if (isEditorOpen.value || isDeleteOpen.value || isDeleteForGoodOpen.value || isScrapeOpen.value || isRedownloadOpen.value || isFindOpen.value || isCutOpen.value || isRadioOpen.value) {
+    if (isEditorOpen.value || isDeleteOpen.value || isDeleteForGoodOpen.value || isScrapeOpen.value || isRedownloadOpen.value || isFindOpen.value || isCutOpen.value || isGainOpen.value || isRadioOpen.value) {
         return;
     }
     if (event.key === 'Escape') {

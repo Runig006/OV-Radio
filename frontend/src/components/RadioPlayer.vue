@@ -85,6 +85,7 @@ import AppSheet from './AppSheet.vue';
 import MiniDisc from './MiniDisc.vue';
 import { songFileUrl } from '../api/songs.js';
 import { formatDuration, getRadioShellClass, joinArtistNames } from '../songDisplay.js';
+import { connectSongGain } from '../songGain.js';
 import { useArtistsStore, useSongsStore } from '../stores/library.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -124,6 +125,8 @@ const isAudioPlaying = ref(false);
 const isBlocked = ref(false);
 //The song whose file the audio element has
 let loadedSongId = null;
+//The sound of the audio element, with the gain of the song
+let sound = null;
 let timer = null;
 
 const shellClass = computed(function () {
@@ -235,10 +238,25 @@ watch(function () {
     }
 }, { immediate: true });
 
+//The gain of the song that is on; null while the store does not have the song, or when nobody measured it
+const songGain = computed(function () {
+    if (song.value === undefined) {
+        return null;
+    }
+    return song.value.replaygain_track_gain;
+});
+
 //Every state the server gives (a change of anybody, or the answer of a key) sets the sound again
 watch(state, syncAudio);
 
+watch(songGain, function (gain) {
+    sound.setSongGain(gain);
+});
+
 onMounted(function () {
+    sound = connectSongGain(audio.value);
+    sound.addStateListener(checkSoundBlocked);
+    sound.setSongGain(songGain.value);
     syncAudio();
     timer = setInterval(tick, TICK_MS);
 });
@@ -247,6 +265,8 @@ onMounted(function () {
 onBeforeUnmount(function () {
     clearInterval(timer);
     silence();
+    sound.removeStateListener(checkSoundBlocked);
+    sound.disconnectSound();
 });
 
 //Where the song is for the server now: its position, plus what passed since it was read while it plays
@@ -284,11 +304,16 @@ function syncAudio() {
         audio.value.pause();
         return;
     }
-    audio.value.play().then(onPlayStarted).catch(onPlayRefused);
+    sound.resumeSound();
+    audio.value.play().then(checkSoundBlocked).catch(onPlayRefused);
 }
 
-function onPlayStarted() {
-    isBlocked.value = false;
+//The file plays, but it is mute until the browser lets the sound start
+function checkSoundBlocked() {
+    if (audio.value.paused) {
+        return;
+    }
+    isBlocked.value = !sound.isSoundRunning();
 }
 
 //A play blocked by the browser is shown on the play key; any other failure is the one of the file, which has its event
@@ -329,6 +354,7 @@ function reportError() {
 
 //A blocked sound is unlocked by this click, without asking the server; otherwise it pauses what sounds, or plays
 function togglePlay() {
+    sound.resumeSound();
     if (isBlocked.value) {
         syncAudio();
         return;

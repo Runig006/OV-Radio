@@ -3,6 +3,7 @@ from ov_radio.testing.test_environment import TEMP_DIR
 
 import shutil
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 from ov_radio.database.sessions import session_factory
@@ -62,6 +63,24 @@ class TestLoudnessModule(ModuleTestCase):
         self.assertAlmostEqual(float(song.replaygain_track_gain), SINE_GAIN, delta=GAIN_DELTA)
         self.assertAlmostEqual(float(song.replaygain_track_peak), SINE_PEAK, delta=PEAK_DELTA)
         self.assertIsNone(song.module_comments)
+
+    async def test_a_song_with_a_gain_keeps_it(self) -> None:
+        song_id = await self.create_song_with_file("sine.opus", OPUS_ARGS)
+        await save_song_values(song_id, {"replaygain_track_gain": Decimal("-5.20")})
+
+        error_by_song_id = await self.process([song_id])
+
+        self.assertEqual(error_by_song_id, {})
+        self.assertEqual((await find_song(song_id)).replaygain_track_gain, Decimal("-5.20"))
+
+    async def test_a_gain_set_while_the_file_is_measured_stays(self) -> None:
+        song_id = await self.create_song_with_file("sine.opus", OPUS_ARGS)
+        await save_song_values(song_id, {"replaygain_track_gain": Decimal("-5.20")})
+
+        async with session_factory() as session:
+            await self.module.save_loudness(song_id, (-21.8, SINE_PEAK), session)
+
+        self.assertEqual((await find_song(song_id)).replaygain_track_gain, Decimal("-5.20"))
 
     async def test_a_silent_file_gets_no_gain_and_says_why(self) -> None:
         song_id = await self.create_song_with_file("silent.opus", SILENT_ARGS)

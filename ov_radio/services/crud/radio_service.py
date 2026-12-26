@@ -63,6 +63,11 @@ class RadioService(SharedCrudService):
             rows.append((songs_by_id[entry.song_id], entry.origin))
         return rows, next_cursor, total
 
+    async def find_song_ids(self, radio_id: int) -> list[int]:
+        # Every song of the queue that is not deleted, in queue order: what a playlist made from it gets
+        await self.check_radio_exists(radio_id)
+        return await self.repository.find_song_ids(radio_id)
+
     async def count_songs(self, radio_id: int, origins: list[int]) -> int:
         # The songs of the queue that came in by any of the origins
         return await self.repository.count_songs_by_origins(radio_id, origins)

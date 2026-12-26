@@ -13,6 +13,8 @@
         },
         "stateLabel": "Estado",
         "version": "Versión {version}",
+        "priority": "Prioridad {priority}",
+        "priorityHelp": "Los módulos se usan de menor a mayor prioridad, en el orden del menú; la pone cada módulo. En los metadatos, el módulo que da los ids que otro necesita va antes que él.",
         "viewLog": "Ver el log",
         "capabilities": "Hace",
         "capability": {

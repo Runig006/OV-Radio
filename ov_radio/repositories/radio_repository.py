@@ -24,6 +24,15 @@ class RadioRepository(SharedRepository):
             users_relation=Radio.radio_users,
         )
 
+    async def find_song_ids(self, radio_id: int) -> list[int]:
+        # The songs of the queue that are not deleted, in queue order
+        statement = select(RadioSong.song_id)
+        statement = statement.join(Song, Song.id == RadioSong.song_id)
+        statement = statement.where(RadioSong.radio_id == radio_id, Song.deleted_at.is_(None))
+        statement = statement.order_by(RadioSong.sort.asc(), RadioSong.id.asc())
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     async def scroll_entries(self, radio_id: int, cursor: str | None, limit: int) -> tuple[list[RadioSong], str | None, int]:
         # The entries of the queue whose song is not deleted, in queue order; the cursor of the next ones and the total
         conditions = [RadioSong.radio_id == radio_id, Song.deleted_at.is_(None)]

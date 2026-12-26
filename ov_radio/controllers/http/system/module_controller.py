@@ -68,6 +68,7 @@ class ModuleController(HttpController):
         module = {
             "name": loaded.name,
             "version": loaded.version,
+            "priority": loaded.priority,
             "state": state,
             "is_enabled": loaded.is_enabled,
             "error": loaded.error,

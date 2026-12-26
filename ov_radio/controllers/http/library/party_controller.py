@@ -124,6 +124,7 @@ class PartyController(HttpController):
             "artists": artists,
             "album": album_name,
             "duration": song.duration,
+            "replaygain_track_gain": song.replaygain_track_gain,
             "has_cover": song.get_cover_ref() is not None,
             "is_playable": song.file is not None and song.size is not None,
         }

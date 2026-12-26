@@ -11,6 +11,7 @@ from ov_radio.errors.forbidden_error import ForbiddenError
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.user import Permission, User
 from ov_radio.services.crud.playlist_service import PlaylistService
+from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
@@ -95,6 +96,31 @@ class PlaylistController(SharedCrudController):
         await get_download_worker().seed_saved_playlists(rows)
         return rows
 
+    async def create_from_radio(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        name: str = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # A new playlist of the user, private and without sources, with the songs the queue of the radio has now in its
+        # order: a copy, the radio changing later does not change it. Anybody who sees the radio may make one, with
+        # PLAYLISTS_CREATE as for any new playlist; its temporary songs are kept for good, as in any playlist
+        self.check_permission(user, Permission.PLAYLISTS_CREATE)
+        await RadioService(session).check_can_see([radio_id], user.id)
+        song_ids = await RadioService(session).find_song_ids(radio_id)
+        item = {
+            "name": name,
+            "public": False,
+            "sources": [],
+        }
+        self.add_maker(item, user.id)
+        service = PlaylistService(session)
+        playlist = (await service.save([item]))[0]
+        if song_ids:
+            await service.add_songs(playlist.id, song_ids)
+        return self.serialize_for_user(await service.find_by_ids([playlist.id]), user)[0]
+
     async def delete_models(
         self,
         ids: list[int] = Body(embed=True),
@@ -177,6 +203,8 @@ class PlaylistController(SharedCrudController):
         router = super().build_router()
         view = [Depends(require_permission(self.VIEW_PERMISSION))]
         add = [Depends(require_permission(Permission.LIBRARY_ADD))]
+        router.add_api_route("/from-radio", self.create_from_radio, methods=["POST"], name="from_radio",
+                             dependencies=view)
         router.add_api_route("/songs", self.scroll_songs, methods=["QUERY"], name="songs", dependencies=view)
         router.add_api_route("/songs/add", self.add_songs, methods=["POST"], name="add_songs", dependencies=view)
         router.add_api_route("/songs/remove", self.remove_songs, methods=["DELETE"], name="remove_songs", dependencies=view)

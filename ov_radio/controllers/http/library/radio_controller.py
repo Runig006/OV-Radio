@@ -25,6 +25,7 @@ from ov_radio.modules.module import Module
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs.song_hint import SongHint
+from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
 from ov_radio.services.crud.work_service import WorkService
@@ -112,6 +113,27 @@ class RadioController(SharedCrudController):
         for radio in await service.save(items):
             saved_ids.append(radio.id)
         return await self.serialize_radios(session, await self.find_in_order(service, saved_ids), user)
+
+    async def create_from_playlist(
+        self,
+        playlist_id: int = Body(alias="id", embed=True),
+        name: str = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # A new radio of the user, with the songs the playlist has now in its order, put there by hand: a copy, the
+        # playlist changing later does not change it. Anybody who sees the playlist may make one
+        await PlaylistService(session).check_can_see([playlist_id], user.id)
+        song_ids = await PlaylistService(session).find_song_ids(playlist_id)
+        item = {
+            "name": name,
+        }
+        self.add_maker(item, user.id)
+        service = RadioService(session)
+        radio = (await service.save([item]))[0]
+        if song_ids:
+            await service.add_songs(radio.id, song_ids, RadioSongOrigin.HAND)
+        return (await self.serialize_radios(session, await service.find_by_ids([radio.id]), user))[0]
 
     async def delete_models(
         self,
@@ -387,6 +409,8 @@ class RadioController(SharedCrudController):
         router = super().build_router()
         view = [Depends(require_permission(self.VIEW_PERMISSION))]
         add = [Depends(require_permission(Permission.LIBRARY_ADD))]
+        router.add_api_route("/from-playlist", self.create_from_playlist, methods=["POST"], name="from_playlist",
+                             dependencies=view)
         router.add_api_route("/mode", self.change_mode, methods=["POST"], name="mode", dependencies=view)
         router.add_api_route("/party/renew", self.renew_party_token, methods=["POST"], name="renew_party", dependencies=view)
         router.add_api_route("/songs", self.scroll_songs, methods=["QUERY"], name="songs", dependencies=view)

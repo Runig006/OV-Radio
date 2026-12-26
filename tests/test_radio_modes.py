@@ -23,7 +23,8 @@ from ov_radio.testing.http_test_case import HttpTestCase
 STORAGE_DIR = TEMP_DIR / "storage"
 
 # What a guest gets of each song, and nothing else
-GUEST_SONG_FIELDS = ["album", "artists", "duration", "has_cover", "id", "is_playable", "title", "variant"]
+GUEST_SONG_FIELDS = ["album", "artists", "duration", "has_cover", "id", "is_playable", "replaygain_track_gain",
+                     "title", "variant"]
 
 # The routes of the API that need no session: the login, and the ones of a party, which have their own tests
 OPEN_PATHS = ("/auth/login", "/party/")

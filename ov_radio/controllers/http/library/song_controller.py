@@ -33,6 +33,12 @@ from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
 
+# The module that measures the gain of a song: the only one a cut asks for, the tags stay as they are
+LOUDNESS_MODULE = "loudness"
+
+# The gain a user can give a song, in dB up or down
+MAXIMUM_GAIN_DB = 60
+
 
 class SongController(MergeableCrudController):
     PREFIX: str = "songs"
@@ -48,12 +54,23 @@ class SongController(MergeableCrudController):
         "info_status",
         "block_meta",
         "expires_at",
+        "replaygain_track_gain",
         "module_comments",
         "artists",
         "genre_ids",
         "albums",
         "external_ids",
     })
+
+    def check_save_fields(self, item: dict[str, Any]) -> None:
+        super().check_save_fields(item)
+        if "replaygain_track_gain" not in item:
+            return
+        gain = item["replaygain_track_gain"]
+        if isinstance(gain, bool) or not isinstance(gain, (int, float)):
+            raise InvalidInputError("The gain of a song is a number of dB")
+        if not -MAXIMUM_GAIN_DB <= gain <= MAXIMUM_GAIN_DB:
+            raise InvalidInputError(f"The gain of a song goes from -{MAXIMUM_GAIN_DB} to {MAXIMUM_GAIN_DB} dB")
 
     async def delete_models(
         self,
@@ -338,7 +355,8 @@ class SongController(MergeableCrudController):
         session: AsyncSession = Depends(get_session),
     ) -> None:
         # Only the audio from start_ms to end_ms stays in the file of the song; the song is locked while it is cut, so
-        # nothing places or tags the file at the same time, and its checksum and its duration are taken again
+        # nothing places or tags the file at the same time, and its checksum and its duration are taken again. The gain was
+        # of the whole audio: it goes, and the loudness module measures the song again
         songs = await SongService(session).find_locked_by_ids([id])
         if not songs:
             raise NotFoundError(f"Song {id} does not exist")
@@ -350,8 +368,11 @@ class SongController(MergeableCrudController):
         await file_service.cut(song.file, start_ms, end_ms)
         song.md5, song.size = await file_service.checksum(song.file)
         song.duration = await file_service.measure_duration(song.file)
+        song.replaygain_track_gain = None
+        song.replaygain_track_peak = None
         await session.commit()
         get_ws_hub().publish_change("songs", [id], [])
+        await get_meta_worker().queue_songs([id], [LOUDNESS_MODULE])
 
     # Every placed song gets its file written again by the placement worker, which tells the front song by song
     async def retag_songs(self) -> dict[str, int]:

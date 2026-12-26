@@ -17,9 +17,14 @@
                 <span v-if="isSyncing" class="total">
                     <i class="fa-solid fa-rotate fa-spin"></i> {{ t('app.playlists.syncing') }}
                 </span>
-                <div v-if="canEdit" class="actions">
+                <div class="actions">
+                    <!-- Whoever sees the playlist makes a radio of its own from it -->
+                    <button type="button" class="btn btn-secondary" @click="isMakeRadioOpen = true">
+                        <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>
+                        {{ t('app.playlists.makeRadio') }}
+                    </button>
                     <button
-                        v-if="playlist.sources.length > 0 && auth.can('library.add')"
+                        v-if="canEdit && playlist.sources.length > 0 && auth.can('library.add')"
                         type="button"
                         class="btn btn-secondary"
                         :disabled="isSyncing"
@@ -27,12 +32,14 @@
                     >
                         <i class="fa-solid fa-rotate"></i> {{ t('app.playlists.sync') }}
                     </button>
-                    <RouterLink :to="{ name: 'playlist-edit', params: { id: id } }" class="btn btn-primary">
-                        <i class="fa-solid fa-pen"></i> {{ t('app.playlists.edit') }}
-                    </RouterLink>
-                    <button type="button" class="btn btn-danger" @click="openDelete">
-                        <i class="fa-solid fa-trash"></i> {{ t('app.playlists.delete') }}
-                    </button>
+                    <template v-if="canEdit">
+                        <RouterLink :to="{ name: 'playlist-edit', params: { id: id } }" class="btn btn-primary">
+                            <i class="fa-solid fa-pen"></i> {{ t('app.playlists.edit') }}
+                        </RouterLink>
+                        <button type="button" class="btn btn-danger" @click="openDelete">
+                            <i class="fa-solid fa-trash"></i> {{ t('app.playlists.delete') }}
+                        </button>
+                    </template>
                 </div>
             </div>
 
@@ -55,6 +62,15 @@
                 @load-more="listings.loadMore(listingKey)"
             />
         </template>
+
+        <RadioNameDialog
+            v-model="isMakeRadioOpen"
+            :title="t('app.playlists.makeRadioTitle', { name: playlist === undefined ? '' : playlist.name })"
+            :confirm-text="t('radios.create')"
+            :name="playlist === undefined ? '' : playlist.name"
+            :is-sending="isMakingRadio"
+            @confirm="makeRadio"
+        />
 
         <AppDialog v-model="isDeleteOpen" :title="t('app.playlists.deleteTitle', { name: deleteName })">
             <template #actions>
@@ -81,10 +97,12 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import AppDialog from '../components/AppDialog.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
+import RadioNameDialog from '../components/RadioNameDialog.vue';
 import SongCard from '../components/SongCard.vue';
 import { syncPlaylist } from '../api/playlists.js';
+import { makeRadioFromPlaylist } from '../api/radios.js';
 import { useAuthStore } from '../stores/auth.js';
-import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
+import { usePlaylistsStore, useRadiosStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
 import { useToastStore } from '../stores/toasts.js';
 
@@ -99,6 +117,7 @@ const { t } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
 const playlists = usePlaylistsStore();
+const radios = useRadiosStore();
 const songs = useSongsStore();
 const listings = useListingsStore();
 const toasts = useToastStore();
@@ -108,6 +127,9 @@ const isReady = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const deleteName = ref('');
+//The dialog that names the radio made from the playlist, and its request
+const isMakeRadioOpen = ref(false);
+const isMakingRadio = ref(false);
 //The cover did not load: the header goes on without it
 const hasCoverFailed = ref(false);
 //Waiting for a sync that was queued: the attempts of its sources when it was asked, to see them change
@@ -215,6 +237,29 @@ async function sync() {
     } catch (requestError) {
         toasts.showError(requestError);
     }
+}
+
+//A new radio with the songs the playlist has now; its page opens
+async function makeRadio(name) {
+    isMakingRadio.value = true;
+    let made = null;
+    try {
+        made = radios.put(await makeRadioFromPlaylist(props.id, name));
+    } catch (requestError) {
+        toasts.showError(requestError);
+        return;
+    } finally {
+        isMakingRadio.value = false;
+    }
+    isMakeRadioOpen.value = false;
+    toasts.showSuccess(t('app.playlists.radioMade', { name: made.name }));
+    const target = {
+        name: 'radio',
+        params: {
+            id: made.id
+        }
+    };
+    router.push(target);
 }
 
 function openDelete() {

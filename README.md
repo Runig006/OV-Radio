@@ -14,6 +14,8 @@
   Wikidata adds links and genres. A song it is not sure of keeps its info and says why.
 - **Plays anywhere.** An OpenSubsonic server at `/rest`, so Symfonium, Feishin, DSub and the like can browse, stream and
   keep songs offline.
+- **Radios.** A radio is a queue that plays on the server, the same for everybody who has it open. It discovers more
+  songs by itself and is shared with a link.
 - **Talks to agents.** An MCP server at `/mcp` to search the library and fix artists, albums and songs.
 - **One key, many doors.** Each user makes API keys in the web app and switches on which modules each key opens.
 - **Storage.** A local folder or any S3 bucket.
@@ -26,9 +28,11 @@ Everything outside the core is a module in `modules/`, switched on and off from 
 | --- | --- |
 | `youtube` | Downloads from YouTube and YouTube Music through yt-dlp, which it fetches and keeps up to date in its `bin/` |
 | `local` | Imports songs from a local folder or an archive |
+| `deezer` | Suggests songs for the autodiscover of the radios, from the radio of an artist on Deezer |
 | `musicbrainz` | Identifies each song with its MusicBrainz recording and merges duplicates |
 | `coverartarchive` | Album covers from the Cover Art Archive |
 | `wikidata` | Links (Wikipedia, Spotify, website) for artists and albums, genres for songs without one, and artist photos |
+| `loudness` | Measures the loudness of every song (EBU R128) and gives it its ReplayGain, in its tags and in the Subsonic API |
 | `subsonic` | OpenSubsonic API at `/rest` |
 | `mcp` | MCP server at `/mcp`, with an API key as Bearer token |
 
@@ -62,36 +66,34 @@ The first user is `admin` with the password `123456`: change it on the first log
 
 Tests: `python -m ov_radio.testing`, or `python -m ov_radio.testing <module>` for one module.
 
-## Planned: queues
+## Radios
 
-Not built yet. The collection is finished first.
+A playlist is what you keep. A radio is what plays: a queue on the server, the same for everybody who has it open.
 
-A playlist is what you keep. A queue is what plays, and it is temporary by nature.
-
-- Playing a playlist copies its songs into the queue, so a sync in the middle does not change what plays.
-- A download can point to a queue: each song enters it as soon as it is downloaded.
-- Party mode is not a mode: it is a queue that guests can also add songs to.
-- Saving a queue creates a playlist with its songs.
-- Songs that only came through a queue are marked as temporary. They are deleted with the queue, unless they were kept or
-  are in a playlist or in another queue.
-- Playlists never expire: `playlists.expires_at` goes away.
+- **The server plays.** It decides the song and the second, the browsers follow. A radio plays on with nobody
+  listening, until it is paused or its queue ends.
+- **Filling it.** Songs are added by hand, a source is loaded once into the queue, and a radio made from a playlist
+  starts with a copy of its songs: a sync later does not change what plays.
+- **Autodiscover.** When few songs are left ahead of the one that is on, a module suggests more and they are found and
+  downloaded by themselves: `deezer` suggests new ones, `local` songs of the library.
+- **Sharing.** Private, for the users it is shared with; public, for every user; or party, for anybody with its link,
+  without login. A guest only listens.
+- **Saving it.** Saving a radio creates a playlist with the songs its queue has now.
+- **Temporary songs.** A new song that came through a source of a radio or the autodiscover is deleted after 24 hours
+  (`radios.song_hours`), unless it is in a playlist or was made permanent. A radio that uses it again gives it its time
+  back.
 
 ### To solve
 
-- **Priority.** Downloads run in order of arrival, 3 at once by default. The ones of a queue must go first and need a
+- **Priority.** Downloads run in order of arrival, 3 at once by default. The ones of a radio must go first and need a
   slot of their own: with every slot taken by playlist syncs, being first in line is not enough.
 - **Files that move while they play.** Tagging a song can rename its file, and merging a duplicate sends one to the trash.
   Both should wait until the song stops playing.
-- **Two discovers at once.** The check that a radio is not discovering and the save of the new suggest take no lock: an
-  autodiscover and a manual one at the same moment may both queue theirs.
 - **A finder that fails ends the search.** When one finder raises, the ones after it are not asked.
 - **The same download twice.** A download is the same one only with the same payload: the same video found with a hint
   and pasted without one, or found for two radios, makes two works. The song is not duplicated, the work is done twice.
-
-### To decide
-
-- When a queue ends. Proposal: one queue per radio, kept in the database so it survives a restart. It ends when something
-  else is played or when it is emptied, never by time.
+- **Guests that add songs.** A party is for people to add their own songs. Today a guest only listens: no route of the
+  party changes anything.
 
 <p align="center">
     <a href="https://github.com/Runig006"><img src="branding/ov6-logo.png" alt="OV6" width="120"></a>

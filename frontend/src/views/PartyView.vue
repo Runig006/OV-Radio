@@ -144,6 +144,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { buildPartyCoverUrl, buildPartyFileUrl, getParty, PARTY_PAGE_SIZE, scrollPartySongs } from '../api/party.js';
+import { connectSongGain } from '../songGain.js';
 
 const props = defineProps({
     token: { type: String, required: true }
@@ -178,6 +179,8 @@ const position = ref(0);
 const duration = ref(0);
 const volume = ref(1);
 const isStopped = ref(false);
+//The sound of the audio element, with the gain of the song
+let sound = null;
 let failuresInRow = 0;
 let lastReadAt = 0;
 let isReading = false;
@@ -197,11 +200,15 @@ watch(volume, function (value) {
     audio.value.volume = value;
 });
 
-onMounted(setUpMediaSession);
+onMounted(function () {
+    sound = connectSongGain(audio.value);
+    setUpMediaSession();
+});
 
 onBeforeUnmount(function () {
     audio.value.pause();
     audio.value.removeAttribute('src');
+    sound.disconnectSound();
     tearDownMediaSession();
 });
 
@@ -301,6 +308,8 @@ function playIndex(index) {
     position.value = 0;
     duration.value = song.duration ?? 0;
     audio.value.src = buildPartyFileUrl(props.token, song.id);
+    sound.setSongGain(song.replaygain_track_gain);
+    sound.resumeSound();
     audio.value.play().catch(ignoreRejectedPlay);
     updateMediaSession(song);
     if (countPlayableLeft() <= SONGS_LEFT_TO_READ && !isReading && Date.now() - lastReadAt > READ_GAP_MS) {
@@ -364,6 +373,7 @@ function togglePlay() {
         return;
     }
     if (audio.value.paused) {
+        sound.resumeSound();
         audio.value.play().catch(ignoreRejectedPlay);
     } else {
         audio.value.pause();

@@ -6,12 +6,15 @@ import shutil
 import unittest
 import uuid
 import zipfile
+from decimal import Decimal
 
 from mutagen.oggopus import OggOpus
+from sqlalchemy import select
 
-from ov_radio.database.sessions import worker_session_factory
+from ov_radio.database.sessions import session_factory, worker_session_factory
 from ov_radio.models.song import Song
 from ov_radio.models.user import Permission
+from ov_radio.models.work import Work, WorkType
 from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio
 from ov_radio.testing.catalog_samples import create_artist, create_song, find_song, save_song_values
 from ov_radio.testing.http_test_case import HttpTestCase
@@ -28,6 +31,7 @@ class TestSongFile(HttpTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
+        await self.register_settings()
         await self.log_in_with("manager", [Permission.LIBRARY_VIEW, Permission.LIBRARY_EDIT])
         self.song_id = await create_song("Golpe maestro")
         self.key = f"songs-{uuid.uuid4().hex}/golpe.opus"
@@ -120,6 +124,34 @@ class TestSongFile(HttpTestCase):
         self.assertEqual(song.md5, hashlib.md5(content).hexdigest())
         self.assertEqual(song.duration, 6)
         self.assertEqual(list((self.path.parent / ".tmp").iterdir()), [])
+
+    async def test_a_cut_takes_the_gain_out_and_asks_only_for_the_loudness(self) -> None:
+        values = {
+            "replaygain_track_gain": Decimal("-5.20"),
+            "replaygain_track_peak": Decimal("0.5"),
+        }
+        await save_song_values(self.song_id, values)
+
+        response = await self.client.post("/songs/cut", json={"id": self.song_id, "start_ms": 2000, "end_ms": 7500})
+        self.assertEqual(response.status_code, 204, response.text)
+
+        song = await find_song(self.song_id)
+        self.assertIsNone(song.replaygain_track_gain)
+        self.assertIsNone(song.replaygain_track_peak)
+        async with session_factory() as session:
+            works = (await session.scalars(select(Work).where(Work.type == WorkType.META))).all()
+        self.assertEqual([work.payload for work in works], [{"song_ids": [self.song_id], "modules": ["loudness"]}])
+
+    async def test_the_gain_is_saved_by_hand(self) -> None:
+        response = await self.client.post("/songs/save", json=[{"id": self.song_id, "replaygain_track_gain": -5.2}])
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual((await find_song(self.song_id)).replaygain_track_gain, Decimal("-5.20"))
+
+    async def test_a_gain_that_is_not_a_number_of_db_is_not_saved(self) -> None:
+        for gain in ("loud", True, None, 61, -61):
+            response = await self.client.post("/songs/save", json=[{"id": self.song_id, "replaygain_track_gain": gain}])
+            self.assertEqual(response.status_code, 422, response.text)
+        self.assertIsNone((await find_song(self.song_id)).replaygain_track_gain)
 
     async def test_a_wrong_cut_leaves_the_file_as_it_was(self) -> None:
         for start_ms, end_ms in ((5000, 5000), (20000, 30000)):

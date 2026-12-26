@@ -13,6 +13,8 @@
         },
         "stateLabel": "State",
         "version": "Version {version}",
+        "priority": "Priority {priority}",
+        "priorityHelp": "Modules are used from the lowest priority to the highest, in the order of the menu; each module sets its own. In metadata, the module that gives the ids another one needs goes before it.",
         "viewLog": "See the log",
         "capabilities": "Does",
         "capability": {

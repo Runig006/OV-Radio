@@ -23,6 +23,15 @@ class PlaylistRepository(SharedRepository):
             users_relation=Playlist.playlist_users,
         )
 
+    async def find_song_ids(self, playlist_id: int) -> list[int]:
+        # The songs of the playlist that are not deleted, in playlist order
+        statement = select(PlaylistSong.song_id)
+        statement = statement.join(Song, Song.id == PlaylistSong.song_id)
+        statement = statement.where(PlaylistSong.playlist_id == playlist_id, Song.deleted_at.is_(None))
+        statement = statement.order_by(PlaylistSong.sort.asc(), PlaylistSong.id.asc())
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     async def scroll_entries(self, playlist_id: int, cursor: str | None, limit: int) -> tuple[list[PlaylistSong], str | None, int]:
         # The entries of the playlist whose song is not deleted, in playlist order; the cursor of the next ones and the total
         conditions = [PlaylistSong.playlist_id == playlist_id, Song.deleted_at.is_(None)]

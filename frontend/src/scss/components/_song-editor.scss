@@ -49,3 +49,78 @@
 .song-cut-bar + .song-cut-bar {
     margin-top: 8px;
 }
+
+//The volume dialog: the song with its dial, and the example it is compared with under it
+.app-dialog.song-gain-dialog {
+    width: min(560px, 92vw);
+
+    //The list of the select is longer than what is under it: it goes over the edge of the dialog instead of being cut. On a
+    //low screen the dialog scrolls, as any other
+    @media (min-height: 700px) {
+        overflow: visible;
+
+        .title {
+            border-radius: var(--dms-dialog-border-radius) var(--dms-dialog-border-radius) 0 0;
+        }
+
+        .body {
+            overflow: visible;
+        }
+    }
+
+    .dial-input {
+        width: 100%;
+    }
+}
+
+.song-gain-player {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.song-gain-track {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.song-gain-title,
+.song-gain-artist {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.song-gain-artist,
+.song-gain-label {
+    color: var(--ov-muted);
+    font-size: 0.9em;
+}
+
+.song-gain-seek {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    input {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
+.song-gain-time {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.song-gain-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.song-gain-switch {
+    align-self: flex-start;
+}

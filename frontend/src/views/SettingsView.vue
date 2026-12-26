@@ -3,7 +3,7 @@
         <div class="header">
             <h1 class="title">{{ t('radio.settings.title') }}</h1>
         </div>
-        <div class="layout">
+        <div ref="layout" class="layout">
             <nav class="menu" :aria-label="t('radio.settings.menuAria')">
                 <button
                     v-for="section in systemSections"
@@ -85,7 +85,11 @@
                             <p class="default">
                                 <span>{{ t('radio.settings.stateLabel') }}: {{ t('radio.settings.state.' + activeSection.module.state) }}</span>
                                 <span v-if="activeSection.module.version !== null">{{ t('radio.settings.version', { version: activeSection.module.version }) }}</span>
+                                <span>
+                                    {{ t('radio.settings.priority', { priority: activeSection.module.priority }) }}
+                                </span>
                             </p>
+                            <p class="default">{{ t('radio.settings.priorityHelp') }}</p>
                             <p v-if="activeSection.module.error !== null" class="default bad">{{ activeSection.module.error }}</p>
                             <p v-if="activeSection.logFile !== null" class="default">
                                 <RouterLink :to="{ name: 'logs', query: { file: activeSection.logFile } }">
@@ -151,7 +155,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
@@ -173,6 +177,9 @@ const CORE_NAME = 'core';
 //Every module logs to a file of its own, <name>.log
 const LOG_SUFFIX = '.log';
 
+//The part of the window under which the top of the content counts as out of sight: below the menu, on a narrow screen
+const CONTENT_SIGHT_SHARE = 0.5;
+
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -192,6 +199,9 @@ const isSwitching = ref(false);
 const isRetagging = ref(false);
 //The button that asks for a pass of the cleaner is waiting for the answer
 const isCleaning = ref(false);
+
+//The menu and the content, beside each other or the content under the menu
+const layout = ref(null);
 
 const isOverview = computed(function () {
     return route.name === 'settings';
@@ -338,6 +348,29 @@ function openSection(name) {
     message.value = '';
     if (!isOverview.value) {
         router.push({ name: 'settings' });
+    }
+    showContent();
+}
+
+//The pages of the menu, the users, the duplicates, the works and the logs, are shown as the sections are
+watch(function () {
+    return route.name;
+}, showContent);
+
+//What the menu opened is brought into sight when its top is out of it: under the menu, on a narrow screen. Beside the
+//menu it is already in sight, and nothing moves
+async function showContent() {
+    await nextTick();
+    if (layout.value === null) {
+        return;
+    }
+    const content = layout.value.querySelector(':scope > .content');
+    if (content === null) {
+        return;
+    }
+    const top = content.getBoundingClientRect().top;
+    if (top > window.innerHeight * CONTENT_SIGHT_SHARE || top < 0) {
+        content.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
 }
 

@@ -25,8 +25,9 @@ SILENCE_COMMENT = "The file is silence: it gets no gain"
 
 class LoudnessModule(Module):
     # The ReplayGain of the songs, measured on their files (EBU R128): the players bring every song to the same loudness
-    # with it. It is measured every time the song comes, since a song downloaded again has another file. It tags
-    # nothing: the info_status stays the one the other modules gave
+    # with it. Only a song without a gain is measured, so the one the user set by hand stays: what gives the song other
+    # audio (a download again, a cut) takes its gain out. It tags nothing: the info_status stays the one the other
+    # modules gave
 
     # region Module
 
@@ -35,6 +36,8 @@ class LoudnessModule(Module):
         songs = await SongService(session).find_meta_songs(song_ids)
         file_by_song_id: dict[int, str] = {}
         for song in songs:
+            if song.replaygain_track_gain is not None:
+                continue
             if song.file is not None and song.file_status in MEASURABLE_STATUSES:
                 file_by_song_id[song.id] = song.file
         # No transaction stays open while FFmpeg reads the files
@@ -63,13 +66,16 @@ class LoudnessModule(Module):
             return await meter.measure(local)
 
     async def save_loudness(self, song_id: int, loudness: tuple[float, float] | None, session: AsyncSession) -> None:
-        # The song as it is now: the user may have blocked or deleted it while its file was measured
+        # The song as it is now: the user may have blocked it, deleted it or set its gain while its file was measured
         service = SongService(session)
         songs = await service.find_locked_by_ids([song_id])
         if not songs or songs[0].deleted_at is not None or songs[0].block_meta:
             await session.commit()
             return
         song = songs[0]
+        if song.replaygain_track_gain is not None:
+            await session.commit()
+            return
 
         gain: Decimal | None = None
         peak: Decimal | None = None

@@ -12,6 +12,12 @@ export function syncPlaylist(playlistId, sourceId) {
     return callApi('POST', '/api/playlists/sync', body);
 }
 
+//A new private playlist of the user with the songs the queue of the radio has now, in its order: a copy that does not
+//follow the radio. Anybody who sees the radio may, with playlists.create. Answers the playlist
+export function makePlaylistFromRadio(radioId, name) {
+    return callApi('POST', '/api/playlists/from-radio', { id: radioId, name: name });
+}
+
 //The songs go to the end of the playlist, by hand; the ones it has already are skipped: {added: n}
 export function addPlaylistSongs(playlistId, songIds) {
     return callApi('POST', '/api/playlists/songs/add', { id: playlistId, song_ids: songIds });

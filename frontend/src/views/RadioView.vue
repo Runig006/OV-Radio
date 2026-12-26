@@ -20,60 +20,78 @@
                     <i class="fa-solid fa-rotate fa-spin" aria-hidden="true"></i> {{ t('radios.loadingSource') }}
                 </span>
                 <span class="lcd-tag">{{ t('radios.modes.' + radio.mode + '.name') }}</span>
-                <!-- Only its editors change it -->
-                <div v-if="radio.can_edit" class="actions">
+                <div v-if="radio.can_edit || canMakePlaylist" class="actions">
+                    <!-- Whoever sees the radio and makes playlists saves its queue as one of its own -->
                     <button
-                        v-if="canDiscover"
+                        v-if="canMakePlaylist"
                         type="button"
                         class="btn btn-secondary"
-                        :title="discoverText"
-                        :aria-label="discoverText"
-                        @click="isDiscoverOpen = true"
+                        :title="t('radios.makePlaylist')"
+                        :aria-label="t('radios.makePlaylist')"
+                        @click="isMakePlaylistOpen = true"
                     >
-                        <i
-                            class="fa-solid"
-                            :class="radio.is_discovering ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"
-                            aria-hidden="true"
-                        ></i>
-                        <span class="label">{{ discoverText }}</span>
+                        <i class="fa-solid fa-list" aria-hidden="true"></i>
+                        <span class="label">{{ t('radios.makePlaylist') }}</span>
                     </button>
-                    <button
-                        v-if="auth.can('library.add')"
-                        type="button"
-                        class="btn btn-secondary"
-                        :title="t('radios.addSource')"
-                        :aria-label="t('radios.addSource')"
-                        @click="openSource"
-                    >
-                        <i class="fa-solid fa-plus" aria-hidden="true"></i> <span class="label">{{ t('radios.addSource') }}</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-secondary"
-                        :title="t('radios.share')"
-                        :aria-label="t('radios.share')"
-                        @click="toggleSharing"
-                    >
-                        <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> <span class="label">{{ t('radios.share') }}</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-primary"
-                        :title="t('radios.rename')"
-                        :aria-label="t('radios.rename')"
-                        @click="isRenameOpen = true"
-                    >
-                        <i class="fa-solid fa-pen" aria-hidden="true"></i> <span class="label">{{ t('radios.rename') }}</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-danger"
-                        :title="t('radios.delete')"
-                        :aria-label="t('radios.delete')"
-                        @click="isDeleteOpen = true"
-                    >
-                        <i class="fa-solid fa-trash" aria-hidden="true"></i> <span class="label">{{ t('radios.delete') }}</span>
-                    </button>
+                    <!-- Only its editors change it -->
+                    <template v-if="radio.can_edit">
+                        <button
+                            v-if="canDiscover"
+                            type="button"
+                            class="btn btn-secondary"
+                            :title="discoverText"
+                            :aria-label="discoverText"
+                            @click="isDiscoverOpen = true"
+                        >
+                            <i
+                                class="fa-solid"
+                                :class="radio.is_discovering ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"
+                                aria-hidden="true"
+                            ></i>
+                            <span class="label">{{ discoverText }}</span>
+                        </button>
+                        <button
+                            v-if="auth.can('library.add')"
+                            type="button"
+                            class="btn btn-secondary"
+                            :title="t('radios.addSource')"
+                            :aria-label="t('radios.addSource')"
+                            @click="openSource"
+                        >
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                            <span class="label">{{ t('radios.addSource') }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            :title="t('radios.share')"
+                            :aria-label="t('radios.share')"
+                            @click="toggleSharing"
+                        >
+                            <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+                            <span class="label">{{ t('radios.share') }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            :title="t('radios.rename')"
+                            :aria-label="t('radios.rename')"
+                            @click="isRenameOpen = true"
+                        >
+                            <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                            <span class="label">{{ t('radios.rename') }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-danger"
+                            :title="t('radios.delete')"
+                            :aria-label="t('radios.delete')"
+                            @click="isDeleteOpen = true"
+                        >
+                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                            <span class="label">{{ t('radios.delete') }}</span>
+                        </button>
+                    </template>
                 </div>
             </div>
 
@@ -165,6 +183,15 @@
             @confirm="renameRadio"
         />
 
+        <RadioNameDialog
+            v-model="isMakePlaylistOpen"
+            :title="t('radios.makePlaylistTitle', { name: radio === undefined ? '' : radio.name })"
+            :confirm-text="t('radios.create')"
+            :name="radio === undefined ? '' : radio.name"
+            :is-sending="isMakingPlaylist"
+            @confirm="makePlaylist"
+        />
+
         <RadioDiscoverDialog v-if="radio !== undefined" v-model="isDiscoverOpen" :radio="radio" />
 
         <AppDialog
@@ -232,10 +259,11 @@ import RadioNameDialog from '../components/RadioNameDialog.vue';
 import SharedUsers from '../components/SharedUsers.vue';
 import RadioSongRow from '../components/RadioSongRow.vue';
 import SourceFields from '../components/SourceFields.vue';
+import { makePlaylistFromRadio } from '../api/playlists.js';
 import { addRadioSource } from '../api/radios.js';
 import { useSourceForm } from '../sourceForm.js';
 import { useAuthStore } from '../stores/auth.js';
-import { useRadiosStore, useSongsStore } from '../stores/library.js';
+import { usePlaylistsStore, useRadiosStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -257,6 +285,7 @@ const { t, locale } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
 const radios = useRadiosStore();
+const playlists = usePlaylistsStore();
 const songs = useSongsStore();
 const listings = useListingsStore();
 const player = usePlayerStore();
@@ -279,6 +308,9 @@ const isSavingUsers = ref(false);
 const isSendingSource = ref(false);
 //The dialog of the discover, the manual one and the automatic one
 const isDiscoverOpen = ref(false);
+//The dialog that names the playlist made from the queue, and its request
+const isMakePlaylistOpen = ref(false);
+const isMakingPlaylist = ref(false);
 //The list of the songs this page holds open
 let openedKey = null;
 
@@ -289,6 +321,10 @@ const radio = computed(function () {
 //Whether the page has the key of the discover, which also says when one is going
 const canDiscover = computed(function () {
     return radio.value.can_edit && auth.can('library.add');
+});
+
+const canMakePlaylist = computed(function () {
+    return auth.can('playlists.create');
 });
 
 const discoverText = computed(function () {
@@ -465,6 +501,29 @@ async function renameRadio(name) {
         isRenaming.value = false;
     }
     isRenameOpen.value = false;
+}
+
+//A new playlist with the songs the queue has now; its page opens
+async function makePlaylist(name) {
+    isMakingPlaylist.value = true;
+    let made = null;
+    try {
+        made = playlists.put(await makePlaylistFromRadio(props.id, name));
+    } catch (requestError) {
+        toasts.showError(requestError);
+        return;
+    } finally {
+        isMakingPlaylist.value = false;
+    }
+    isMakePlaylistOpen.value = false;
+    toasts.showSuccess(t('radios.playlistMade', { name: made.name }));
+    const target = {
+        name: 'playlist',
+        params: {
+            id: made.id
+        }
+    };
+    router.push(target);
 }
 
 //Leaves the page once it is gone

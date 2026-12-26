@@ -44,19 +44,19 @@
         color: var(--#{$prefix}btn-disabled-color) !important;
     }
 
+    //Working: the text stays and a turning ring goes before it
     &.loading {
-        background: var(--#{$prefix}btn-bg) !important;
-        border-color: var(--#{$prefix}btn-border-color) !important;
-        color: transparent;
-
-        cursor: not-allowed;
-
-        font-size: 0px;
+        cursor: progress;
 
         &::before {
-            color: var(--#{$prefix}btn-color);
-            font-size: var(--#{$prefix}btn-font-size);
-            @extend .spinner !optional;
+            content: "";
+            flex: none;
+            width: 1em;
+            height: 1em;
+            border: 2px solid currentcolor;
+            border-right-color: transparent;
+            border-radius: 50%;
+            animation: ov-spin 0.8s linear infinite;
         }
     }
 }

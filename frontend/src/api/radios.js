@@ -35,6 +35,12 @@ export const RADIO_ORIGIN = {
     DISCOVERED: 3
 };
 
+//A new radio of the user with the songs the playlist has now, in its order, put by hand: a copy that does not follow
+//the playlist. Anybody who sees the playlist may. Answers the radio
+export function makeRadioFromPlaylist(playlistId, name) {
+    return callApi('POST', '/api/radios/from-playlist', { id: playlistId, name: name });
+}
+
 //The songs go to the end of the queue, by hand; the ones it has already are skipped: {added: n}
 export function addRadioSongs(radioId, songIds) {
     return callApi('POST', '/api/radios/songs/add', { id: radioId, song_ids: songIds });

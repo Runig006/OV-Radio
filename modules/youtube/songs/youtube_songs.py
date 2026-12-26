@@ -174,7 +174,8 @@ class YoutubeSongs:
             return songs[0]
 
     async def fetch_song(self, song: Song, video_id: str) -> Song:
-        # DOWNLOADING while it works, then PENDING with the file in staging and the comment of the module gone; a failure
+        # DOWNLOADING while it works, then PENDING with the file in staging and the comment of the module gone, and without
+        # the gain of the audio it had; a failure
         # leaves it FAILED with the error as that comment, and is raised. With cut_silence the silence at the start and at
         # the end goes before staging. A refusal of the whole service is no failure of the song: it stays REQUESTED, with the
         # error as the comment, and the download is asked again when the block ends
@@ -206,6 +207,8 @@ class YoutubeSongs:
             "id": song.id,
             "file": file_ref,
             "file_status": FileStatus.PENDING,
+            "replaygain_track_gain": None,
+            "replaygain_track_peak": None,
             "module_comments": self.module_comments.build_module_comments(song, None),
         }
         songs = await self.song_service.save([item])

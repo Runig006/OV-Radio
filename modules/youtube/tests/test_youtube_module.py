@@ -7,6 +7,7 @@ import tarfile
 import unittest
 import zipfile
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -703,6 +704,8 @@ class TestYoutubeDownloads(ModuleTestCase):
 
     async def test_a_song_download_downloads_the_songs_whatever_their_status_without_listing_the_video(self) -> None:
         placed_id = await self.save_placed_song("aaaaaaaaaa1")
+        async with session_factory() as session:
+            await SongService(session).save([{"id": placed_id, "replaygain_track_gain": Decimal("-5.20")}])
         work_id = await self.queue_song_download([placed_id])
 
         await get_download_worker().run_work(work_id)
@@ -710,6 +713,8 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(self.downloads, ["aaaaaaaaaa1"])
         self.assertEqual(self.listings, 0)
         songs = await self.find_songs()
+        # Other audio: the gain it had goes, and the loudness module measures it again
+        self.assertIsNone(songs["Placed"].replaygain_track_gain)
         self.assertEqual(songs["Placed"].file_status, FileStatus.PENDING)
         self.assertEqual(songs["Placed"].file, "temp://aaaaaaaaaa1.opus")
         self.assertEqual(await self.find_downloaded_ids(work_id), [placed_id])
