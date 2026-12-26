@@ -26,7 +26,8 @@ class ArtistController(MergeableCrudController):
     })
 
     # The albums of the artist that the modules that know discographies know and the library does not have, one answer
-    # per module: {module, albums} or {module, error}. Each album goes back as it came to /albums/ghosts for its songs
+    # per module: {module, albums} or {module, error}. The one the user opens is saved as an album of the library, and
+    # its songs are then the ghosts of that album
 
     async def list_ghost_albums(
         self,

@@ -92,7 +92,6 @@
         "findChecked": "Buscar y descargar la marcada | Buscar y descargar las {count} marcadas",
         "findAll": "Buscar y descargar | Buscar y descargar | Buscar y descargar las {count}",
         "queued": "En cola",
-        "close": "Cerrar",
         "carouselTitle": "Buscar y descargar",
         "position": "{position} de {total}",
         "previous": "Anterior",

@@ -219,30 +219,35 @@ class TestGhostRoutes(HttpTestCase):
         self.assertEqual(asked.artists, ["Ada"])
         self.assertEqual(asked.find_external_id(GHOST_KEY, "group"), "g1")
 
-    async def test_the_ghost_songs_of_an_album_the_library_does_not_have_are_listed_from_it_as_it_came(self) -> None:
-        # Without an album of the library, a song of the same title is had only by the proofs
-        other_album_id = await create_album("Other", self.artist_id, [])
-        await create_song("Same Title", self.artist_id, other_album_id)
-        lister = FakeListerModule([], [build_song_hint("Same Title", None, 300)])
+    async def test_a_ghost_album_saved_as_it_came_is_an_album_of_the_library(self) -> None:
+        # The front saves the ghost the user opens, empty, of the artist of the page and with the external ids of its
+        # module: it is no ghost any more, and its songs are asked by those ids
+        lister = FakeListerModule([build_album_hint("Ghost", "g3", 2001)], [build_song_hint("Missing", "r9")])
         await self.start_modules({LISTER_NAME: lister})
-        album = build_album_hint("Ghost", "g3", 2001)
+        listed = await self.list_ghost_albums(self.artist_id)
+        ghost = listed.json()["results"][0]["albums"][0]
+        item = {
+            "name": ghost["title"],
+            "year": ghost["year"],
+            "artist_ids": [self.artist_id],
+            "external_ids": ghost["external_ids"],
+        }
 
-        response = await self.list_ghost_songs({"album": album.to_payload()})
+        saved = await self.client.post("/albums/save", json=[item])
 
-        self.assertEqual(response.status_code, 200, msg=response.text)
-        self.assertEqual(self.list_titles(response, "songs"), ["Same Title"])
-        self.assertEqual(lister.asked_albums[0].to_payload(), album.to_payload())
+        self.assertEqual(saved.status_code, 200, msg=saved.text)
+        albums = await self.list_ghost_albums(self.artist_id)
+        songs = await self.list_ghost_songs({"id": saved.json()[0]["id"]})
+        self.assertEqual(albums.json()["results"][0]["albums"], [])
+        self.assertEqual(self.list_titles(songs, "songs"), ["Missing"])
+        self.assertEqual(lister.asked_albums[0].find_external_id(GHOST_KEY, "group"), "g3")
 
-    async def test_the_ghost_songs_need_an_album_of_the_library_or_an_album_that_is_one(self) -> None:
+    async def test_the_ghost_songs_need_the_id_of_an_album_of_the_library(self) -> None:
+        # A ghost album is saved before its songs are asked: one as it came is not taken
         await self.start_modules({LISTER_NAME: FakeListerModule([], [])})
-        album_id = await create_album("Album", self.artist_id, [])
         wrongs = [
             {},
-            {"id": album_id, "album": build_album_hint("Ghost", None).to_payload()},
-            {"album": {"title": "Ghost"}},
-            {"album": {"title": "  ", "artists": [], "year": None, "external_ids": []}},
-            {"album": {"title": "Ghost", "artists": "Ada", "year": None, "external_ids": []}},
-            {"album": {"title": "Ghost", "artists": [], "year": "2001", "external_ids": []}},
+            {"album": build_album_hint("Ghost", "g3").to_payload()},
         ]
         for wrong in wrongs:
             response = await self.list_ghost_songs(wrong)

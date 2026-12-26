@@ -23,7 +23,8 @@ from ov_radio.services.crud.song_service import SongService
 # The ghosts of the library: the albums of an artist and the songs of an album that the modules that know discographies
 # know and the library does not have. The modules are asked one after another, never at once, and each one answers on its
 # own: one that fails answers its error, so the others still answer. Every call is of the user who looks, and nothing is
-# saved: the user searches the ghost songs as any wanted song and downloads the ones chosen
+# saved here: the ghost album the user opens is saved by the front as an album of the library, empty, and the user
+# searches its ghost songs as any wanted song and downloads the ones chosen
 
 logger = logging.getLogger(__name__)
 
@@ -87,27 +88,25 @@ def is_library_album(album: AlbumHint, library_albums: list[Album]) -> bool:
 
 # region Songs
 
+async def list_ghost_songs(session: AsyncSession, album_id: int, user_id: int) -> list[dict[str, Any]]:
+    # One answer per module: {module, songs} with the songs of the album the library does not have, or {module, error}.
+    # The songs of the album itself are had by their title too, whatever their length
+    listers = list_listers()
+    album = AlbumHint.from_album(await read_library_album(session, album_id))
+    album_titles = set()
+    for song in await list_album_library_songs(session, album_id):
+        album_titles.add((fold_for_search(song.title), song.variant))
+    answers = []
+    for module in listers:
+        answers.append(await list_module_ghost_songs(session, module, album, album_titles, user_id))
+    return answers
+
+
 async def read_library_album(session: AsyncSession, album_id: int) -> Album:
     albums = await AlbumService(session).find_by_ids([album_id])
     if not albums:
         raise NotFoundError(f"Album {album_id} does not exist")
     return albums[0]
-
-
-async def list_ghost_songs(session: AsyncSession, album: AlbumHint, album_id: int | None,
-                           user_id: int) -> list[dict[str, Any]]:
-    # One answer per module: {module, songs} with the songs of the album the library does not have, or {module, error}.
-    # album_id is the album of the library the hint is of, None for one the library does not have: the songs of that album
-    # are had by their title too, whatever their length
-    listers = list_listers()
-    album_titles = set()
-    if album_id is not None:
-        for song in await list_album_library_songs(session, album_id):
-            album_titles.add((fold_for_search(song.title), song.variant))
-    answers = []
-    for module in listers:
-        answers.append(await list_module_ghost_songs(session, module, album, album_titles, user_id))
-    return answers
 
 
 async def list_album_library_songs(session: AsyncSession, album_id: int) -> list[Song]:

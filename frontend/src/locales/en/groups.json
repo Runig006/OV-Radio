@@ -92,7 +92,6 @@
         "findChecked": "Find and download the checked one | Find and download the {count} checked",
         "findAll": "Find and download | Find and download | Find and download all {count}",
         "queued": "Queued",
-        "close": "Close",
         "carouselTitle": "Find and download",
         "position": "{position} of {total}",
         "previous": "Previous",

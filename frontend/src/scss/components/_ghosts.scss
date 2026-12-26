@@ -32,7 +32,7 @@
     }
 }
 
-//A ghost album is drawn faded, and it opens on the page itself
+//A ghost album is drawn faded; a click makes it an album of the library
 .ghost-albums .ghost-card {
     padding: 0;
     border: none;
@@ -94,19 +94,5 @@
         flex-wrap: wrap;
         justify-content: flex-end;
         gap: 10px;
-    }
-}
-
-//A ghost album open: its line, then its songs
-.ghost-album-dialog {
-    width: min(720px, 94vw);
-
-    .ghost-album-line {
-        margin: 0;
-        color: var(--ov-muted);
-    }
-
-    .ghost-songs {
-        margin-bottom: 0;
     }
 }

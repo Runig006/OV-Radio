@@ -37,26 +37,8 @@ class AlbumHint:
             external_ids=external_ids,
         )
 
-    @classmethod
-    def from_payload(cls, payload: dict[str, Any]) -> "AlbumHint":
-        external_ids = []
-        for stored in payload["external_ids"]:
-            external_id = AlbumExternalId(
-                provider=stored["provider"],
-                key_type=stored["key_type"],
-                external_id=stored["external_id"],
-                source=stored["source"],
-            )
-            external_ids.append(external_id)
-        return cls(
-            title=payload["title"],
-            artists=list(payload["artists"]),
-            year=payload["year"],
-            external_ids=external_ids,
-        )
-
     def to_payload(self) -> dict[str, Any]:
-        # Every field, for the front, which sends it back as it came
+        # Every field, for the front, which saves the album the user opens with them
         external_ids = []
         for external_id in self.external_ids:
             item = {

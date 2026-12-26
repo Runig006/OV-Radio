@@ -12,53 +12,43 @@
                         :key="albumIndex"
                         type="button"
                         class="card-link ghost-card"
-                        @click="openAlbum(album)"
+                        :disabled="isCreating"
+                        @click="createAlbum(album)"
                     >
                         <GroupCard :title="album.title" :subtitle="albumSubtitle(album)" fit="contain" />
                     </button>
                 </div>
             </div>
         </template>
-        <AppDialog
-            v-if="openedAlbum !== null"
-            v-model="isAlbumOpen"
-            class="ghost-album-dialog"
-            :title="openedAlbum.title"
-        >
-            <p class="ghost-album-line">{{ albumSubtitle(openedAlbum) }}</p>
-            <GhostSongsPanel :album="openedAlbum" />
-            <template #actions>
-                <button type="button" class="btn btn-secondary" @click="isAlbumOpen = false">
-                    {{ t('groups.ghosts.close') }}
-                </button>
-            </template>
-        </AppDialog>
     </div>
 </template>
 
 <script setup>
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AppDialog from './AppDialog.vue';
-import GhostSongsPanel from './GhostSongsPanel.vue';
+import { useRouter } from 'vue-router';
 import GroupCard from './GroupCard.vue';
 import { listGhostAlbums } from '../api/ghosts.js';
 import { moduleLabel } from '../i18n.js';
+import { useAlbumsStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
 
-//The albums of an artist the library does not have, as the modules that know discographies list them. One opens on the
-//page itself, without a route of its own: its songs are all ghosts, to search and download as the ones of an album
+//The albums of an artist the library does not have, as the modules that know discographies list them. The one opened is
+//made an album of the library, empty, of the artist and with the ids of its module, and its page opens: its songs are
+//then the ghosts of an album of the library
 const props = defineProps({
     artistId: { type: Number, required: true }
 });
 
 const { t } = useI18n();
+const router = useRouter();
+const albums = useAlbumsStore();
 const toasts = useToastStore();
 //One answer per module as listGhostAlbums gives them; null before the first one
 const results = ref(null);
 const isLoading = ref(false);
-const openedAlbum = ref(null);
-const isAlbumOpen = ref(false);
+//An album is being made: the cards wait, so a double click never makes two
+const isCreating = ref(false);
 
 watch(function () {
     return props.artistId;
@@ -77,9 +67,35 @@ async function loadAlbums() {
     }
 }
 
-function openAlbum(album) {
-    openedAlbum.value = album;
-    isAlbumOpen.value = true;
+async function createAlbum(album) {
+    isCreating.value = true;
+    let made = null;
+    try {
+        const saved = await albums.save([buildAlbumItem(album)]);
+        made = saved[0];
+    } catch (error) {
+        toasts.showError(error);
+        return;
+    } finally {
+        isCreating.value = false;
+    }
+    const target = {
+        name: 'library-album',
+        params: {
+            id: made.id
+        }
+    };
+    router.push(target);
+}
+
+//The album as its module gave it, without songs, of the artist of the page
+function buildAlbumItem(album) {
+    return {
+        name: album.title,
+        year: album.year,
+        artist_ids: [props.artistId],
+        external_ids: album.external_ids
+    };
 }
 
 //Its year and its artists; the artist of the page among them

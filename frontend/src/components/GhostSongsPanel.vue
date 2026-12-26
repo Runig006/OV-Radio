@@ -54,10 +54,10 @@ import { slugify } from '../utils.js';
 //The songs of an album the library does not have, as the modules that know discographies list them: each one, the checked
 //ones or all of them are searched and downloaded in the carousel. Nothing is kept: closing the page forgets them
 const props = defineProps({
-    //An album of the library, or null with album
-    albumId: { type: Number, default: null },
-    //An album the library does not have, as listGhostAlbums gave it
-    album: { type: Object, default: null }
+    albumId: {
+        type: Number,
+        required: true
+    }
 });
 
 const { t } = useI18n();
@@ -85,7 +85,7 @@ const pendingGhosts = computed(function () {
 });
 
 watch(function () {
-    return [props.albumId, props.album];
+    return props.albumId;
 }, loadGhosts, { immediate: true });
 
 async function loadGhosts() {
@@ -94,7 +94,7 @@ async function loadGhosts() {
     checked.value = [];
     queued.value = [];
     try {
-        const answer = await listGhostSongs(props.albumId, props.album);
+        const answer = await listGhostSongs(props.albumId);
         results.value = answer.results;
     } catch (error) {
         toasts.showError(error);
