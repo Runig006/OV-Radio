@@ -4,8 +4,8 @@ import unittest
 from typing import Any
 
 import ov_radio.models  # noqa: F401
-from ov_radio.database.sessions import engine, session_factory
 from ov_radio.database.base import Base, utc_now
+from ov_radio.database.sessions import engine, session_factory
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_blocks import ModuleBlocks
@@ -15,8 +15,8 @@ from ov_radio.services.crud.work_service import WorkService
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
-from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 from ov_radio.workers.pipelines.find_worker import get_find_worker
+from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
 
 FAKE_VERSION = "1"
@@ -34,6 +34,13 @@ class DatabaseTestCase(unittest.IsolatedAsyncioTestCase):
         registry.modules_by_name.clear()
         registry.blocks = ModuleBlocks()
         self.addCleanup(registry.modules_by_name.clear)
+
+        # The app makes every worker when it starts; a work that wakes the worker of its children needs it made
+        get_download_worker()
+        get_meta_worker()
+        get_discover_worker()
+        get_suggest_worker()
+        get_find_worker()
         await self.reset_database()
 
     async def asyncTearDown(self) -> None:

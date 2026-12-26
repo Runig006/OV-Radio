@@ -4,18 +4,20 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.database.base import Entity, utc_now
 from ov_radio.database.sessions import lock_for_save
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.database.base import Entity, utc_now
 from ov_radio.models.radio import AutoDiscoverAccount, Radio, RadioMode
 from ov_radio.models.radio_song import SEED_ORIGINS, RadioSong
 from ov_radio.models.song import Song
+from ov_radio.models.work import WorkType
 from ov_radio.repositories.radio_repository import RadioRepository
 from ov_radio.repositories.song_repository import SongRepository
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
 from ov_radio.services.crud.song_service import SongService
+from ov_radio.services.crud.work_service import WorkService
 
 # Size of the random part of a party token: token_urlsafe turns 32 bytes into 43 characters, 64 fit
 PARTY_TOKEN_BYTES = 32
@@ -37,6 +39,13 @@ class RadioService(SharedCrudService):
     async def find_plain_by_ids(self, ids: list[int]) -> list[Entity]:
         # The rows alone, without their song count
         return await self.repository.find_models_by_ids(ids)
+
+    async def delete(self, ids: list[int]) -> None:
+        # The works of the radios go with them, ended or not: their radio_id is only in their payload, and a radio made
+        # later can get the id of a deleted one
+        work_types = [WorkType.ADD_DISCOVER, WorkType.RADIO_SOURCE]
+        await WorkService(self.session).delete_works_by_payload_ids(work_types, "radio_id", ids)
+        await super().delete(ids)
 
     async def list_songs(self, radio_id: int, cursor: str | None, limit: int) -> tuple[list[tuple[Song, int]], str | None, int]:
         # The songs of one stretch of the queue, in queue order, each with the origin of its entry
@@ -70,27 +79,22 @@ class RadioService(SharedCrudService):
     async def find_queue_keys(self, radio_id: int) -> list[tuple[str, str | None]]:
         return await self.repository.find_queue_keys(radio_id)
 
-    async def add_songs(self, radio_id: int, song_ids: list[int], origin: int, max_count: int | None = None,
+    async def add_songs(self, radio_id: int, song_ids: list[int], origin: int,
                         new_since: datetime | None = None) -> int:
         # The songs go to the end in the given order. The ones the queue has already, and the repeated ones, are
         # skipped. The lock is held from the read of the last sort to the commit, so two adds to the same radio never
-        # share a sort. With max_count the queue keeps at most that many songs of the origin: the ones that would go
-        # over it stay out. With new_since the radio brings the songs in by itself (a source, a discover): see
-        # keep_brought_songs. How many went in
+        # share a sort. With new_since the radio brings the songs in by itself (a source, a discover): the radio is
+        # looked for before the songs expire, see keep_brought_songs. How many went in
         if new_since is not None:
+            await self.check_radio_exists(radio_id)
             song_ids = await self.keep_brought_songs(song_ids, new_since)
         await lock_for_save(self.session, self.repository.model.__tablename__)
         await self.check_radio_exists(radio_id)
         await self.check_songs_exist(song_ids)
-        room = len(song_ids)
-        if max_count is not None:
-            room = max_count - await self.repository.count_songs_by_origins(radio_id, [origin])
         present_ids = await self.repository.find_present_song_ids(radio_id, song_ids)
         sort = await self.repository.find_next_sort(radio_id)
         entries = []
         for song_id in song_ids:
-            if len(entries) >= room:
-                break
             if song_id in present_ids:
                 continue
             present_ids.add(song_id)

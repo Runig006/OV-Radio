@@ -10,9 +10,9 @@ from sqlalchemy.exc import InvalidRequestError
 
 import ov_radio.models  # noqa: F401
 from ov_radio.casts.searchable import fold_for_search
+from ov_radio.database.base import Base
 from ov_radio.database.sessions import session_factory
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.database.base import Base
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.playlist_user import PlaylistUser

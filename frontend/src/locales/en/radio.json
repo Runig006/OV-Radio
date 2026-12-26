@@ -142,6 +142,8 @@
         "nothingQueued": "Nothing queued.",
         "scheduled": "Scheduled ({total})",
         "nothingScheduled": "Nothing scheduled.",
+        "waiting": "Waiting for their children ({total})",
+        "nothingWaiting": "None waits for its children.",
         "since": "since {time}",
         "attempt": "attempt {attempt}",
         "attempts": "{attempts} failed attempts",

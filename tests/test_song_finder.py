@@ -3,9 +3,9 @@ import ov_radio.testing.test_environment  # noqa: F401
 from collections.abc import AsyncIterator
 from typing import Any
 
+from ov_radio.database.base import utc_now
 from ov_radio.database.sessions import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.database.base import utc_now
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.modules.module import Module

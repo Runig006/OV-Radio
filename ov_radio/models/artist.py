@@ -3,10 +3,10 @@ from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from ov_radio.casts.catalog_path import CatalogPath, validate_ref
 from ov_radio.config import get_settings
-from ov_radio.models.artist_external_id import ArtistExternalId
 from ov_radio.database.base import Entity
 from ov_radio.database.searchable_aliases import SearchableAliases
 from ov_radio.database.searchable_name import SearchableName
+from ov_radio.models.artist_external_id import ArtistExternalId
 
 
 class Artist(SearchableName, SearchableAliases, Entity):

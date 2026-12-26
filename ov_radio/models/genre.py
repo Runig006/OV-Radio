@@ -2,9 +2,9 @@ from sqlalchemy import JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from ov_radio.database.base import Entity
-from ov_radio.models.genre_external_id import GenreExternalId
 from ov_radio.database.searchable_aliases import SearchableAliases
 from ov_radio.database.searchable_name import SearchableName
+from ov_radio.models.genre_external_id import GenreExternalId
 
 
 class Genre(SearchableName, SearchableAliases, Entity):

@@ -218,8 +218,10 @@ class TestSuggestFlow(DatabaseTestCase):
             works = await WorkService(session).find_by_ids([work_id])
         return works[0]
 
-    async def queue_discover(self, count: int = 5, account_user_id: int | None = None) -> bool:
-        return await get_discover_worker().queue_discover(self.radio_id, count, self.module_name, account_user_id)
+    async def queue_discover(self, count: int = 5, suggest_account_user_id: int | None = None,
+                             account_user_id: int | None = None) -> bool:
+        return await get_discover_worker().queue_discover(self.radio_id, count, self.module_name,
+                                                          suggest_account_user_id, account_user_id)
 
     async def list_discovers(self) -> list[Work]:
         async with session_factory() as session:
@@ -310,17 +312,18 @@ class TestSuggestFlow(DatabaseTestCase):
                 await self.queue_discover()
         self.assertEqual(await self.list_discovers(), [])
 
-    async def test_a_discover_carries_its_radio_count_module_and_account_user_and_the_default_module(self) -> None:
+    async def test_a_discover_carries_its_radio_count_module_account_users_and_the_default_module(self) -> None:
         await self.add_to_queue("Seed")
         self.module_name = None
 
-        self.assertTrue(await self.queue_discover(4, self.user_id))
+        self.assertTrue(await self.queue_discover(4, None, self.user_id))
 
         discovers = await self.list_discovers()
         expected_payload = {
             "radio_id": self.radio_id,
             "count": 4,
             "module": FIRST_SUGGESTER,
+            "suggest_account_user_id": None,
             "account_user_id": self.user_id,
         }
         self.assertEqual(discovers[0].payload, expected_payload)

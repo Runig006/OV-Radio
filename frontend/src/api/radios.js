@@ -1,7 +1,9 @@
 import { callApi } from './client.js';
 
 //The radios themselves are read and saved with api/crud.js (kind 'radios'); these are the routes they have of their own.
-//A radio is {id, name, mode, public, song_count, is_discovering, is_loading_source, can_edit, radio_users, party_token}; it has no cover.
+//A radio is {id, name, mode, public, song_count, is_discovering, discover_ghosts, is_loading_source, can_edit,
+//radio_users, party_token}; it has no cover. Each of its discover_ghosts, a song its discover looks for or imports, is
+//{title, artists, album, duration}.
 //Each of its radio_users is {user_id, user_name, can_edit}.
 //mode is 'private', 'public' or 'party'; party_token comes only for its editors
 

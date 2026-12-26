@@ -12,8 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.http.ingest.download_controller import DownloadController
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
 from ov_radio.controllers.http.library.radio_controller import RadioController
-from ov_radio.database.sessions import session_factory
 from ov_radio.database.base import utc_now
+from ov_radio.database.sessions import session_factory
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.radio_song import RadioSongOrigin
 from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.models.user import Permission, User
@@ -30,6 +31,7 @@ from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.testing.catalog_samples import create_song, find_song, make_external_id, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
+from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 FAKE_NAME = "fakesource"
 FAKE_TYPE = "fakesource.test"
@@ -315,15 +317,28 @@ class TestRadioExpiry(DatabaseTestCase):
 
     async def test_the_radio_is_announced_when_its_work_is_queued_and_when_it_ends(self) -> None:
         self.drain_messages()
-        await self.add_radio_source([])
+        work_id = await self.add_radio_source([])
         self.assertIn(build_change("radios", [self.radio_id]), self.drain_messages())
 
+        # Its first step waits for the import and announces that; what comes after is the end
+        await get_download_worker().run_work(work_id)
+        self.drain_messages()
         await self.run_due_works()
 
         self.assertIn(build_change("radios", [self.radio_id]), self.drain_messages())
         async with session_factory() as session:
             open_works = await WorkService(session).find_open_works_by_radio_ids(WorkType.RADIO_SOURCE, [self.radio_id])
         self.assertEqual(open_works, [])
+
+    async def test_a_radio_that_is_gone_leaves_the_songs_it_was_to_bring_without_an_expiry(self) -> None:
+        song_id = await create_song("Fresh")
+
+        async with session_factory() as session:
+            with self.assertRaises(NotFoundError):
+                await RadioService(session).add_songs(self.radio_id + 100, [song_id], RadioSongOrigin.SOURCE,
+                                                      utc_now() - timedelta(hours=1))
+
+        self.assertIsNone((await self.find_song_by_title("Fresh")).expires_at)
 
     async def test_the_same_source_of_a_radio_is_queued_once_and_a_single_download_is_another_work(self) -> None:
         await self.add_radio_source(["a"])

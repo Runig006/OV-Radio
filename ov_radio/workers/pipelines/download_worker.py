@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.config import get_settings
 from ov_radio.database.base import utc_now
-from ov_radio.database.sessions import session_factory
+from ov_radio.database.sessions import lock_for_save, session_factory
 from ov_radio.models.song import FileStatus, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module_registry import get_module_registry
@@ -168,10 +168,11 @@ class DownloadWorker(BasicPipelineWorker):
     async def seed_playlist_works(self, work_service: WorkService, playlist_id: int,
                                   sources: list[dict[str, Any]] | None) -> None:
         # A source without an open sync gets one when its schedule has a time; the next scheduled sync of one is moved
-        # to the time it has now, or goes when it has none
+        # to the time it has now, or goes when it has none. The table is locked before each read, as a delete commits
         items = []
         for source in sources or []:
             run_at = self.find_source_run_at(source)
+            await lock_for_save(work_service.session, Work.__tablename__)
             existing_work = await work_service.find_open_source_work(source["id"], [])
             if existing_work is None:
                 if run_at is not None:
@@ -225,8 +226,9 @@ class DownloadWorker(BasicPipelineWorker):
     async def queue_source_syncs(self, playlist_id: int, sources: list[dict[str, Any]]) -> int:
         # The sources sync now: one without an open sync gets one, one whose sync waits is moved to now and starts
         # clean, without attempts nor old error. One that is syncing already is left as it is. Answers how many were
-        # queued
+        # queued. The works of the table are locked from the look to the save
         async with session_factory() as session:
+            await lock_for_save(session, Work.__tablename__)
             work_service = WorkService(session)
             now = utc_now()
             items = []
@@ -257,8 +259,10 @@ class DownloadWorker(BasicPipelineWorker):
 
     async def queue_songs(self, song_ids: list[int], account_user_id: int | None) -> list[int]:
         # The one way to ask for the download of songs: an import of them, with the accounts of account_user_id. A song
-        # that an open download or import of songs has is left out. Answers the ids queued
+        # that an open download or import of songs has is left out. Answers the ids queued. The works of the table are
+        # locked from the look to the save, so two calls never queue the same song
         async with session_factory() as session:
+            await lock_for_save(session, Work.__tablename__)
             work_service = WorkService(session)
             known_ids = await work_service.find_song_ids_of_open_works([WorkType.SONG_DOWNLOAD, WorkType.IMPORT])
             queued_ids = []
@@ -283,14 +287,17 @@ class DownloadWorker(BasicPipelineWorker):
     async def queue_source(self, source: dict[str, Any], hint: dict[str, Any] | None,
                            account_user_id: int | None) -> bool:
         # A single download: the import of the source, with the hint of what its finder believes the song is. False when
-        # the same source with the same hint is open already
+        # the same source with the same hint is open already. The works of the table are locked from the look to the
+        # save
         async with session_factory() as session:
+            await lock_for_save(session, Work.__tablename__)
             work_service = WorkService(session)
             values = {
                 "source": source,
                 "hint": hint,
             }
             if await work_service.find_open_work(WorkType.IMPORT, values) is not None:
+                await session.commit()
                 return False
             item = {
                 "type": WorkType.IMPORT,
@@ -307,14 +314,17 @@ class DownloadWorker(BasicPipelineWorker):
         return True
 
     async def queue_radio_source(self, radio_id: int, source: dict[str, Any], account_user_id: int | None) -> bool:
-        # The load of a source into the queue of a radio, once. False when the same source of the radio is open already
+        # The load of a source into the queue of a radio, once. False when the same source of the radio is open already.
+        # The works of the table are locked from the look to the save
         async with session_factory() as session:
+            await lock_for_save(session, Work.__tablename__)
             work_service = WorkService(session)
             values = {
                 "radio_id": radio_id,
                 "source": source,
             }
             if await work_service.find_open_work(WorkType.RADIO_SOURCE, values) is not None:
+                await session.commit()
                 return False
             item = {
                 "type": WorkType.RADIO_SOURCE,

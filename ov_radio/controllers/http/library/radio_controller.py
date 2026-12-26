@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE, check_page_size
 from ov_radio.controllers.http.base.shared_crud_controller import SharedCrudController
+from ov_radio.database.base import Entity
 from ov_radio.database.sessions import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.database.base import Entity
 from ov_radio.models.radio import (
     MAX_AUTO_DISCOVER_BELOW,
     MAX_DISCOVER_COUNT,
@@ -302,11 +302,11 @@ class RadioController(SharedCrudController):
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        # The manual discover adds count songs to the queue, asking that module without the account of any user. While
-        # the radio discovers another is not queued
+        # The manual discover adds count songs to the queue, asking that module without the account of any user; its
+        # finds and imports use the own accounts of the user who asks. While the radio discovers another is not queued
         await RadioService(session).check_can_edit([radio_id], user.id)
         check_discover_count(count)
-        return {"queued": await get_discover_worker().queue_discover(radio_id, count, module_name, None)}
+        return {"queued": await get_discover_worker().queue_discover(radio_id, count, module_name, None, user.id)}
 
     async def save_auto_discover(
         self,

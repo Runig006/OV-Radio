@@ -24,16 +24,16 @@ from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
 from ov_radio.services.logs.party_token_mask import PartyTokenMask
-from ov_radio.services.radios.radio_player import get_radio_player
 from ov_radio.services.logs.work_log_tracker import get_work_log_tracker
-from ov_radio.workers.system.account_worker import get_account_worker
-from ov_radio.workers.system.cleaner_worker import get_cleaner_worker
-from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
+from ov_radio.services.radios.radio_player import get_radio_player
 from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.find_worker import get_find_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
+from ov_radio.workers.system.account_worker import get_account_worker
+from ov_radio.workers.system.cleaner_worker import get_cleaner_worker
+from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
 
 
 logger = logging.getLogger(__name__)

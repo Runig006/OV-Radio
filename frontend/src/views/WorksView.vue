@@ -59,7 +59,9 @@
                         <li v-for="work in group.works" :key="work.id" class="work">
                             <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
                             <span class="what">{{ describeWork(work) }}</span>
-                            <span class="when">{{ formatRunAt(work, worker.is_paused) }}</span>
+                            <span v-if="work.run_at !== null" class="when">
+                                {{ formatRunAt(work, worker.is_paused) }}
+                            </span>
                             <span v-if="work.attempts > 0" class="attempts">
                                 {{ t('radio.works.attempts', { attempts: work.attempts }) }}
                             </span>
@@ -242,7 +244,8 @@ function formatLeft(milliseconds) {
     return t('radio.works.seconds', { seconds: seconds });
 }
 
-//The works that wait, in two groups: the queued ones are due and wait for a slot, the scheduled ones run later
+//The works that wait, in three groups: the queued ones are due and wait for a slot, the scheduled ones run later
+//and the waiting ones are parents that wait for their children, with no run_at
 function listGroups(worker) {
     const queued = {
         name: 'queued',
@@ -256,7 +259,13 @@ function listGroups(worker) {
         works: worker.scheduled,
         total: worker.scheduled_total
     };
-    return [queued, scheduled];
+    const waiting = {
+        name: 'waiting',
+        empty: 'nothingWaiting',
+        works: worker.waiting,
+        total: worker.waiting_total
+    };
+    return [queued, scheduled, waiting];
 }
 
 //A work that is due waits only for a free slot, or for the resume of a paused worker; a failed one counts down to its

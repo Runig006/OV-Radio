@@ -10,10 +10,12 @@ from typing import Any
 from sqlalchemy import ColumnElement, Select, String, func, select, type_coerce, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ov_radio.database.base import Entity, utc_now
+from ov_radio.database.change_queue import ChangeQueue, get_change_queue
+from ov_radio.database.change_tracker import ALBUM_PICTURE, ARTIST_PICTURE, PLAYLIST_PICTURE
 from ov_radio.database.sessions import session_factory, worker_session_factory
 from ov_radio.models.album import Album
 from ov_radio.models.artist import Artist
-from ov_radio.database.base import Entity, utc_now
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.services.crud.setting_service import SettingService
@@ -23,8 +25,6 @@ from ov_radio.services.files.backends.stored_file import StoredFile
 from ov_radio.services.files.file_service import FileService
 from ov_radio.services.files.path_builder import PLAYLISTS_DIR, UNKNOWN_DIR, VARIOUS_DIR
 from ov_radio.services.ws.ws_hub import get_ws_hub
-from ov_radio.database.change_queue import ChangeQueue, get_change_queue
-from ov_radio.database.change_tracker import ALBUM_PICTURE, ARTIST_PICTURE, PLAYLIST_PICTURE
 from ov_radio.workers.system.file_placement_worker import (
     PICTURE_COLUMNS,
     SONG_PICTURE,

@@ -64,7 +64,7 @@ class RadioSourceFlow:
             songs = ImportResult.from_payload(imported.result).songs
         async with self.session_factory() as session:
             song_ids = await SongService(session).find_current_song_ids(songs)
-            await RadioService(session).add_songs(work.payload["radio_id"], song_ids, RadioSongOrigin.SOURCE, None,
+            await RadioService(session).add_songs(work.payload["radio_id"], song_ids, RadioSongOrigin.SOURCE,
                                                   work.created_at)
         if imported.last_error is not None:
             raise PermanentError(imported.last_error)

@@ -13,9 +13,9 @@ from sqlalchemy import select
 
 from ov_radio.controllers.http.ingest.download_controller import DownloadController
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
+from ov_radio.database.base import utc_now
 from ov_radio.database.sessions import session_factory
 from ov_radio.models.account import Account, AccountStatus
-from ov_radio.database.base import utc_now
 from ov_radio.models.song import Song, SongOrigin
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
@@ -30,8 +30,8 @@ from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_context_builder import ModuleContextBuilder
-from ov_radio.modules.pipelines.suggest_flow import SuggestFlow
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.pipelines.suggest_flow import SuggestFlow
 from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.account_service import AccountService

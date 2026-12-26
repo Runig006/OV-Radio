@@ -132,6 +132,7 @@
                         <li v-for="(ghost, index) in ghosts" :key="index" class="queue-row ghost" :title="t('radios.ghost')">
                             <div class="pick">
                                 <span class="place"><i class="fa-solid fa-ghost" aria-hidden="true"></i></span>
+                                <span class="row-disc" aria-hidden="true"></span>
                                 <span class="row-label">
                                     <span class="row-name">{{ ghost.title }}</span>
                                     <span class="row-sub">{{ ghost.artists.join(', ') }}</span>
@@ -141,6 +142,9 @@
                                     <span class="origin">{{ t('radios.ghostSearching') }}</span>
                                 </span>
                             </div>
+                            <!-- The room of the buttons of a song row, so the facts of a ghost line up with theirs -->
+                            <span class="btn-icon" aria-hidden="true"></span>
+                            <span v-if="radio.can_edit" class="btn-icon" aria-hidden="true"></span>
                         </li>
                     </ol>
                     <InfiniteScroll
@@ -305,7 +309,6 @@ const listing = computed(function () {
     return listings.of(listingKey.value);
 });
 
-//The colour of the radio, from its id
 //The ghosts of what the discover looks for go after the last song of the queue, so only once its last page is there
 const ghosts = computed(function () {
     if (radio.value === undefined || listings.hasMore(listingKey.value)) {
@@ -314,6 +317,7 @@ const ghosts = computed(function () {
     return radio.value.discover_ghosts;
 });
 
+//The colour of the radio, from its id
 const shellClass = computed(function () {
     return getRadioShellClass(radio.value);
 });

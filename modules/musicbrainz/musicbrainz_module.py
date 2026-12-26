@@ -6,6 +6,7 @@ from ov_radio.models.song import Song
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.songs.album_hint import AlbumHint
+from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.artist_service import ArtistService

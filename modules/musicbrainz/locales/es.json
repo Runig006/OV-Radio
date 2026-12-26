@@ -7,7 +7,7 @@
         },
         "merge_songs": {
             "label": "Fusionar canciones repetidas",
-            "help": "Si dos canciones son la misma grabación se queda una, con los enlaces y las playlists de las dos; la otra va a la papelera. Nunca fusiona dos que hayas editado a mano."
+            "help": "Si dos canciones son la misma grabación se queda una, con los enlaces y las playlists de las dos; la otra se borra. Nunca fusiona dos que hayas editado a mano."
         }
     },
     "externalKeys": {

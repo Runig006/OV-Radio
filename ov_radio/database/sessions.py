@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.engine import make_url
 
 from ov_radio.config import get_settings
-from ov_radio.database.save_lock import SaveLock
 from ov_radio.database.change_tracker import TrackedSession
+from ov_radio.database.save_lock import SaveLock
 
 
 def build_engine_options(database_url: str) -> dict:

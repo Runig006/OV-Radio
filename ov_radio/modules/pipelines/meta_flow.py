@@ -80,9 +80,6 @@ class MetaFlow:
             context = await ModuleContextBuilder(session).build_context(module, CallPurpose.META, None, None)
             try:
                 processed = await module.process_songs(song_ids, context)
-                if processed.failed:
-                    logger.warning(f"Meta module {module.name} failed with {len(processed.failed)} songs")
-                return processed
             except Exception as error:
                 logger.exception(f"Meta module {module.name} failed")
                 error_text = str(error)
@@ -92,6 +89,9 @@ class MetaFlow:
                 for song_id in song_ids:
                     failed[song_id] = error_text
                 return ProcessedSongs(failed=failed, merged={})
+            if processed.failed:
+                logger.warning(f"Meta module {module.name} failed with {len(processed.failed)} songs")
+            return processed
 
     def replace_merged_ids(self, song_ids: list[int], merged: dict[int, int]) -> list[int]:
         # Each id as the song it is now, each song once, in the order given

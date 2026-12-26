@@ -1,5 +1,6 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 
@@ -7,16 +8,18 @@ from sqlalchemy import func, select
 
 from ov_radio.database.base import utc_now
 from ov_radio.database.sessions import session_factory
-from ov_radio.models.work import Work
+from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.pipelines.child_works import ChildWorks
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
+from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 # Types only these tests run
 PARENT_TYPE = 90
 CHILD_TYPE = 91
+EMPTY_PARENT_TYPE = 92
 
 
 @dataclass
@@ -83,6 +86,16 @@ class FakeChildWorker(BasicPipelineWorker):
         return CountResult(count=work.payload["count"])
 
 
+class FakeEmptyParentWorker(BasicPipelineWorker):
+    # A parent whose flow asks for children and gives no works: a mistake of the flow, so a failure of the work
+    WORK_TYPES = (EMPTY_PARENT_TYPE,)
+    NAME = "fakeempty"
+    MAX_ATTEMPTS_KEY = "downloads.max_attempts"
+
+    async def run_due_work(self, work: Work) -> ChildWorks:
+        return ChildWorks(payload={}, works=[])
+
+
 class TestWorkParents(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
@@ -90,8 +103,10 @@ class TestWorkParents(DatabaseTestCase):
         await self.register_settings()
         self.parent_worker = FakeParentWorker()
         self.child_worker = FakeChildWorker()
+        self.empty_worker = FakeEmptyParentWorker()
         self.addCleanup(BasicPipelineWorker.workers_by_type.pop, PARENT_TYPE)
         self.addCleanup(BasicPipelineWorker.workers_by_type.pop, CHILD_TYPE)
+        self.addCleanup(BasicPipelineWorker.workers_by_type.pop, EMPTY_PARENT_TYPE)
 
     # region Helpers
 
@@ -104,6 +119,32 @@ class TestWorkParents(DatabaseTestCase):
         async with session_factory() as session:
             works = await WorkService(session).save([item])
         return works[0].id
+
+    async def save_work(self, work_type: int, payload: dict[str, Any], is_ended: bool = False) -> int:
+        item = {
+            "type": work_type,
+            "payload": payload,
+            "run_at": utc_now(),
+        }
+        if is_ended:
+            item["run_at"] = None
+            item["ended_at"] = utc_now()
+        async with session_factory() as session:
+            works = await WorkService(session).save([item])
+        return works[0].id
+
+    def build_source(self, source_type: str, ref_id: int) -> dict[str, Any]:
+        return {
+            "type": source_type,
+            "ref": {"id": ref_id},
+            "options": {},
+        }
+
+    def build_radio_source_values(self, radio_id: int, source: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "radio_id": radio_id,
+            "source": source,
+        }
 
     async def find_work(self, work_id: int) -> Work | None:
         async with session_factory() as session:
@@ -262,3 +303,97 @@ class TestWorkParents(DatabaseTestCase):
         self.assertIsNone(parent.run_at)
         self.assertEqual(parent.ended_at, ended_parent.ended_at)
         self.assertEqual(parent.result, {"count": 3})
+
+    async def test_a_parent_that_asks_for_no_children_spends_its_attempts_and_ends_given_up(self) -> None:
+        await self.save_setting("downloads.max_attempts", 2)
+        work_id = await self.save_work(EMPTY_PARENT_TYPE, {})
+
+        with self.assertLogs("ov_radio.workers", level="ERROR"):
+            await self.empty_worker.run_work(work_id)
+
+        work = await self.find_work(work_id)
+        self.assertEqual(work.attempts, 1)
+        self.assertIsNone(work.ended_at)
+        self.assertGreater(work.run_at, utc_now())
+        self.assertEqual(work.last_error, f"Work {work_id} waits for no children")
+        item = {
+            "id": work_id,
+            "run_at": utc_now(),
+        }
+        async with session_factory() as session:
+            await WorkService(session).save([item])
+
+        with self.assertLogs("ov_radio.workers", level="ERROR"):
+            await self.empty_worker.run_work(work_id)
+
+        work = await self.find_work(work_id)
+        self.assertEqual(work.attempts, 2)
+        self.assertIsNotNone(work.ended_at)
+        self.assertIsNone(work.run_at)
+        self.assertEqual(work.last_error, f"Work {work_id} waits for no children")
+
+    async def test_an_open_work_is_found_by_its_radio_the_type_of_its_source_and_the_rest_of_its_values(self) -> None:
+        alpha = self.build_source("alpha", 1)
+        beta = self.build_source("beta", 1)
+        open_id = await self.save_work(WorkType.RADIO_SOURCE, self.build_radio_source_values(1, alpha))
+        await self.save_work(WorkType.RADIO_SOURCE, self.build_radio_source_values(1, alpha))
+        await self.save_work(WorkType.RADIO_SOURCE, self.build_radio_source_values(2, alpha))
+        await self.save_work(WorkType.RADIO_SOURCE, self.build_radio_source_values(1, beta))
+        await self.save_work(WorkType.RADIO_SOURCE, self.build_radio_source_values(3, alpha), is_ended=True)
+
+        async with session_factory() as session:
+            work_service = WorkService(session)
+            same = await work_service.find_open_work(WorkType.RADIO_SOURCE, self.build_radio_source_values(1, alpha))
+            other_ref = await work_service.find_open_work(
+                WorkType.RADIO_SOURCE, self.build_radio_source_values(1, self.build_source("alpha", 2))
+            )
+            other_type = await work_service.find_open_work(
+                WorkType.RADIO_SOURCE, self.build_radio_source_values(2, beta)
+            )
+            ended = await work_service.find_open_work(
+                WorkType.RADIO_SOURCE, self.build_radio_source_values(3, alpha)
+            )
+            other_work_type = await work_service.find_open_work(
+                WorkType.IMPORT, self.build_radio_source_values(1, alpha)
+            )
+
+        self.assertEqual(same.id, open_id)
+        self.assertIsNone(other_ref)
+        self.assertIsNone(other_type)
+        self.assertIsNone(ended)
+        self.assertIsNone(other_work_type)
+
+    async def test_the_songs_of_the_open_works_of_the_types_are_the_ones_known(self) -> None:
+        await self.save_work(WorkType.IMPORT, {"song_ids": [1, 2]})
+        await self.save_work(WorkType.SONG_DOWNLOAD, {"song_ids": [2, 3]})
+        await self.save_work(WorkType.IMPORT, {"song_ids": [4]}, is_ended=True)
+        await self.save_work(WorkType.META, {"song_ids": [5]})
+        await self.save_work(WorkType.IMPORT, {"source": self.build_source("alpha", 1)})
+
+        async with session_factory() as session:
+            song_ids = await WorkService(session).find_song_ids_of_open_works([WorkType.SONG_DOWNLOAD, WorkType.IMPORT])
+
+        self.assertEqual(song_ids, {1, 2, 3})
+
+    async def test_two_calls_at_once_queue_the_same_songs_once(self) -> None:
+        worker = get_download_worker()
+
+        answers = await asyncio.gather(worker.queue_songs([7, 8], None), worker.queue_songs([7, 8], None))
+
+        self.assertEqual(sorted(answers[0] + answers[1]), [7, 8])
+        async with session_factory() as session:
+            count = await session.scalar(select(func.count(Work.id)).where(Work.type == WorkType.IMPORT))
+        self.assertEqual(count, 1)
+
+    async def test_two_calls_at_once_queue_the_same_radio_source_once(self) -> None:
+        worker = get_download_worker()
+        source = self.build_source("alpha", 1)
+
+        answers = await asyncio.gather(
+            worker.queue_radio_source(1, source, None), worker.queue_radio_source(1, source, None)
+        )
+
+        self.assertEqual(sorted(answers), [False, True])
+        async with session_factory() as session:
+            count = await session.scalar(select(func.count(Work.id)).where(Work.type == WorkType.RADIO_SOURCE))
+        self.assertEqual(count, 1)

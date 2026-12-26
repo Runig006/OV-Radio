@@ -1,8 +1,8 @@
 from typing import Any
 
 from ov_radio.controllers.http.base.basic_crud_controller import BasicCrudController
-from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.database.base import Entity
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.user import User
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
 

@@ -3,9 +3,9 @@ from typing import Annotated, Any
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
+from ov_radio.database.base import Entity
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.database.base import Entity
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 

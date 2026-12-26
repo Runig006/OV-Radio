@@ -90,11 +90,8 @@ class YoutubeModule(Module):
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         self.reference.build_url(ref)
 
-    async def download_source(self,
-                            source: dict[str, Any],
-                            origin: int,
-                            context: ModuleContext,
-                            hint: SongHint | None) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
+    async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
+                              hint: SongHint | None) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         url = self.reference.build_url(source["ref"])

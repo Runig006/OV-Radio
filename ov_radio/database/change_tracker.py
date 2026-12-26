@@ -1,6 +1,7 @@
 from sqlalchemy import Select, event, inspect, select, update
 from sqlalchemy.orm import Session, SessionTransaction
 
+from ov_radio.database.change_queue import get_change_queue
 from ov_radio.models.album import Album
 from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
@@ -10,7 +11,6 @@ from ov_radio.models.genre import Genre
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.database.change_queue import get_change_queue
 
 # Key of session.info holding the changes of the open transaction
 CHANGES_KEY = "ov_radio_changes"

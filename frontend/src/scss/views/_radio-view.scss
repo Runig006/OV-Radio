@@ -415,6 +415,12 @@
             color: var(--ov-muted);
         }
 
+        //The icon of a ghost as wide as its glyph, so the place is as wide as the one of a song and the row starts
+        //where the others do
+        &.ghost .place i {
+            width: auto;
+        }
+
         .row-disc {
             flex: none;
             width: 64px;
@@ -462,10 +468,8 @@
             }
         }
 
-        //Always as wide as the longest origin, so every label of the queue is as wide as the others
         .facts {
             flex: none;
-            width: 96px;
             display: flex;
             flex-direction: column;
             align-items: flex-end;
@@ -473,13 +477,6 @@
             color: var(--ov-muted);
             font-size: 14px;
             line-height: 1.2;
-
-            > span {
-                max-width: 100%;
-                overflow: hidden;
-                white-space: nowrap;
-                text-overflow: ellipsis;
-            }
 
             > :first-child {
                 font-family: var(--ov-font-lcd);

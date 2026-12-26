@@ -142,6 +142,8 @@
         "nothingQueued": "Nada en cola.",
         "scheduled": "Programadas ({total})",
         "nothingScheduled": "Nada programado.",
+        "waiting": "Esperando a sus hijos ({total})",
+        "nothingWaiting": "Ninguna espera a sus hijos.",
         "since": "desde las {time}",
         "attempt": "intento {attempt}",
         "attempts": "{attempts} intentos fallidos",

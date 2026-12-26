@@ -219,15 +219,21 @@ class ModuleRegistry:
 
     def check_meta_requires(self) -> None:
         # A module that requires a provider no other module declares fails, and so do the modules that require each
-        # other's ids, and the ones after them
-        for loaded in self.list_loaded_modules():
-            if loaded.instance is None:
-                continue
-            for provider in loaded.instance.REQUIRES:
-                if not self.has_provider_owner(loaded.instance, provider):
-                    error = ValueError(f"Module {loaded.name} requires the ids of {provider}, which no module declares")
-                    self.fail_module_at_load(loaded, error)
-                    break
+        # other's ids, and the ones after them. The check goes again until a pass fails none: the owner of a provider
+        # may fail later in the same pass
+        failed_in_pass = True
+        while failed_in_pass:
+            failed_in_pass = False
+            for loaded in self.list_loaded_modules():
+                if loaded.instance is None:
+                    continue
+                for provider in loaded.instance.REQUIRES:
+                    if not self.has_provider_owner(loaded.instance, provider):
+                        error = ValueError(
+                            f"Module {loaded.name} requires the ids of {provider}, which no module declares")
+                        self.fail_module_at_load(loaded, error)
+                        failed_in_pass = True
+                        break
         modules = []
         for loaded in self.list_loaded_modules():
             if loaded.instance is not None:

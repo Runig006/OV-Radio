@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.controllers.serializer import serialize_model
+from ov_radio.database.base import Entity
 from ov_radio.database.sessions import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.database.base import Entity
 from ov_radio.models.user import Permission
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.basic_crud_service import BasicCrudService

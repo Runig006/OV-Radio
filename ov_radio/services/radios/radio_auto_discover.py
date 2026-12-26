@@ -12,8 +12,8 @@ logger = logging.getLogger(__name__)
 
 class RadioAutoDiscover:
     # The automatic discover of the radios: when the queue ahead of the song that is on runs short, a discover is queued by
-    # itself. It is asked after anything that moves the song or takes songs out of the queue, and it never raises into
-    # whoever asks
+    # itself, its suggest, finds and imports with the own accounts of the user the radio has for it. It is asked after
+    # anything that moves the song or takes songs out of the queue, and it never raises into whoever asks
 
     async def check_radio(self, session: AsyncSession, radio_id: int) -> None:
         try:
@@ -36,6 +36,7 @@ class RadioAutoDiscover:
             radio_id,
             radio.auto_discover_count,
             radio.auto_discover_module,
+            radio.auto_discover_user_id,
             radio.auto_discover_user_id,
         )
 

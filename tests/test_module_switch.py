@@ -9,8 +9,8 @@ from sqlalchemy import select
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.system.module_controller import ModuleController
-from ov_radio.database.sessions import session_factory
 from ov_radio.database.base import utc_now
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.module_state import ModuleState
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
@@ -169,7 +169,7 @@ class TestModuleSwitch(DatabaseTestCase):
         self.assertLessEqual(work.run_at, utc_now())
         await get_download_worker().run_work(work_id)
         self.assertIn("download", self.module.events)
-        self.assertIsNone((await self.find_work(work_id)).run_at)
+        self.assertIsNotNone((await self.find_work(work_id)).ended_at)
 
     async def queue_meta(self, song_id: int) -> None:
         await get_meta_worker().queue_songs([song_id], [])

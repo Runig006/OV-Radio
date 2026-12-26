@@ -14,17 +14,17 @@ from ov_radio.controllers.http.library.playlist_controller import PlaylistContro
 from ov_radio.controllers.http.system.module_controller import ModuleController
 from ov_radio.controllers.http.system.setting_controller import SettingController
 from ov_radio.controllers.http.system.work_controller import WorkController
+from ov_radio.database.base import utc_now
 from ov_radio.database.sessions import session_factory
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.database.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules import module_blocks
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_blocks import PROBE_WAIT_SECONDS, ModuleBlocks
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
@@ -246,7 +246,7 @@ class TestBlockedDownloads(DatabaseTestCase):
 
         self.assertEqual(self.other.calls, ["w0", "w1"])
         for work_id in other_ids:
-            self.assertIsNone((await self.find_work(work_id)).run_at)
+            self.assertIsNotNone((await self.find_work(work_id)).ended_at)
         self.assertEqual(self.service.calls, ["w900"])
         for work_id in service_ids:
             work = await self.find_work(work_id)
@@ -325,7 +325,7 @@ class TestBlockedDownloads(DatabaseTestCase):
 
         self.assertEqual(self.service.calls, ["w900", "w1"])
         self.assertIsNone(self.blocks.find_block(SERVICE_NAME, None))
-        self.assertIsNone((await self.find_work(probe_id)).run_at)
+        self.assertIsNotNone((await self.find_work(probe_id)).ended_at)
         waiting = await self.find_work(waiting_id)
         self.assertEqual(waiting.run_at, self.clock.now)
 

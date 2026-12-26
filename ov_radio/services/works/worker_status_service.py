@@ -19,7 +19,8 @@ WAITING_LIMIT = 50
 
 class WorkerStatusService:
     # What each pipeline worker is doing: the works it runs now, since when and their last log line; the queued ones,
-    # due and waiting for a slot; and the scheduled ones, due later. The next first
+    # due and waiting for a slot; the scheduled ones, due later; and the waiting ones, parents that wait for their
+    # children. The next first
 
     def __init__(self, session: AsyncSession):
         self.work_service = WorkService(session)
@@ -48,8 +49,11 @@ class WorkerStatusService:
         queued_total = await self.work_service.count_waiting_works(types, running_ids, now, True)
         scheduled_works = await self.work_service.find_waiting_works(types, running_ids, WAITING_LIMIT, now, False)
         scheduled_total = await self.work_service.count_waiting_works(types, running_ids, now, False)
-        playlists_by_id = await self.find_playlists(running_works + queued_works + scheduled_works)
-        radios_by_id = await self.find_radios(running_works + queued_works + scheduled_works)
+        waiting_works = await self.work_service.find_works_waiting_for_children(types, WAITING_LIMIT)
+        waiting_total = await self.work_service.count_works_waiting_for_children(types)
+        listed_works = running_works + queued_works + scheduled_works + waiting_works
+        playlists_by_id = await self.find_playlists(listed_works)
+        radios_by_id = await self.find_radios(listed_works)
 
         tracker = get_work_log_tracker()
         running = []
@@ -64,6 +68,9 @@ class WorkerStatusService:
         scheduled = []
         for work in scheduled_works:
             scheduled.append(self.serialize_work(work, playlists_by_id, radios_by_id))
+        waiting = []
+        for work in waiting_works:
+            waiting.append(self.serialize_work(work, playlists_by_id, radios_by_id))
 
         return {
             "name": worker.NAME,
@@ -74,6 +81,8 @@ class WorkerStatusService:
             "queued_total": queued_total,
             "scheduled": scheduled,
             "scheduled_total": scheduled_total,
+            "waiting": waiting,
+            "waiting_total": waiting_total,
             "blocks": await worker.list_module_blocks(),
         }
 

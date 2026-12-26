@@ -301,7 +301,7 @@ class TestRadios(HttpTestCase):
             await SongService(session).merge(delta, [echo])
         self.assertEqual(await self.list_titles(radio_id), ["Alpha", "Delta", "Charlie"])
 
-    async def test_a_radio_deleted_whole_takes_its_queue_and_leaves_the_songs_and_its_discover_ends(self) -> None:
+    async def test_a_radio_deleted_whole_takes_its_queue_and_its_discover_and_leaves_the_songs(self) -> None:
         radio_id = await self.make_radio()
         await self.add_songs(radio_id, self.song_ids[:2])
         work = {
@@ -325,8 +325,7 @@ class TestRadios(HttpTestCase):
 
         await get_discover_worker().run_work(works[0].id)
         async with session_factory() as session:
-            ended = (await WorkService(session).find_by_ids([works[0].id]))[0]
-        self.assertEqual(ended.result, {"song_ids": []})
+            self.assertEqual(await WorkService(session).find_by_ids([works[0].id]), [])
 
     async def test_the_user_that_is_the_only_editor_of_a_radio_is_not_deleted_until_it_has_another(self) -> None:
         await self.log_in("viewer")
@@ -412,6 +411,7 @@ class TestRadios(HttpTestCase):
             "radio_id": radio_id,
             "count": 5,
             "module": "suggester",
+            "suggest_account_user_id": None,
             "account_user_id": None,
         }
 
@@ -493,7 +493,7 @@ class TestRadios(HttpTestCase):
             response = await self.client.post("/radios/discover", json={"id": radio_id, "count": count, "module": "suggester"})
             self.assertEqual(response.status_code, 202, msg=response.text)
 
-    async def test_the_discover_queues_its_count_and_asks_with_no_account(self) -> None:
+    async def test_the_discover_asks_its_suggest_with_no_account_and_the_rest_with_the_one_of_who_asks(self) -> None:
         await self.start_suggester()
         radio_id = await self.make_radio()
         await self.add_songs(radio_id, [self.song_ids[0]])
@@ -509,7 +509,8 @@ class TestRadios(HttpTestCase):
             "radio_id": radio_id,
             "count": 4,
             "module": "suggester",
-            "account_user_id": None,
+            "suggest_account_user_id": None,
+            "account_user_id": self.owner_id,
         }
         self.assertEqual(works[0].payload, expected_payload)
 
@@ -686,6 +687,7 @@ class TestRadios(HttpTestCase):
             "radio_id": radio_id,
             "count": 6,
             "module": "suggester",
+            "suggest_account_user_id": self.owner_id,
             "account_user_id": self.owner_id,
         }
         self.assertEqual(works[0].payload, expected_payload)

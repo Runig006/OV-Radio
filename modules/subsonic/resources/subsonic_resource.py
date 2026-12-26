@@ -3,9 +3,9 @@ from typing import Any, TypeVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.database.base import Entity
 from ov_radio.models.album import Album
 from ov_radio.models.artist import Artist
-from ov_radio.database.base import Entity
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.services.crud.album_service import AlbumService

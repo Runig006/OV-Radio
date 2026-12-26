@@ -1,12 +1,12 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
-from ov_radio.database.sessions import session_factory
 from ov_radio.database.base import utc_now
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.genre import Genre
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import FileStatus
-from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_capability import ModuleCapability
+from ov_radio.modules.module_context import ModuleContext
 from ov_radio.testing.catalog_samples import create_artist, create_song, make_external_id, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
 

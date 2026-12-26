@@ -3,6 +3,7 @@
 Revision ID: 0048
 Revises: 0047
 """
+from datetime import datetime, timezone
 from typing import Any
 
 from alembic import op
@@ -194,6 +195,7 @@ def move_context_into_columns() -> None:
     # whose playlist or radio is gone go, and a user that is gone is none
     connection = op.get_bind()
     works = build_works_table()
+    started_at = datetime.now(timezone.utc).replace(tzinfo=None)
     connection.execute(sa.delete(works).where(works.c.ended_at.is_not(None)))
     connection.execute(sa.delete(works).where(works.c.parent_id.is_not(None)))
     connection.execute(sa.delete(works).where(works.c.type.in_([ADD_DISCOVER, SUGGEST, FIND_SONG])))
@@ -209,7 +211,7 @@ def move_context_into_columns() -> None:
         for row in rows:
             update = sa.update(works)
             update = update.where(works.c.id == row.id)
-            update = update.values(build_old_work_values(row))
+            update = update.values(build_old_work_values(row, started_at))
             connection.execute(update)
         last_id = rows[-1].id
 
@@ -231,7 +233,7 @@ def move_context_into_columns() -> None:
     connection.execute(statement)
 
 
-def build_old_work_values(row: sa.Row) -> dict[str, Any]:
+def build_old_work_values(row: sa.Row, started_at: datetime) -> dict[str, Any]:
     payload = dict(row.payload or {})
     values = {
         'type': row.type,
@@ -240,7 +242,7 @@ def build_old_work_values(row: sa.Row) -> dict[str, Any]:
         'run_at': row.run_at,
     }
     if row.run_at is None:
-        values['run_at'] = sa.func.now()
+        values['run_at'] = started_at
     if row.type == SYNC_SOURCE:
         values['playlist_id'] = payload.get('playlist_id')
         values['payload'] = {}

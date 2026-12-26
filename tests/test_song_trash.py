@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from sqlalchemy import func, select
 
+from ov_radio.database.change_queue import ChangeQueue
 from ov_radio.database.sessions import session_factory
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist_song import ArtistSong
@@ -33,7 +34,6 @@ from ov_radio.testing.catalog_samples import (
     save_song_values,
 )
 from ov_radio.testing.http_test_case import HttpTestCase
-from ov_radio.database.change_queue import ChangeQueue
 
 DOWNLOAD_NAME = "faketrashdownload"
 FAKE_KEY = "faketrash.test"

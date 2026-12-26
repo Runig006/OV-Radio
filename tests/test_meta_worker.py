@@ -26,7 +26,9 @@ from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 FIRST_NAME = "fakefirst"
 SECOND_NAME = "fakesecond"
 REQUIRING_NAME = "fakerequiring"
+LATE_NAME = "fakelate"
 FIRST_PROVIDER = "fakefirst.test"
+LATE_PROVIDER = "fakelate.test"
 FIRST_PRIORITY = 10
 SECOND_PRIORITY = 20
 # Seconds a retry waits after the first failure
@@ -390,6 +392,27 @@ class TestMetaWorker(DatabaseTestCase):
         self.assertIn("requires the ids of nobody.test, which no module declares", orphan_loaded.error)
         self.assertEqual(circular_loaded.state, "error")
         self.assertEqual(registry.modules_by_name[FIRST_NAME].state, "error")
+        self.assertEqual(registry.modules_by_name[SECOND_NAME].state, "loaded")
+
+    async def test_a_module_that_requires_the_ids_of_one_that_fails_later_in_the_list_fails_too(self) -> None:
+        # The owner comes after the requiring module in the list and fails for its own REQUIRES, so a single pass
+        # would still find an owner for the requiring one
+        registry = get_module_registry()
+        requiring = FakeRequiringModule(REQUIRING_NAME, self.events)
+        requiring.REQUIRES = (LATE_PROVIDER,)
+        requiring_loaded = self.add_module(REQUIRING_NAME, requiring, SECOND_PRIORITY + 10)
+        late = FakeMetaModule(LATE_NAME, self.events)
+        late.EXTERNAL_KEYS = {LATE_PROVIDER: FakeOwnerModule.EXTERNAL_KEYS[FIRST_PROVIDER]}
+        late.REQUIRES = ("nobody.test",)
+        late_loaded = self.add_module(LATE_NAME, late, SECOND_PRIORITY + 20)
+
+        with self.assertLogs("ov_radio.modules.module_registry", level="ERROR"):
+            registry.check_meta_requires()
+
+        self.assertEqual(late_loaded.state, "error")
+        self.assertEqual(requiring_loaded.state, "error")
+        self.assertIn(f"requires the ids of {LATE_PROVIDER}, which no module declares", requiring_loaded.error)
+        self.assertEqual(registry.modules_by_name[FIRST_NAME].state, "loaded")
         self.assertEqual(registry.modules_by_name[SECOND_NAME].state, "loaded")
 
     async def test_queue_splits_the_songs_by_pack_size(self) -> None:

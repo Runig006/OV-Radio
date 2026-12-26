@@ -9,8 +9,8 @@ from ov_radio.testing.database_test_case import DatabaseTestCase
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
-from ov_radio.database.sessions import session_factory
 from ov_radio.database.base import utc_now
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import Song
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType

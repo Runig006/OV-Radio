@@ -5,15 +5,15 @@ import unittest
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.http.ingest.download_controller import DownloadController
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
-from ov_radio.database.sessions import session_factory
 from ov_radio.database.base import utc_now
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
@@ -52,7 +52,7 @@ class FakeListingModule(Module):
             raise InvalidRefError("The ref has no keys")
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
-                              hint: Any) -> bool | AsyncIterator[tuple[Song, bool]]:
+                              hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         if self.failure is not None:

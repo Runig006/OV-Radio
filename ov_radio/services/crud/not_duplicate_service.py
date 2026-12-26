@@ -3,11 +3,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.database.base import Entity
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.album import Album
 from ov_radio.models.artist import Artist
-from ov_radio.database.base import Entity
 from ov_radio.models.genre import Genre
 from ov_radio.models.song import Song
 from ov_radio.repositories.not_duplicate_repository import NotDuplicateRepository

@@ -4,8 +4,8 @@ from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from ov_radio.database.base import Entity
-from ov_radio.models.radio_user import RadioUser
 from ov_radio.database.searchable_name import SearchableName
+from ov_radio.models.radio_user import RadioUser
 from ov_radio.models.user import User
 
 # Limits of the numbers of the discover, for the manual one and the automatic one

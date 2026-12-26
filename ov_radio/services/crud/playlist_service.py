@@ -3,17 +3,19 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ov_radio.database.base import Entity
 from ov_radio.database.sessions import lock_for_save
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.database.base import Entity
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
+from ov_radio.models.work import WorkType
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.repositories.playlist_repository import PlaylistRepository
 from ov_radio.repositories.song_repository import SongRepository
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
+from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.ws.ws_hub import get_ws_hub
 
 
@@ -141,6 +143,12 @@ class PlaylistService(SharedCrudService):
         if entries:
             self.announce_changes([playlist_id], [])
         return len(entries)
+
+    async def delete(self, ids: list[int]) -> None:
+        # The syncs of the playlists go with them, ended or not: their playlist_id is only in their payload, and a
+        # playlist made later can get the id of a deleted one
+        await WorkService(self.session).delete_works_by_payload_ids([WorkType.SYNC_SOURCE], "playlist_id", ids)
+        await super().delete(ids)
 
     async def save(self, items: list[dict[str, Any]]) -> list[Entity]:
         models = await super().save(items)

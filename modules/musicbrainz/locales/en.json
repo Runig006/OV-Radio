@@ -7,7 +7,7 @@
         },
         "merge_songs": {
             "label": "Merge repeated songs",
-            "help": "If two songs are the same recording, one is kept, with the links and playlists of both; the other goes to the trash. It never merges two that you have edited by hand."
+            "help": "If two songs are the same recording, one is kept, with the links and playlists of both; the other is deleted. It never merges two that you have edited by hand."
         }
     },
     "externalKeys": {

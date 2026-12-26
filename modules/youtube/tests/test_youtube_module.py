@@ -12,8 +12,8 @@ from unittest import mock
 
 from sqlalchemy import select
 
-from ov_radio.database.sessions import session_factory
 from ov_radio.database.base import utc_now
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.work import Work, WorkType

@@ -12,6 +12,7 @@ from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.pipelines.add_discover_flow import END_STEP, QUEUE_STEP, AddDiscoverFlow
 from ov_radio.modules.pipelines.child_works import ChildWorks
 from ov_radio.modules.pipelines.results.add_discover_result import AddDiscoverResult
+from ov_radio.modules.pipelines.results.find_result import FindResult
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.setting_service import SettingService
@@ -22,8 +23,9 @@ from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 
 class DiscoverWorker(BasicPipelineWorker):
     # The discovers of the radios, by hand and automatic: each one adds songs to the end of the queue of its radio
-    # through its suggest, its finds and its imports. A radio discovers until its discover put its songs in the queue;
-    # meanwhile another one is not queued, and while it looks for the songs the radio shows them as ghosts
+    # through its suggest, its finds and its imports. A radio discovers while its discover, or a work under it, waits
+    # for its time or runs; meanwhile another one is not queued, and the radio shows the songs the discover looks for
+    # or imports as ghosts. A parked work does not count: it may wait for its module for ever
     WORK_TYPES = (WorkType.ADD_DISCOVER,)
     NAME = "discover"
     MAX_ATTEMPTS_KEY = "discover.max_attempts"
@@ -36,10 +38,11 @@ class DiscoverWorker(BasicPipelineWorker):
         await setting_service.register(self.PAUSED_KEY, "bool", False, {"is_hidden": True})
 
     async def queue_discover(self, radio_id: int, count: int, module_name: str | None,
-                             account_user_id: int | None) -> bool:
+                             suggest_account_user_id: int | None, account_user_id: int | None) -> bool:
         # False when the radio is discovering already. Only the module of that name suggests, the default one when it is
-        # None, and one that is off is refused. The suggest and the finds get the own accounts of account_user_id, none
-        # when it is None. The works of the table are locked from the look to the save, so two calls never queue two
+        # None, and one that is off is refused. The suggest gets the own accounts of suggest_account_user_id, the finds
+        # and the imports the ones of account_user_id, none when it is None. The works of the table are locked from the
+        # look to the save, so two calls never queue two
         async with session_factory() as session:
             await lock_for_save(session, Work.__tablename__)
             if await self.find_discover_states(session, [radio_id]):
@@ -62,6 +65,7 @@ class DiscoverWorker(BasicPipelineWorker):
                     "radio_id": radio_id,
                     "count": count,
                     "module": module_name,
+                    "suggest_account_user_id": suggest_account_user_id,
                     "account_user_id": account_user_id,
                 },
                 "run_at": utc_now(),
@@ -72,28 +76,74 @@ class DiscoverWorker(BasicPipelineWorker):
         return True
 
     async def find_discover_states(self, session: AsyncSession, radio_ids: list[int]) -> dict[int, list[SongHint]]:
-        # The radios that discover, each with the songs its discover looks for while it looks for them, count of them at
-        # most; a discover that only waits for its imports does not count, so a download that waits for a module that is
-        # switched off never stops its radio from discovering again
+        # The radios that discover, each with its ghosts. A discover counts while it, or an open work under it, waits
+        # for its time or runs; when everything open under it is parked it does not, so a module that is switched off
+        # never stops its radio from discovering again. The works are read level by level, one read per level
         work_service = WorkService(session)
-        discovers = []
-        for work in await work_service.find_open_works_by_radio_ids(WorkType.ADD_DISCOVER, radio_ids):
-            if work.payload.get("step") != END_STEP:
-                discovers.append(work)
+        discovers = await work_service.find_open_works_by_radio_ids(WorkType.ADD_DISCOVER, radio_ids)
+        discover_id_by_work_id = {}
+        children_by_discover_id = {}
+        counting_ids = set()
+        level_ids = []
+        for discover in discovers:
+            discover_id_by_work_id[discover.id] = discover.id
+            children_by_discover_id[discover.id] = []
+            level_ids.append(discover.id)
+            if self.is_waiting_or_running(discover):
+                counting_ids.add(discover.id)
+        while level_ids:
+            next_level_ids = []
+            for child in await work_service.find_child_works(level_ids):
+                discover_id = discover_id_by_work_id[child.parent_id]
+                if child.parent_id == discover_id:
+                    children_by_discover_id[discover_id].append(child)
+                if child.ended_at is not None:
+                    continue
+                discover_id_by_work_id[child.id] = discover_id
+                next_level_ids.append(child.id)
+                if self.is_waiting_or_running(child):
+                    counting_ids.add(discover_id)
+            level_ids = next_level_ids
         hints_by_radio_id: dict[int, list[SongHint]] = {}
-        finding_by_id = {}
-        for work in discovers:
-            hints_by_radio_id[work.payload["radio_id"]] = []
-            if work.payload.get("step") == QUEUE_STEP:
-                finding_by_id[work.id] = work
-        if not finding_by_id:
-            return hints_by_radio_id
-        for child in await work_service.find_child_works(list(finding_by_id)):
-            parent = finding_by_id[child.parent_id]
-            hints = hints_by_radio_id[parent.payload["radio_id"]]
-            if child.type == WorkType.FIND_SONG and len(hints) < parent.payload["count"]:
-                hints.append(SongHint.from_payload(child.payload["wanted"]))
+        for discover in discovers:
+            if discover.id not in counting_ids:
+                continue
+            radio_id = discover.payload["radio_id"]
+            if radio_id not in hints_by_radio_id:
+                hints_by_radio_id[radio_id] = []
+            hints_by_radio_id[radio_id].extend(self.list_ghost_hints(discover, children_by_discover_id[discover.id]))
         return hints_by_radio_id
+
+    def is_waiting_or_running(self, work: Work) -> bool:
+        # A work that waits for its children has no time, and a parked one has no time that will come
+        return work.run_at is not None and not work.is_parked()
+
+    def list_ghost_hints(self, discover: Work, children: list[Work]) -> list[SongHint]:
+        # What the radio shows of a discover that counts. Waiting for its finds: the songs of the ones still open or
+        # that found a song, count of them at most. Waiting for its imports: the songs of the finds whose songs are
+        # being imported, by the keys the queue step kept. Any other step shows nothing
+        step = discover.payload.get("step")
+        hints = []
+        if step == QUEUE_STEP:
+            for child in children:
+                if len(hints) >= discover.payload["count"]:
+                    break
+                if child.type == WorkType.FIND_SONG and self.is_ghost_find(child):
+                    hints.append(SongHint.from_payload(child.payload["wanted"]))
+        elif step == END_STEP:
+            for child in children:
+                if child.key in discover.payload["importing_find_keys"]:
+                    hints.append(SongHint.from_payload(child.payload["wanted"]))
+        return hints
+
+    def is_ghost_find(self, find: Work) -> bool:
+        # A find that is still open, or that ended with a song; one that found nothing leaves no ghost
+        if find.ended_at is None:
+            return True
+        if find.result is None:
+            return False
+        find_result = FindResult.from_payload(find.result)
+        return find_result.song_id is not None or find_result.found is not None
 
     async def run_due_work(self, work: Work) -> ChildWorks | AddDiscoverResult:
         add_discover_flow = AddDiscoverFlow(session_factory, get_module_registry())

@@ -15,9 +15,9 @@ from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.radios.radio_auto_discover import RadioAutoDiscover, get_radio_auto_discover
+from ov_radio.services.radios.radio_player import get_radio_player
 from ov_radio.testing.catalog_samples import create_song, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
-from ov_radio.services.radios.radio_player import get_radio_player
 
 AUTO_LOGGER = "ov_radio.services.radios.radio_auto_discover"
 SONG_DURATION = 100
@@ -123,7 +123,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
 
         self.assertEqual(await self.list_works(), [])
 
-    async def test_with_fewer_songs_ahead_than_the_limit_a_discover_is_queued_with_its_count_and_account(self) -> None:
+    async def test_with_fewer_songs_ahead_than_the_limit_a_discover_is_queued_with_its_count_and_accounts(self) -> None:
         song_ids = await self.add_songs(4)
         await self.add_songs(2, RadioSongOrigin.DISCOVERED, "Found")
         await self.enable(below=3, count=7, user_id=self.account_user_id)
@@ -138,6 +138,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
             "radio_id": self.radio_id,
             "count": 7,
             "module": "suggester",
+            "suggest_account_user_id": self.account_user_id,
             "account_user_id": self.account_user_id,
         }
         self.assertEqual(works[0].payload, expected_payload)
@@ -150,6 +151,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
 
         works = await self.list_works()
         self.assertEqual(len(works), 1)
+        self.assertIsNone(works[0].payload["suggest_account_user_id"])
         self.assertIsNone(works[0].payload["account_user_id"])
 
     async def test_while_a_discover_waits_or_runs_no_second_one_is_queued(self) -> None:
