@@ -14,7 +14,7 @@ from sqlalchemy import select
 from ov_radio.controllers.http.ingest.download_controller import DownloadController
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
 from ov_radio.database.base import utc_now
-from ov_radio.database.sessions import session_factory
+from ov_radio.database.sessions import engine, session_factory
 from ov_radio.models.account import Account, AccountStatus
 from ov_radio.models.song import Song, SongOrigin
 from ov_radio.models.user import Permission, User
@@ -80,6 +80,8 @@ class FakeAccount(ExternalAccount):
     renew_ids: list[int] = []
     renew_hold: asyncio.Event | None = None
     renew_entered: asyncio.Event = asyncio.Event()
+    # Connections of the pool in use when the service was asked to connect
+    connect_held_count: int | None = None
 
     @classmethod
     def list_fields(cls) -> list[dict[str, Any]]:
@@ -92,6 +94,7 @@ class FakeAccount(ExternalAccount):
         return [secret_field]
 
     async def connect(self, values: dict[str, Any]) -> None:
+        FakeAccount.connect_held_count = engine.pool.checkedout()
         if values["secret"] == "bad":
             raise AccountRejectedError("The fake service refuses those values")
         self.values = {
@@ -180,6 +183,7 @@ class TestExternalAccounts(HttpTestCase):
         FakeAccount.renew_ids = []
         FakeAccount.renew_hold = None
         FakeAccount.renew_entered = asyncio.Event()
+        FakeAccount.connect_held_count = None
         self.module = FakeAccountModule()
         self.loaded = self.add_module(MODULE_NAME, self.module)
         await get_module_registry().start_module(self.loaded)
@@ -336,6 +340,12 @@ class TestExternalAccounts(HttpTestCase):
         self.assertEqual((await self.delete_account("second", "user")).status_code, 404)
         self.assertEqual((await self.delete_account("admin", "user")).status_code, 404)
         self.assertEqual(len((await self.list_accounts("first", "user")).json()), 1)
+
+    async def test_no_connection_is_held_while_the_service_checks_the_values(self) -> None:
+        connected = await self.connect("first", "user", "secret-value")
+
+        self.assertEqual(connected.status_code, 200)
+        self.assertEqual(FakeAccount.connect_held_count, 0)
 
     async def test_a_rejected_connect_keeps_the_old_account(self) -> None:
         connected = await self.connect("first", "user", "secret-value")

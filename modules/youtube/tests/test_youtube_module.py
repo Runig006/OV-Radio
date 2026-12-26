@@ -13,7 +13,7 @@ from unittest import mock
 from sqlalchemy import select
 
 from ov_radio.database.base import utc_now
-from ov_radio.database.sessions import session_factory
+from ov_radio.database.sessions import engine, session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.work import Work, WorkType
@@ -426,6 +426,8 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.broken_ids = set()
         self.downloads = []
         self.listings = 0
+        # Connections of the pool in use each time YouTube is waited for
+        self.held_counts = []
         # The song the next download deletes while it runs, and whether it goes to the trash
         self.deleted_on_download: tuple[int, bool] | None = None
         # YouTube takes the calls for a bot until the test says it does not
@@ -434,10 +436,13 @@ class TestYoutubeDownloads(ModuleTestCase):
         async def iterate_entries(url, call):
             self.listings += 1
             for key in self.listing:
+                self.held_counts.append(engine.pool.checkedout())
                 yield YoutubeEntry(dict(ENTRIES[key]))
+            self.held_counts.append(engine.pool.checkedout())
 
         async def download_audio(video_id, context):
             self.downloads.append(video_id)
+            self.held_counts.append(engine.pool.checkedout())
             if self.deleted_on_download is not None:
                 song_id, trash = self.deleted_on_download
                 self.deleted_on_download = None
@@ -553,6 +558,13 @@ class TestYoutubeDownloads(ModuleTestCase):
         second_id = await self.run_download(["v1"], {"url": "PLabcdefghijkl"})
         self.assertEqual(self.downloads, ["aaaaaaaaaa1", "aaaaaaaaaa3"])
         self.assertEqual(await self.find_downloaded_ids(second_id), [])
+
+    async def test_no_connection_is_held_while_youtube_is_waited_for(self) -> None:
+        # Six waits for the listing, one before each video and one for its end, and two downloads
+        await self.save_existing_songs()
+        self.broken_ids.add("aaaaaaaaaa3")
+        await self.run_download(["v1", "v2", "v3", "v4", "v5"], {"url": "PLabcdefghijkl"})
+        self.assertEqual(self.held_counts, [0] * 8)
 
     async def test_a_video_another_flow_saved_meanwhile_is_that_song(self) -> None:
         # The listing looked before the other flow saved: reserving hands back the song the database already keeps

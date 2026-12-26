@@ -23,7 +23,7 @@ KEY_TYPE = "id"
 class YoutubeSongs:
     # The songs of one source, in its order. A video the database knows comes as it is; a new one is saved and
     # downloaded, and one that failed or was asked to download again is downloaded again. A song the user deleted is
-    # left out
+    # left out. No transaction stays open while YouTube answers: every read ends its own, and a save commits
 
     def __init__(self, client: YtdlpClient, context: ModuleContext, module_name: str,
                  module_comments: ModuleCommentAccess) -> None:
@@ -105,6 +105,7 @@ class YoutubeSongs:
         for video_id, song_id in song_id_by_video_id.items():
             self.session.expire(song_by_video_id[video_id])
             songs = await self.song_service.find_by_ids([song_id])
+            await self.session.commit()
             if not songs or songs[0].deleted_at is not None:
                 continue
             song = await self.download_song(songs[0], video_id)
@@ -114,6 +115,7 @@ class YoutubeSongs:
 
     async def find_song(self, video_id: str) -> Song | None:
         songs = await self.song_service.find_songs_by_external_ids(PROVIDER, KEY_TYPE, [video_id])
+        await self.session.commit()
         if not songs:
             return None
         return songs[0]
@@ -166,6 +168,7 @@ class YoutubeSongs:
         except Exception:
             log_exception(f"Video {video_id} failed")
             songs = await self.song_service.find_by_ids([song_id])
+            await self.session.commit()
             if not songs:
                 return None
             return songs[0]

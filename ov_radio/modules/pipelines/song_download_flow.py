@@ -138,6 +138,8 @@ class SongDownloadFlow:
             return
         context = await ModuleContextBuilder(session).build_context(module, CallPurpose.DOWNLOAD,
                                                                    work.payload["account_user_id"], cache_dir)
+        # No transaction stays open while the service of the module answers
+        await session.commit()
         account_id = module.find_download_account_id(context)
         blocks = self.registry.blocks
         with blocks.guard_module_call(module.name, account_id, work.id, True) as is_probe:

@@ -67,6 +67,12 @@ class McpRouter:
         return router
 
     async def handle_request(self, request: Request, session: AsyncSession = Depends(get_session)) -> Response:
+        if request.method == "GET":
+            # Stateless: there is no stream to open, and one would hold its database session for as long as it lives
+            headers = {
+                "Allow": "POST, DELETE",
+            }
+            return Response(status_code=405, headers=headers)
         key = read_bearer_key(request)
         if key is None:
             return build_unauthorized_response()

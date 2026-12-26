@@ -1,8 +1,10 @@
 from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import httpx
 from fastapi import FastAPI
@@ -11,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.database.sessions import session_factory
 from ov_radio.models.user import Permission, User
+from ov_radio.modules.access.module_key_access import ModuleKeyAccess
 from ov_radio.services.crud.api_key_service import ApiKeyService
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.testing.catalog_samples import create_album, create_artist, create_song
@@ -278,6 +281,17 @@ class TestMcpRoute(McpModuleTestCase):
     async def test_without_key_is_401(self) -> None:
         response = await self.post_rpc(None, "tools/list", {})
         self.assertEqual(response.status_code, 401)
+
+    async def test_get_is_405_and_never_opens_a_stream(self) -> None:
+        headers = {
+            "Accept": "text/event-stream",
+            "Authorization": "Bearer " + self.keys[VIEWER],
+        }
+        with mock.patch.object(ModuleKeyAccess, "find_user") as find_user:
+            response = await asyncio.wait_for(self.client.get("/mcp", headers=headers), timeout=5)
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(response.headers["Allow"], "POST, DELETE")
+        find_user.assert_not_called()
 
     async def test_wrong_key_is_401(self) -> None:
         headers = {

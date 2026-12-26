@@ -3,11 +3,13 @@ import base64
 import binascii
 
 from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import ClientDisconnect
 
 from ov_radio.config import get_settings
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.base.http_controller import HttpController
+from ov_radio.database.sessions import get_session
 from ov_radio.models.user import Permission
 from ov_radio.services.uploads.upload_conflict_error import UploadConflictError
 from ov_radio.services.uploads.upload_store import get_upload_store
@@ -55,13 +57,16 @@ class UploadController(HttpController):
         }
         return self.build_response(200, headers)
 
-    async def append_chunk(self, upload_id: str, request: Request) -> Response:
+    async def append_chunk(self, upload_id: str, request: Request,
+                           session: AsyncSession = Depends(get_session)) -> Response:
         if request.headers.get("Content-Type") != OFFSET_CONTENT_TYPE:
             return self.build_error(415, f"Content-Type must be {OFFSET_CONTENT_TYPE}")
         offset = self.parse_number(request.headers.get("Upload-Offset"))
         if offset is None:
             return self.build_error(400, "Upload-Offset must be a number")
 
+        # The session that read the user is not needed while the bytes arrive
+        await session.commit()
         try:
             new_offset = await get_upload_store().append_stream(upload_id, offset, request.stream())
         except UploadConflictError as error:

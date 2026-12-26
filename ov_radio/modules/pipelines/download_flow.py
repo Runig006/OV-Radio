@@ -79,6 +79,8 @@ class DownloadFlow:
         source = work.payload["source"]
         context = await ModuleContextBuilder(session).build_context(module, CallPurpose.DOWNLOAD,
                                                                    work.payload["account_user_id"], cache_dir)
+        # No transaction stays open while the service of the module answers
+        await session.commit()
         account_id = module.find_download_account_id(context)
         blocks = self.registry.blocks
         is_guarded = source["type"] in module.SOURCE_TYPES

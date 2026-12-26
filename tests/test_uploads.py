@@ -2,8 +2,10 @@ import ov_radio.testing.test_environment  # noqa: F401
 
 import base64
 import unittest
+from collections.abc import AsyncIterator
 
 from ov_radio.config import get_settings
+from ov_radio.database.sessions import engine
 from ov_radio.models.user import Permission
 from ov_radio.services.uploads.upload_store import get_upload_store
 from ov_radio.testing.http_test_case import HttpTestCase
@@ -34,7 +36,7 @@ class TestUploads(HttpTestCase):
         self.assertEqual(response.status_code, 201, msg=response.text)
         return response.headers["Location"].split("/")[-1]
 
-    async def append(self, upload_id: str, offset: int, chunk: bytes) -> object:
+    async def append(self, upload_id: str, offset: int, chunk: bytes | AsyncIterator[bytes]) -> object:
         headers = dict(TUS_HEADERS)
         headers["Upload-Offset"] = str(offset)
         headers["Content-Type"] = "application/offset+octet-stream"
@@ -64,6 +66,20 @@ class TestUploads(HttpTestCase):
         upload = get_upload_store().find_finished_upload(upload_id)
         self.assertEqual(upload, {"file_name": FILE_NAME, "size": len(CONTENT)})
         self.assertEqual(get_upload_store().get_path(upload_id).read_bytes(), CONTENT)
+
+    async def test_no_connection_is_held_while_the_bytes_arrive(self) -> None:
+        upload_id = await self.create_upload(len(CONTENT))
+        held_counts = []
+
+        async def send_slowly() -> AsyncIterator[bytes]:
+            for start in (0, 50):
+                held_counts.append(engine.pool.checkedout())
+                yield CONTENT[start:start + 50]
+
+        response = await self.append(upload_id, 0, send_slowly())
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.headers["Upload-Offset"], str(len(CONTENT)))
+        self.assertEqual(held_counts, [0, 0])
 
     async def test_a_chunk_at_another_offset_is_409_and_writes_nothing(self) -> None:
         upload_id = await self.create_upload(len(CONTENT))

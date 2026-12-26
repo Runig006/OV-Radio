@@ -56,6 +56,8 @@ class AccountController(HttpController):
         if scope not in account_class.SCOPES:
             raise InvalidInputError(f"The account {name} has no {scope.value} scope")
         account = account_class(None, {}, None)
+        # No transaction stays open while the service answers
+        await session.commit()
         await account.connect(values)
         saved = await AccountService(session).connect_account(owner_id, name, account.values, account.get_renew_at())
         row = self.serialize_account(saved)
