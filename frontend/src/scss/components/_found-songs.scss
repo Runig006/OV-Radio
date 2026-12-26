@@ -1,0 +1,66 @@
+//The songs a search found, one block per module: in the Finder sheet of the add page and in the carousel of the ghosts
+.add-view,
+.find-carousel {
+    //The answer of one module: its name, then its songs one per row, or its error
+    .found-module {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding-top: 8px;
+        border-top: 1px solid var(--ov-border);
+    }
+
+    .found-module-name {
+        margin: 0;
+        font-family: var(--ov-font-lcd);
+        font-size: 21px;
+        line-height: 1.1;
+        color: var(--ov-lcd);
+    }
+
+    .found-module-error {
+        margin: 0;
+        color: var(--ov-danger);
+    }
+
+    .found-module-empty {
+        margin: 0;
+        color: var(--ov-muted);
+    }
+
+    .found-songs {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .found-song {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+        border: 1px solid var(--ov-border);
+        border-radius: 6px;
+    }
+
+    .found-song-text {
+        display: flex;
+        flex: 1 1 12em;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .found-song-facts {
+        color: var(--ov-muted);
+        font-size: 0.9em;
+    }
+
+    .found-badge {
+        flex: none;
+        color: var(--ov-lcd);
+    }
+}

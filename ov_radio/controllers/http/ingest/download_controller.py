@@ -6,19 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.database import get_session
-from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.base import utc_now
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import WorkType
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.modules.songs.song_hint import SongHint
+from ov_radio.modules.songs.hint_reader import read_song_hint
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.workers.pipelines.work_user import find_work_user_id
 from ov_radio.workers.pipelines.download_worker import get_download_worker
-
-# The lengths of the title and the variant of a song
-TITLE_MAX_LENGTH = 255
-VARIANT_MAX_LENGTH = 20
 
 
 class DownloadController(HttpController):
@@ -45,7 +40,7 @@ class DownloadController(HttpController):
             "ref": ref,
         }
         if hint is not None:
-            payload["hint"] = self.read_hint(hint).to_payload()
+            payload["hint"] = read_song_hint(hint).to_payload()
         work_service = WorkService(session)
         if await work_service.find_download_work(WorkType.DOWNLOAD, payload) is not None:
             return {"queued": False}
@@ -59,29 +54,6 @@ class DownloadController(HttpController):
         await work_service.save([item])
         get_download_worker().wake_worker()
         return {"queued": True}
-
-    def read_hint(self, hint: dict[str, Any]) -> SongHint:
-        # A song may be named by it: a title and a variant that fit the song, the artists as names, the duration in seconds
-        try:
-            song_hint = SongHint.from_payload(hint)
-        except (KeyError, TypeError) as error:
-            raise InvalidInputError(f"The hint of the download is not a song hint: {error}") from error
-        if not isinstance(song_hint.title, str) or not song_hint.title.strip():
-            raise InvalidInputError("The hint of the download has no title")
-        if len(song_hint.title) > TITLE_MAX_LENGTH:
-            raise InvalidInputError(f"The title of the hint has more than {TITLE_MAX_LENGTH} characters")
-        if song_hint.variant is not None:
-            if not isinstance(song_hint.variant, str) or len(song_hint.variant) > VARIANT_MAX_LENGTH:
-                raise InvalidInputError(f"The variant of the hint is not a text of at most {VARIANT_MAX_LENGTH} characters")
-        if not isinstance(hint["artists"], list):
-            raise InvalidInputError("The artists of the hint are not a list")
-        for artist in song_hint.artists:
-            if not isinstance(artist, str):
-                raise InvalidInputError("An artist of the hint is not a name")
-        if song_hint.duration is not None:
-            if isinstance(song_hint.duration, bool) or not isinstance(song_hint.duration, int):
-                raise InvalidInputError("The duration of the hint is not a number of seconds")
-        return song_hint
 
     def build_router(self) -> APIRouter:
         router = APIRouter(

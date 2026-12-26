@@ -134,6 +134,24 @@ class SongHint:
             "md5": self.md5,
         }
 
+    def with_found_file(self, found: "SongHint") -> "SongHint":
+        # The wanted song as the user confirmed one of its found songs is it: named as the wanted one, with the length of the
+        # found one, whose file it gets, and the external ids of both, the found ones first so its source finds it
+        external_ids = list(found.external_ids)
+        for external_id in self.external_ids:
+            if not found.has_common_external_id(SongHint(external_ids=[external_id])):
+                external_ids.append(external_id)
+        return SongHint(
+            title=self.title,
+            artists=list(self.artists),
+            album=self.album,
+            release_date=self.release_date,
+            isrc=self.isrc,
+            variant=self.variant,
+            duration=found.duration,
+            external_ids=external_ids,
+        )
+
     def is_same_song(self, other: "SongHint") -> bool:
         # One external id in common, or the duration known on both sides and the same, the same title and variant and one
         # artist in common; in doubt, not the same

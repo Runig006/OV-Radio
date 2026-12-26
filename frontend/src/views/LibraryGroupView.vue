@@ -35,9 +35,28 @@
                         <i class="fa-solid fa-object-group" aria-hidden="true"></i>
                         {{ t('groups.mergeWith') }}
                     </button>
+                    <button
+                        v-if="hasGhosts"
+                        type="button"
+                        class="btn btn-secondary"
+                        :aria-pressed="isShowingGhosts"
+                        @click="isShowingGhosts = !isShowingGhosts"
+                    >
+                        <i class="fa-solid fa-ghost" aria-hidden="true"></i>
+                        {{ ghostsButtonText }}
+                    </button>
                 </div>
             </div>
         </header>
+
+        <!-- What the library does not have of the group, asked to the modules only when the button says so -->
+        <template v-if="group !== null && isShowingGhosts">
+            <h2 class="heading">
+                {{ kind === 'artists' ? t('groups.ghosts.albumsTitle') : t('groups.ghosts.songsTitle') }}
+            </h2>
+            <GhostAlbums v-if="kind === 'artists'" :artist-id="groupId" />
+            <GhostSongsPanel v-else :album-id="groupId" />
+        </template>
 
         <template v-if="kind === 'artists' && artistAlbums.length > 0">
             <h2 class="heading">{{ t('app.nav.albums') }}</h2>
@@ -85,6 +104,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ExternalLinks from '../components/ExternalLinks.vue';
+import GhostAlbums from '../components/GhostAlbums.vue';
+import GhostSongsPanel from '../components/GhostSongsPanel.vue';
 import GroupCard from '../components/GroupCard.vue';
 import GroupEditor from '../components/GroupEditor.vue';
 import GroupMerger from '../components/GroupMerger.vue';
@@ -122,6 +143,8 @@ const auth = useAuthStore();
 const isEditing = ref(false);
 //The dialog that merges the group with another one
 const isMerging = ref(false);
+//The albums of an artist or the songs of an album the library does not have are shown; a genre has none
+const isShowingGhosts = ref(false);
 //The group asked for on open, and whether asking for it failed (the toast said what)
 const isReady = ref(false);
 const hasLoadFailed = ref(false);
@@ -134,6 +157,17 @@ const canManage = computed(function () {
 
 const store = computed(function () {
     return useEntityStore(props.kind);
+});
+
+const hasGhosts = computed(function () {
+    return props.kind === 'artists' || props.kind === 'albums';
+});
+
+const ghostsButtonText = computed(function () {
+    if (isShowingGhosts.value) {
+        return t('groups.ghosts.hide');
+    }
+    return props.kind === 'artists' ? t('groups.ghosts.showAlbums') : t('groups.ghosts.showSongs');
 });
 
 const group = computed(function () {
@@ -197,6 +231,7 @@ watch(function () {
     return [props.kind, props.groupId];
 }, function () {
     hasPictureFailed.value = false;
+    isShowingGhosts.value = false;
     openListings();
     loadGroup();
 }, { immediate: true });

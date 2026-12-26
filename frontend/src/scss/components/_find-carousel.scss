@@ -1,0 +1,109 @@
+//The search of the ghost songs, one page per song: the song on top between its arrows, a dot per page, then what every
+//module found; the chosen found song is lit
+.find-carousel {
+    width: min(720px, 94vw);
+
+    .carousel-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .carousel-wanted {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        align-items: center;
+        min-width: 0;
+        text-align: center;
+    }
+
+    .carousel-count {
+        color: var(--ov-muted);
+        font-size: 0.9em;
+    }
+
+    .carousel-title {
+        max-width: 100%;
+        overflow: hidden;
+        font-family: var(--ov-font-lcd);
+        font-size: 24px;
+        line-height: 1.1;
+        color: var(--ov-lcd);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .carousel-facts {
+        color: var(--ov-muted);
+        font-size: 0.9em;
+    }
+
+    .carousel-dots {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+    }
+
+    .carousel-dot {
+        width: 12px;
+        height: 12px;
+        padding: 0;
+        border: 1px solid var(--ov-border);
+        border-radius: 50%;
+        background: var(--ov-panel-deep);
+        cursor: pointer;
+
+        &.pending {
+            opacity: 0.5;
+        }
+
+        &.failed {
+            border-color: var(--ov-danger);
+        }
+
+        &.chosen {
+            border-color: var(--ov-lcd);
+            background: var(--ov-lcd);
+        }
+
+        &.current {
+            outline: 2px solid var(--ov-focus);
+            outline-offset: 1px;
+        }
+    }
+
+    //A found song is a button: the whole row chooses it
+    .found-choice {
+        width: 100%;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            border-color: var(--ov-lcd);
+        }
+
+        &:disabled {
+            cursor: default;
+            opacity: 0.6;
+        }
+
+        &.chosen {
+            border-color: var(--ov-lcd);
+            box-shadow: inset 0 0 0 1px var(--ov-lcd);
+        }
+
+        .fa-check {
+            color: var(--ov-lcd);
+        }
+    }
+
+    .carousel-chosen {
+        margin-right: auto;
+        color: var(--ov-muted);
+    }
+}

@@ -14,3 +14,5 @@ class ModuleCapability(StrEnum):
     FIND_SONG = "find_song"
     # The module says which songs it would like to hear after some songs of the library: they are hints, never saved
     SUGGEST = "suggest"
+    # The module knows the albums of an artist and the songs of an album, for the ones the library does not have
+    LIST_DISCOGRAPHY = "list_discography"

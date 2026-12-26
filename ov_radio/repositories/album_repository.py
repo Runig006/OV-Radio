@@ -48,6 +48,14 @@ class AlbumRepository(MergeableRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
+    async def find_albums_by_artist_id(self, artist_id: int) -> list[Album]:
+        # The albums the artist is credited on, with the relations of their detail loaded, the oldest first
+        statement = self.build_detail_query()
+        statement = statement.where(self.build_artist_id_condition(artist_id))
+        statement = statement.order_by(Album.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
     def build_song_count(self) -> ColumnElement[int]:
         statement = select(func.count(AlbumSong.id))
         statement = statement.join(Song, Song.id == AlbumSong.song_id)

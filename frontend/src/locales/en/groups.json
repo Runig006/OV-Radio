@@ -77,6 +77,32 @@
         "cancel": "Cancel",
         "previous": "Previous",
         "next": "Next",
-        "range": "{from}–{to} of {total}"
+        "range": "{from}-{to} of {total}"
+    },
+    "ghosts": {
+        "showAlbums": "Missing albums",
+        "showSongs": "Missing songs",
+        "hide": "Hide what is missing",
+        "albumsTitle": "Missing albums",
+        "songsTitle": "Missing songs",
+        "loading": "Asking the modules…",
+        "noAlbums": "No album is missing.",
+        "noSongs": "No song is missing.",
+        "findOne": "Find and download",
+        "findChecked": "Find and download the checked one | Find and download the {count} checked",
+        "findAll": "Find and download | Find and download | Find and download all {count}",
+        "queued": "Queued",
+        "close": "Close",
+        "carouselTitle": "Find and download",
+        "position": "{position} of {total}",
+        "previous": "Previous",
+        "next": "Next",
+        "searching": "Searching…",
+        "chosen": "None chosen | 1 chosen | {count} chosen",
+        "cancel": "Cancel",
+        "download": "Download the chosen ones",
+        "sentQueued": "Queued: {count}",
+        "sentWaiting": "{count} was already queued | {count} were already queued",
+        "sentRestored": "Restored: {count}"
     }
 }

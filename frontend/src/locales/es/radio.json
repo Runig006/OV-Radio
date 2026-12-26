@@ -20,7 +20,8 @@
             "add_meta": "Metadatos",
             "identify_song": "Búsqueda a mano",
             "find_song": "Busca canciones",
-            "suggest": "Sugiere canciones"
+            "suggest": "Sugiere canciones",
+            "list_discography": "Conoce discografías"
         },
         "secretSet": "Valor asignado.",
         "secretOverwrite": "Sobrescribir",

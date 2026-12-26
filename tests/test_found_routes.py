@@ -189,6 +189,53 @@ class TestFoundRoutes(HttpTestCase):
             "hint": build_found_hint("New", "new").to_payload(),
         })
 
+    async def test_a_ghost_is_searched_by_its_hint_and_its_found_songs_are_downloaded_named_as_it(self) -> None:
+        # The ghost keeps its names and its external ids; the found song gives its length and its id, the one its source
+        # is downloaded by
+        await self.start_modules({FINDER_NAME: FakeFinderModule([build_found_hint("New", "new")])})
+        recording = SongExternalId(provider="ghost.test", key_type="recording", external_id="r1", source="lister")
+        ghost = SongHint(
+            title="Ghost Song",
+            artists=["Ada", "Bo"],
+            album="Ghost Album",
+            release_date="2001-02-03",
+            duration=205,
+            external_ids=[recording],
+        )
+
+        response = await self.client.request("QUERY", "/songs/found", json={"hint": ghost.to_payload()})
+
+        self.assertEqual(response.status_code, 200, msg=response.text)
+        song = response.json()["results"][0]["songs"][0]
+        self.assertEqual(song["title"], "New")
+        hint = song["hint"]
+        self.assertEqual(hint["title"], "Ghost Song")
+        self.assertEqual(hint["artists"], ["Ada", "Bo"])
+        self.assertEqual(hint["album"], "Ghost Album")
+        self.assertEqual(hint["release_date"], "2001-02-03")
+        self.assertEqual(hint["duration"], 100)
+        triples = []
+        for external_id in hint["external_ids"]:
+            triples.append((external_id["provider"], external_id["key_type"], external_id["external_id"]))
+        self.assertEqual(triples, [(FAKE_KEY, "id", "new"), ("ghost.test", "recording", "r1")])
+
+        added = await self.client.post("/downloads/add", json={"type": SOURCE_TYPE, "ref": song["source"]["ref"],
+                                                              "hint": hint})
+
+        self.assertEqual(added.status_code, 202, msg=added.text)
+        async with session_factory() as session:
+            works = await WorkService(session).find_waiting_works([WorkType.DOWNLOAD], [], 50)
+        self.assertEqual(works[0].payload["hint"], hint)
+
+    async def test_a_search_without_a_title_nor_a_hint_is_refused(self) -> None:
+        await self.start_modules({FINDER_NAME: FakeFinderModule([])})
+
+        empty = await self.client.request("QUERY", "/songs/found", json={"title": " ", "artists": []})
+        wrong = await self.client.request("QUERY", "/songs/found", json={"hint": {"title": "Ghost"}})
+
+        self.assertEqual(empty.status_code, 422, msg=empty.text)
+        self.assertEqual(wrong.status_code, 422, msg=wrong.text)
+
     async def test_a_download_with_a_hint_that_is_not_one_is_refused(self) -> None:
         await self.start_modules({FINDER_NAME: FakeFinderModule([])})
         body = {

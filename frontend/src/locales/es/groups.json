@@ -77,6 +77,32 @@
         "cancel": "Cancelar",
         "previous": "Anterior",
         "next": "Siguiente",
-        "range": "{from}–{to} de {total}"
+        "range": "{from}-{to} de {total}"
+    },
+    "ghosts": {
+        "showAlbums": "Álbumes que faltan",
+        "showSongs": "Canciones que faltan",
+        "hide": "Ocultar lo que falta",
+        "albumsTitle": "Álbumes que faltan",
+        "songsTitle": "Canciones que faltan",
+        "loading": "Preguntando a los módulos…",
+        "noAlbums": "No falta ningún álbum.",
+        "noSongs": "No falta ninguna canción.",
+        "findOne": "Buscar y descargar",
+        "findChecked": "Buscar y descargar la marcada | Buscar y descargar las {count} marcadas",
+        "findAll": "Buscar y descargar | Buscar y descargar | Buscar y descargar las {count}",
+        "queued": "En cola",
+        "close": "Cerrar",
+        "carouselTitle": "Buscar y descargar",
+        "position": "{position} de {total}",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "searching": "Buscando…",
+        "chosen": "Ninguna elegida | 1 elegida | {count} elegidas",
+        "cancel": "Cancelar",
+        "download": "Descargar las elegidas",
+        "sentQueued": "En cola: {count}",
+        "sentWaiting": "{count} ya estaba en cola | {count} ya estaban en cola",
+        "sentRestored": "Restaurada: {count} | Restauradas: {count}"
     }
 }

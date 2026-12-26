@@ -16,6 +16,7 @@ from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs import song_candidates, song_finder
 from ov_radio.modules.songs.found_source import FoundSource
+from ov_radio.modules.songs.hint_reader import read_song_hint
 from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
@@ -163,21 +164,31 @@ class SongController(MergeableCrudController):
 
     # The search by hand of a song the user wants: the songs of the library, and the ones every module that finds songs
     # found, with the source a download module takes. Nothing is saved: the user adds one as any download, with its source
-    # and its hint, and brings back one of the trash with restore
+    # and its hint, and brings back one of the trash with restore. A song a module knows, as a ghost of an album, comes as
+    # its hint instead of the title, artists and duration: the hint of each found song is then the ghost with the file of
+    # that one, so its download is named as the ghost
 
     async def list_found_songs(
         self,
-        title: str = Body(embed=True),
-        artists: list[str] = Body(embed=True),
+        title: str | None = Body(default=None, embed=True),
+        artists: list[str] = Body(default_factory=list, embed=True),
         duration: int | None = Body(default=None, embed=True),
+        hint: dict[str, Any] | None = Body(default=None, embed=True),
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        wanted = SongHint(
-            title=title,
-            artists=artists,
-            duration=duration,
-        )
+        ghost = None
+        if hint is not None:
+            ghost = read_song_hint(hint)
+            wanted = ghost
+        elif title is None or title.strip() == "":
+            raise InvalidInputError("The search needs a title or a hint")
+        else:
+            wanted = SongHint(
+                title=title,
+                artists=artists,
+                duration=duration,
+            )
         found = await song_finder.list_found_songs(session, wanted, user.id)
         library = []
         for song in found["library"]:
@@ -189,7 +200,7 @@ class SongController(MergeableCrudController):
                 continue
             songs = []
             for index, found_source in enumerate(answer["found"]):
-                songs.append(self.serialize_found_source(found_source, answer["songs"][index]))
+                songs.append(self.serialize_found_source(found_source, answer["songs"][index], ghost))
             result = {
                 "module": answer["module"],
                 "songs": songs,
@@ -218,13 +229,17 @@ class SongController(MergeableCrudController):
             "file_status": song.file_status,
         }
 
-    def serialize_found_source(self, found: FoundSource, library_song: Song | None) -> dict[str, Any]:
+    def serialize_found_source(self, found: FoundSource, library_song: Song | None,
+                               ghost: SongHint | None) -> dict[str, Any]:
         # A found song the library has carries the id of that song and whether it is in the trash
         song_id = None
         is_deleted = False
         if library_song is not None:
             song_id = library_song.id
             is_deleted = library_song.deleted_at is not None
+        download_hint = found.hint
+        if ghost is not None:
+            download_hint = ghost.with_found_file(found.hint)
         return {
             "title": found.hint.title,
             "variant": found.hint.variant,
@@ -232,7 +247,7 @@ class SongController(MergeableCrudController):
             "album": found.hint.album,
             "duration": found.hint.duration,
             "source": found.source,
-            "hint": found.hint.to_payload(),
+            "hint": download_hint.to_payload(),
             "song_id": song_id,
             "deleted": is_deleted,
         }

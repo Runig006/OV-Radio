@@ -11,6 +11,7 @@ from ov_radio.modules.access.module_key_access import ModuleKeyAccess
 from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_context import ModuleContext
+from ov_radio.modules.songs.album_hint import AlbumHint
 from ov_radio.modules.songs.found_source import FoundSource
 from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.modules.songs.song_hint import SongHint
@@ -60,6 +61,7 @@ class Module:
         ModuleCapability.IDENTIFY_SONG: ["find_song_candidates", "pick_song_candidate"],
         ModuleCapability.FIND_SONG: ["find_song_sources"],
         ModuleCapability.SUGGEST: ["suggest_songs"],
+        ModuleCapability.LIST_DISCOGRAPHY: ["list_artist_albums", "list_album_songs"],
     }
 
     @property
@@ -176,6 +178,19 @@ class Module:
     # duration, artists and the external ids it knows, and the md5 of the file of a song of the library, so the core finds
     # each one in the library or through the finders. It saves nothing
     async def suggest_songs(self, seed_ids: list[int], limit: int, context: ModuleContext) -> list[SongHint]:
+        raise NotImplementedError
+
+    # The albums of an artist of the library, the ones its service knows: its own albums and EPs, without lives,
+    # compilations, soundtracks or remixes. It answers them the newest first, as hints with the title, the artists, the
+    # year and the external ids it knows; an artist it does not know answers none. The core leaves out the albums the
+    # library has. It saves nothing
+    async def list_artist_albums(self, artist_id: int, context: ModuleContext) -> list[AlbumHint]:
+        raise NotImplementedError
+
+    # The songs of an album, one of the library as a hint of it or one list_artist_albums answered, in the order of the
+    # album: as hints with the title, the artists, the album, the duration and the external ids it knows. An album it does
+    # not know answers none. The core leaves out the songs the library has. It saves nothing
+    async def list_album_songs(self, album: AlbumHint, context: ModuleContext) -> list[SongHint]:
         raise NotImplementedError
 
     # The id of the account its downloads use in the call, None when it has none: the key of its blocks

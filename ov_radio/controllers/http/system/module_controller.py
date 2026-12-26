@@ -18,7 +18,7 @@ from ov_radio.workers.system.account_worker import get_account_worker
 
 # The capabilities the front shows as tags of a module; a song source is not one of them
 FRONT_CAPABILITIES = [ModuleCapability.DOWNLOAD_SOURCE, ModuleCapability.ADD_META, ModuleCapability.IDENTIFY_SONG,
-                    ModuleCapability.FIND_SONG, ModuleCapability.SUGGEST]
+                    ModuleCapability.FIND_SONG, ModuleCapability.SUGGEST, ModuleCapability.LIST_DISCOGRAPHY]
 
 
 class ModuleController(HttpController):

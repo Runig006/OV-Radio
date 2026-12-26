@@ -22,6 +22,12 @@ SEARCH_LIMIT = "50"
 SEARCH_LIMIT_TITLE_ONLY = "100"
 RECORDING_INCLUDES = "artist-credits releases release-groups media isrcs genres url-rels"
 
+# The albums of an artist are browsed by pages of the most MusicBrainz gives; only its albums and EPs
+BROWSE_LIMIT = "100"
+ALBUM_GROUP_TYPES = "album|ep"
+# The searches of an artist or of an album by name only need the first answers, the best ones
+NAME_SEARCH_LIMIT = "10"
+
 
 def escape_phrase(text: str) -> str:
     # Inside a quoted phrase of the Lucene query, only \ and " need a backslash
@@ -80,6 +86,42 @@ class MusicbrainzClient:
             "/recording/" + recording_id,
             {"fmt": "json", "inc": RECORDING_INCLUDES},
         )
+
+    async def search_artists(self, name: str) -> list[dict[str, Any]]:
+        query = 'artist:"' + escape_phrase(name) + '"'
+        answer = await self.request_json("/artist", {"query": query, "fmt": "json", "limit": NAME_SEARCH_LIMIT})
+        return answer["artists"]
+
+    async def search_release_groups(self, title: str, artists: list[str]) -> list[dict[str, Any]]:
+        query = 'releasegroup:"' + escape_phrase(title) + '"'
+        if artists:
+            query = query + " AND artist:(" + join_phrases(artists) + ")"
+        answer = await self.request_json("/release-group", {"query": query, "fmt": "json", "limit": NAME_SEARCH_LIMIT})
+        return answer["release-groups"]
+
+    async def browse_album_groups(self, artist_id: str, offset: int) -> dict[str, Any]:
+        # One page of the albums and EPs of the artist: {release-group-count, release-groups}
+        params = {
+            "artist": artist_id,
+            "type": ALBUM_GROUP_TYPES,
+            "inc": "artist-credits",
+            "fmt": "json",
+            "limit": BROWSE_LIMIT,
+            "offset": str(offset),
+        }
+        return await self.request_json("/release-group", params)
+
+    async def browse_official_releases(self, release_group_id: str) -> list[dict[str, Any]]:
+        # The official releases of the album, each with its media, their tracks and the recording of each track
+        params = {
+            "release-group": release_group_id,
+            "status": "official",
+            "inc": "recordings artist-credits",
+            "fmt": "json",
+            "limit": BROWSE_LIMIT,
+        }
+        answer = await self.request_json("/release", params)
+        return answer["releases"]
 
     async def request_json(self, path: str, params: dict[str, str]) -> dict[str, Any]:
         url = BASE_URL + path

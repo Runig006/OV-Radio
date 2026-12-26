@@ -1,0 +1,112 @@
+//What the library does not have of an artist or an album: one block per module, its ghost albums as cases with no discs
+//or its ghost songs one per row
+.ghost-albums,
+.ghost-songs {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 24px;
+
+    .ghost-module {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .ghost-module-name {
+        margin: 0;
+        font-family: var(--ov-font-lcd);
+        font-size: 21px;
+        line-height: 1.1;
+        color: var(--ov-lcd);
+    }
+
+    .ghost-module-error {
+        margin: 0;
+        color: var(--ov-danger);
+    }
+
+    .ghost-module-empty {
+        margin: 0;
+        color: var(--ov-muted);
+    }
+}
+
+//A ghost album is drawn faded, and it opens on the page itself
+.ghost-albums .ghost-card {
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    opacity: 0.55;
+    filter: grayscale(1);
+
+    &:hover,
+    &:focus-visible {
+        opacity: 1;
+        filter: none;
+    }
+}
+
+.ghost-songs {
+    .ghost-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .ghost-song {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+        border: 1px dashed var(--ov-border);
+        border-radius: 6px;
+    }
+
+    .ghost-song-text {
+        display: flex;
+        flex: 1 1 12em;
+        flex-direction: column;
+        min-width: 0;
+        cursor: pointer;
+    }
+
+    .ghost-song-facts {
+        color: var(--ov-muted);
+        font-size: 0.9em;
+    }
+
+    .ghost-badge {
+        flex: none;
+        color: var(--ov-lcd);
+    }
+
+    .ghost-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 10px;
+    }
+}
+
+//A ghost album open: its line, then its songs
+.ghost-album-dialog {
+    width: min(720px, 94vw);
+
+    .ghost-album-line {
+        margin: 0;
+        color: var(--ov-muted);
+    }
+
+    .ghost-songs {
+        margin-bottom: 0;
+    }
+}

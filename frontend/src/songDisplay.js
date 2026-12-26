@@ -65,6 +65,21 @@ export function formatDuration(seconds) {
     return minutes + ':' + String(whole % SECONDS_IN_MINUTE).padStart(2, '0');
 }
 
+//What a hint or a found song says besides its title: its artists, its album and its length, the ones it has
+export function hintFactsText(song) {
+    const facts = [];
+    if (song.artists.length > 0) {
+        facts.push(song.artists.join(', '));
+    }
+    if (song.album !== null) {
+        facts.push(song.album);
+    }
+    if (song.duration !== null) {
+        facts.push(formatDuration(song.duration));
+    }
+    return facts.join(' · ');
+}
+
 //What a MiniDisc and the card around it say of a song: its tag, the reason it failed, its artists and the line of its label.
 //getSong gives the song at the moment of reading, so the texts follow it
 export function useSongDisplay(getSong) {

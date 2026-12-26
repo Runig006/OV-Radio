@@ -25,6 +25,9 @@ class AlbumService(MergeableCrudService):
     async def find_albums_by_external_ids(self, provider: str, key_type: str, external_ids: list[str]) -> list[Entity]:
         return await self.repository.find_albums_by_external_ids(provider, key_type, external_ids)
 
+    async def find_albums_by_artist_id(self, artist_id: int) -> list[Entity]:
+        return await self.repository.find_albums_by_artist_id(artist_id)
+
     async def merge(self, into_id: int, ids: list[int]) -> None:
         # Every album of ids goes into the one of into_id in one transaction: their songs with their disc and track, the
         # artists into has not after its own, their external ids and their names as aliases; the cover and the year when

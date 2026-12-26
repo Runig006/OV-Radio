@@ -50,6 +50,12 @@ export function findSongs(title, artists, duration) {
     return callApi('QUERY', '/api/songs/found', { title: title, artists: artists, duration: duration });
 }
 
+//The same search of a ghost song, as listGhostSongs gave it: the hint of each found song is then the ghost with the file
+//of that one, so the download is named as the ghost
+export function findGhostSong(ghost) {
+    return callApi('QUERY', '/api/songs/found', { hint: ghost });
+}
+
 //The URL of the file of the song, streamed by the backend with ranges: for an audio element or the waveform
 export function songFileUrl(id) {
     return '/api/songs/' + id + '/file';
