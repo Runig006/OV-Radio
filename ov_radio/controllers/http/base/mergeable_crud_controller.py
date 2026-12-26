@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.base.basic_crud_controller import BasicCrudController, check_page_size
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 
 
 class MergeableCrudController(BasicCrudController):

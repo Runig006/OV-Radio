@@ -3,7 +3,7 @@ from typing import Any
 from sqlalchemy import JSON, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 
 
 class Setting(Entity):

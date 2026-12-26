@@ -127,6 +127,22 @@
                             />
                         </template>
                     </ol>
+                    <!-- The songs the discover looks for, after the last song of the queue, until the ones it finds take their place -->
+                    <ol v-if="ghosts.length > 0" class="queue-rows queue-ghosts">
+                        <li v-for="(ghost, index) in ghosts" :key="index" class="queue-row ghost" :title="t('radios.ghost')">
+                            <div class="pick">
+                                <span class="place"><i class="fa-solid fa-ghost" aria-hidden="true"></i></span>
+                                <span class="row-label">
+                                    <span class="row-name">{{ ghost.title }}</span>
+                                    <span class="row-sub">{{ ghost.artists.join(', ') }}</span>
+                                </span>
+                                <span class="facts">
+                                    <span>{{ ghost.duration === null ? '' : formatDuration(ghost.duration) }}</span>
+                                    <span class="origin">{{ t('radios.ghostSearching') }}</span>
+                                </span>
+                            </div>
+                        </li>
+                    </ol>
                     <InfiniteScroll
                         :disabled="!listings.hasMore(listingKey) || listing.error !== null"
                         :loading="listing.isLoading"
@@ -219,7 +235,7 @@ import { useRadiosStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
-import { getRadioShellClass } from '../songDisplay.js';
+import { formatDuration, getRadioShellClass } from '../songDisplay.js';
 import { formatApiDateTime, refText } from '../utils.js';
 
 const props = defineProps({
@@ -290,6 +306,14 @@ const listing = computed(function () {
 });
 
 //The colour of the radio, from its id
+//The ghosts of what the discover looks for go after the last song of the queue, so only once its last page is there
+const ghosts = computed(function () {
+    if (radio.value === undefined || listings.hasMore(listingKey.value)) {
+        return [];
+    }
+    return radio.value.discover_ghosts;
+});
+
 const shellClass = computed(function () {
     return getRadioShellClass(radio.value);
 });

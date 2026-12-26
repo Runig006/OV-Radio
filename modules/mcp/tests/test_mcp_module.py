@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from mcp.server.mcpserver.exceptions import ToolError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.user import Permission, User
 from ov_radio.services.crud.api_key_service import ApiKeyService
 from ov_radio.services.crud.user_service import UserService

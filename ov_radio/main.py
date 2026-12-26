@@ -14,7 +14,7 @@ from ov_radio.config import get_settings
 from ov_radio.controllers.auth import current_user
 from ov_radio.controllers.http import find_http_controllers
 from ov_radio.controllers.ws.ws_controller import WsController
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.forbidden_error import ForbiddenError
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
@@ -24,11 +24,12 @@ from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
 from ov_radio.services.logs.party_token_mask import PartyTokenMask
-from ov_radio.workers.radios.radio_player import get_radio_player
-from ov_radio.workers.pipelines.work_log_tracker import get_work_log_tracker
+from ov_radio.services.radios.radio_player import get_radio_player
+from ov_radio.services.logs.work_log_tracker import get_work_log_tracker
 from ov_radio.workers.system.account_worker import get_account_worker
 from ov_radio.workers.system.cleaner_worker import get_cleaner_worker
 from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
+from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.find_worker import get_find_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
@@ -89,6 +90,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry = get_module_registry()
         download_worker = get_download_worker()
         meta_worker = get_meta_worker()
+        discover_worker = get_discover_worker()
         suggest_worker = get_suggest_worker()
         find_worker = get_find_worker()
         cleaner_worker = get_cleaner_worker()
@@ -100,6 +102,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await log_writer.register_settings(setting_service)
             await download_worker.register_download_settings(setting_service)
             await meta_worker.register_meta_settings(setting_service)
+            await discover_worker.register_discover_settings(setting_service)
             await suggest_worker.register_suggest_settings(setting_service)
             await find_worker.register_find_settings(setting_service)
             await cleaner_worker.register_settings(setting_service)
@@ -115,13 +118,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await suggest_worker.unpark_works()
         await find_worker.unpark_works()
 
-        # File placement, the cleaner, the accounts, downloads, meta, suggest and find run as tasks for the whole life of the app
+        # File placement, the cleaner, the accounts, downloads, meta, discover, suggest and find run as tasks for the
+        # whole life of the app
         tasks = [
             start_worker("file placement", get_file_placement_worker().run()),
             start_worker("cleaner", cleaner_worker.run()),
             start_worker("accounts", account_worker.run()),
             start_worker("downloads", download_worker.run_worker()),
             start_worker("meta", meta_worker.run_worker()),
+            start_worker("discover", discover_worker.run_worker()),
             start_worker("suggest", suggest_worker.run_worker()),
             start_worker("find", find_worker.run_worker()),
         ]

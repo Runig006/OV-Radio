@@ -2,7 +2,7 @@ import ov_radio.testing.test_environment  # noqa: F401
 
 import unittest
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.testing.http_test_case import HttpTestCase

@@ -4,8 +4,7 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
-from unittest import mock
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,16 +12,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.http.ingest.download_controller import DownloadController
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
 from ov_radio.controllers.http.library.radio_controller import RadioController
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from ov_radio.database.sessions import session_factory
+from ov_radio.database.base import utc_now
 from ov_radio.models.radio_song import RadioSongOrigin
 from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.models.user import Permission, User
+from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.modules.pipelines.download_flow import DownloadFlow
+from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.song_service import SongService
@@ -30,7 +30,6 @@ from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.testing.catalog_samples import create_song, find_song, make_external_id, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
-from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 FAKE_NAME = "fakesource"
 FAKE_TYPE = "fakesource.test"
@@ -61,7 +60,7 @@ class FakeSourceModule(Module):
             raise InvalidRefError("The ref has no keys")
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
-                              hint: Any) -> bool | AsyncIterator[tuple[Song, bool]]:
+                              hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         return self.iterate_songs(source, origin, call.session)
@@ -85,6 +84,32 @@ class FakeSourceModule(Module):
                 songs = await song_service.save([item])
             yielded_count += 1
             yield songs[0], True
+
+
+class MergingMetaModule(Module):
+    # Merges every song it gets into the kept one, as MusicBrainz does with two songs of the same recording
+    def __init__(self, kept_id: int) -> None:
+        self.kept_id = kept_id
+
+    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> ProcessedSongs:
+        await SongService(context.session).merge(self.kept_id, song_ids)
+        merged = {}
+        for song_id in song_ids:
+            merged[song_id] = self.kept_id
+        return ProcessedSongs(failed={}, merged=merged)
+
+
+class DeletingMetaModule(Module):
+    # Deletes for good the song of that title while meta runs, as the user may meanwhile
+    def __init__(self, title: str) -> None:
+        self.title = title
+
+    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> ProcessedSongs:
+        song_service = SongService(context.session)
+        for song in await song_service.find_by_ids(song_ids):
+            if song.title == self.title:
+                await song_service.delete([song.id], trash=False)
+        return ProcessedSongs(failed={}, merged={})
 
 
 class TestRadioExpiry(DatabaseTestCase):
@@ -132,8 +157,15 @@ class TestRadioExpiry(DatabaseTestCase):
                                                         session=session, user=self.build_caller())
         self.assertEqual(answer, {"queued": True})
         async with session_factory() as session:
-            works = await WorkService(session).find_works_by_radio_ids([self.radio_id])
+            works = await WorkService(session).find_open_works_by_radio_ids(WorkType.RADIO_SOURCE, [self.radio_id])
         return works[0].id
+
+    async def find_work(self, work_id: int) -> Work:
+        async with session_factory() as session:
+            return (await WorkService(session).find_by_ids([work_id]))[0]
+
+    async def start_meta_module(self, module: Module) -> None:
+        await get_module_registry().start_module(self.add_module("fakemeta", module))
 
     async def list_queue(self) -> list[tuple[str, int]]:
         # Each entry as the title of its song and its origin
@@ -176,46 +208,56 @@ class TestRadioExpiry(DatabaseTestCase):
 
     # region Source of a radio
 
-    async def test_a_source_fills_the_queue_as_the_songs_arrive_and_a_retry_loses_and_repeats_nothing(self) -> None:
+    async def test_a_source_fills_the_queue_when_its_import_ends_and_a_retry_loses_and_repeats_nothing(self) -> None:
         work_id = await self.add_radio_source(["a", "b", "c", "d"])
         self.module.fail_after = 2
 
         with self.assertLogs("ov_radio.workers", level="ERROR"):
-            await get_download_worker().run_work(work_id)
+            await self.run_due_works()
 
-        # The two songs that came are in the queue already, and the work waits for its retry
-        self.assertEqual(await self.list_queue(), [("Song a", RadioSongOrigin.SOURCE), ("Song b", RadioSongOrigin.SOURCE)])
+        # The download waits for its retry, keeping the two songs it downloaded; nothing is in the queue yet
+        self.assertEqual(await self.list_queue(), [])
         async with session_factory() as session:
-            work = (await WorkService(session).find_by_ids([work_id]))[0]
-        self.assertEqual(work.attempts, 1)
-        self.assertEqual(work.radio_id, self.radio_id)
+            downloads = await WorkService(session).find_waiting_works([WorkType.DOWNLOAD], [], 10)
+        self.assertEqual(downloads[0].attempts, 1)
+        self.assertEqual(len(downloads[0].payload["result"]["downloaded_ids"]), 2)
+        self.assertIsNone((await self.find_work(work_id)).run_at)
 
         self.module.fail_after = None
-        await get_download_worker().run_work(work_id)
+        async with session_factory() as session:
+            item = {
+                "id": downloads[0].id,
+                "run_at": utc_now(),
+            }
+            await WorkService(session).save([item])
+        await self.run_due_works()
 
         titles = []
         for title, origin in await self.list_queue():
             titles.append(title)
             self.assertEqual(origin, RadioSongOrigin.SOURCE)
         self.assertEqual(titles, ["Song a", "Song b", "Song c", "Song d"])
-        async with session_factory() as session:
-            self.assertEqual(await WorkService(session).find_by_ids([work_id]), [])
+        download = await self.find_work(downloads[0].id)
+        self.assertEqual(len(download.result["downloaded_ids"]), 4)
+        loaded = await self.find_work(work_id)
+        self.assertEqual(len(loaded.result["song_ids"]), 4)
 
     async def test_a_source_goes_to_the_end_of_what_the_queue_has(self) -> None:
         by_hand_id = await create_song("By hand")
         async with session_factory() as session:
             await RadioService(session).add_songs(self.radio_id, [by_hand_id], RadioSongOrigin.HAND)
-        work_id = await self.add_radio_source(["a"])
+        await self.add_radio_source(["a"])
 
-        await get_download_worker().run_work(work_id)
+        await self.run_due_works()
 
-        self.assertEqual(await self.list_queue(), [("By hand", RadioSongOrigin.HAND), ("Song a", RadioSongOrigin.SOURCE)])
+        expected_queue = [("By hand", RadioSongOrigin.HAND), ("Song a", RadioSongOrigin.SOURCE)]
+        self.assertEqual(await self.list_queue(), expected_queue)
 
     async def test_the_new_songs_of_a_source_are_temporary_for_the_hours_of_the_setting(self) -> None:
         await self.save_setting("radios.song_hours", 2)
-        work_id = await self.add_radio_source(["a", "b"])
+        await self.add_radio_source(["a", "b"])
 
-        await get_download_worker().run_work(work_id)
+        await self.run_due_works()
 
         for title in ("Song a", "Song b"):
             song = await self.find_song_by_title(title)
@@ -223,9 +265,9 @@ class TestRadioExpiry(DatabaseTestCase):
 
     async def test_a_song_that_was_permanent_is_never_given_an_expiry(self) -> None:
         old_id = await create_song("Old", external_ids=[make_external_id(FAKE_TYPE, "id", "a")])
-        work_id = await self.add_radio_source(["a"])
+        await self.add_radio_source(["a"])
 
-        await get_download_worker().run_work(work_id)
+        await self.run_due_works()
 
         self.assertEqual(await self.list_queue(), [("Old", RadioSongOrigin.SOURCE)])
         self.assertIsNone((await find_song(old_id)).expires_at)
@@ -233,22 +275,22 @@ class TestRadioExpiry(DatabaseTestCase):
     async def test_a_temporary_song_that_is_used_again_gets_its_clock_extended(self) -> None:
         old_id = await create_song("Old", external_ids=[make_external_id(FAKE_TYPE, "id", "a")])
         await self.make_temporary(old_id, 1)
-        work_id = await self.add_radio_source(["a"])
+        await self.add_radio_source(["a"])
 
-        await get_download_worker().run_work(work_id)
+        await self.run_due_works()
 
         expires_at = (await find_song(old_id)).expires_at
         self.assertLess(abs(expires_at - (utc_now() + timedelta(hours=24))), TOLERANCE)
 
     async def test_a_new_song_that_a_playlist_has_stays_permanent(self) -> None:
-        work_id = await self.add_radio_source(["a", "b"])
+        await self.add_radio_source(["a", "b"])
         # Created after the work was queued, and a playlist holds it
         song_a_id = await create_song("Song a", external_ids=[make_external_id(FAKE_TYPE, "id", "a")])
         playlist_id = await self.save_playlist([])
         async with session_factory() as session:
             await PlaylistService(session).add_songs(playlist_id, [song_a_id])
 
-        await get_download_worker().run_work(work_id)
+        await self.run_due_works()
 
         self.assertIsNone((await find_song(song_a_id)).expires_at)
         self.assertIsNotNone((await self.find_song_by_title("Song b")).expires_at)
@@ -256,44 +298,32 @@ class TestRadioExpiry(DatabaseTestCase):
 
     async def test_a_song_meta_merged_goes_into_the_queue_as_the_song_it_became(self) -> None:
         kept_id = await create_song("Kept")
-        original = DownloadFlow.remember_external_id
+        await self.start_meta_module(MergingMetaModule(kept_id))
+        await self.add_radio_source(["a"])
 
-        async def remember_then_merge(flow: DownloadFlow, session: AsyncSession, song_id: int,
-                                      external_id_by_song_id: dict[int, dict[str, Any]]) -> None:
-            await original(flow, session, song_id, external_id_by_song_id)
-            async with session_factory() as merge_session:
-                await SongService(merge_session).merge(kept_id, [song_id])
-
-        work_id = await self.add_radio_source(["a"])
-        with mock.patch.object(DownloadFlow, "remember_external_id", remember_then_merge):
-            await get_download_worker().run_work(work_id)
+        await self.run_due_works()
 
         self.assertEqual(await self.list_queue(), [("Kept", RadioSongOrigin.SOURCE)])
 
-    async def test_the_radio_is_announced_when_its_work_is_queued_and_when_it_ends(self) -> None:
-        self.drain_messages()
-        work_id = await self.add_radio_source([])
-        self.assertIn(build_change("radios", [self.radio_id]), self.drain_messages())
-
-        await get_download_worker().run_work(work_id)
-
-        self.assertIn(build_change("radios", [self.radio_id]), self.drain_messages())
-
     async def test_a_song_deleted_for_good_meanwhile_is_left_out_and_the_rest_go_on(self) -> None:
-        original = DownloadFlow.remember_external_id
+        await self.start_meta_module(DeletingMetaModule("Song a"))
+        await self.add_radio_source(["a", "b"])
 
-        async def remember_then_delete(flow: DownloadFlow, session: AsyncSession, song_id: int,
-                                       external_id_by_song_id: dict[int, dict[str, Any]]) -> None:
-            await original(flow, session, song_id, external_id_by_song_id)
-            if external_id_by_song_id[song_id]["external_id"] == "a":
-                async with session_factory() as delete_session:
-                    await SongService(delete_session).delete([song_id], trash=False)
-
-        work_id = await self.add_radio_source(["a", "b"])
-        with mock.patch.object(DownloadFlow, "remember_external_id", remember_then_delete):
-            await get_download_worker().run_work(work_id)
+        await self.run_due_works()
 
         self.assertEqual(await self.list_queue(), [("Song b", RadioSongOrigin.SOURCE)])
+
+    async def test_the_radio_is_announced_when_its_work_is_queued_and_when_it_ends(self) -> None:
+        self.drain_messages()
+        await self.add_radio_source([])
+        self.assertIn(build_change("radios", [self.radio_id]), self.drain_messages())
+
+        await self.run_due_works()
+
+        self.assertIn(build_change("radios", [self.radio_id]), self.drain_messages())
+        async with session_factory() as session:
+            open_works = await WorkService(session).find_open_works_by_radio_ids(WorkType.RADIO_SOURCE, [self.radio_id])
+        self.assertEqual(open_works, [])
 
     async def test_the_same_source_of_a_radio_is_queued_once_and_a_single_download_is_another_work(self) -> None:
         await self.add_radio_source(["a"])
@@ -301,17 +331,17 @@ class TestRadioExpiry(DatabaseTestCase):
         async with session_factory() as session:
             answer = await RadioController().add_source(radio_id=self.radio_id, type=FAKE_TYPE, ref={"keys": ["a"]},
                                                         session=session, user=self.build_caller())
-            self.assertEqual(answer, {"queued": False})
-            answer = await DownloadController().queue_download(type=FAKE_TYPE, ref={"keys": ["a"]}, hint=None, session=session,
-                                                              user=self.build_caller())
-            self.assertEqual(answer, {"queued": True})
+        self.assertEqual(answer, {"queued": False})
+        answer = await DownloadController().queue_download(type=FAKE_TYPE, ref={"keys": ["a"]}, hint=None,
+                                                          user=self.build_caller())
+        self.assertEqual(answer, {"queued": True})
 
     async def test_a_ref_its_module_refuses_is_not_queued(self) -> None:
         async with session_factory() as session:
             with self.assertRaisesRegex(InvalidRefError, "The ref has no keys"):
                 await RadioController().add_source(radio_id=self.radio_id, type=FAKE_TYPE, ref={}, session=session,
                                                    user=self.build_caller())
-            works = await WorkService(session).find_works_by_radio_ids([self.radio_id])
+            works = await WorkService(session).find_open_works_by_radio_ids(WorkType.RADIO_SOURCE, [self.radio_id])
         self.assertEqual(works, [])
 
     # endregion
@@ -380,10 +410,9 @@ class TestRadioExpiry(DatabaseTestCase):
         async with session_factory() as session:
             await PlaylistController().queue_playlist_sync(playlist_id=playlist_id, source_id=source["id"],
                                                            session=session, user=self.build_caller())
-            work = await WorkService(session).find_source_work(playlist_id, source["id"])
         self.drain_messages()
 
-        await get_download_worker().run_work(work.id)
+        await self.run_due_works()
 
         self.assertIsNone((await find_song(song_id)).expires_at)
         self.assertIn(build_change("songs", [song_id]), self.drain_messages())

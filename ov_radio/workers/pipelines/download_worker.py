@@ -5,21 +5,24 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from ov_radio.config import get_settings
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from ov_radio.database.base import utc_now
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import FileStatus, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
-from ov_radio.modules.pipelines.download_flow import DownloadFlow
-from ov_radio.modules.pipelines.song_download_flow import SongDownloadFlow
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.modules.songs.song_hint import SongHint
+from ov_radio.modules.pipelines.download_flow import DownloadFlow
+from ov_radio.modules.pipelines.import_flow import ImportFlow
+from ov_radio.modules.pipelines.radio_source_flow import RadioSourceFlow
+from ov_radio.modules.pipelines.song_download_flow import SongDownloadFlow
+from ov_radio.modules.pipelines.sync_source_flow import SyncSourceFlow
 from ov_radio.services.crud.account_service import AccountService
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.workers.pipelines.work_user import find_work_user_id
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
 
@@ -30,8 +33,15 @@ SEED_PAGE_SIZE = 100
 
 
 class DownloadWorker(BasicPipelineWorker):
-    # Downloads to the database: the source syncs, the single downloads and the packs of songs run side by side
-    WORK_TYPES = (WorkType.SYNC_SOURCE, WorkType.DOWNLOAD, WorkType.SONG_DOWNLOAD)
+    # Downloads to the database: the imports, which download a source or songs and then run meta, the syncs of the
+    # sources of the playlists, the loads of the sources of the radios, and the downloads they wait for, side by side
+    WORK_TYPES = (
+        WorkType.SYNC_SOURCE,
+        WorkType.DOWNLOAD,
+        WorkType.SONG_DOWNLOAD,
+        WorkType.IMPORT,
+        WorkType.RADIO_SOURCE,
+    )
     NAME = "download"
     MAX_ATTEMPTS_KEY = "downloads.max_attempts"
     PARALLEL_KEY = "downloads.parallel_works"
@@ -157,21 +167,15 @@ class DownloadWorker(BasicPipelineWorker):
 
     async def seed_playlist_works(self, work_service: WorkService, playlist_id: int,
                                   sources: list[dict[str, Any]] | None) -> None:
+        # A source without an open sync gets one when its schedule has a time; the next scheduled sync of one is moved
+        # to the time it has now, or goes when it has none
         items = []
         for source in sources or []:
             run_at = self.find_source_run_at(source)
-            existing_work = await work_service.find_source_work(playlist_id, source["id"])
+            existing_work = await work_service.find_open_source_work(source["id"], [])
             if existing_work is None:
                 if run_at is not None:
-                    item = {
-                        "type": WorkType.SYNC_SOURCE,
-                        "user_id": await find_work_user_id(work_service.session, source.get("user_id")),
-                        "playlist_id": playlist_id,
-                        "source_id": source["id"],
-                        "payload": {},
-                        "run_at": run_at,
-                    }
-                    items.append(item)
+                    items.append(self.build_sync_item(playlist_id, source, run_at))
                 continue
             if not self.is_next_scheduled_work(existing_work):
                 continue
@@ -186,6 +190,18 @@ class DownloadWorker(BasicPipelineWorker):
                 items.append(item)
         await work_service.save(items)
 
+    def build_sync_item(self, playlist_id: int, source: dict[str, Any], run_at: datetime) -> dict[str, Any]:
+        # The sync uses the accounts of the user that added the source, whoever asks for it
+        return {
+            "type": WorkType.SYNC_SOURCE,
+            "source_id": source["id"],
+            "payload": {
+                "playlist_id": playlist_id,
+                "account_user_id": source.get("user_id"),
+            },
+            "run_at": run_at,
+        }
+
     def find_source_run_at(self, source: dict[str, Any]) -> datetime | None:
         # When the sync work of a source is due; None when nothing is scheduled. A source never attempted syncs now,
         # manual or not. A manual one is synced only when asked. With an interval, the next sync is due an interval
@@ -198,135 +214,161 @@ class DownloadWorker(BasicPipelineWorker):
         return datetime.fromisoformat(source["attempted_at"]) + timedelta(hours=interval_hours)
 
     def is_next_scheduled_work(self, work: Work) -> bool:
-        # Only the next scheduled sync is moved or deleted: a running work, one retrying after a failure, a parked one
-        # and one asked for now are left alone
-        if work.id in self.running_tasks:
+        # Only the next scheduled sync is moved or deleted: a running work, one that waits for its import, one retrying
+        # after a failure, a parked one and one asked for now are left alone
+        if work.id in self.running_tasks or work.run_at is None:
             return False
         if work.attempts != 0:
             return False
         return utc_now() < work.run_at < PARKED_RUN_AT
 
+    async def queue_source_syncs(self, playlist_id: int, sources: list[dict[str, Any]]) -> int:
+        # The sources sync now: one without an open sync gets one, one whose sync waits is moved to now and starts
+        # clean, without attempts nor old error. One that is syncing already is left as it is. Answers how many were
+        # queued
+        async with session_factory() as session:
+            work_service = WorkService(session)
+            now = utc_now()
+            items = []
+            for source in sources:
+                work = await work_service.find_open_source_work(source["id"], [])
+                if work is None:
+                    items.append(self.build_sync_item(playlist_id, source, now))
+                    continue
+                if work.id in self.running_tasks or work.run_at is None:
+                    continue
+                payload = dict(work.payload)
+                payload["account_user_id"] = source.get("user_id")
+                item = {
+                    "id": work.id,
+                    "payload": payload,
+                    "run_at": now,
+                    "attempts": 0,
+                    "last_error": None,
+                }
+                items.append(item)
+            await work_service.save(items)
+        self.wake_worker()
+        return len(items)
+
     # endregion
 
     # region Queueing
 
-    async def queue_songs(self, song_ids: list[int], user_id: int | None) -> list[int]:
-        # The one way to ask for the download of songs: every call makes its own works, one per stretch of the pack size, for
-        # the user that asked for the songs. A song that is in a work of songs waiting or running is left out, also when it
-        # is inside another pack. Answers the ids queued
-        if not song_ids:
-            return []
-
+    async def queue_songs(self, song_ids: list[int], account_user_id: int | None) -> list[int]:
+        # The one way to ask for the download of songs: an import of them, with the accounts of account_user_id. A song
+        # that an open download or import of songs has is left out. Answers the ids queued
         async with session_factory() as session:
-            pack_size = await SettingService(session).get_value("downloads.pack_size")
-            work_user_id = await find_work_user_id(session, user_id)
             work_service = WorkService(session)
-            known_ids = await work_service.find_song_ids_of_type(WorkType.SONG_DOWNLOAD)
+            known_ids = await work_service.find_song_ids_of_open_works([WorkType.SONG_DOWNLOAD, WorkType.IMPORT])
             queued_ids = []
             for song_id in song_ids:
                 if song_id not in known_ids:
                     known_ids.add(song_id)
                     queued_ids.append(song_id)
-            items = []
-            for start in range(0, len(queued_ids), pack_size):
+            if queued_ids:
                 item = {
-                    "type": WorkType.SONG_DOWNLOAD,
-                    "user_id": work_user_id,
+                    "type": WorkType.IMPORT,
                     "payload": {
-                        "song_ids": queued_ids[start:start + pack_size],
+                        "song_ids": queued_ids,
+                        "account_user_id": account_user_id,
                     },
                     "run_at": utc_now(),
                 }
-                items.append(item)
-            if items:
-                await work_service.save(items)
+                await work_service.save([item])
         if queued_ids:
             self.wake_worker()
         return queued_ids
+
+    async def queue_source(self, source: dict[str, Any], hint: dict[str, Any] | None,
+                           account_user_id: int | None) -> bool:
+        # A single download: the import of the source, with the hint of what its finder believes the song is. False when
+        # the same source with the same hint is open already
+        async with session_factory() as session:
+            work_service = WorkService(session)
+            values = {
+                "source": source,
+                "hint": hint,
+            }
+            if await work_service.find_open_work(WorkType.IMPORT, values) is not None:
+                return False
+            item = {
+                "type": WorkType.IMPORT,
+                "payload": {
+                    "source": source,
+                    "origin": SongOrigin.SINGLE_DOWNLOAD,
+                    "hint": hint,
+                    "account_user_id": account_user_id,
+                },
+                "run_at": utc_now(),
+            }
+            await work_service.save([item])
+        self.wake_worker()
+        return True
+
+    async def queue_radio_source(self, radio_id: int, source: dict[str, Any], account_user_id: int | None) -> bool:
+        # The load of a source into the queue of a radio, once. False when the same source of the radio is open already
+        async with session_factory() as session:
+            work_service = WorkService(session)
+            values = {
+                "radio_id": radio_id,
+                "source": source,
+            }
+            if await work_service.find_open_work(WorkType.RADIO_SOURCE, values) is not None:
+                return False
+            item = {
+                "type": WorkType.RADIO_SOURCE,
+                "payload": {
+                    "radio_id": radio_id,
+                    "source": source,
+                    "account_user_id": account_user_id,
+                },
+                "run_at": utc_now(),
+            }
+            await work_service.save([item])
+        get_ws_hub().publish_change("radios", [radio_id], [])
+        self.wake_worker()
+        return True
 
     # endregion
 
     # region Running a work
 
-    async def run_due_work(self, work: Work) -> None:
-        if work.type == WorkType.SYNC_SOURCE:
-            await self.run_sync_source_work(work)
-        elif work.type == WorkType.SONG_DOWNLOAD:
-            await self.run_song_download_work(work)
-        else:
-            await self.run_download_work(work)
-
-    async def run_sync_source_work(self, work: Work) -> None:
-        entry = await self.find_source_entry(work)
-        if entry is None:
-            await self.delete_work(work.id)
-            return
-
-        await self.run_download_flow(work, entry, SongOrigin.PLAYLIST_SYNC, None)
-        await self.reschedule_source_work(work, None)
-
-    async def run_download_work(self, work: Work) -> None:
-        source = {
-            "type": work.payload["type"],
-            "ref": work.payload["ref"],
-            "options": {},
-        }
-        hint = None
-        if work.payload.get("hint") is not None:
-            hint = SongHint.from_payload(work.payload["hint"])
-        await self.run_download_flow(work, source, SongOrigin.SINGLE_DOWNLOAD, hint)
-        await self.delete_work(work.id)
-
-    async def run_song_download_work(self, work: Work) -> None:
+    async def run_due_work(self, work: Work) -> Any:
         pack_size = await self.read_setting("downloads.pack_size")
-        song_download_flow = SongDownloadFlow(session_factory, get_module_registry(), self.build_download_cache_root(),
-                                              pack_size)
-        await song_download_flow.download_songs(work)
-        await self.delete_work(work.id)
-
-    async def run_download_flow(self, work: Work, source: dict[str, Any], origin: int, hint: SongHint | None) -> None:
-        pack_size = await self.read_setting("downloads.pack_size")
-        download_flow = DownloadFlow(session_factory, get_module_registry(), self.build_download_cache_root(), pack_size)
-        await download_flow.download_source(work, source, origin, hint)
-
-    async def find_source_entry(self, work: Work) -> dict[str, Any] | None:
-        # The source of a SYNC_SOURCE work inside its playlist; None when the playlist or the source is gone
-        async with session_factory() as session:
-            playlists = await PlaylistService(session).find_by_ids([work.playlist_id])
-        if not playlists:
-            return None
-        for entry in playlists[0].sources or []:
-            if entry["id"] == work.source_id:
-                return entry
-        return None
-
-    # endregion
-
-    # region Scheduling
-
-    async def reschedule_source_work(self, work: Work, last_error: str | None) -> None:
-        # A source with an interval goes back to its schedule, keeping the error when it has one; a manual one has no
-        # next sync, so its work goes
-        entry = await self.find_source_entry(work)
-        if entry is None or entry.get("sync_interval_hours") is None:
-            await self.delete_work(work.id)
-            return
-
-        item = {
-            "id": work.id,
-            "attempts": 0,
-            "last_error": last_error,
-            "run_at": utc_now() + timedelta(hours=entry["sync_interval_hours"]),
-        }
-        async with session_factory() as session:
-            await WorkService(session).save([item])
-
-    async def give_up_work(self, work: Work, error_text: str, attempts: int) -> None:
-        # Out of attempts: a sync goes back to its schedule, a single download is dropped
+        registry = get_module_registry()
+        cache_root = self.build_download_cache_root()
         if work.type == WorkType.SYNC_SOURCE:
-            await self.reschedule_source_work(work, error_text)
-            return
-        await super().give_up_work(work, error_text, attempts)
+            return await SyncSourceFlow(session_factory).sync_source(work)
+        if work.type == WorkType.IMPORT:
+            return await ImportFlow(session_factory, pack_size).import_songs(work)
+        if work.type == WorkType.RADIO_SOURCE:
+            return await RadioSourceFlow(session_factory).load_source(work)
+        if work.type == WorkType.SONG_DOWNLOAD:
+            return await SongDownloadFlow(session_factory, registry, cache_root).download_songs(work)
+        return await DownloadFlow(session_factory, registry, cache_root, pack_size).download_source(work)
+
+    async def build_next_works(self, session: AsyncSession, work: Work,
+                               result_payload: dict[str, Any] | None) -> list[dict[str, Any]]:
+        # A source with an interval syncs again an interval after this sync ended, done or failed; a manual one waits to
+        # be asked, and one asked for again meanwhile already has its sync
+        if work.type != WorkType.SYNC_SOURCE:
+            return []
+        playlists = await PlaylistService(session).find_by_ids([work.payload["playlist_id"]])
+        if not playlists or await WorkService(session).find_open_source_work(work.source_id, [work.id]) is not None:
+            return []
+        items = []
+        for source in playlists[0].sources or []:
+            if source["id"] != work.source_id or source.get("sync_interval_hours") is None:
+                continue
+            run_at = utc_now() + timedelta(hours=source["sync_interval_hours"])
+            items.append(self.build_sync_item(playlists[0].id, source, run_at))
+        return items
+
+    def announce_work_state(self, work: Work) -> None:
+        # A radio says whether a source of it is loading
+        if work.type == WorkType.RADIO_SOURCE:
+            get_ws_hub().publish_change("radios", [work.payload["radio_id"]], [])
 
     # endregion
 

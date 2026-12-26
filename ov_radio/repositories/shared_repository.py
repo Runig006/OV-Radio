@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.user import User
 from ov_radio.repositories.basic_repository import BasicRepository, check_bool_filter
 

@@ -1,20 +1,21 @@
 import secrets
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import lock_for_save
+from ov_radio.database.sessions import lock_for_save
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity, utc_now
 from ov_radio.models.radio import AutoDiscoverAccount, Radio, RadioMode
-from ov_radio.models.radio_song import SEED_ORIGINS, RadioSong, RadioSongOrigin
+from ov_radio.models.radio_song import SEED_ORIGINS, RadioSong
 from ov_radio.models.song import Song
-from ov_radio.models.work import WorkType
 from ov_radio.repositories.radio_repository import RadioRepository
 from ov_radio.repositories.song_repository import SongRepository
+from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
-from ov_radio.services.crud.work_service import WorkService
+from ov_radio.services.crud.song_service import SongService
 
 # Size of the random part of a party token: token_urlsafe turns 32 bytes into 43 characters, 64 fit
 PARTY_TOKEN_BYTES = 32
@@ -57,15 +58,6 @@ class RadioService(SharedCrudService):
         # The songs of the queue that came in by any of the origins
         return await self.repository.count_songs_by_origins(radio_id, origins)
 
-    async def count_discovered_songs(self, radio_id: int) -> int:
-        # The songs the autodiscover brought into the queue, and the ones on their way: each download of a discover of the
-        # radio, waiting or running, brings one; a parked one is not on its way
-        count = await self.count_songs(radio_id, [RadioSongOrigin.DISCOVERED])
-        for work in await WorkService(self.session).find_works_by_radio_ids([radio_id]):
-            if work.type == WorkType.DOWNLOAD and work.is_discovering_work():
-                count += 1
-        return count
-
     async def count_songs_ahead(self, radio_id: int) -> int:
         # The songs of the queue after the one the radio is on; the whole queue when no entry is marked
         return await self.repository.count_songs_ahead(radio_id)
@@ -78,11 +70,15 @@ class RadioService(SharedCrudService):
     async def find_queue_keys(self, radio_id: int) -> list[tuple[str, str | None]]:
         return await self.repository.find_queue_keys(radio_id)
 
-    async def add_songs(self, radio_id: int, song_ids: list[int], origin: int, max_count: int | None = None) -> int:
-        # The songs go to the end in the given order. The ones the queue has already, and the repeated ones, are skipped.
-        # The lock is held from the read of the last sort to the commit, so two adds to the same radio never share a sort.
-        # With max_count the queue keeps at most that many songs of the origin: the ones that would go over it stay out.
-        # How many went in
+    async def add_songs(self, radio_id: int, song_ids: list[int], origin: int, max_count: int | None = None,
+                        new_since: datetime | None = None) -> int:
+        # The songs go to the end in the given order. The ones the queue has already, and the repeated ones, are
+        # skipped. The lock is held from the read of the last sort to the commit, so two adds to the same radio never
+        # share a sort. With max_count the queue keeps at most that many songs of the origin: the ones that would go
+        # over it stay out. With new_since the radio brings the songs in by itself (a source, a discover): see
+        # keep_brought_songs. How many went in
+        if new_since is not None:
+            song_ids = await self.keep_brought_songs(song_ids, new_since)
         await lock_for_save(self.session, self.repository.model.__tablename__)
         await self.check_radio_exists(radio_id)
         await self.check_songs_exist(song_ids)
@@ -105,6 +101,36 @@ class RadioService(SharedCrudService):
         if entries:
             self.announce_changes([radio_id], [])
         return len(entries)
+
+    async def keep_brought_songs(self, song_ids: list[int], new_since: datetime) -> list[int]:
+        # The songs gone or in the trash meanwhile stay out. A song made since new_since that no playlist has is
+        # temporary: it expires radios.song_hours from now, and one that is temporary already gets its time extended;
+        # any other one stays as it is. In one read and one save
+        song_service = SongService(self.session)
+        playlist_song_ids = await song_service.find_song_ids_in_playlists(song_ids)
+        song_hours = await SettingService(self.session).get_value("radios.song_hours")
+        expires_at = utc_now() + timedelta(hours=song_hours)
+        present_ids = set()
+        items = []
+        for song in await self.song_repository.find_models_by_ids(song_ids):
+            if song.deleted_at is not None:
+                continue
+            present_ids.add(song.id)
+            is_new = song.created_at >= new_since and song.id not in playlist_song_ids
+            if not is_new and song.expires_at is None:
+                continue
+            item = {
+                "id": song.id,
+                "expires_at": expires_at,
+            }
+            items.append(item)
+        if items:
+            await song_service.save(items)
+        kept_ids = []
+        for song_id in song_ids:
+            if song_id in present_ids:
+                kept_ids.append(song_id)
+        return kept_ids
 
     async def remove_songs(self, radio_id: int, song_ids: list[int]) -> int:
         # Every entry of those songs leaves the queue and the songs stay in the library; the other entries keep their

@@ -6,7 +6,7 @@ from unittest import mock
 
 import httpx
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import InfoStatus
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.services.files.file_service import FileService
@@ -82,7 +82,9 @@ class TestMusicbrainzFailures(ModuleTestCase):
 
     async def process(self, song_ids: list[int]) -> dict[int, str]:
         async with session_factory() as session:
-            return await self.module.process_songs(song_ids, ModuleContext(session, SETTINGS, {}, None))
+            # The songs that failed, by id, with the error
+            processed = await self.module.process_songs(song_ids, ModuleContext(session, SETTINGS, {}, None))
+            return processed.failed
 
     async def test_a_bad_answer_fails_only_its_song(self) -> None:
         bad_id = await create_song("Bad Song", self.artist_id)

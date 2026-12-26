@@ -2,7 +2,7 @@ from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
 import httpx
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.main import app
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.user_service import UserService

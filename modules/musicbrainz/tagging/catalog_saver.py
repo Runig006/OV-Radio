@@ -3,7 +3,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.casts.searchable import fold_for_search
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.crud.basic_crud_service import BasicCrudService

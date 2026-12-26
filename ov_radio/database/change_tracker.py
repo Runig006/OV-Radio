@@ -10,7 +10,7 @@ from ov_radio.models.genre import Genre
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.workers.system.change_queue import get_change_queue
+from ov_radio.database.change_queue import get_change_queue
 
 # Key of session.info holding the changes of the open transaction
 CHANGES_KEY = "ov_radio_changes"

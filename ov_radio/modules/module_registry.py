@@ -11,6 +11,7 @@ from typing import Any
 
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.song import Song
+from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
@@ -70,6 +71,7 @@ class ModuleRegistry:
             self.modules_by_name[loaded.name] = loaded
         self.check_external_keys()
         self.check_accounts()
+        self.check_meta_requires()
 
     # region Accounts
 
@@ -212,6 +214,74 @@ class ModuleRegistry:
         for name in conflicting_names:
             conflicts[name] = names_by_name[name]
         return conflicts
+
+    # region Requires
+
+    def check_meta_requires(self) -> None:
+        # A module that requires a provider no other module declares fails, and so do the modules that require each
+        # other's ids, and the ones after them
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is None:
+                continue
+            for provider in loaded.instance.REQUIRES:
+                if not self.has_provider_owner(loaded.instance, provider):
+                    error = ValueError(f"Module {loaded.name} requires the ids of {provider}, which no module declares")
+                    self.fail_module_at_load(loaded, error)
+                    break
+        modules = []
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is not None:
+                modules.append(loaded.instance)
+        sorted_names = set()
+        for module in self.sort_by_requires(modules):
+            sorted_names.add(module.name)
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is not None and loaded.name not in sorted_names:
+                error = ValueError(f"Module {loaded.name} requires ids that come back to it through other modules")
+                self.fail_module_at_load(loaded, error)
+
+    def has_provider_owner(self, module: Module, provider: str) -> bool:
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is not None and loaded.name != module.name and provider in loaded.instance.EXTERNAL_KEYS:
+                return True
+        return False
+
+    def sort_by_requires(self, modules: list[Module]) -> list[Module]:
+        # Each module after the ones of the list that declare a provider it requires; between modules that do not need
+        # each other, the order they come in. The ones that require each other are left out
+        sorted_modules = []
+        sorted_names = set()
+        waiting = list(modules)
+        while waiting:
+            ready = self.find_ready_module(waiting, modules, sorted_names)
+            if ready is None:
+                break
+            sorted_modules.append(ready)
+            sorted_names.add(ready.name)
+            waiting.remove(ready)
+        return sorted_modules
+
+    def find_ready_module(self, waiting: list[Module], modules: list[Module], sorted_names: set[str]) -> Module | None:
+        # The first one whose owners of what it requires are sorted already
+        for module in waiting:
+            if self.has_owners_sorted(module, modules, sorted_names):
+                return module
+        return None
+
+    def has_owners_sorted(self, module: Module, modules: list[Module], sorted_names: set[str]) -> bool:
+        for owner in modules:
+            if owner.name == module.name or owner.name in sorted_names:
+                continue
+            for provider in module.REQUIRES:
+                if provider in owner.EXTERNAL_KEYS:
+                    return False
+        return True
+
+    def get_running_meta_modules(self) -> list[Module]:
+        # The running modules that add meta, in the order they run
+        return self.sort_by_requires(self.get_running_modules_with(ModuleCapability.ADD_META))
+
+    # endregion
 
     def fail_module_at_load(self, loaded: LoadedModule, error: Exception) -> None:
         # The state of a module that did not load: listed with its error, never started
@@ -411,7 +481,11 @@ class ModuleRegistry:
         return ids
 
     def is_song_declared(self, song: Song, modules: list[Module]) -> bool:
-        for external_id in song.external_ids:
+        return self.has_declared_external_id(song.external_ids, modules)
+
+    def has_declared_external_id(self, external_ids: list[SongExternalId], modules: list[Module]) -> bool:
+        # Whether one of the external ids, of a song or of a hint, is of a provider one of the modules declares
+        for external_id in external_ids:
             for module in modules:
                 if external_id.provider in module.EXTERNAL_KEYS:
                     return True

@@ -3,7 +3,7 @@ from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 import hashlib
 import unittest
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.user import Permission
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_registry import get_module_registry

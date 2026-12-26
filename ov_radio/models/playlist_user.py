@@ -1,7 +1,7 @@
 from sqlalchemy import ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, query_expression
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 
 
 # A user a playlist is shared with. An editor changes it, shares it and deletes it, the others only read it; a playlist

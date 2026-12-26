@@ -10,7 +10,7 @@ import httpx
 from ytmusicapi import YTMusic
 from ytmusicapi.auth.types import AuthType
 
-from ov_radio.models.base import utc_now
+from ov_radio.database.base import utc_now
 from ov_radio.modules.errors.account_expired_error import AccountExpiredError
 from ov_radio.modules.errors.account_rejected_error import AccountRejectedError
 

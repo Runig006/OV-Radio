@@ -6,7 +6,7 @@ from unittest import mock
 
 import httpx
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.album_external_id import AlbumExternalId
 from ov_radio.modules.module_context import ModuleContext

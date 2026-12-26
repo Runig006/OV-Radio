@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.http_controller import HttpController
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.models.user import Permission
 from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module_capability import ModuleCapability

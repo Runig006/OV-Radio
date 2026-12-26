@@ -9,7 +9,7 @@ import zipfile
 
 from mutagen.oggopus import OggOpus
 
-from ov_radio.database import worker_session_factory
+from ov_radio.database.sessions import worker_session_factory
 from ov_radio.models.song import Song
 from ov_radio.models.user import Permission
 from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio

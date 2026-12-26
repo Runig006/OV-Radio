@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any
 
-from ov_radio.models.base import utc_now
+from ov_radio.database.base import utc_now
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.module_block import ModuleBlock
 from ov_radio.services.ws.ws_hub import get_ws_hub

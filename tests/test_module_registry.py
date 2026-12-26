@@ -5,7 +5,7 @@ import shutil
 import unittest
 from pathlib import Path
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import FRONT_TEXT_GROUPS, get_module_registry

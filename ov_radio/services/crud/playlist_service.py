@@ -3,10 +3,10 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import lock_for_save
+from ov_radio.database.sessions import lock_for_save
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.song import Song
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError

@@ -8,11 +8,11 @@ import httpx
 from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 
-from ov_radio.database import engine, session_factory
+from ov_radio.database.sessions import engine, session_factory
 from ov_radio.models.radio_song import RadioSong
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.radio_service import RadioService
-from ov_radio.workers.radios.radio_player import RadioPlayer, get_radio_player
+from ov_radio.services.radios.radio_player import RadioPlayer, get_radio_player
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.testing.catalog_samples import create_song, save_song_values
 from ov_radio.testing.http_test_case import HttpTestCase
@@ -379,7 +379,7 @@ class TestRadioPlayer(HttpTestCase):
 
         self.clock.advance(100)
         with patch.object(RadioService, "find_adjacent_playable_song", broken):
-            with self.assertLogs("ov_radio.workers.radios.radio_player", level="ERROR") as logs:
+            with self.assertLogs("ov_radio.services.radios.radio_player", level="ERROR") as logs:
                 await self.fire_song_end(radio_id)
 
         self.assertIn("RuntimeError: the database is gone", logs.output[0])

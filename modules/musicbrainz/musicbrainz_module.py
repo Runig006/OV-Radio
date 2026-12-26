@@ -98,7 +98,7 @@ class MusicbrainzModule(Module):
         await setting_service.register(self.name + ".contact", "string", None, {})
         await setting_service.register(self.name + ".merge_songs", "bool", True, {})
 
-    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> ProcessedSongs:
         tagger = PackTagger(self.name, self.version, self.module_comments, self.pacer)
         return await tagger.tag_pack(song_ids, context.session, context.settings)
 

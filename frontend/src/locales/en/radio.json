@@ -127,6 +127,7 @@
         "workers": {
             "download": "Downloads",
             "meta": "Metadata",
+            "discover": "Discovers",
             "suggest": "Suggestions",
             "find": "Song search"
         },
@@ -167,7 +168,10 @@
             "meta": "Meta",
             "song_download": "Song download",
             "suggest": "Suggest",
-            "find_song": "Find song"
+            "find_song": "Find song",
+            "import": "Import",
+            "radio_source": "Radio source",
+            "add_discover": "Discover"
         }
     }
 }

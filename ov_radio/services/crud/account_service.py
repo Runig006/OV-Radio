@@ -4,7 +4,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import lock_for_save
+from ov_radio.database.sessions import lock_for_save
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.account import Account, AccountStatus
 from ov_radio.repositories.account_repository import AccountRepository

@@ -2,14 +2,16 @@ import asyncio
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
+from collections.abc import AsyncIterator
 from typing import Any
 
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from ov_radio.database.sessions import session_factory
+from ov_radio.database.base import utc_now
+from ov_radio.models.song import Song
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
@@ -28,7 +30,8 @@ TIMEOUT_SECONDS = 5
 
 
 class FakeSyncModule(Module):
-    # Takes every source of its type: it answers True, as a source that is up to date, or raises the failure a test sets
+    # Takes every source of its type: it answers no songs, as a source that has nothing new, or raises the failure a
+    # test sets
     SOURCE_TYPES = (FAKE_SOURCE_TYPE,)
 
     def __init__(self, name: str) -> None:
@@ -38,19 +41,24 @@ class FakeSyncModule(Module):
         self.failure: str | None = None
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
-                              hint: Any) -> bool:
-        self.calls.append(source["id"])
+                              hint: Any) -> AsyncIterator[tuple[Song, bool]]:
+        self.calls.append(source["ref"]["ids"][0])
         if self.failure is not None:
             raise RuntimeError(self.failure)
-        return True
+        return self.iterate_songs()
+
+    async def iterate_songs(self) -> AsyncIterator[tuple[Song, bool]]:
+        for song in []:
+            yield song, False
 
 
 def source_entry(**fields: Any) -> dict[str, Any]:
-    # A source as the API sends it new: no sync state unless the test gives some
+    # A source as the API sends it new: no sync state unless the test gives some. Its ref names it, for the module
+    source_id = str(uuid.uuid4())
     source = {
-        "id": str(uuid.uuid4()),
+        "id": source_id,
         "type": FAKE_SOURCE_TYPE,
-        "ref": {"ids": ["a"]},
+        "ref": {"ids": [source_id]},
         "options": {},
         "sync_deletes": False,
         "sync_interval_hours": None,
@@ -113,8 +121,9 @@ class TestSyncSchedule(DatabaseTestCase):
         raise LookupError(f"Source {source_id} is not in playlist {playlist_id}")
 
     async def find_work(self, playlist_id: int, source_id: str) -> Work | None:
+        # The open sync of the source
         async with session_factory() as session:
-            return await WorkService(session).find_source_work(playlist_id, source_id)
+            return await WorkService(session).find_open_source_work(source_id, [])
 
     async def save_work(self, item: dict[str, Any]) -> None:
         async with session_factory() as session:
@@ -156,7 +165,7 @@ class TestSyncSchedule(DatabaseTestCase):
         self.assertIsNotNone(work)
         self.assertEqual(work.type, WorkType.SYNC_SOURCE)
 
-        await self.worker.run_work(work.id)
+        await self.run_due_works()
 
         self.assertEqual(self.module.calls, [source["id"]])
         self.assertIsNone(await self.find_work(playlist_id, source["id"]))
@@ -170,7 +179,7 @@ class TestSyncSchedule(DatabaseTestCase):
         work = await self.find_work(playlist_id, source["id"])
 
         before = utc_now()
-        await self.worker.run_work(work.id)
+        await self.run_due_works()
         after = utc_now()
 
         work = await self.find_work(playlist_id, source["id"])
@@ -185,7 +194,7 @@ class TestSyncSchedule(DatabaseTestCase):
         playlist_id = await self.save_playlist(playlist_item([source], self.user_id))
         work = await self.find_work(playlist_id, source["id"])
 
-        await self.worker.run_work(work.id)
+        await self.run_due_works()
 
         self.assertIsNone(await self.find_work(playlist_id, source["id"]))
         self.assertEqual((await self.read_source(playlist_id, source["id"]))["last_error"], "boom")
@@ -213,9 +222,11 @@ class TestSyncSchedule(DatabaseTestCase):
         playlist_id = await self.save_playlist(playlist_item([source], self.user_id))
         await self.save_work({
             "type": WorkType.SYNC_SOURCE,
-            "playlist_id": playlist_id,
             "source_id": source["id"],
-            "payload": {},
+            "payload": {
+                "playlist_id": playlist_id,
+                "account_user_id": None,
+            },
             "run_at": utc_now() + timedelta(hours=3),
         })
 
@@ -235,7 +246,7 @@ class TestSyncSchedule(DatabaseTestCase):
         await self.sync_now(playlist_id)
         work = await self.find_work(playlist_id, source["id"])
         self.assertIsNotNone(work)
-        await self.worker.run_work(work.id)
+        await self.run_due_works()
 
         self.assertEqual(self.module.calls, [source["id"]])
         self.assertIsNone(await self.find_work(playlist_id, source["id"]))
@@ -330,7 +341,8 @@ class TestSyncSchedule(DatabaseTestCase):
     # region Interval counts from the last attempt
 
     async def test_interval_counts_from_the_last_attempt_not_the_last_sync(self) -> None:
-        # The last sync is old and the last attempt, which failed, is recent: the next sync is an interval after that attempt
+        # The last sync is old and the last attempt, which failed, is recent: the next sync is an interval after that
+        # attempt
         synced_at = utc_now() - timedelta(days=3)
         attempted_at = utc_now() - timedelta(hours=1)
         source = source_entry(sync_interval_hours=6, attempted_at=attempted_at.isoformat(),

@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import LoaderOption
 
 from ov_radio.config import get_settings
-from ov_radio.database import begin_immediate, worker_session_factory
+from ov_radio.database.sessions import begin_immediate, worker_session_factory
 from ov_radio.services.files.backend_builder import get_file_service
 from ov_radio.services.files.file_service import FileService
 from ov_radio.services.files.path_builder import PathBuilder
@@ -19,12 +19,12 @@ from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, Song
-from ov_radio.workers.system.change_queue import ChangeQueue, get_change_queue
-from ov_radio.workers.system.change_tracker import (
+from ov_radio.database.change_queue import ChangeQueue, get_change_queue
+from ov_radio.database.change_tracker import (
     ALBUM_PICTURE,
     ARTIST_PICTURE,
     PLAYLIST_PICTURE,

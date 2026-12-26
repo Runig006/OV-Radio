@@ -9,7 +9,7 @@ from unittest import mock
 import httpx
 from sqlalchemy import func, select
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import Song
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_context import ModuleContext

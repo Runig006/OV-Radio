@@ -5,7 +5,7 @@ from sqlalchemy import DateTime, ForeignKey, SmallInteger, String, Text, UniqueC
 from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 
 
 class AccountStatus(IntEnum):

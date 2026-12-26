@@ -2,7 +2,7 @@ from sqlalchemy import ForeignKey, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ov_radio.models.album import Album
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 
 
 # A song on an album: the same recording can be on the original album and on compilations

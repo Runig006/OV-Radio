@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.services.crud.radio_service import RadioService
-from ov_radio.workers.pipelines.discover_queuer import DiscoverQueuer
+from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +32,10 @@ class RadioAutoDiscover:
         radio = radios[0]
         if await service.count_songs_ahead(radio_id) >= radio.auto_discover_below:
             return
-        queuer = DiscoverQueuer(session)
-        await queuer.queue_discover(
+        await get_discover_worker().queue_discover(
             radio_id,
             radio.auto_discover_count,
             radio.auto_discover_module,
-            radio.auto_discover_user_id,
             radio.auto_discover_user_id,
         )
 

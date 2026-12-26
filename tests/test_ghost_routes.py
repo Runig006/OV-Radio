@@ -3,7 +3,7 @@ import ov_radio.testing.test_environment  # noqa: F401
 from typing import Any
 from unittest.mock import patch
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.album_external_id import AlbumExternalId
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.user import Permission

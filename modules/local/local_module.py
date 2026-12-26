@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, Literal
 
 from ov_radio.models.song import Song
 from ov_radio.modules.module import Module
@@ -51,7 +51,7 @@ class LocalModule(Module):
         self.reference.check_ref(ref)
 
     async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
-                              hint: SongHint | None) -> bool | AsyncIterator[tuple[Song, bool]]:
+                              hint: SongHint | None) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         # The files are the user's own: the hint of a finder never comes with a source of uploads
         if source["type"] not in self.SOURCE_TYPES:
             return False

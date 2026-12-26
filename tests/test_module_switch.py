@@ -1,6 +1,7 @@
 import unittest
+from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
@@ -8,18 +9,20 @@ from sqlalchemy import select
 
 import ov_radio.models  # noqa: F401
 from ov_radio.controllers.http.system.module_controller import ModuleController
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from ov_radio.database.sessions import session_factory
+from ov_radio.database.base import utc_now
 from ov_radio.models.module_state import ModuleState
-from ov_radio.models.song import FileStatus, InfoStatus, SongOrigin
+from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.testing.catalog_samples import iterate_no_songs
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
@@ -43,15 +46,15 @@ class FakeSwitchModule(Module):
         self.events.append("stop")
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
-                              hint: Any) -> bool:
+                              hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         self.events.append("download")
-        return True
+        return iterate_no_songs()
 
-    async def process_songs(self, song_ids: list[int], call: ModuleContext) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleContext) -> ProcessedSongs:
         self.events.append("meta")
-        return {}
+        return ProcessedSongs(failed={}, merged={})
 
 
 class TestModuleSwitch(DatabaseTestCase):
@@ -69,7 +72,16 @@ class TestModuleSwitch(DatabaseTestCase):
     async def save_download_work(self) -> int:
         item = {
             "type": WorkType.DOWNLOAD,
-            "payload": {"type": FAKE_TYPE, "ref": {}},
+            "payload": {
+                "source": {
+                    "type": FAKE_TYPE,
+                    "ref": {},
+                    "options": {},
+                },
+                "origin": SongOrigin.SINGLE_DOWNLOAD,
+                "hint": None,
+                "account_user_id": None,
+            },
             "run_at": utc_now(),
         }
         async with session_factory() as session:
@@ -150,17 +162,17 @@ class TestModuleSwitch(DatabaseTestCase):
         self.assertEqual(work.last_error, f"Module {FAKE_NAME} is switched off")
         self.assertNotIn("download", self.module.events)
         async with session_factory() as session:
-            self.assertIsNone(await WorkService(session).find_next_run_at([WorkType.DOWNLOAD], [], []))
+            self.assertIsNone(await WorkService(session).find_next_run_at([WorkType.DOWNLOAD], []))
 
         await self.switch(True)
         work = await self.find_work(work_id)
         self.assertLessEqual(work.run_at, utc_now())
         await get_download_worker().run_work(work_id)
         self.assertIn("download", self.module.events)
-        self.assertIsNone(await self.find_work(work_id))
+        self.assertIsNone((await self.find_work(work_id)).run_at)
 
     async def queue_meta(self, song_id: int) -> None:
-        await get_meta_worker().queue_songs([song_id], [], None)
+        await get_meta_worker().queue_songs([song_id], [])
 
     async def run_only_meta_work(self) -> None:
         async with session_factory() as session:

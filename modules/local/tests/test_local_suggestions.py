@@ -1,7 +1,7 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from ov_radio.database.sessions import session_factory
+from ov_radio.database.base import utc_now
 from ov_radio.models.genre import Genre
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.song import FileStatus

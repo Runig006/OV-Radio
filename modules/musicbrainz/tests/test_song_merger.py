@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.testing.catalog_samples import create_artist, create_song, find_song, make_external_id, save_song_values
 from ov_radio.testing.module_test_case import ModuleTestCase

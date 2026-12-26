@@ -6,16 +6,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist_song import ArtistSong
-from ov_radio.models.base import Entity
-from ov_radio.models.base import utc_now
+from ov_radio.database.base import Entity
+from ov_radio.database.base import utc_now
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.radio_song import RadioSong
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
+from ov_radio.modules.songs.imported_song import ImportedSong
 from ov_radio.repositories.song_repository import SongRepository
 from ov_radio.services.crud.mergeable_crud_service import EXTERNAL_ID_KEY, MergeableCrudService
 from ov_radio.services.ws.ws_hub import get_ws_hub
+
+# Songs of an import looked up at once, so every IN stays small
+BATCH_SIZE = 500
 
 
 class SongService(MergeableCrudService):
@@ -52,6 +56,10 @@ class SongService(MergeableCrudService):
         # The playlists that have any of the songs
         return await self.repository.find_playlist_ids_by_song_ids(song_ids)
 
+    async def find_song_ids_in_playlists(self, song_ids: list[int]) -> set[int]:
+        # The songs, of those, that a playlist has
+        return await self.repository.find_playlist_song_ids(song_ids)
+
     async def find_meta_songs(self, ids: list[int]) -> list[Song]:
         # The songs a metadata module may write into: not deleted and not blocked by the user
         return await self.repository.find_meta_detailed_models_by_ids(ids)
@@ -81,6 +89,45 @@ class SongService(MergeableCrudService):
                 triple = (song_external_id.provider, song_external_id.key_type, song_external_id.external_id)
                 song_id_by_triple[triple] = song_external_id.song_id
         return song_id_by_triple
+
+    async def find_current_song_ids(self, songs: list[ImportedSong]) -> list[int]:
+        # The songs an import brought as they are now, each one once, in the order given: the song that has the external
+        # id of each now, the one a merge took it into, else the same id. A song gone or in the trash is left out. A
+        # batch at a time, with one read of external ids and one of songs each
+        current_ids = []
+        seen_ids = set()
+        for start in range(0, len(songs), BATCH_SIZE):
+            for song_id in await self.find_current_batch_ids(songs[start:start + BATCH_SIZE]):
+                if song_id not in seen_ids:
+                    seen_ids.add(song_id)
+                    current_ids.append(song_id)
+        return current_ids
+
+    async def find_current_batch_ids(self, songs: list[ImportedSong]) -> list[int]:
+        external_ids = []
+        for song in songs:
+            if song.external_id is not None:
+                external_ids.append(song.external_id)
+        item = {
+            "external_ids": external_ids,
+        }
+        song_id_by_triple = await self.find_song_ids_by_external_id_triples([item])
+        candidate_ids = []
+        for song in songs:
+            candidate_id = song.song_id
+            if song.external_id is not None:
+                triple = (song.external_id["provider"], song.external_id["key_type"], song.external_id["external_id"])
+                candidate_id = song_id_by_triple.get(triple, song.song_id)
+            candidate_ids.append(candidate_id)
+        present_ids = set()
+        for song in await self.repository.find_models_by_ids(candidate_ids):
+            if song.deleted_at is None:
+                present_ids.add(song.id)
+        current_ids = []
+        for candidate_id in candidate_ids:
+            if candidate_id in present_ids:
+                current_ids.append(candidate_id)
+        return current_ids
 
     async def delete(self, ids: list[int], trash: bool) -> None:
         # trash: the rows and external ids stay, the file goes to trash through the change tracker. Not trash: the rows

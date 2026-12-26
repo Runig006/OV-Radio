@@ -1,7 +1,7 @@
 from sqlalchemy import ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.genre import Genre
 
 

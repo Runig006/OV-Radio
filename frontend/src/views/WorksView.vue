@@ -300,7 +300,8 @@ function describeWork(work) {
             parts.push(labels.join(', '));
         }
     }
-    if (work.type === 'meta' || work.type === 'song_download') {
+    //An import of songs counts them; an import of a source names its source above
+    if (work.type === 'meta' || work.type === 'song_download' || (work.type === 'import' && work.source === null)) {
         parts.push(t('radio.works.songs', { count: work.song_count }, work.song_count));
     }
     return parts.join(' · ');

@@ -7,8 +7,9 @@ import zipfile
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from sqlalchemy import func, select
+
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, Song
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
@@ -52,19 +53,24 @@ class TestLocalModule(ModuleTestCase):
                 "-metadata", "album=" + album, "-metadata", "track=3"]
         return make_audio(FILES_DIR / name, args).read_bytes()
 
-    async def run_download(self, upload_ids: list[str]) -> int:
+    async def run_download(self, upload_ids: list[str]) -> Work:
+        # The import of the uploads, as the panel of downloads asks for it, run to its end; answers it with its result
         files = []
         for upload_id in upload_ids:
             files.append({"id": upload_id})
-        item = {
-            "type": WorkType.DOWNLOAD,
-            "payload": {"type": "local", "ref": {"files": files}},
-            "run_at": utc_now(),
+        source = {
+            "type": "local",
+            "ref": {
+                "files": files,
+            },
+            "options": {},
         }
+        await get_download_worker().queue_source(source, None, None)
+        await self.run_due_works()
         async with session_factory() as session:
-            works = await WorkService(session).save([item])
-        await get_download_worker().run_work(works[0].id)
-        return works[0].id
+            statement = select(Work.id).where(Work.type == WorkType.IMPORT).order_by(Work.id.desc()).limit(1)
+            import_id = await session.scalar(statement)
+            return (await WorkService(session).find_by_ids([import_id]))[0]
 
     async def find_songs(self) -> list[Song]:
         list_filter = {
@@ -75,8 +81,9 @@ class TestLocalModule(ModuleTestCase):
         return result["items"]
 
     async def count_meta_works(self) -> int:
+        # The meta works the imports made, open or ended
         async with session_factory() as session:
-            return len(await WorkService(session).find_waiting_works([WorkType.META], [], 50))
+            return await session.scalar(select(func.count(Work.id)).where(Work.type == WorkType.META))
 
     def test_a_ref_without_uploads_that_are_finished_audio_is_refused(self) -> None:
         with self.assertRaisesRegex(InvalidRefError, "No files to add"):
@@ -99,10 +106,8 @@ class TestLocalModule(ModuleTestCase):
         content = self.make_tagged_audio("song.mp3", "Entre dos tierras", "Héroes del Silencio", "Senderos de traición")
         upload_id = await upload_file("song.mp3", content)
 
-        work_id = await self.run_download([upload_id])
+        imported = await self.run_download([upload_id])
 
-        async with session_factory() as session:
-            self.assertIsNone(await session.get(Work, work_id))
         songs = await self.find_songs()
         self.assertEqual(len(songs), 1)
         song = songs[0]
@@ -118,10 +123,24 @@ class TestLocalModule(ModuleTestCase):
             external_ids.append((external_id.provider, external_id.key_type, external_id.external_id))
         self.assertEqual(external_ids, [(PROVIDER, KEY_TYPE, hashlib.md5(content).hexdigest())])
 
-        # The upload is done with, and the new song waits for meta
+        # The upload is done with, and the import ended with the new song after its meta
         with self.assertRaises(LookupError):
             get_upload_store().read_upload(upload_id)
         self.assertEqual(await self.count_meta_works(), 1)
+        imported_song = {
+            "song_id": song.id,
+            "external_id": {
+                "provider": PROVIDER,
+                "key_type": KEY_TYPE,
+                "external_id": hashlib.md5(content).hexdigest(),
+            },
+        }
+        expected_result = {
+            "songs": [imported_song],
+            "downloaded_ids": [song.id],
+        }
+        self.assertEqual(imported.result, expected_result)
+        self.assertIsNone(imported.run_at)
 
     async def test_the_same_file_twice_is_the_same_song(self) -> None:
         content = self.make_tagged_audio("song.mp3", "Twice", "Artist", "Album")

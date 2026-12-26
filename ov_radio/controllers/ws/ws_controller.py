@@ -2,7 +2,7 @@ import asyncio
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.user import Permission, User
 from ov_radio.services.auth_service import SESSION_COOKIE_NAME, AuthService
 from ov_radio.services.ws.ws_hub import get_ws_hub

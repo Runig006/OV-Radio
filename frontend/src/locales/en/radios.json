@@ -14,6 +14,8 @@
     "deleteText": "The radio and its queue are deleted. The songs stay in the library.",
     "discover": "Discover",
     "discovering": "Discovering…",
+    "ghost": "A song the discover looks for",
+    "ghostSearching": "Looking",
     "discoverQueued": "Discover queued",
     "discoverRunning": "A discover is running already",
     "discoverTitle": "Discover in «{name}»",

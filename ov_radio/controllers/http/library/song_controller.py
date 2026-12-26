@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE
 from ov_radio.controllers.http.base.mergeable_crud_controller import MergeableCrudController
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.song import CATALOG_FILE_STATUSES, FileStatus, Song
@@ -121,7 +121,7 @@ class SongController(MergeableCrudController):
         for name in modules:
             if name not in running_names:
                 raise InvalidInputError(f"{name} is not a running meta module")
-        await get_meta_worker().queue_songs(ids, modules, user.id)
+        await get_meta_worker().queue_songs(ids, modules)
         return {"queued": len(ids)}
 
     # region Find

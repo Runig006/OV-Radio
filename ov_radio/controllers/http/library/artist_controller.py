@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.mergeable_crud_controller import MergeableCrudController
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.models.user import Permission, User
 from ov_radio.modules.songs import ghost_finder
 from ov_radio.services.crud.basic_crud_service import BasicCrudService

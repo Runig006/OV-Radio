@@ -6,17 +6,17 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from unittest import mock
 
 from sqlalchemy import select
 
 from ov_radio.controllers.http.ingest.download_controller import DownloadController
 from ov_radio.controllers.http.library.playlist_controller import PlaylistController
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.account import Account, AccountStatus
-from ov_radio.models.base import utc_now
-from ov_radio.models.song import Song
+from ov_radio.database.base import utc_now
+from ov_radio.models.song import Song, SongOrigin
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules import module_blocks
@@ -32,12 +32,14 @@ from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.modules.pipelines.suggest_flow import SuggestFlow
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.account_service import AccountService
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.workers.pipelines.worker_status_service import WorkerStatusService
+from ov_radio.services.works.worker_status_service import WorkerStatusService
+from ov_radio.testing.catalog_samples import iterate_no_songs
 from ov_radio.testing.http_test_case import HttpTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.system.account_worker import AccountWorker
@@ -149,21 +151,21 @@ class FakeAccountModule(Module):
         self.meta_calls: list[ModuleContext] = []
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
-                              hint: Any) -> bool | AsyncIterator[tuple[Song, bool]]:
+                              hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         account = call.accounts[ACCOUNT_NAME]
         if account is None:
             self.used_account_ids.append(None)
-            return True
+            return iterate_no_songs()
         self.used_account_ids.append(account.account_id)
         if account.values["secret"] == REFUSED:
             raise ModuleBlockedError("The service refuses everything")
-        return True
+        return iterate_no_songs()
 
-    async def process_songs(self, song_ids: list[int], call: ModuleContext) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], call: ModuleContext) -> ProcessedSongs:
         self.meta_calls.append(call)
-        return {}
+        return ProcessedSongs(failed={}, merged={})
 
     async def suggest_songs(self, seed_ids: list[int], limit: int, context: ModuleContext) -> list[SongHint]:
         self.personal_calls.append(context)
@@ -247,8 +249,16 @@ class TestExternalAccounts(HttpTestCase):
     async def save_download_work(self, user_id: int | None) -> int:
         item = {
             "type": WorkType.DOWNLOAD,
-            "user_id": user_id,
-            "payload": {"type": SOURCE_TYPE, "ref": {}},
+            "payload": {
+                "source": {
+                    "type": SOURCE_TYPE,
+                    "ref": {},
+                    "options": {},
+                },
+                "origin": SongOrigin.SINGLE_DOWNLOAD,
+                "hint": None,
+                "account_user_id": user_id,
+            },
             "run_at": utc_now(),
         }
         async with session_factory() as session:
@@ -497,7 +507,7 @@ class TestExternalAccounts(HttpTestCase):
         self.assertEqual(self.module.used_account_ids, [first_account_id, second_account_id])
         self.assertTrue(blocks.is_module_blocked(MODULE_NAME, first_account_id))
         self.assertIsNone(blocks.find_block(MODULE_NAME, second_account_id))
-        self.assertIsNone(await self.find_work(second_work_id))
+        self.assertIsNone((await self.find_work(second_work_id)).run_at)
 
     async def test_the_block_of_a_download_without_account_is_the_one_of_no_account(self) -> None:
         self.module.used_account_ids.clear()
@@ -540,7 +550,7 @@ class TestExternalAccounts(HttpTestCase):
         # Each work chooses its account again: the one of the user goes on, the one of the server waits again
         await get_download_worker().run_work(user_work_id)
         await get_download_worker().run_work(server_work_id)
-        self.assertIsNone(await self.find_work(user_work_id))
+        self.assertIsNone((await self.find_work(user_work_id)).run_at)
         work = await self.find_work(server_work_id)
         self.assertGreater(work.run_at, utc_now() + timedelta(minutes=30))
 
@@ -702,18 +712,16 @@ class TestExternalAccounts(HttpTestCase):
     # region Who asked
 
     async def test_a_download_already_queued_is_not_queued_again_whoever_asks(self) -> None:
-        async with session_factory() as session:
-            first = await DownloadController().queue_download(type=SOURCE_TYPE, ref={}, hint=None, session=session,
-                                                              user=self.build_caller(self.first_id))
-        async with session_factory() as session:
-            second = await DownloadController().queue_download(type=SOURCE_TYPE, ref={}, hint=None, session=session,
-                                                               user=self.build_caller(self.second_id))
+        first = await DownloadController().queue_download(type=SOURCE_TYPE, ref={}, hint=None,
+                                                          user=self.build_caller(self.first_id))
+        second = await DownloadController().queue_download(type=SOURCE_TYPE, ref={}, hint=None,
+                                                           user=self.build_caller(self.second_id))
 
         self.assertTrue(first["queued"])
         self.assertFalse(second["queued"])
         async with session_factory() as session:
-            works = (await session.scalars(select(Work).where(Work.type == WorkType.DOWNLOAD))).all()
-        self.assertEqual([work.user_id for work in works], [self.first_id])
+            works = (await session.scalars(select(Work).where(Work.type == WorkType.IMPORT))).all()
+        self.assertEqual([work.payload["account_user_id"] for work in works], [self.first_id])
 
     async def test_a_source_keeps_the_user_that_added_it_and_the_client_cannot_forge_it(self) -> None:
         forged_source = make_source({})
@@ -740,18 +748,18 @@ class TestExternalAccounts(HttpTestCase):
         playlist_id = await self.save_playlist(self.first_id, [make_source({})])
         source = (await self.find_sources(playlist_id))[0]
         async with session_factory() as session:
-            work = await WorkService(session).find_source_work(playlist_id, source["id"])
-        self.assertEqual(work.user_id, self.first_id)
+            work = await WorkService(session).find_open_source_work(source["id"], [])
+        self.assertEqual(work.payload["account_user_id"], self.first_id)
 
         async with session_factory() as session:
             await PlaylistController().queue_playlist_sync(playlist_id=playlist_id, source_id=source["id"],
                                                            session=session, user=self.build_caller(self.second_id))
 
         async with session_factory() as session:
-            work = await WorkService(session).find_source_work(playlist_id, source["id"])
-        self.assertEqual(work.user_id, self.first_id)
+            work = await WorkService(session).find_open_source_work(source["id"], [])
+        self.assertEqual(work.payload["account_user_id"], self.first_id)
 
-    async def test_a_source_whose_user_is_gone_makes_a_work_with_none(self) -> None:
+    async def test_a_source_whose_user_is_gone_syncs_with_no_account_of_a_user(self) -> None:
         playlist_id = await self.save_playlist(self.first_id, [make_source({})])
         source = (await self.find_sources(playlist_id))[0]
         async with session_factory() as session:
@@ -762,8 +770,9 @@ class TestExternalAccounts(HttpTestCase):
                                                            session=session, user=self.build_caller(self.second_id))
 
         async with session_factory() as session:
-            work = await WorkService(session).find_source_work(playlist_id, source["id"])
-        self.assertIsNone(work.user_id)
+            work = await WorkService(session).find_open_source_work(source["id"], [])
+        context = await self.build_context(CallPurpose.PERSONAL, work.payload["account_user_id"])
+        self.assertIsNone(context.accounts[ACCOUNT_NAME])
 
     async def test_a_deleted_user_leaves_no_account_no_folder_and_works_without_user(self) -> None:
         account_id = await self.save_account(self.first_id, "one")
@@ -776,7 +785,7 @@ class TestExternalAccounts(HttpTestCase):
 
         self.assertIsNone(await self.find_account(account_id))
         self.assertFalse(get_account_dir(account_id).exists())
-        self.assertIsNone((await self.find_work(work_id)).user_id)
+        self.assertIsNotNone(await self.find_work(work_id))
 
     # endregion
 

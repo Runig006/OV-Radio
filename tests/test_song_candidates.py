@@ -4,7 +4,7 @@ from typing import Any
 from unittest.mock import patch
 
 from ov_radio.controllers.http.library.song_controller import SongController
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.user import User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.access.external_key import ExternalKey

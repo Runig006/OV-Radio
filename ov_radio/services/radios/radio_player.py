@@ -5,11 +5,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.ws.ws_hub import get_ws_hub
-from ov_radio.workers.radios.radio_auto_discover import get_radio_auto_discover
+from ov_radio.services.radios.radio_auto_discover import get_radio_auto_discover
 
 logger = logging.getLogger(__name__)
 

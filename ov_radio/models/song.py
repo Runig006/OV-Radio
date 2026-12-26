@@ -13,9 +13,9 @@ from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.config import get_settings
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.genre_song import GenreSong
-from ov_radio.models.searchable_aliases import SearchableAliases
+from ov_radio.database.searchable_aliases import SearchableAliases
 from ov_radio.models.song_external_id import SongExternalId
 
 

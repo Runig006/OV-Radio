@@ -5,8 +5,10 @@ from alembic import context
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+import ov_radio.database.save_lock  # noqa: F401
+import ov_radio.models  # noqa: F401
 from ov_radio.config import get_settings
-from ov_radio.models.base import Base
+from ov_radio.database.base import Base
 
 fileConfig(context.config.config_file_name)
 

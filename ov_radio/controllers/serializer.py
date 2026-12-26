@@ -2,7 +2,7 @@ from typing import Any
 
 from sqlalchemy import inspect
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 
 
 def serialize_model(model: Entity) -> dict[str, Any]:

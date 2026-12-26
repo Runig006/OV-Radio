@@ -3,7 +3,7 @@ from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 import unittest
 from typing import Any
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.testing.catalog_samples import create_artist, create_song

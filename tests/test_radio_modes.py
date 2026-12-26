@@ -8,7 +8,7 @@ import httpx
 from fastapi.routing import APIRoute
 
 from ov_radio.controllers.http import find_http_controllers
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.main import app
 from ov_radio.models.user import Permission

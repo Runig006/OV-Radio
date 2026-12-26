@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.not_duplicate import NotDuplicate
 from ov_radio.repositories.basic_repository import BasicRepository
 

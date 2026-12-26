@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE, check_page_size
 from ov_radio.controllers.http.base.shared_crud_controller import SharedCrudController
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.models.base import Entity, utc_now
+from ov_radio.database.base import Entity
 from ov_radio.models.radio import (
     MAX_AUTO_DISCOVER_BELOW,
     MAX_DISCOVER_COUNT,
@@ -24,13 +24,13 @@ from ov_radio.modules.accounts.account_scope import AccountScope
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.workers.radios.radio_auto_discover import get_radio_auto_discover
-from ov_radio.workers.radios.radio_player import get_radio_player
-from ov_radio.workers.pipelines.discover_queuer import DiscoverQueuer
-from ov_radio.workers.pipelines.work_user import find_work_user_id
+from ov_radio.services.radios.radio_auto_discover import get_radio_auto_discover
+from ov_radio.services.radios.radio_player import get_radio_player
+from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 
@@ -265,28 +265,16 @@ class RadioController(SharedCrudController):
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        # The source is loaded once into the queue: a download work of the radio. The module of the type checks the ref
-        # first, as for any download, and the same source waiting or running for the radio is not queued twice
+        # The source is loaded once into the queue, with the accounts of the user that adds it. The module of the type
+        # checks the ref first, as for any download, and the same source open for the radio is not queued twice
         await RadioService(session).check_can_edit([radio_id], user.id)
         get_module_registry().check_source_ref(type, ref)
-        payload = {
+        source = {
             "type": type,
             "ref": ref,
-            "radio_id": radio_id,
+            "options": {},
         }
-        work_service = WorkService(session)
-        if await work_service.find_download_work(WorkType.DOWNLOAD, payload) is not None:
-            return {"queued": False}
-        item = {
-            "type": WorkType.DOWNLOAD,
-            "user_id": await find_work_user_id(session, user.id),
-            "radio_id": radio_id,
-            "payload": payload,
-            "run_at": utc_now(),
-        }
-        await work_service.save([item])
-        get_download_worker().wake_worker()
-        return {"queued": True}
+        return {"queued": await get_download_worker().queue_radio_source(radio_id, source, user.id)}
 
     async def list_discover_modules(self) -> list[dict[str, Any]]:
         # The running modules a radio can discover with, for its editors to choose one, and whether each one uses the
@@ -314,11 +302,11 @@ class RadioController(SharedCrudController):
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        # The manual discover adds count songs to the queue, asking that module without the account of any user. While a
-        # suggest or a find of the radio waits or runs another is not queued
+        # The manual discover adds count songs to the queue, asking that module without the account of any user. While
+        # the radio discovers another is not queued
         await RadioService(session).check_can_edit([radio_id], user.id)
         check_discover_count(count)
-        return {"queued": await DiscoverQueuer(session).queue_discover(radio_id, count, module_name, None, user.id)}
+        return {"queued": await get_discover_worker().queue_discover(radio_id, count, module_name, None)}
 
     async def save_auto_discover(
         self,
@@ -353,18 +341,15 @@ class RadioController(SharedCrudController):
 
     async def serialize_radios(self, session: AsyncSession, models: list[Entity], user: User) -> list[dict[str, Any]]:
         # Each radio says its mode, whether the user may change it, the module it discovers with (the default one until
-        # somebody chooses), and whether an autodiscover (a suggest, a find or its download) or a source is waiting or
-        # running for it; a parked work of a discover is neither. The token of a party goes only to its editors
+        # somebody chooses), whether it discovers, with the ghosts of the songs its discover looks for, and whether a
+        # source of it is loading. The token of a party goes only to its editors
         radio_ids = []
         for model in models:
             radio_ids.append(model.id)
-        discovering_ids = set()
+        discover_states = await get_discover_worker().find_discover_states(session, radio_ids)
         loading_ids = set()
-        for work in await WorkService(session).find_works_by_radio_ids(radio_ids):
-            if work.is_discovering_work():
-                discovering_ids.add(work.radio_id)
-            elif not work.is_discover_work():
-                loading_ids.add(work.radio_id)
+        for work in await WorkService(session).find_open_works_by_radio_ids(WorkType.RADIO_SOURCE, radio_ids):
+            loading_ids.add(work.payload["radio_id"])
         default_module = get_module_registry().find_default_suggest_name()
         rows = self.serialize_for_user(models, user)
         for index, model in enumerate(models):
@@ -372,7 +357,8 @@ class RadioController(SharedCrudController):
             values["mode"] = model.get_mode().value
             if values["auto_discover_module"] is None:
                 values["auto_discover_module"] = default_module
-            values["is_discovering"] = model.id in discovering_ids
+            values["is_discovering"] = model.id in discover_states
+            values["discover_ghosts"] = self.serialize_ghosts(discover_states.get(model.id, []))
             values["is_loading_source"] = model.id in loading_ids
             discover_user = values.pop("auto_discover_user", None)
             values["auto_discover_user_name"] = None
@@ -381,6 +367,19 @@ class RadioController(SharedCrudController):
             if not values["can_edit"]:
                 del values["party_token"]
         return rows
+
+    def serialize_ghosts(self, hints: list[SongHint]) -> list[dict[str, Any]]:
+        # The songs a discover looks for, as its suggest named them, until the songs found take their place
+        ghosts = []
+        for hint in hints:
+            ghost = {
+                "title": hint.title,
+                "artists": list(hint.artists),
+                "album": hint.album,
+                "duration": hint.duration,
+            }
+            ghosts.append(ghost)
+        return ghosts
 
     # endregion
 

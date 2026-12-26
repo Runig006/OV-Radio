@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Receive, Scope, Send
 
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.models.user import Permission, User
 from ov_radio.modules.access.module_key_access import ModuleKeyAccess
 

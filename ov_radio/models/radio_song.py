@@ -3,7 +3,7 @@ from enum import IntEnum
 from sqlalchemy import ForeignKey, Index, SmallInteger, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 
 
 class RadioSongOrigin(IntEnum):

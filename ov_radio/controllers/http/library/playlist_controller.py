@@ -6,16 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE, check_page_size
 from ov_radio.controllers.http.base.shared_crud_controller import SharedCrudController
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.errors.forbidden_error import ForbiddenError
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.models.base import utc_now
 from ov_radio.models.user import Permission, User
-from ov_radio.models.work import WorkType
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
-from ov_radio.services.crud.work_service import WorkService
-from ov_radio.workers.pipelines.work_user import find_work_user_id
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
 
@@ -165,35 +161,7 @@ class PlaylistController(SharedCrudController):
         if source_id is not None and not sources:
             raise HTTPException(status_code=404, detail=f"source {source_id} does not exist in playlist {playlist_id}")
 
-        # A source without work gets one, one that has it is moved to now and starts clean: no attempts, no old error
-        work_service = WorkService(session)
-        now = utc_now()
-        items = []
-        for source in sources:
-            work = await work_service.find_source_work(playlist_id, source["id"])
-            # The work is of the user that added the source, whoever asks to sync it now
-            work_user_id = await find_work_user_id(session, source.get("user_id"))
-            if work is None:
-                item = {
-                    "type": WorkType.SYNC_SOURCE,
-                    "user_id": work_user_id,
-                    "playlist_id": playlist_id,
-                    "source_id": source["id"],
-                    "payload": {},
-                    "run_at": now,
-                }
-            else:
-                item = {
-                    "id": work.id,
-                    "user_id": work_user_id,
-                    "run_at": now,
-                    "attempts": 0,
-                    "last_error": None,
-                }
-            items.append(item)
-        await work_service.save(items)
-        get_download_worker().wake_worker()
-        return {"queued": len(items)}
+        return {"queued": await get_download_worker().queue_source_syncs(playlist_id, sources)}
 
     # endregion
 

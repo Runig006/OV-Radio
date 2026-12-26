@@ -5,7 +5,7 @@ import shutil
 import unittest
 from pathlib import Path
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio
 from ov_radio.testing.catalog_samples import create_song, find_song, save_song_values
 from ov_radio.testing.module_test_case import ModuleTestCase
@@ -48,7 +48,9 @@ class TestLoudnessModule(ModuleTestCase):
 
     async def process(self, song_ids: list[int]) -> dict[int, str]:
         async with session_factory() as session:
-            return await self.module.process_songs(song_ids, ModuleContext(session, SETTINGS, {}, None))
+            # The songs that failed, by id, with the error
+            processed = await self.module.process_songs(song_ids, ModuleContext(session, SETTINGS, {}, None))
+            return processed.failed
 
     async def test_the_gain_brings_the_song_to_the_reference(self) -> None:
         song_id = await self.create_song_with_file("sine.opus", OPUS_ARGS)

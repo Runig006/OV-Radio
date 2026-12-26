@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from ov_radio.config import get_settings
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.album import Album
 from ov_radio.models.artist import Artist
 from ov_radio.models.playlist import Playlist

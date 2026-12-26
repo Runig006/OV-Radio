@@ -3,7 +3,7 @@ import ov_radio.testing.test_environment  # noqa: F401
 import unittest
 from pathlib import Path
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.testing.catalog_samples import create_artist, create_song, save_song_values
 from ov_radio.testing.module_test_case import ModuleTestCase

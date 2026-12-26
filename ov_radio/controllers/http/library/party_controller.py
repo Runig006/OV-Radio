@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.controllers.http.base.basic_crud_controller import MAXIMUM_PAGE_SIZE
 from ov_radio.controllers.http.base.http_controller import HttpController
 from ov_radio.controllers.http.library.image_controller import build_picture_response
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.song import Song
 from ov_radio.services.crud.radio_service import PARTY_NOT_FOUND, RadioService

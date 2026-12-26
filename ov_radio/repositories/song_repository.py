@@ -12,11 +12,11 @@ from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist import Artist
 from ov_radio.models.artist_song import ArtistSong
-from ov_radio.models.base import utc_now
+from ov_radio.database.base import utc_now
 from ov_radio.models.genre_song import GenreSong
 from ov_radio.models.playlist_song import PlaylistSong
 from ov_radio.models.radio_song import RadioSong
-from ov_radio.models.searchable_aliases import ALIAS_SEPARATOR
+from ov_radio.database.searchable_aliases import ALIAS_SEPARATOR
 from ov_radio.models.song import CATALOG_FILE_STATUSES, Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.repositories.basic_repository import (
@@ -148,6 +148,13 @@ class SongRepository(MergeableRepository):
         statement = statement.distinct()
         result = await self.session.scalars(statement)
         return list(result.all())
+
+    async def find_playlist_song_ids(self, song_ids: list[int]) -> set[int]:
+        statement = select(PlaylistSong.song_id)
+        statement = statement.where(PlaylistSong.song_id.in_(song_ids))
+        statement = statement.distinct()
+        result = await self.session.scalars(statement)
+        return set(result.all())
 
     async def find_radio_ids_by_song_ids(self, song_ids: list[int]) -> list[int]:
         statement = select(RadioSong.radio_id)

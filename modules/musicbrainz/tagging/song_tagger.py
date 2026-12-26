@@ -25,7 +25,8 @@ class SongTagger:
         self.comment_access = comment_access
         self.song_service = SongService(session)
 
-    async def save_infos(self, infos_by_song_id: dict[int, RecordingInfo]) -> None:
+    async def save_infos(self, infos_by_song_id: dict[int, RecordingInfo]) -> dict[int, int]:
+        # The songs merged into another one, by id, with the one that stays
         infos = list(infos_by_song_id.values())
         catalog = CatalogSaver(self.session, self.module_name)
         artist_ids = await catalog.save_artists(infos)
@@ -53,8 +54,10 @@ class SongTagger:
 
         await self.save_or_release(items)
         merger = SongMerger(self.session, self.module_name, self.comment_access)
+        merged = {}
         for song_id in merge_by_song_id:
-            await merger.merge_song(song_id, merge_by_song_id[song_id])
+            merged.update(await merger.merge_song(song_id, merge_by_song_id[song_id]))
+        return merged
 
     async def save_doubts(self, doubts_by_song_id: dict[int, str]) -> None:
         songs = await self.song_service.find_locked_by_ids(list(doubts_by_song_id.keys()))

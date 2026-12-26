@@ -12,9 +12,9 @@ from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import ov_radio.models  # noqa: F401  (imports every model so the metadata is complete)
-from ov_radio.database import enable_sqlite_foreign_keys
+from ov_radio.database.sessions import enable_sqlite_foreign_keys
 from ov_radio.models.album import Album
-from ov_radio.models.base import Base, utc_now
+from ov_radio.database.base import Base, utc_now
 from ov_radio.models.radio import Radio
 from ov_radio.models.radio_song import RadioSong, RadioSongOrigin
 from ov_radio.models.song import FileStatus, Song
@@ -25,8 +25,8 @@ from ov_radio.services.files.backends.stored_file import StoredFile
 from ov_radio.services.files.file_service import FileService
 from ov_radio.services.files.path_builder import UNKNOWN_DIR, VARIOUS_DIR, PathBuilder
 from ov_radio.services.ws.ws_hub import get_ws_hub
-from ov_radio.workers.system.change_queue import ChangeQueue
-from ov_radio.workers.system.change_tracker import ALBUM_PICTURE, TrackedSession
+from ov_radio.database.change_queue import ChangeQueue
+from ov_radio.database.change_tracker import ALBUM_PICTURE, TrackedSession
 from ov_radio.workers.system.cleaner_worker import CleanerWorker
 from ov_radio.workers.system.file_placement_worker import FilePlacementWorker
 
@@ -245,7 +245,7 @@ class TestCleanerWorker(unittest.IsolatedAsyncioTestCase):
             session.add(SongExternalId(song_id=trashed_id, provider="youtube.com", key_type="video", external_id="trash"))
             await session.commit()
 
-        with mock.patch("ov_radio.workers.system.change_tracker.get_change_queue", return_value=self.queue):
+        with mock.patch("ov_radio.database.change_tracker.get_change_queue", return_value=self.queue):
             await self.worker.delete_expired()
 
         # The expired song and its external id are gone, its file waits in the queue for the storage trash
@@ -286,7 +286,7 @@ class TestCleanerWorker(unittest.IsolatedAsyncioTestCase):
         messages = get_ws_hub().open_queue()
         self.addCleanup(get_ws_hub().close_queue, messages)
 
-        with mock.patch("ov_radio.workers.system.change_tracker.get_change_queue", return_value=self.queue):
+        with mock.patch("ov_radio.database.change_tracker.get_change_queue", return_value=self.queue):
             await self.worker.delete_expired()
 
         async with self.sessions() as session:

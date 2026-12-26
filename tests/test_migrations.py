@@ -221,7 +221,7 @@ class TestMigrations(unittest.TestCase):
         self.assertEqual(self.list_columns("radios"), [])
         self.assertNotIn("radio_id", self.list_columns("works"))
 
-        self.assert_alembic(["upgrade", "head"])
+        self.assert_alembic(["upgrade", "0047"])
         self.assertNotIn("expires_at", self.list_columns("playlists"))
         self.assertEqual(self.list_columns("radios"), ["id", "name", "name_searchable", "created_at", "updated_at", "public",
                                                        "party_token", "auto_discover", "auto_discover_below",
@@ -434,7 +434,7 @@ class TestMigrations(unittest.TestCase):
         self.assertEqual(self.list_columns("external_accounts"), [])
         self.assertNotIn("user_id", self.list_columns("works"))
 
-        self.assert_alembic(["upgrade", "head"])
+        self.assert_alembic(["upgrade", "0047"])
         self.assertEqual(self.list_columns("external_accounts"),
                          ["id", "user_id", "name", "values_encrypted", "status", "last_error", "renew_at", "created_at",
                           "updated_at"])
@@ -504,6 +504,153 @@ class TestMigrations(unittest.TestCase):
 
         self.assertEqual(self.read_rows("settings", "key"), [])
         self.assertEqual(self.read_rows("external_accounts", "id"), [])
+
+    def test_the_works_get_their_context_in_the_payload_and_it_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0047"])
+        source = {
+            "type": "youtube.com",
+            "ref": {
+                "url": "https://youtu.be/x",
+            },
+        }
+        radio_download = {
+            **source,
+            "radio_id": 1,
+        }
+        discover_download = {
+            **radio_download,
+            "target": 5,
+        }
+        songs = {
+            "song_ids": [7, 8],
+        }
+        meta = {
+            "song_ids": [7],
+            "modules": [],
+        }
+        suggest = {
+            "radio_id": 1,
+            "target": 5,
+        }
+        # Each old work: id, type, payload, playlist_id, radio_id and user_id
+        old_works = [
+            (1, 1, {}, 1, None, 1),
+            (2, 2, source, None, None, 1),
+            (3, 2, radio_download, None, 1, None),
+            (4, 2, discover_download, None, 1, None),
+            (5, 4, songs, None, None, 1),
+            (6, 3, meta, None, None, 1),
+            (7, 5, suggest, None, 1, None),
+        ]
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            named = {
+                "id": 1,
+                "name": "Mix",
+                "name_searchable": "mix",
+            }
+            insert_row(connection, "playlists", named)
+            insert_row(connection, "radios", named)
+            for work_id, work_type, payload, playlist_id, radio_id, user_id in old_works:
+                work = {
+                    "id": work_id,
+                    "type": work_type,
+                    "payload": json.dumps(payload),
+                    "playlist_id": playlist_id,
+                    "radio_id": radio_id,
+                    "user_id": user_id,
+                    "source_id": "s1",
+                }
+                insert_row(connection, "works", work)
+            connection.commit()
+        finally:
+            connection.close()
+
+        # The context goes into the payloads, the single downloads and the downloads of songs become imports, the source
+        # of the radio its load, and the suggest of a discover and the download it found are dropped
+        self.assert_alembic(["upgrade", "0048"])
+        self.assertNotIn("playlist_id", self.list_columns("works"))
+        self.assertNotIn("radio_id", self.list_columns("works"))
+        self.assertNotIn("user_id", self.list_columns("works"))
+        self.assertIn("parent_id", self.list_columns("works"))
+        self.assertIn("ended_at", self.list_columns("works"))
+        self.assertIn("result", self.list_columns("works"))
+        imported_source = {
+            **source,
+            "options": {},
+        }
+        sync = {
+            "playlist_id": 1,
+            "account_user_id": 1,
+        }
+        single_import = {
+            "source": imported_source,
+            "hint": None,
+            "origin": 3,
+            "account_user_id": 1,
+        }
+        radio_source = {
+            "radio_id": 1,
+            "source": imported_source,
+            "account_user_id": None,
+        }
+        songs_import = {
+            **songs,
+            "account_user_id": 1,
+        }
+        expected_works = [
+            (1, 1, sync),
+            (2, 7, single_import),
+            (3, 8, radio_source),
+            (5, 7, songs_import),
+            (6, 3, meta),
+        ]
+        self.assertEqual(self.read_works("id, type, payload"), expected_works)
+
+        # A work that ended and the child of a parent have no place in the old works, and go
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            ended = {
+                "id": 8,
+                "type": 7,
+                "payload": json.dumps(songs),
+                "ended_at": "2026-12-26 12:00:00",
+                "result": json.dumps(songs),
+            }
+            insert_row(connection, "works", ended)
+            child = {
+                "id": 9,
+                "type": 4,
+                "parent_id": 5,
+                "payload": json.dumps(songs),
+            }
+            insert_row(connection, "works", child)
+            connection.commit()
+        finally:
+            connection.close()
+
+        self.assert_alembic(["downgrade", "0047"])
+        self.assertNotIn("parent_id", self.list_columns("works"))
+        self.assertNotIn("ended_at", self.list_columns("works"))
+        self.assertNotIn("result", self.list_columns("works"))
+        old_downloads = [
+            (1, 1, {}, 1, None, 1),
+            (2, 2, source, None, None, 1),
+            (3, 2, radio_download, None, 1, None),
+            (5, 4, songs, None, None, 1),
+            (6, 3, meta, None, None, None),
+        ]
+        self.assertEqual(self.read_works("id, type, payload, playlist_id, radio_id, user_id"), old_downloads)
+
+    def read_works(self, columns: str) -> list[tuple]:
+        # The rows with their payload read
+        works = []
+        for row in self.read_rows("works", columns):
+            values = list(row)
+            values[2] = json.loads(values[2])
+            works.append(tuple(values))
+        return works
 
     def test_there_is_one_head(self) -> None:
         heads = self.assert_alembic(["heads"]).strip().splitlines()

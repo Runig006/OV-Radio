@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter
 
@@ -13,6 +13,7 @@ from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.songs.album_hint import AlbumHint
 from ov_radio.modules.songs.found_source import FoundSource
+from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.setting_service import SettingService
@@ -39,6 +40,11 @@ class Module:
     # Modules that declare EXTERNAL_KEYS must override both build_external_id and read_external_id.
     # Their texts are in the locales of the module.
     EXTERNAL_KEYS: dict[str, dict[str, Any]] = {}
+
+    # The providers whose external ids its meta reads, e.g. ("musicbrainz.org",): it runs after the modules that declare
+    # them, only with the songs that have them. A provider nobody declares, or two modules that require each other's,
+    # fail the load
+    REQUIRES: tuple[str, ...] = ()
 
     # A module that takes API keys: each key gets a switch for it, and self.api_keys finds the user of a key only when
     # the key has it switched on
@@ -109,19 +115,19 @@ class Module:
     # SongService, so it never works on an old copy; a song that is not in the database, or what is searched, comes as a
     # SongHint. No lock of the database is held while waiting for the internet
 
-    # The source has type, ref and options: the ref holds the fields of list_ref_fields, already checked. The hint is what
-    # the core believes the song of a source of one song is, from the finder that found it, None when the user gave the
-    # source; a downloader that saves that song new may name it by the hint instead of what its service says. An unsure
-    # downloader leaves what it believes (artists, album...) in info_hint; a trusted one saves them with their services. It
-    # answers False when the source is not its own, True when it is and has nothing new, or its songs, saved and in source
-    # order, each with whether it was downloaded just now. All the songs go to the playlist; only the ones downloaded just
-    # now go to meta. The file_status is the module's: DOWNLOADING while it works on a song, PENDING once the file is
-    # staged (downloaded), FAILED when it could not, also before it raises. A song of its own it finds FAILED or REQUESTED
-    # it downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
-    # always creates a row: the module looks for its own songs by external id before it saves a new one. An InvalidRefError
-    # ends the work at once, without the retries of other errors
+    # The source has type, ref and options: the ref holds the fields of list_ref_fields, already checked. The hint is
+    # what the core believes the song of a source of one song is, from the finder that found it, None when the user gave
+    # the source; a downloader that saves that song new may name it by the hint instead of what its service says. An
+    # unsure downloader leaves what it believes (artists, album...) in info_hint; a trusted one saves them with their
+    # services. It answers False when the source is not its own, or its songs, saved and in source order, each with
+    # whether it was downloaded just now. All the songs go to the playlist; only the ones downloaded just now go to
+    # meta. The file_status is the module's: DOWNLOADING while it works on a song, PENDING once the file is staged
+    # (downloaded), FAILED when it could not, also before it raises. A song of its own it finds FAILED or REQUESTED it
+    # downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
+    # always creates a row: the module looks for its own songs by external id before it saves a new one. An
+    # InvalidRefError ends the work at once, without the retries of other errors
     async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
-                              hint: SongHint | None) -> bool | AsyncIterator[tuple[Song, bool]]:
+                              hint: SongHint | None) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         raise NotImplementedError
 
     # The songs it is given all carry an external id of a key the module declares: it downloads them whatever their
@@ -132,14 +138,15 @@ class Module:
     def download_songs(self, song_ids: list[int], context: ModuleContext) -> AsyncIterator[tuple[Song, bool]]:
         raise NotImplementedError
 
-    # The module gets every id of the work, whatever their state, and decides itself which ones it has to do. It saves what
-    # it changes through the services and sets the info_status (TAGGED, FAILED, UNSURE) of the songs it touched. The
-    # info_status is TAGGED, UNSURE (it looked and is not sure) or FAILED (only when something failed). What it wants to
-    # tell of a song goes in module_comments under its own name. block_meta says the user wants no metadata module to
-    # write into the song; the module gets its id anyway and skips it itself, and a skipped song is done, not failed. It
-    # answers the songs that failed, by id, with the error; the others are done. An exception fails the whole pack. The
-    # failed songs come back in a new work, to this module and the ones after it
-    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> dict[int, str]:
+    # The module gets every id of the work, whatever their state, and decides itself which ones it has to do. It saves
+    # what it changes through the services and sets the info_status (TAGGED, FAILED, UNSURE) of the songs it touched.
+    # The info_status is TAGGED, UNSURE (it looked and is not sure) or FAILED (only when something failed). What it
+    # wants to tell of a song goes in module_comments under its own name. block_meta says the user wants no metadata
+    # module to write into the song; the module gets its id anyway and skips it itself, and a skipped song is done, not
+    # failed. It answers the songs that failed, by id, with the error, and the songs it merged into another one, by id,
+    # with the one that stays; the others are done. An exception fails the whole pack. The modules after it get the
+    # songs that stay
+    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> ProcessedSongs:
         raise NotImplementedError
 
     # Build an external id text from an object of fields for the given provider and key_type.

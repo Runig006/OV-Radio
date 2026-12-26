@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from sqlalchemy import func, select
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.album_song import AlbumSong
 from ov_radio.models.artist_song import ArtistSong
 from ov_radio.models.genre_song import GenreSong
@@ -33,7 +33,7 @@ from ov_radio.testing.catalog_samples import (
     save_song_values,
 )
 from ov_radio.testing.http_test_case import HttpTestCase
-from ov_radio.workers.system.change_queue import ChangeQueue
+from ov_radio.database.change_queue import ChangeQueue
 
 DOWNLOAD_NAME = "faketrashdownload"
 FAKE_KEY = "faketrash.test"
@@ -85,7 +85,7 @@ class TestSongTrash(HttpTestCase):
         await get_module_registry().start_module(loaded)
         await self.register_settings()
         self.queue = ChangeQueue()
-        queue_patcher = patch("ov_radio.workers.system.change_tracker.get_change_queue", return_value=self.queue)
+        queue_patcher = patch("ov_radio.database.change_tracker.get_change_queue", return_value=self.queue)
         queue_patcher.start()
         self.addCleanup(queue_patcher.stop)
         self.editor_id = await self.log_in_with("editor", [Permission.LIBRARY_VIEW, Permission.LIBRARY_EDIT])
@@ -226,8 +226,8 @@ class TestSongTrash(HttpTestCase):
         self.assertIsNone(song.expires_at)
         self.assertEqual(song.file_status, FileStatus.REQUESTED)
         async with session_factory() as session:
-            works = await WorkService(session).find_waiting_works([WorkType.SONG_DOWNLOAD], [], 50)
-        self.assertEqual([work.payload for work in works], [{"song_ids": [song_id]}])
+            works = await WorkService(session).find_waiting_works([WorkType.IMPORT], [], 50)
+        self.assertEqual([work.payload["song_ids"] for work in works], [[song_id]])
 
     async def test_the_restored_songs_are_queued_in_one_work(self) -> None:
         first_id = await self.create_full_song("First", "abc")
@@ -238,8 +238,8 @@ class TestSongTrash(HttpTestCase):
 
         self.assertEqual(response.status_code, 200, msg=response.text)
         async with session_factory() as session:
-            works = await WorkService(session).find_waiting_works([WorkType.SONG_DOWNLOAD], [], 50)
-        self.assertEqual([work.payload for work in works], [{"song_ids": [first_id, second_id]}])
+            works = await WorkService(session).find_waiting_works([WorkType.IMPORT], [], 50)
+        self.assertEqual([work.payload["song_ids"] for work in works], [[first_id, second_id]])
 
     async def test_a_song_no_module_can_download_stays_in_the_trash(self) -> None:
         downloadable_id = await self.create_full_song("Song", "abc")

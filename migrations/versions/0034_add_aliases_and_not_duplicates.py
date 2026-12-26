@@ -6,7 +6,7 @@ Revises: 0033
 from alembic import op
 import sqlalchemy as sa
 
-from ov_radio.models.searchable_aliases import build_aliases_searchable
+from ov_radio.database.searchable_aliases import build_aliases_searchable
 
 
 revision = '0034'

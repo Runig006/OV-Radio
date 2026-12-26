@@ -1,7 +1,7 @@
 from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ov_radio.models.base import Base
+from ov_radio.database.base import Base
 
 
 class SaveLock(Base):

@@ -3,7 +3,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.models.user import Permission, User
 from ov_radio.services.auth_service import SESSION_COOKIE_NAME, AuthService
 

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
@@ -8,33 +8,33 @@ from ov_radio.repositories.basic_repository import BasicRepository
 
 
 class WorkRepository(BasicRepository):
+    # A work is open until it ends for good and gets its ended_at; an open one with a run_at waits for its time, one
+    # without it waits for its children
+
     def __init__(self, session: AsyncSession):
         super().__init__(session=session, model=Work)
 
-    async def find_next_due_work(self, types: list[int], now: datetime, skip_ids: list[int],
-                                 skip_playlist_ids: list[int]) -> Work | None:
+    async def find_next_due_work(self, types: list[int], now: datetime, skip_ids: list[int]) -> Work | None:
         statement = select(Work)
         statement = statement.where(Work.run_at <= now)
-        statement = self.filter_runnable_works(statement, types, skip_ids, skip_playlist_ids)
+        statement = self.filter_runnable_works(statement, types, skip_ids)
         statement = statement.order_by(Work.run_at, Work.id)
         statement = statement.limit(1)
         return await self.session.scalar(statement)
 
-    async def find_next_run_at(self, types: list[int], skip_ids: list[int], skip_playlist_ids: list[int]) -> datetime | None:
+    async def find_next_run_at(self, types: list[int], skip_ids: list[int]) -> datetime | None:
         # A parked work has no time: only switching its module on wakes it
         statement = select(Work.run_at)
         statement = statement.where(Work.run_at < PARKED_RUN_AT)
-        statement = self.filter_runnable_works(statement, types, skip_ids, skip_playlist_ids)
+        statement = self.filter_runnable_works(statement, types, skip_ids)
         statement = statement.order_by(Work.run_at)
         statement = statement.limit(1)
         return await self.session.scalar(statement)
 
-    def filter_runnable_works(self, statement: Select, types: list[int], skip_ids: list[int],
-                              skip_playlist_ids: list[int]) -> Select:
-        # Works of the types that are not running, with no playlist or a playlist with nothing running
+    def filter_runnable_works(self, statement: Select, types: list[int], skip_ids: list[int]) -> Select:
+        # Works of the types that are not running
         statement = statement.where(Work.type.in_(types))
         statement = statement.where(Work.id.not_in(skip_ids))
-        statement = statement.where(or_(Work.playlist_id.is_(None), Work.playlist_id.not_in(skip_playlist_ids)))
         return statement
 
     async def find_waiting_works(self, types: list[int], skip_ids: list[int], limit: int, now: datetime | None = None,
@@ -55,10 +55,11 @@ class WorkRepository(BasicRepository):
 
     def filter_waiting_works(self, statement: Select, types: list[int], skip_ids: list[int], now: datetime | None,
                              is_due: bool | None) -> Select:
-        # Works of the types that are not running; is_due True keeps the ones due at now, False the ones still to come,
-        # None all of them
+        # Works of the types that wait for their time and are not running; is_due True keeps the ones due at now, False
+        # the ones still to come, None all of them
         statement = statement.where(Work.type.in_(types))
         statement = statement.where(Work.id.not_in(skip_ids))
+        statement = statement.where(Work.run_at.is_not(None))
         if is_due is True:
             statement = statement.where(Work.run_at <= now)
         elif is_due is False:
@@ -73,23 +74,45 @@ class WorkRepository(BasicRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
-    async def find_works_by_type(self, work_type: int) -> list[Work]:
+    async def find_open_works_by_type(self, work_type: int) -> list[Work]:
         statement = select(Work)
         statement = statement.where(Work.type == work_type)
-        result = await self.session.scalars(statement)
-        return list(result.all())
-
-    async def find_works_by_radio_ids(self, radio_ids: list[int]) -> list[Work]:
-        # The works of the radios, waiting or running
-        statement = select(Work)
-        statement = statement.where(Work.radio_id.in_(radio_ids))
+        statement = statement.where(Work.ended_at.is_(None))
         statement = statement.order_by(Work.id)
         result = await self.session.scalars(statement)
         return list(result.all())
 
-    async def find_source_work(self, playlist_id: int, source_id: str) -> Work | None:
+    async def find_open_works_by_radio_ids(self, work_type: int, radio_ids: list[int]) -> list[Work]:
+        # The works of the type of those radios, by the radio_id of their payload
+        statement = select(Work)
+        statement = statement.where(Work.type == work_type)
+        statement = statement.where(Work.payload["radio_id"].as_integer().in_(radio_ids))
+        statement = statement.where(Work.ended_at.is_(None))
+        statement = statement.order_by(Work.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def find_open_source_work(self, source_id: str, skip_ids: list[int]) -> Work | None:
         statement = select(Work)
         statement = statement.where(Work.type == WorkType.SYNC_SOURCE)
-        statement = statement.where(Work.playlist_id == playlist_id)
         statement = statement.where(Work.source_id == source_id)
+        statement = statement.where(Work.id.not_in(skip_ids))
+        statement = statement.where(Work.ended_at.is_(None))
+        statement = statement.order_by(Work.id)
+        statement = statement.limit(1)
+        return await self.session.scalar(statement)
+
+    async def find_child_works(self, parent_ids: list[int]) -> list[Work]:
+        # The children of the parents, in the order they were made
+        statement = select(Work)
+        statement = statement.where(Work.parent_id.in_(parent_ids))
+        statement = statement.order_by(Work.id)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def count_open_children(self, parent_id: int, skip_id: int) -> int:
+        statement = select(func.count(Work.id))
+        statement = statement.where(Work.parent_id == parent_id)
+        statement = statement.where(Work.id != skip_id)
+        statement = statement.where(Work.ended_at.is_(None))
         return await self.session.scalar(statement)

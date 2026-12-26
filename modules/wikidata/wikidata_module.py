@@ -1,5 +1,6 @@
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
+from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.services.crud.setting_service import SettingService
 
 from .tagging.wikidata_tagger import WikidataTagger
@@ -7,6 +8,7 @@ from .tagging.wikidata_tagger import WikidataTagger
 
 class WikidataModule(Module):
     # Completes the artists and albums of MusicBrainz with their links, gives genres and photos to them
+    REQUIRES = ("musicbrainz.org",)
     EXTERNAL_KEYS = {
         "wikidata.org": {
             "key_types": {
@@ -84,8 +86,9 @@ class WikidataModule(Module):
     async def register_module_settings(self, setting_service: SettingService) -> None:
         await setting_service.register(self.name + ".contact", "string", None, {})
 
-    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> ProcessedSongs:
         tagger = WikidataTagger(self.name, self.version, self.get_work_dir())
-        return await tagger.tag_songs(song_ids, context.session, context.settings)
+        failed = await tagger.tag_songs(song_ids, context.session, context.settings)
+        return ProcessedSongs(failed=failed, merged={})
 
     # endregion

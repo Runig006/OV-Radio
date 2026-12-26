@@ -5,7 +5,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.modules.call_purpose import CallPurpose
@@ -150,4 +150,4 @@ async def pick_song_candidate(session: AsyncSession, song_id: int, module_name: 
     await module.pick_song_candidate(song_id, candidate, context)
     await session.commit()
     # Every running meta module, as after a download: each one decides what to do with the song
-    await get_meta_worker().queue_songs([song_id], [], user_id)
+    await get_meta_worker().queue_songs([song_id], [])

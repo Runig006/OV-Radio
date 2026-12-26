@@ -4,10 +4,10 @@ import { callApi } from './client.js';
 //{workers: [{name, parallel_works, is_paused, running, queued, queued_total, scheduled, scheduled_total, blocks}]};
 //is_paused tells whether the worker starts nothing; blocks are the modules whose service refuses everything for now
 //([] for the workers that do not download). A work is
-//{id, type, modules, playlist_id, playlist_name, radio_id, radio_name, source: {type, ref} | null, song_count, attempts,
-//last_error, run_at, started_at, last_line: {level, text} | null}, type being sync_source, download, meta, song_download,
-//suggest (what the modules suggest for a radio, run by the worker 'suggest') or find_song (the search of one suggested song,
-//run by the worker 'find'); last_line is the last line a
+//{id, type, parent_id, modules, playlist_id, playlist_name, radio_id, radio_name, source: {type, ref} | null, song_count,
+//attempts, last_error, run_at, started_at, last_line: {level, text} | null}, type being import (a download and its meta),
+//sync_source, radio_source, download, song_download, meta, add_discover (run by the worker 'discover'), suggest or find_song;
+//parent_id is the work that waits for it, null for one asked for on its own; last_line is the last line a
 //running work wrote to the log. A meta work is a normal database work: modules are the names of the meta modules it
 //runs, empty means every enabled one. queued are the due works that wait for a slot, scheduled the ones due later;
 //each list holds the next ones only, its total counts them all

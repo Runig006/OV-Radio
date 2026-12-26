@@ -7,6 +7,7 @@ from ov_radio.models.song import FileStatus
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_log import LogSeverity, log
+from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
 
@@ -29,7 +30,7 @@ class LoudnessModule(Module):
 
     # region Module
 
-    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> dict[int, str]:
+    async def process_songs(self, song_ids: list[int], context: ModuleContext) -> ProcessedSongs:
         session = context.session
         songs = await SongService(session).find_meta_songs(song_ids)
         file_by_song_id: dict[int, str] = {}
@@ -49,7 +50,7 @@ class LoudnessModule(Module):
                 error_by_song_id[song_id] = repr(error)
                 continue
             await self.save_loudness(song_id, loudness, session)
-        return error_by_song_id
+        return ProcessedSongs(failed=error_by_song_id, merged={})
 
     # endregion
 

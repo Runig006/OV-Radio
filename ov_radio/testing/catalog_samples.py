@@ -1,8 +1,9 @@
 from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
+from collections.abc import AsyncIterator
 from typing import Any
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
@@ -11,6 +12,12 @@ from ov_radio.services.crud.song_service import SongService
 # Rows of the catalog for the tests, saved through the services as the app saves them
 SAMPLE_DURATION = 200
 SAMPLE_SOURCE = "test"
+
+
+async def iterate_no_songs() -> AsyncIterator[tuple[Song, bool]]:
+    # What a download module answers for a source of its own that has nothing new
+    for song in []:
+        yield song, False
 
 
 def make_external_id(provider: str, key_type: str, external_id: str) -> dict[str, Any]:

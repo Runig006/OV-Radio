@@ -5,7 +5,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.models.artist import Artist
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.song import Song
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService

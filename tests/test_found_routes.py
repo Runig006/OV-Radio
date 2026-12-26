@@ -4,8 +4,8 @@ from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import patch
 
-from ov_radio.database import session_factory
-from ov_radio.models.song import Song
+from ov_radio.database.sessions import session_factory
+from ov_radio.models.song import Song, SongOrigin
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.user import Permission
 from ov_radio.models.work import WorkType
@@ -179,15 +179,22 @@ class TestFoundRoutes(HttpTestCase):
 
         self.assertEqual(response.status_code, 202, msg=response.text)
         async with session_factory() as session:
-            works = await WorkService(session).find_waiting_works([WorkType.DOWNLOAD], [], 50)
+            works = await WorkService(session).find_waiting_works([WorkType.IMPORT], [], 50)
         self.assertEqual(len(works), 1)
-        self.assertEqual(works[0].payload, {
-            "type": SOURCE_TYPE,
-            "ref": {
-                "video_id": "new",
+        payload = {
+            "source": {
+                "type": SOURCE_TYPE,
+                "ref": {
+                    "video_id": "new",
+                },
+                "options": {},
             },
+            "origin": SongOrigin.SINGLE_DOWNLOAD,
             "hint": build_found_hint("New", "new").to_payload(),
-        })
+            "account_user_id": works[0].payload["account_user_id"],
+        }
+        self.assertEqual(works[0].payload, payload)
+        self.assertIsNotNone(payload["account_user_id"])
 
     async def test_a_ghost_is_searched_by_its_hint_and_its_found_songs_are_downloaded_named_as_it(self) -> None:
         # The ghost keeps its names and its external ids; the found song gives its length and its id, the one its source
@@ -224,7 +231,7 @@ class TestFoundRoutes(HttpTestCase):
 
         self.assertEqual(added.status_code, 202, msg=added.text)
         async with session_factory() as session:
-            works = await WorkService(session).find_waiting_works([WorkType.DOWNLOAD], [], 50)
+            works = await WorkService(session).find_waiting_works([WorkType.IMPORT], [], 50)
         self.assertEqual(works[0].payload["hint"], hint)
 
     async def test_a_search_without_a_title_nor_a_hint_is_refused(self) -> None:

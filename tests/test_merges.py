@@ -6,7 +6,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.artist import Artist

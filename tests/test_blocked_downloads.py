@@ -5,7 +5,7 @@ import unittest
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from unittest import mock
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,10 +14,10 @@ from ov_radio.controllers.http.library.playlist_controller import PlaylistContro
 from ov_radio.controllers.http.system.module_controller import ModuleController
 from ov_radio.controllers.http.system.setting_controller import SettingController
 from ov_radio.controllers.http.system.work_controller import WorkController
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.models.base import utc_now
-from ov_radio.models.song import FileStatus, InfoStatus, Song
+from ov_radio.database.base import utc_now
+from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules import module_blocks
@@ -29,7 +29,8 @@ from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.workers.pipelines.worker_status_service import WorkerStatusService
+from ov_radio.services.works.worker_status_service import WorkerStatusService
+from ov_radio.testing.catalog_samples import iterate_no_songs
 from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.testing.http_test_case import HttpTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
@@ -77,7 +78,7 @@ class FakeServiceModule(Module):
         await setting_service.register(self.name + ".cookies", "string", None, {})
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
-                              hint: Any) -> bool | AsyncIterator[tuple[Song, bool]]:
+                              hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         key = source["ref"]["key"]
@@ -91,7 +92,7 @@ class FakeServiceModule(Module):
             raise ModuleBlockedError(REFUSAL)
         if self.mode == MODE_ERROR:
             raise RuntimeError("fake failure")
-        return True
+        return iterate_no_songs()
 
     async def download_two_songs(self, origin: int, session: AsyncSession) -> AsyncIterator[tuple[Song, bool]]:
         # A long source: the second song waits for the test
@@ -119,11 +120,11 @@ class FakeOtherModule(Module):
         self.calls: list[str] = []
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
-                              hint: Any) -> bool:
+                              hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         if source["type"] not in self.SOURCE_TYPES:
             return False
         self.calls.append(source["ref"]["key"])
-        return True
+        return iterate_no_songs()
 
 
 class TestBlockedDownloads(DatabaseTestCase):
@@ -154,7 +155,18 @@ class TestBlockedDownloads(DatabaseTestCase):
         for number in range(first, first + count):
             item = {
                 "type": WorkType.DOWNLOAD,
-                "payload": {"type": source_type, "ref": {"key": f"w{number}"}},
+                "payload": {
+                    "source": {
+                        "type": source_type,
+                        "ref": {
+                            "key": f"w{number}",
+                        },
+                        "options": {},
+                    },
+                    "origin": SongOrigin.SINGLE_DOWNLOAD,
+                    "hint": None,
+                    "account_user_id": None,
+                },
                 "run_at": utc_now(),
             }
             items.append(item)
@@ -234,13 +246,13 @@ class TestBlockedDownloads(DatabaseTestCase):
 
         self.assertEqual(self.other.calls, ["w0", "w1"])
         for work_id in other_ids:
-            self.assertIsNone(await self.find_work(work_id))
+            self.assertIsNone((await self.find_work(work_id)).run_at)
         self.assertEqual(self.service.calls, ["w900"])
         for work_id in service_ids:
             work = await self.find_work(work_id)
             self.assertEqual(work.attempts, 0)
 
-    async def test_a_work_with_a_source_in_a_playlist_leaves_the_error_in_the_source(self) -> None:
+    async def test_a_sync_whose_download_is_refused_waits_for_the_block_with_the_error_in_its_download(self) -> None:
         source = {
             "id": str(uuid.uuid4()),
             "type": SERVICE_TYPE,
@@ -263,17 +275,19 @@ class TestBlockedDownloads(DatabaseTestCase):
             saved = await PlaylistController().save_models(items=[item], session=session, user=user)
         playlist_id = saved[0]["id"]
         self.service.mode = MODE_REFUSE
-        async with session_factory() as session:
-            work = await WorkService(session).find_source_work(playlist_id, source["id"])
 
-        await self.worker.run_work(work.id)
+        await self.run_due_works()
 
+        # The source is as it was until its sync ends; the download keeps the error and waits for the end of the block
         async with session_factory() as session:
             playlists = await PlaylistController().find_models(ids=[playlist_id], session=session, user=user)
-        self.assertEqual(playlists[0]["sources"][0]["last_error"], REFUSAL)
-        stored = await self.find_work(work.id)
-        self.assertEqual(stored.attempts, 0)
-        self.assertEqual(stored.run_at, self.blocks.find_block(SERVICE_NAME, None).blocked_until)
+            downloads = await WorkService(session).find_waiting_works([WorkType.DOWNLOAD], [], 10)
+            sync = await WorkService(session).find_open_source_work(source["id"], [])
+        self.assertIsNone(playlists[0]["sources"][0].get("last_error"))
+        self.assertEqual(downloads[0].attempts, 0)
+        self.assertEqual(downloads[0].last_error, REFUSAL)
+        self.assertEqual(downloads[0].run_at, self.blocks.find_block(SERVICE_NAME, None).blocked_until)
+        self.assertIsNone(sync.run_at)
 
     async def test_the_status_lists_the_blocks_of_the_download_worker_only(self) -> None:
         await self.refuse_with_a_work()
@@ -311,7 +325,7 @@ class TestBlockedDownloads(DatabaseTestCase):
 
         self.assertEqual(self.service.calls, ["w900", "w1"])
         self.assertIsNone(self.blocks.find_block(SERVICE_NAME, None))
-        self.assertIsNone(await self.find_work(probe_id))
+        self.assertIsNone((await self.find_work(probe_id)).run_at)
         waiting = await self.find_work(waiting_id)
         self.assertEqual(waiting.run_at, self.clock.now)
 
@@ -498,6 +512,25 @@ class TestBlockedDownloads(DatabaseTestCase):
         self.assertEqual(self.blocks.find_block(SERVICE_NAME, None).count, 0)
         waiting = await self.find_work(waiting_id)
         self.assertEqual(waiting.run_at, self.clock.now)
+
+    async def test_the_unblock_endpoint_leaves_a_waiting_work_that_ended_meanwhile_as_it_ended(self) -> None:
+        await self.refuse_with_a_work()
+        waiting_id = (await self.save_works(1))[0]
+        await self.worker.run_work(waiting_id)
+        ended_at = utc_now()
+        item = {
+            "id": waiting_id,
+            "run_at": None,
+            "ended_at": ended_at,
+        }
+        async with session_factory() as session:
+            await WorkService(session).save([item])
+
+        await WorkController().unblock_module(module=SERVICE_NAME, account_id=None)
+
+        ended = await self.find_work(waiting_id)
+        self.assertIsNone(ended.run_at)
+        self.assertEqual(ended.ended_at, ended_at)
 
     async def test_the_unblock_endpoint_answers_not_found_for_a_module_that_is_not_blocked(self) -> None:
         with self.assertRaisesRegex(NotFoundError, "is not blocked"):

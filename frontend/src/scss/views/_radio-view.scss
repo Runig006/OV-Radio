@@ -342,6 +342,18 @@
         }
     }
 
+    //The songs a discover looks for: ghosts of rows, until the songs it finds take their place
+    .queue-ghosts {
+        padding-top: 0;
+
+        .queue-row.ghost {
+            border-style: dashed;
+            background: transparent;
+            box-shadow: none;
+            opacity: 0.6;
+        }
+    }
+
     .queue-row {
         position: relative;
         display: flex;
@@ -450,8 +462,10 @@
             }
         }
 
+        //Always as wide as the longest origin, so every label of the queue is as wide as the others
         .facts {
             flex: none;
+            width: 96px;
             display: flex;
             flex-direction: column;
             align-items: flex-end;
@@ -459,6 +473,13 @@
             color: var(--ov-muted);
             font-size: 14px;
             line-height: 1.2;
+
+            > span {
+                max-width: 100%;
+                overflow: hidden;
+                white-space: nowrap;
+                text-overflow: ellipsis;
+            }
 
             > :first-child {
                 font-family: var(--ov-font-lcd);

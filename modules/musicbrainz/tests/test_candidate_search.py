@@ -8,7 +8,7 @@ from unittest import mock
 
 import httpx
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import InfoStatus
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.songs.song_candidate import SongCandidate
@@ -154,7 +154,9 @@ class TestCandidateSearch(ModuleTestCase):
 
     async def process(self, song_id: int) -> dict[int, str]:
         async with session_factory() as session:
-            return await self.module.process_songs([song_id], ModuleContext(session, SETTINGS, {}, None))
+            # The songs that failed, by id, with the error
+            processed = await self.module.process_songs([song_id], ModuleContext(session, SETTINGS, {}, None))
+            return processed.failed
 
     async def list_external_ids(self, song_id: int) -> list[tuple[str, str, str, str | None]]:
         async with session_factory() as session:

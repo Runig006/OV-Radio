@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.playlist import Playlist
 from ov_radio.models.user import Permission, User
 from ov_radio.repositories.playlist_repository import PlaylistRepository

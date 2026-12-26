@@ -12,8 +12,8 @@ from unittest import mock
 
 from sqlalchemy import select
 
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from ov_radio.database.sessions import session_factory
+from ov_radio.database.base import utc_now
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.work import Work, WorkType
@@ -464,8 +464,14 @@ class TestYoutubeDownloads(ModuleTestCase):
     async def run_download(self, keys: list[str], ref: dict, hint: SongHint | None = None) -> int:
         self.listing = keys
         payload = {
-            "type": "youtube.com",
-            "ref": ref,
+            "source": {
+                "type": "youtube.com",
+                "ref": ref,
+                "options": {},
+            },
+            "origin": SongOrigin.SINGLE_DOWNLOAD,
+            "hint": None,
+            "account_user_id": None,
         }
         if hint is not None:
             payload["hint"] = hint.to_payload()
@@ -487,9 +493,15 @@ class TestYoutubeDownloads(ModuleTestCase):
             songs_by_title[song.title] = song
         return songs_by_title
 
-    async def find_work(self, work_id: int) -> Work | None:
+    async def find_work(self, work_id: int) -> Work:
         async with session_factory() as session:
-            return await session.get(Work, work_id)
+            return (await WorkService(session).find_by_ids([work_id]))[0]
+
+    async def find_downloaded_ids(self, work_id: int) -> list[int]:
+        # The songs the download that ended downloaded now, the ones that go to meta
+        work = await self.find_work(work_id)
+        self.assertIsNone(work.run_at)
+        return work.result["downloaded_ids"]
 
     async def find_meta_works(self) -> list[Work]:
         async with session_factory() as session:
@@ -534,16 +546,13 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(songs["Hand fixed"].info_status, InfoStatus.TAGGED)
         self.assertIsNotNone(songs["Gone"].deleted_at)
 
-        # The download is done; only the song downloaded now waits for meta, in one work with every module
-        self.assertIsNone(await self.find_work(work_id))
-        meta_works = await self.find_meta_works()
-        self.assertEqual(len(meta_works), 1)
-        self.assertEqual(meta_works[0].payload, {"song_ids": [good.id], "modules": []})
+        # The download is done; only the song downloaded now is given back as downloaded, the one for meta
+        self.assertEqual(await self.find_downloaded_ids(work_id), [good.id])
 
-        # A second run that downloads nothing new makes no work for meta
-        await self.run_download(["v1"], {"url": "PLabcdefghijkl"})
+        # A second run that downloads nothing new gives back nothing downloaded
+        second_id = await self.run_download(["v1"], {"url": "PLabcdefghijkl"})
         self.assertEqual(self.downloads, ["aaaaaaaaaa1", "aaaaaaaaaa3"])
-        self.assertEqual(len(await self.find_meta_works()), 1)
+        self.assertEqual(await self.find_downloaded_ids(second_id), [])
 
     async def test_a_video_another_flow_saved_meanwhile_is_that_song(self) -> None:
         # The listing looked before the other flow saved: reserving hands back the song the database already keeps
@@ -665,7 +674,7 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(songs["bot check"].file, "temp://aaaaaaaaaa7.opus")
         self.assertIsNone(songs["bot check"].module_comments)
         self.assertEqual(songs["Artist One - Song One (Official Video)"].file_status, FileStatus.PENDING)
-        self.assertIsNone(await self.find_work(work_id))
+        self.assertEqual(len(await self.find_downloaded_ids(work_id)), 2)
         self.assertIsNone(get_module_registry().blocks.find_block("youtube", None))
 
     async def test_a_blocked_module_is_not_called_by_the_works_that_follow(self) -> None:
@@ -691,7 +700,7 @@ class TestYoutubeDownloads(ModuleTestCase):
         songs = await self.find_songs()
         self.assertEqual(songs["Placed"].file_status, FileStatus.PENDING)
         self.assertEqual(songs["Placed"].file, "temp://aaaaaaaaaa1.opus")
-        self.assertIsNone(await self.find_work(work_id))
+        self.assertEqual(await self.find_downloaded_ids(work_id), [placed_id])
 
     async def test_a_song_without_a_video_is_not_downloaded(self) -> None:
         item = {
@@ -724,8 +733,8 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(songs["Breaks once"].file_status, FileStatus.ALTERED)
         self.assertIn("fake", songs["Breaks once"].module_comments["youtube"])
         work = await self.find_work(work_id)
-        self.assertEqual(work.payload, {"song_ids": [first_id]})
-        self.assertIn(f"Songs [{first_id}] were not downloaded", work.last_error)
+        self.assertIn("fake", work.result["failed"][str(first_id)])
+        self.assertEqual(work.result["downloaded_ids"], [second_id])
 
     async def test_a_song_sent_to_the_trash_while_the_pack_runs_is_not_downloaded(self) -> None:
         first_id = await self.save_placed_song("aaaaaaaaaa1", "First")
@@ -737,7 +746,7 @@ class TestYoutubeDownloads(ModuleTestCase):
             await get_download_worker().run_work(work_id)
 
         self.assertEqual(self.downloads, ["aaaaaaaaaa1"])
-        self.assertIsNone(await self.find_work(work_id))
+        self.assertEqual(await self.find_downloaded_ids(work_id), [first_id])
 
     async def test_a_song_deleted_while_it_is_downloaded_does_not_stop_the_pack(self) -> None:
         first_id = await self.save_placed_song("aaaaaaaaaa1", "First")
@@ -751,7 +760,7 @@ class TestYoutubeDownloads(ModuleTestCase):
         self.assertEqual(self.downloads, ["aaaaaaaaaa1", "aaaaaaaaaa2"])
         songs = await self.find_songs()
         self.assertEqual(songs["Second"].file_status, FileStatus.PENDING)
-        self.assertIsNone(await self.find_work(work_id))
+        self.assertEqual(await self.find_downloaded_ids(work_id), [second_id])
 
     async def test_a_song_download_refused_by_youtube_keeps_the_old_file_and_its_status(self) -> None:
         song_id = await self.save_placed_song("aaaaaaaaaa7")
@@ -789,7 +798,10 @@ class TestYoutubeDownloads(ModuleTestCase):
     async def queue_song_download(self, song_ids: list[int]) -> int:
         item = {
             "type": WorkType.SONG_DOWNLOAD,
-            "payload": {"song_ids": song_ids},
+            "payload": {
+                "song_ids": song_ids,
+                "account_user_id": None,
+            },
             "run_at": utc_now(),
         }
         async with session_factory() as session:
@@ -800,8 +812,11 @@ class TestYoutubeDownloads(ModuleTestCase):
         # A ref the module cannot read is not tried again
         with self.assertLogs("ov_radio.workers", level="ERROR") as logs:
             work_id = await self.run_download([], {"url": "https://vimeo.com/123"})
-        self.assertIsNone(await self.find_work(work_id))
-        self.assertIn("dropped after 1 attempts: Not a YouTube video or playlist", "\n".join(logs.output))
+        work = await self.find_work(work_id)
+        self.assertIsNone(work.run_at)
+        self.assertIn("Not a YouTube video or playlist", work.last_error)
+        self.assertIsNotNone(work.ended_at)
+        self.assertIn("failed for good after 1 attempts: Not a YouTube video or playlist", "\n".join(logs.output))
 
 
 if __name__ == "__main__":

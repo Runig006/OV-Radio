@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.models.song import InfoStatus, Song
 from ov_radio.modules.access.module_comment_access import ModuleCommentAccess
 from ov_radio.modules.module_log import LogSeverity, log
+from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
 
@@ -30,10 +31,10 @@ class PackTagger:
 
     # region Pack
 
-    async def tag_pack(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> dict[int, str]:
+    async def tag_pack(self, song_ids: list[int], session: AsyncSession, settings: dict[str, Any]) -> ProcessedSongs:
         songs = await self.find_pending_songs(song_ids, session)
         if not songs:
-            return {}
+            return ProcessedSongs(failed={}, merged={})
         # No transaction stays open while the internet answers; the objects keep their values
         await session.commit()
 
@@ -41,8 +42,8 @@ class PackTagger:
         if self.is_blank(contact):
             raise RuntimeError(NO_CONTACT_TEXT)
         result = await self.identify_pack(songs, contact)
-        await self.save_pack(result, session, settings)
-        return result.error_by_song_id
+        merged = await self.save_pack(result, session, settings)
+        return ProcessedSongs(failed=result.error_by_song_id, merged=merged)
 
     async def find_pending_songs(self, song_ids: list[int], session: AsyncSession) -> list[Song]:
         # The songs already tagged are done; the others, unsure ones included, are searched again
@@ -57,14 +58,17 @@ class PackTagger:
     def is_blank(self, contact: str | None) -> bool:
         return contact is None or contact.strip() == ""
 
-    async def save_pack(self, result: PackResult, session: AsyncSession, settings: dict[str, Any]) -> None:
+    async def save_pack(self, result: PackResult, session: AsyncSession, settings: dict[str, Any]) -> dict[int, int]:
+        # The songs merged into another one, by id, with the one that stays
         tagger = SongTagger(session, self.name, settings["merge_songs"], self.module_comments)
+        merged = {}
         if result.infos_by_song_id:
-            await tagger.save_infos(result.infos_by_song_id)
+            merged = await tagger.save_infos(result.infos_by_song_id)
         if result.doubts_by_song_id:
             await tagger.save_doubts(result.doubts_by_song_id)
         if result.error_by_song_id:
             await tagger.save_failures(result.error_by_song_id)
+        return merged
 
     # endregion
 

@@ -2,7 +2,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.album_artist import AlbumArtist
 from ov_radio.models.artist_external_id import ArtistExternalId
 from ov_radio.models.artist_song import ArtistSong

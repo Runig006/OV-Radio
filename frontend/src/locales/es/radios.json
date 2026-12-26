@@ -14,6 +14,8 @@
     "deleteText": "Se borra la radio con su cola. Las canciones siguen en la biblioteca.",
     "discover": "Descubrir",
     "discovering": "Descubriendo…",
+    "ghost": "Una canción que busca el descubrimiento",
+    "ghostSearching": "Buscando",
     "discoverQueued": "Descubrimiento en cola",
     "discoverRunning": "Ya hay un descubrimiento en marcha",
     "discoverTitle": "Descubrir en «{name}»",

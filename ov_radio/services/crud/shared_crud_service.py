@@ -2,11 +2,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.database import lock_for_save
+from ov_radio.database.sessions import lock_for_save
 from ov_radio.errors.forbidden_error import ForbiddenError
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.errors.not_found_error import NotFoundError
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.repositories.shared_repository import SharedRepository
 from ov_radio.repositories.user_repository import UserRepository
 from ov_radio.services.crud.basic_crud_service import BasicCrudService

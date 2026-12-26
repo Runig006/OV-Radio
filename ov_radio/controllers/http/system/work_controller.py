@@ -5,12 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.auth import require_permission
 from ov_radio.controllers.http.base.http_controller import HttpController
-from ov_radio.database import get_session
+from ov_radio.database.sessions import get_session
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.user import Permission
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.workers.pipelines.worker_status_service import WorkerStatusService
+from ov_radio.services.works.worker_status_service import WorkerStatusService
 from ov_radio.workers.pipelines.basic_pipeline_worker import BasicPipelineWorker
+from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 from ov_radio.workers.pipelines.find_worker import get_find_worker
@@ -23,7 +24,13 @@ class WorkController(HttpController):
 
     def list_workers(self) -> list[BasicPipelineWorker]:
         # The pipeline workers, the ones the status and the pause know
-        return [get_download_worker(), get_meta_worker(), get_suggest_worker(), get_find_worker()]
+        return [
+            get_download_worker(),
+            get_meta_worker(),
+            get_discover_worker(),
+            get_suggest_worker(),
+            get_find_worker(),
+        ]
 
     def find_worker(self, name: str) -> BasicPipelineWorker:
         found = None

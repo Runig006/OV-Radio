@@ -20,12 +20,13 @@ class SongMerger:
         self.comment_access = comment_access
         self.song_service = SongService(session)
 
-    async def merge_song(self, song_id: int, recording_id: str) -> None:
-        # Looked up now: an earlier merge of the same pack may have changed who has the recording
+    async def merge_song(self, song_id: int, recording_id: str) -> dict[int, int]:
+        # Looked up now: an earlier merge of the same pack may have changed who has the recording. Answers the song
+        # merged away, by id, with the one that stays; empty when none was
         holders = await self.song_service.find_songs_by_external_ids(MUSICBRAINZ_PROVIDER, RECORDING_KEY_TYPE, [recording_id])
         if not holders or holders[0].id == song_id:
             await self.session.commit()
-            return
+            return {}
         holder_id = holders[0].id
 
         songs = await self.song_service.find_locked_by_ids([song_id, holder_id])
@@ -34,24 +35,27 @@ class SongMerger:
             song_by_id[song.id] = song
         if song_id not in song_by_id or holder_id not in song_by_id:
             await self.session.commit()
-            return
+            return {}
         song = song_by_id[song_id]
         holder = song_by_id[holder_id]
         if song.deleted_at is not None or holder.deleted_at is not None:
             await self.session.commit()
-            return
+            return {}
 
         # Two blocked songs: nothing is written to them, not even the comment
         if song.block_meta and holder.block_meta:
             await self.session.commit()
-            return
+            return {}
         kept, removed = self.choose_kept(song, holder)
         reason = self.find_blocker(kept, removed)
         if reason is not None:
             await self.comment_not_merged(song, holder_id, reason)
-            return
+            return {}
         log(LogSeverity.INFO, f"Merging song {removed.id} into song {kept.id}: same recording {recording_id}")
         await self.song_service.merge(kept.id, [removed.id])
+        return {
+            removed.id: kept.id,
+        }
 
     def choose_kept(self, song: Song, holder: Song) -> tuple[Song, Song]:
         # The blocked one; else the one placed in the catalog; else the oldest

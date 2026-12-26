@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 from ytmusicapi.helpers import get_authorization, initialize_headers
 
-from ov_radio.models.base import utc_now
+from ov_radio.database.base import utc_now
 from ov_radio.modules.accounts.account_scope import AccountScope
 from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.errors.account_expired_error import AccountExpiredError

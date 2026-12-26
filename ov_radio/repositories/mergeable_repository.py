@@ -4,9 +4,9 @@ from sqlalchemy import and_, case, func, literal, or_, select, union
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
-from ov_radio.models.base import Entity
+from ov_radio.database.base import Entity
 from ov_radio.models.not_duplicate import NotDuplicate
-from ov_radio.models.searchable_aliases import ALIAS_SEPARATOR
+from ov_radio.database.searchable_aliases import ALIAS_SEPARATOR
 from ov_radio.repositories.basic_repository import DEFAULT_PAGE_SIZE, BasicRepository, read_page_number
 
 

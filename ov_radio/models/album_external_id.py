@@ -1,8 +1,8 @@
 from sqlalchemy import ForeignKey, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ov_radio.models.base import Entity
-from ov_radio.models.external_id import ExternalIdColumns
+from ov_radio.database.base import Entity
+from ov_radio.database.external_id import ExternalIdColumns
 
 
 class AlbumExternalId(ExternalIdColumns, Entity):

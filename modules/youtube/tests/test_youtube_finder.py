@@ -7,7 +7,7 @@ from unittest import mock
 from sqlalchemy import func, select
 from ytmusicapi.exceptions import YTMusicServerError
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.modules.errors.account_expired_error import AccountExpiredError

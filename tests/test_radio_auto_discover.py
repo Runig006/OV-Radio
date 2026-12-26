@@ -3,8 +3,7 @@ import ov_radio.testing.test_environment  # noqa: F401
 from unittest.mock import AsyncMock, patch
 
 from ov_radio.controllers.http.library.radio_controller import RadioController
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.radio_song import RadioSongOrigin
 from ov_radio.models.user import Permission, User
 from ov_radio.models.work import Work, WorkType
@@ -15,12 +14,12 @@ from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.services.radios.radio_auto_discover import RadioAutoDiscover, get_radio_auto_discover
 from ov_radio.testing.catalog_samples import create_song, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
-from ov_radio.workers.radios.radio_auto_discover import RadioAutoDiscover, get_radio_auto_discover
-from ov_radio.workers.radios.radio_player import get_radio_player
+from ov_radio.services.radios.radio_player import get_radio_player
 
-AUTO_LOGGER = "ov_radio.workers.radios.radio_auto_discover"
+AUTO_LOGGER = "ov_radio.services.radios.radio_auto_discover"
 SONG_DURATION = 100
 FILE_SIZE = 4000
 
@@ -96,8 +95,9 @@ class TestRadioAutoDiscover(DatabaseTestCase):
             await get_radio_auto_discover().check_radio(session, self.radio_id)
 
     async def list_works(self) -> list[Work]:
+        # The discovers of the radio that are open
         async with session_factory() as session:
-            return await WorkService(session).find_works_by_radio_ids([self.radio_id])
+            return await WorkService(session).find_open_works_by_radio_ids(WorkType.ADD_DISCOVER, [self.radio_id])
 
     def build_caller(self) -> User:
         permissions = [Permission.LIBRARY_VIEW.value, Permission.LIBRARY_ADD.value]
@@ -123,7 +123,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
 
         self.assertEqual(await self.list_works(), [])
 
-    async def test_with_fewer_songs_ahead_than_the_limit_one_suggest_is_queued_with_the_target_and_the_account(self) -> None:
+    async def test_with_fewer_songs_ahead_than_the_limit_a_discover_is_queued_with_its_count_and_account(self) -> None:
         song_ids = await self.add_songs(4)
         await self.add_songs(2, RadioSongOrigin.DISCOVERED, "Found")
         await self.enable(below=3, count=7, user_id=self.account_user_id)
@@ -133,18 +133,16 @@ class TestRadioAutoDiscover(DatabaseTestCase):
 
         works = await self.list_works()
         self.assertEqual(len(works), 1)
-        self.assertEqual(works[0].type, WorkType.SUGGEST)
+        self.assertEqual(works[0].type, WorkType.ADD_DISCOVER)
         expected_payload = {
             "radio_id": self.radio_id,
-            "target": 9,
+            "count": 7,
             "module": "suggester",
             "account_user_id": self.account_user_id,
         }
         self.assertEqual(works[0].payload, expected_payload)
-        self.assertEqual(works[0].user_id, self.account_user_id)
-        self.assertEqual(works[0].radio_id, self.radio_id)
 
-    async def test_without_a_user_of_the_account_the_work_asks_with_the_accounts_of_the_server(self) -> None:
+    async def test_without_a_user_of_the_account_the_work_asks_with_no_account_of_a_user(self) -> None:
         await self.add_songs(1)
         await self.enable(user_id=None)
 
@@ -153,7 +151,6 @@ class TestRadioAutoDiscover(DatabaseTestCase):
         works = await self.list_works()
         self.assertEqual(len(works), 1)
         self.assertIsNone(works[0].payload["account_user_id"])
-        self.assertIsNone(works[0].user_id)
 
     async def test_while_a_discover_waits_or_runs_no_second_one_is_queued(self) -> None:
         await self.add_songs(1)
@@ -161,21 +158,8 @@ class TestRadioAutoDiscover(DatabaseTestCase):
 
         await self.check()
         await self.check()
-        self.assertEqual(len(await self.list_works()), 1)
 
-        async with session_factory() as session:
-            await WorkService(session).delete([(await self.list_works())[0].id])
-            item = {
-                "type": WorkType.FIND_SONG,
-                "radio_id": self.radio_id,
-                "payload": {"radio_id": self.radio_id, "target": 5},
-                "run_at": utc_now(),
-            }
-            await WorkService(session).save([item])
-        await self.check()
-        works = await self.list_works()
-        self.assertEqual(len(works), 1)
-        self.assertEqual(works[0].type, WorkType.FIND_SONG)
+        self.assertEqual(len(await self.list_works()), 1)
 
     async def test_without_songs_of_its_own_nothing_is_queued_and_nothing_is_raised(self) -> None:
         await self.add_songs(1, RadioSongOrigin.DISCOVERED, "Found")

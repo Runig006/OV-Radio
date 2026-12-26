@@ -1,25 +1,24 @@
 import ov_radio.testing.test_environment  # noqa: F401
 
-import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
 from ov_radio.controllers.http.system.work_controller import WorkController
-from ov_radio.database import session_factory
+from ov_radio.database.base import utc_now
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.models.base import utc_now
 from ov_radio.models.radio_song import RadioSongOrigin
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
-from ov_radio.models.user import Permission, User
+from ov_radio.models.user import User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.accounts.account_scope import AccountScope
 from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.modules.pipelines.suggest_flow import FIND_FACTOR, SEED_LIMIT
+from ov_radio.modules.pipelines.results.suggest_result import SuggestResult
 from ov_radio.modules.songs.found_source import FoundSource
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.account_service import AccountService
@@ -27,14 +26,14 @@ from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.testing.catalog_samples import create_artist, create_song, make_external_id
+from ov_radio.services.ws.ws_hub import get_ws_hub
+from ov_radio.testing.catalog_samples import create_artist, create_song
 from ov_radio.testing.database_test_case import DatabaseTestCase
-from ov_radio.workers.pipelines.discover_queuer import DiscoverQueuer
-from ov_radio.workers.pipelines.download_worker import DownloadWorker, get_download_worker
-from ov_radio.workers.pipelines.find_worker import FindWorker, get_find_worker
-from ov_radio.workers.pipelines.meta_worker import MetaWorker, get_meta_worker
+from ov_radio.workers.pipelines.discover_worker import DiscoverWorker, get_discover_worker
+from ov_radio.workers.pipelines.download_worker import DownloadWorker
+from ov_radio.workers.pipelines.find_worker import FindWorker
+from ov_radio.workers.pipelines.meta_worker import MetaWorker
 from ov_radio.workers.pipelines.suggest_worker import SuggestWorker, get_suggest_worker
-from ov_radio.workers.pipelines.worker_status_service import WorkerStatusService
 
 FIRST_SUGGESTER = "suggestone"
 SECOND_SUGGESTER = "suggesttwo"
@@ -155,17 +154,6 @@ class FakeFinderModule(Module):
         return []
 
 
-class SignalingEvent(asyncio.Event):
-    # Tells the test each time the loop of a worker goes to sleep, so the test does not need to sleep
-    def __init__(self, waiting: asyncio.Event) -> None:
-        super().__init__()
-        self.waiting = waiting
-
-    async def wait(self) -> bool:
-        self.waiting.set()
-        return await super().wait()
-
-
 class TestSuggestFlow(DatabaseTestCase):
 
     async def asyncSetUp(self) -> None:
@@ -199,390 +187,117 @@ class TestSuggestFlow(DatabaseTestCase):
             radios = await RadioService(session).save([radio])
             self.radio_id = radios[0].id
         self.artist_id = await create_artist("Ada")
-        self.loop_task: asyncio.Task | None = None
 
     # region Helpers
 
-    def build_caller(self) -> User:
-        permissions = [Permission.LIBRARY_VIEW.value, Permission.LIBRARY_ADD.value]
-        return User(id=self.user_id, name="owner", password="test", permissions=permissions)
-
-    async def add_to_queue(self, title: str, origin: int = RadioSongOrigin.HAND, artist_id: int | None = None) -> int:
-        if artist_id is None:
-            artist_id = self.artist_id
-        song_id = await create_song(title, artist_id)
+    async def add_to_queue(self, title: str, origin: int = RadioSongOrigin.HAND) -> int:
+        song_id = await create_song(title, self.artist_id)
         async with session_factory() as session:
             await RadioService(session).add_songs(self.radio_id, [song_id], origin)
         return song_id
 
-    async def queue_discover(self, count: int = 50, account_user_id: int | None = None) -> dict[str, Any]:
-        # What the route and the automatic discover share: the queuer, for the user of the test
+    async def run_suggest(self, seed_ids: list[int], limit: int = 50, account_user_id: int | None = None) -> Work:
+        # A suggest of the module of the test, run by its worker as a child would be, read back with its result
+        item = {
+            "type": WorkType.SUGGEST,
+            "payload": {
+                "module": self.module_name,
+                "seed_ids": seed_ids,
+                "limit": limit,
+                "account_user_id": account_user_id,
+            },
+            "run_at": utc_now(),
+        }
         async with session_factory() as session:
-            queuer = DiscoverQueuer(session)
-            queued = await queuer.queue_discover(self.radio_id, count, self.module_name, account_user_id, self.user_id)
-        return {"queued": queued}
+            works = await WorkService(session).save([item])
+        await get_suggest_worker().run_work(works[0].id)
+        return await self.find_work(works[0].id)
 
-    async def list_radio_works(self, work_type: int) -> list[Work]:
+    async def find_work(self, work_id: int) -> Work:
         async with session_factory() as session:
-            works = await WorkService(session).find_works_by_radio_ids([self.radio_id])
-        found = []
-        for work in works:
-            if work.type == work_type:
-                found.append(work)
-        return found
-
-    async def find_suggest_work(self) -> Work | None:
-        works = await self.list_radio_works(WorkType.SUGGEST)
-        if not works:
-            return None
+            works = await WorkService(session).find_by_ids([work_id])
         return works[0]
 
-    async def list_find_titles(self) -> list[str]:
-        titles = []
-        for work in await self.list_radio_works(WorkType.FIND_SONG):
-            titles.append(work.payload["wanted"]["title"])
-        return titles
+    async def queue_discover(self, count: int = 5, account_user_id: int | None = None) -> bool:
+        return await get_discover_worker().queue_discover(self.radio_id, count, self.module_name, account_user_id)
 
-    async def run_suggest_work(self, count: int = 50, account_user_id: int | None = None) -> None:
-        # Queues the discover and runs its suggest work, as the worker does
-        self.assertEqual(await self.queue_discover(count, account_user_id), {"queued": True})
-        work = await self.find_suggest_work()
-        await get_suggest_worker().run_work(work.id)
-
-    async def list_queue(self, origin: int | None = None) -> list[str]:
+    async def list_discovers(self) -> list[Work]:
         async with session_factory() as session:
-            rows, next_cursor, total = await RadioService(session).list_songs(self.radio_id, None, 500)
+            return await WorkService(session).find_open_works_by_radio_ids(WorkType.ADD_DISCOVER, [self.radio_id])
+
+    def read_titles(self, work: Work) -> list[str]:
         titles = []
-        for song, entry_origin in rows:
-            if origin is None or entry_origin == origin:
-                titles.append(song.title)
+        for hint in SuggestResult.from_payload(work.result).hints:
+            titles.append(hint.title)
         return titles
-
-    async def stop_suggesters(self) -> None:
-        await get_module_registry().stop_module(self.loaded_modules[0])
-        await get_module_registry().stop_module(self.loaded_modules[1])
-
-    async def stop_loop(self) -> None:
-        if self.loop_task is None:
-            return
-        self.loop_task.cancel()
-        await asyncio.gather(self.loop_task, return_exceptions=True)
-
-    async def start_loop(self, worker: SuggestWorker) -> asyncio.Event:
-        # Runs the real loop; the returned event is set each time the loop goes to sleep
-        waiting = asyncio.Event()
-        worker.event = SignalingEvent(waiting)
-        self.loop_task = asyncio.create_task(worker.run_worker())
-        self.addAsyncCleanup(self.stop_loop)
-        await asyncio.wait_for(waiting.wait(), TIMEOUT_SECONDS)
-        return waiting
 
     # endregion
 
     # region Suggestions
 
-    async def test_only_the_module_of_the_work_is_asked_and_its_songs_are_queued_as_finds_in_its_order(self) -> None:
-        await self.add_to_queue("Seed")
-        self.first.answers["Seed"] = [build_wanted("Aone", "Zed"), build_wanted("Atwo", "Zed")]
-        self.second.answers["Seed"] = [build_wanted("Bone", "Zed"), build_wanted("Btwo", "Zed")]
-        self.module_name = SECOND_SUGGESTER
+    async def test_only_the_module_of_the_work_is_asked_with_its_seeds_and_limit_and_answers_in_its_order(self) -> None:
+        seed_id = await self.add_to_queue("Seed")
+        self.first.answers["Seed"] = [build_wanted("One", "Zed"), build_wanted("Two", "Zed")]
+        self.second.answers["Seed"] = [build_wanted("Never", "Zed")]
 
-        await self.run_suggest_work()
+        work = await self.run_suggest([seed_id], 7)
 
-        self.assertEqual(await self.list_find_titles(), ["Bone", "Btwo"])
-        self.assertEqual(self.first.seeds, [])
-        self.assertIsNone(await self.find_suggest_work())
-        self.assertEqual(self.finder.asked, [])
-        self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), [])
+        self.assertEqual(self.read_titles(work), ["One", "Two"])
+        self.assertEqual(self.first.limits, [7])
+        self.assertEqual(self.first.seeds[0][0].id, seed_id)
+        self.assertEqual(self.second.seeds, [])
+        self.assertIsNone(work.run_at)
+        self.assertIsNone(work.last_error)
 
-    async def test_a_repeated_song_and_the_ones_the_queue_has_are_dropped(self) -> None:
-        await self.add_to_queue("Seed")
-        await self.add_to_queue("Existing", artist_id=await create_artist("Zed"))
+    async def test_a_song_suggested_twice_comes_back_once_by_its_title_and_first_artist(self) -> None:
+        seed_id = await self.add_to_queue("Seed")
         self.first.answers["Seed"] = [
-            build_wanted("SEED", "ada"),
-            build_wanted("existing", "ZED"),
-            build_wanted("New", "Ada"),
-            build_wanted("NEW", "ada"),
-            build_wanted("Other", "Bob"),
+            build_wanted("One", "Zed"),
+            build_wanted("ONE", "zed"),
+            build_wanted("One", "Ann"),
         ]
 
-        await self.run_suggest_work()
+        work = await self.run_suggest([seed_id])
 
-        self.assertEqual(await self.list_find_titles(), ["New", "Other"])
+        self.assertEqual(self.read_titles(work), ["One", "One"])
 
-    # endregion
+    async def test_a_module_that_fails_fails_the_work_for_a_retry_and_no_other_module_is_asked(self) -> None:
+        seed_id = await self.add_to_queue("Seed")
+        self.first.failure = "The service broke"
 
-    # region Songs of the library
+        with self.assertLogs("ov_radio.workers", level="ERROR"):
+            work = await self.run_suggest([seed_id])
 
-    async def test_the_songs_of_the_library_a_module_suggests_are_finds_like_any_other(self) -> None:
-        # The find looks for them in the library first, by their external ids
-        await self.add_to_queue("Seed")
-        song_id = await create_song("Library", self.artist_id, external_ids=[make_external_id(FINDER_PROVIDER, "id", "lib")])
-        async with session_factory() as session:
-            songs = await SongService(session).find_by_ids([song_id])
-        self.first.answers["Seed"] = [SongHint.from_song(songs[0])]
-
-        await self.run_suggest_work(2)
-
-        works = await self.list_radio_works(WorkType.FIND_SONG)
-        self.assertEqual(len(works), 1)
-        self.assertEqual(works[0].payload["wanted"]["external_ids"], [{
-            "provider": FINDER_PROVIDER,
-            "key_type": "id",
-            "external_id": "lib",
-            "source": "test",
-        }])
-        self.assertEqual(await self.list_queue(RadioSongOrigin.DISCOVERED), [])
-
-    # endregion
-
-    # region Seeds
-
-    async def test_the_seeds_are_random_songs_of_the_user_and_the_sources_and_at_most_the_limit(self) -> None:
-        for number in range(SEED_LIMIT + 3):
-            await self.add_to_queue(f"Seed {number}", RadioSongOrigin.SOURCE if number % 2 else RadioSongOrigin.HAND)
-        await self.add_to_queue("Discovered", RadioSongOrigin.DISCOVERED)
-
-        await self.run_suggest_work(7)
-
-        # One call with every seed
-        self.assertEqual(len(self.first.seeds), 1)
-        seeds = self.first.seeds[0]
-        self.assertEqual(len(seeds), SEED_LIMIT)
-        self.assertEqual(len(set(seed.id for seed in seeds)), SEED_LIMIT)
-        for seed in seeds:
-            self.assertTrue(seed.title.startswith("Seed "))
-        # As many more as the queue has, because the module does not know which ones it has
-        self.assertEqual(self.first.limits, [7 + SEED_LIMIT + 4])
-
-    # endregion
-
-    # region Find works
-
-    async def test_it_queues_at_most_twice_the_missing_songs_in_one_save_and_wakes_the_find_worker(self) -> None:
-        await self.add_to_queue("Seed")
-        self.first.answers["Seed"] = [build_wanted(f"w{number}", "Zed") for number in range(1, 8)]
-        get_find_worker().event.clear()
-
-        await self.run_suggest_work(2)
-
-        self.assertEqual(FIND_FACTOR, 2)
-        self.assertEqual(await self.list_find_titles(), ["w1", "w2", "w3", "w4"])
-        works = await self.list_radio_works(WorkType.FIND_SONG)
-        self.assertEqual(len(set(work.run_at for work in works)), 1)
-        self.assertTrue(get_find_worker().event.is_set())
-
-    async def test_a_find_work_carries_the_radio_the_target_the_user_and_the_wanted_song(self) -> None:
-        await self.add_to_queue("Seed")
-        await self.add_to_queue("Old", RadioSongOrigin.DISCOVERED)
-        external_id = SongExternalId(provider="youtube.com", key_type="id", external_id="abc", source="youtube")
-        self.first.answers["Seed"] = [build_wanted("Aone", "Zed", [external_id])]
-
-        await self.run_suggest_work(5)
-
-        work = (await self.list_radio_works(WorkType.FIND_SONG))[0]
-        expected_wanted = {
-            "title": "Aone",
-            "artists": ["Zed"],
-            "album": None,
-            "release_date": None,
-            "isrc": None,
-            "variant": None,
-            "duration": 200,
-            "external_ids": [
-                {
-                    "provider": "youtube.com",
-                    "key_type": "id",
-                    "external_id": "abc",
-                    "source": "youtube",
-                },
-            ],
-            "md5": None,
-        }
-        expected_payload = {
-            "radio_id": self.radio_id,
-            "target": 6,
-            "wanted": expected_wanted,
-        }
-        self.assertEqual(work.payload, expected_payload)
-        self.assertEqual(work.radio_id, self.radio_id)
-        self.assertEqual(work.user_id, self.user_id)
-        self.assertLessEqual(work.run_at, utc_now())
-
-    async def test_without_anything_wanted_no_find_is_queued(self) -> None:
-        await self.add_to_queue("Seed")
-
-        await self.run_suggest_work()
-
-        self.assertEqual(await self.list_find_titles(), [])
-        self.assertIsNone(await self.find_suggest_work())
-
-    async def test_the_target_is_the_discovered_songs_the_queue_has_plus_the_size(self) -> None:
-        await self.add_to_queue("Seed")
-        await self.add_to_queue("Old 1", RadioSongOrigin.DISCOVERED)
-        await self.add_to_queue("Old 2", RadioSongOrigin.DISCOVERED)
-
-        await self.queue_discover(7)
-
-        work = await self.find_suggest_work()
-        expected_payload = {
-            "radio_id": self.radio_id,
-            "target": 9,
-            "module": FIRST_SUGGESTER,
-            "account_user_id": None,
-        }
-        self.assertEqual(work.payload, expected_payload)
-        self.assertEqual(work.radio_id, self.radio_id)
-
-    async def test_the_account_user_goes_in_the_payload_of_the_work_and_the_work_is_made_for_the_user_asking(self) -> None:
-        await self.add_to_queue("Seed")
-        async with session_factory() as session:
-            other = User(name="account owner", password="test")
-            session.add(other)
-            await session.commit()
-            other_id = other.id
-
-        await self.queue_discover(5, other_id)
-
-        work = await self.find_suggest_work()
-        self.assertEqual(work.payload["account_user_id"], other_id)
-        self.assertEqual(work.user_id, self.user_id)
-
-    async def test_a_target_already_reached_asks_nobody(self) -> None:
-        await self.add_to_queue("Seed")
-        await self.add_to_queue("Old", RadioSongOrigin.DISCOVERED)
-        await self.queue_discover(1)
-        work = await self.find_suggest_work()
-        await self.add_to_queue("Newer", RadioSongOrigin.DISCOVERED)
-
-        await get_suggest_worker().run_work(work.id)
-
-        self.assertEqual(self.first.seeds, [])
-        self.assertIsNone(await self.find_suggest_work())
-        self.assertEqual(await self.list_find_titles(), [])
-
-    async def test_a_retry_counts_the_discovered_songs_the_queue_has_already_against_the_target(self) -> None:
-        await self.add_to_queue("Seed")
-        self.first.answers["Seed"] = [build_wanted(f"w{number}", "Zed") for number in range(1, 10)]
-        await self.queue_discover(3)
-        work = await self.find_suggest_work()
-        await self.add_to_queue("Found meanwhile", RadioSongOrigin.DISCOVERED)
-
-        await get_suggest_worker().run_work(work.id)
-
-        self.assertEqual(self.first.limits, [2 + 2])
-        self.assertEqual(await self.list_find_titles(), ["w1", "w2", "w3", "w4"])
-
-    # endregion
-
-    # region Failures
-
-    async def test_a_module_that_fails_fails_the_work_and_no_other_module_is_asked(self) -> None:
-        await self.add_to_queue("Seed")
-        self.first.failure = "down"
-
-        with self.assertLogs("ov_radio", level="WARNING"):
-            await self.run_suggest_work()
-
-        work = await self.find_suggest_work()
         self.assertEqual(work.attempts, 1)
-        self.assertEqual(work.last_error, "down")
-        self.assertEqual(await self.list_find_titles(), [])
+        self.assertEqual(work.last_error, "The service broke")
+        self.assertGreater(work.run_at, utc_now())
+        self.assertIsNone(work.ended_at)
         self.assertEqual(self.second.seeds, [])
 
-    async def test_a_radio_deleted_in_the_middle_ends_the_work_quietly(self) -> None:
-        await self.add_to_queue("Seed")
-        self.first.answers["Seed"] = [build_wanted(title, "Zed") for title in ("w1", "w2", "w3")]
+    async def test_without_its_module_running_the_work_waits_for_it_and_its_start_wakes_it(self) -> None:
+        seed_id = await self.add_to_queue("Seed")
+        await get_module_registry().stop_module(self.loaded_modules[0])
 
-        async def delete_the_radio(seeds: list[Song]) -> None:
-            async with session_factory() as session:
-                await RadioService(session).delete([self.radio_id])
+        work = await self.run_suggest([seed_id])
 
-        self.first.on_suggest = delete_the_radio
-        await self.queue_discover()
-        work = await self.find_suggest_work()
-
-        with self.assertNoLogs("ov_radio", level="WARNING"):
-            await get_suggest_worker().run_work(work.id)
-
-        async with session_factory() as session:
-            self.assertEqual(await WorkService(session).find_by_ids([work.id]), [])
-            self.assertEqual(await WorkService(session).find_works_by_radio_ids([self.radio_id]), [])
-            self.assertEqual(await RadioService(session).find_plain_by_ids([self.radio_id]), [])
-
-    async def test_a_radio_deleted_before_the_run_ends_the_work_quietly(self) -> None:
-        await self.add_to_queue("Seed")
-        await self.queue_discover()
-        work = await self.find_suggest_work()
-        async with session_factory() as session:
-            await RadioService(session).delete([self.radio_id])
-
-        with self.assertNoLogs("ov_radio", level="WARNING"):
-            await get_suggest_worker().run_work(work.id)
-
-        self.assertEqual(self.first.seeds, [])
-
-    async def test_a_radio_without_songs_of_its_own_at_the_run_fails_for_good(self) -> None:
-        song_id = await self.add_to_queue("Seed")
-        await self.queue_discover()
-        work = await self.find_suggest_work()
-        async with session_factory() as session:
-            await RadioService(session).remove_songs(self.radio_id, [song_id])
-
-        with self.assertLogs("ov_radio", level="ERROR") as logs:
-            await get_suggest_worker().run_work(work.id)
-
-        self.assertIn(f"Radio {self.radio_id} has no songs of its own to discover from", logs.output[0])
-        self.assertIsNone(await self.find_suggest_work())
-
-    async def test_without_a_suggest_module_at_the_run_the_work_waits_for_it(self) -> None:
-        await self.add_to_queue("Seed")
-        self.first.answers["Seed"] = [build_wanted("Aone", "Zed")]
-        await self.queue_discover()
-        work = await self.find_suggest_work()
-        await self.stop_suggesters()
-
-        await get_suggest_worker().run_work(work.id)
-
-        parked = await self.find_suggest_work()
-        self.assertEqual(parked.run_at, PARKED_RUN_AT)
-        self.assertEqual(parked.attempts, 0)
-        self.assertEqual(parked.last_error, "suggestone is not a running module that suggests songs")
-
-        for loaded in self.loaded_modules[:2]:
-            await get_module_registry().start_module(loaded)
+        self.assertEqual(work.run_at, PARKED_RUN_AT)
+        self.assertEqual(work.attempts, 0)
+        await get_module_registry().start_module(self.loaded_modules[0])
         await get_suggest_worker().unpark_works()
-        self.assertLessEqual((await self.find_suggest_work()).run_at, utc_now())
-        await get_suggest_worker().run_work(work.id)
-
-        self.assertEqual(await self.list_find_titles(), ["Aone"])
-
-    async def test_without_a_finder_module_at_the_run_the_finds_are_queued_all_the_same(self) -> None:
-        # The library may have them: the finds look there first, and only wait for a finder when it has not
-        await self.add_to_queue("Seed")
-        self.first.answers["Seed"] = [build_wanted("Aone", "Zed")]
-        await self.queue_discover()
-        work = await self.find_suggest_work()
-        await get_module_registry().stop_module(self.loaded_modules[2])
-
-        await get_suggest_worker().run_work(work.id)
-
-        self.assertIsNone(await self.find_suggest_work())
-        self.assertEqual(await self.list_find_titles(), ["Aone"])
+        self.assertLessEqual((await self.find_work(work.id)).run_at, utc_now())
 
     # endregion
 
-    # region Queueing
+    # region Discover
 
     async def test_a_radio_without_songs_of_its_own_is_refused(self) -> None:
         for account_user_id in (None, self.user_id):
             with self.assertRaisesRegex(InvalidInputError, "The radio has no songs of its own to discover from"):
                 await self.queue_discover(5, account_user_id)
         await self.add_to_queue("Only discovered", RadioSongOrigin.DISCOVERED)
-        for account_user_id in (None, self.user_id):
-            with self.assertRaisesRegex(InvalidInputError, "The radio has no songs of its own to discover from"):
-                await self.queue_discover(5, account_user_id)
-        self.assertIsNone(await self.find_suggest_work())
+        with self.assertRaisesRegex(InvalidInputError, "The radio has no songs of its own to discover from"):
+            await self.queue_discover()
+        self.assertEqual(await self.list_discovers(), [])
 
     async def test_a_module_that_is_off_is_refused_though_another_one_is_running(self) -> None:
         await self.add_to_queue("Seed")
@@ -593,33 +308,46 @@ class TestSuggestFlow(DatabaseTestCase):
             self.module_name = module_name
             with self.assertRaisesRegex(InvalidInputError, "suggestone is not a running module that suggests songs"):
                 await self.queue_discover()
-        self.assertIsNone(await self.find_suggest_work())
+        self.assertEqual(await self.list_discovers(), [])
 
-    async def test_without_a_module_the_default_one_goes_in_the_work(self) -> None:
+    async def test_a_discover_carries_its_radio_count_module_and_account_user_and_the_default_module(self) -> None:
         await self.add_to_queue("Seed")
         self.module_name = None
 
-        await self.queue_discover()
+        self.assertTrue(await self.queue_discover(4, self.user_id))
 
-        self.assertEqual((await self.find_suggest_work()).payload["module"], FIRST_SUGGESTER)
+        discovers = await self.list_discovers()
+        expected_payload = {
+            "radio_id": self.radio_id,
+            "count": 4,
+            "module": FIRST_SUGGESTER,
+            "account_user_id": self.user_id,
+        }
+        self.assertEqual(discovers[0].payload, expected_payload)
+        self.assertIsNone(discovers[0].parent_id)
 
-    async def test_while_a_suggest_waits_another_is_not_queued_and_the_work_is_a_suggest(self) -> None:
+    async def test_while_a_discover_waits_another_is_not_queued(self) -> None:
         await self.add_to_queue("Seed")
 
-        self.assertEqual(await self.queue_discover(), {"queued": True})
-        self.assertEqual(await self.queue_discover(), {"queued": False})
+        self.assertTrue(await self.queue_discover())
+        self.assertFalse(await self.queue_discover())
 
-        works = await self.list_radio_works(WorkType.SUGGEST)
-        self.assertEqual(len(works), 1)
-        self.assertEqual(works[0].type, WorkType.SUGGEST)
+        self.assertEqual(len(await self.list_discovers()), 1)
 
-    async def test_the_queue_of_the_discover_wakes_the_suggest_worker(self) -> None:
+    async def test_the_queue_of_a_discover_wakes_its_worker_and_announces_the_radio(self) -> None:
         await self.add_to_queue("Seed")
-        get_suggest_worker().event.clear()
+        get_discover_worker().event.clear()
+        messages = get_ws_hub().open_queue()
+        self.addCleanup(get_ws_hub().close_queue, messages)
 
         await self.queue_discover()
 
-        self.assertTrue(get_suggest_worker().event.is_set())
+        self.assertTrue(get_discover_worker().event.is_set())
+        kinds = []
+        while not messages.empty():
+            message = messages.get_nowait()
+            kinds.append((message["kind"], message["saved"]))
+        self.assertIn(("radios", [self.radio_id]), kinds)
 
     # endregion
 
@@ -645,9 +373,9 @@ class TestSuggestFlow(DatabaseTestCase):
         first, second = await self.start_account_modules()
         first_id = await self.connect_account(FakeFirstAccount.NAME, self.user_id)
         await self.connect_account(FakeSecondAccount.NAME, self.user_id)
-        await self.add_to_queue("Seed")
+        seed_id = await self.add_to_queue("Seed")
 
-        await self.run_suggest_work(5, self.user_id)
+        await self.run_suggest([seed_id], 5, self.user_id)
 
         self.assertEqual(first.account_ids, [first_id])
         self.assertEqual(second.account_ids, [])
@@ -655,58 +383,29 @@ class TestSuggestFlow(DatabaseTestCase):
     async def test_without_an_account_user_no_module_gets_an_account_of_the_user(self) -> None:
         first, second = await self.start_account_modules()
         await self.connect_account(FakeFirstAccount.NAME, self.user_id)
-        await self.connect_account(FakeSecondAccount.NAME, self.user_id)
-        await self.add_to_queue("Seed")
+        seed_id = await self.add_to_queue("Seed")
 
-        await self.run_suggest_work(5, None)
-
-        self.assertEqual(first.account_ids, [None])
-        self.assertEqual(second.account_ids, [])
-
-    async def test_a_work_without_an_account_user_in_its_payload_asks_without_accounts(self) -> None:
-        first, second = await self.start_account_modules()
-        await self.connect_account(FakeFirstAccount.NAME, self.user_id)
-        await self.connect_account(FakeSecondAccount.NAME, self.user_id)
-        await self.add_to_queue("Seed")
-        await self.queue_discover(5, self.user_id)
-        work = await self.find_suggest_work()
-        old_payload = {
-            "radio_id": self.radio_id,
-            "target": work.payload["target"],
-            "module": FIRST_ACCOUNT_MODULE,
-        }
-        async with session_factory() as session:
-            item = {
-                "id": work.id,
-                "payload": old_payload,
-            }
-            await WorkService(session).save([item])
-
-        await get_suggest_worker().run_work(work.id)
+        await self.run_suggest([seed_id], 5, None)
 
         self.assertEqual(first.account_ids, [None])
-        self.assertEqual(second.account_ids, [])
 
     async def test_a_module_gets_no_account_when_the_user_only_has_one_of_another_service(self) -> None:
         first, second = await self.start_account_modules()
         await self.connect_account(FakeSecondAccount.NAME, self.user_id)
-        await self.add_to_queue("Seed")
+        seed_id = await self.add_to_queue("Seed")
 
-        await self.run_suggest_work(5, self.user_id)
+        await self.run_suggest([seed_id], 5, self.user_id)
 
         self.assertEqual(first.account_ids, [None])
-        self.assertEqual(second.account_ids, [])
 
     async def test_the_account_of_the_server_is_never_used_for_a_suggestion(self) -> None:
         first, second = await self.start_account_modules()
         await self.connect_account(FakeFirstAccount.NAME, None)
-        await self.connect_account(FakeSecondAccount.NAME, None)
-        await self.add_to_queue("Seed")
+        seed_id = await self.add_to_queue("Seed")
 
-        await self.run_suggest_work(5, self.user_id)
+        await self.run_suggest([seed_id], 5, self.user_id)
 
         self.assertEqual(first.account_ids, [None])
-        self.assertEqual(second.account_ids, [])
 
     async def test_the_account_of_another_user_is_never_used(self) -> None:
         first, second = await self.start_account_modules()
@@ -716,9 +415,9 @@ class TestSuggestFlow(DatabaseTestCase):
             await session.commit()
             other_id = other.id
         await self.connect_account(FakeFirstAccount.NAME, other_id)
-        await self.add_to_queue("Seed")
+        seed_id = await self.add_to_queue("Seed")
 
-        await self.run_suggest_work(5, self.user_id)
+        await self.run_suggest([seed_id], 5, self.user_id)
 
         self.assertEqual(first.account_ids, [None])
 
@@ -726,129 +425,58 @@ class TestSuggestFlow(DatabaseTestCase):
 
     # region Workers
 
-    async def test_every_worker_reads_its_own_slots_from_its_own_setting(self) -> None:
-        expected_defaults = [(DownloadWorker(), "downloads.parallel_works", 3), (MetaWorker(), "meta.parallel_works", 1),
-                             (SuggestWorker(), "suggest.parallel_works", 3), (FindWorker(), "find.parallel_works", 3)]
-        for worker, key, default in expected_defaults:
-            self.assertEqual(worker.PARALLEL_KEY, key)
-            self.assertEqual(await worker.read_parallel_works(), default)
-        for number, (worker, key, default) in enumerate(expected_defaults):
-            await self.save_setting(key, 10 + number)
-        for number, (worker, key, default) in enumerate(expected_defaults):
-            self.assertEqual(await worker.read_parallel_works(), 10 + number)
-
-    async def test_the_settings_of_the_new_workers_are_registered_with_their_defaults(self) -> None:
+    async def test_the_settings_of_the_workers_are_registered_with_their_defaults(self) -> None:
+        keys = ("suggest.max_attempts", "suggest.is_paused", "find.max_attempts", "find.is_paused",
+                "discover.max_attempts", "discover.parallel_works", "discover.is_paused", "radios.song_hours")
         async with session_factory() as session:
             setting_service = SettingService(session)
             values = {}
-            for key in ("suggest.max_attempts", "suggest.is_paused", "find.max_attempts", "find.is_paused",
-                        "radios.song_hours"):
+            for key in keys:
                 values[key] = await setting_service.get_value(key)
         expected_values = {
             "suggest.max_attempts": 5,
             "suggest.is_paused": False,
             "find.max_attempts": 5,
             "find.is_paused": False,
+            "discover.max_attempts": 5,
+            "discover.parallel_works": 3,
+            "discover.is_paused": False,
             "radios.song_hours": 24,
         }
         self.assertEqual(values, expected_values)
 
-    async def test_each_worker_takes_its_own_types_and_the_downloads_never_take_the_suggests_or_the_finds(self) -> None:
-        await self.add_to_queue("Seed")
-        await self.queue_discover()
-
+    async def test_each_worker_takes_its_own_types(self) -> None:
         self.assertEqual(SuggestWorker.WORK_TYPES, (WorkType.SUGGEST,))
         self.assertEqual(FindWorker.WORK_TYPES, (WorkType.FIND_SONG,))
-        for work_type in (WorkType.SUGGEST, WorkType.FIND_SONG):
-            self.assertNotIn(work_type, DownloadWorker.WORK_TYPES)
-            self.assertNotIn(work_type, MetaWorker.WORK_TYPES)
+        self.assertEqual(DiscoverWorker.WORK_TYPES, (WorkType.ADD_DISCOVER,))
+        self.assertEqual(MetaWorker.WORK_TYPES, (WorkType.META,))
+        download_types = (WorkType.SYNC_SOURCE, WorkType.DOWNLOAD, WorkType.SONG_DOWNLOAD, WorkType.IMPORT,
+                          WorkType.RADIO_SOURCE)
+        self.assertEqual(DownloadWorker.WORK_TYPES, download_types)
+        await self.add_to_queue("Seed")
+        await self.queue_discover()
         async with session_factory() as session:
             work_service = WorkService(session)
-            self.assertIsNone(await work_service.find_next_due_work(list(DownloadWorker.WORK_TYPES), utc_now(), [], []))
-            self.assertIsNone(await work_service.find_next_due_work(list(FindWorker.WORK_TYPES), utc_now(), [], []))
-            found = await work_service.find_next_due_work(list(SuggestWorker.WORK_TYPES), utc_now(), [], [])
-        self.assertEqual(found.type, WorkType.SUGGEST)
+            self.assertIsNone(await work_service.find_next_due_work(list(DownloadWorker.WORK_TYPES), utc_now(), []))
+            self.assertIsNone(await work_service.find_next_due_work(list(SuggestWorker.WORK_TYPES), utc_now(), []))
+            found = await work_service.find_next_due_work(list(DiscoverWorker.WORK_TYPES), utc_now(), [])
+        self.assertEqual(found.type, WorkType.ADD_DISCOVER)
 
-    async def test_the_works_page_lists_download_meta_suggest_and_find_each_with_its_slots(self) -> None:
+    async def test_the_works_page_lists_every_worker_with_its_slots(self) -> None:
         await self.add_to_queue("Seed")
         await self.queue_discover()
 
         async with session_factory() as session:
-            status = await WorkerStatusService(session).build_status(WorkController().list_workers())
+            status = await WorkController().get_status(session=session)
 
-        names = [worker["name"] for worker in status["workers"]]
-        self.assertEqual(names, ["download", "meta", "suggest", "find"])
-        slots = [worker["parallel_works"] for worker in status["workers"]]
-        self.assertEqual(slots, [3, 1, 3, 3])
-        suggest_status = status["workers"][2]
-        self.assertFalse(suggest_status["is_paused"])
-        self.assertEqual(len(suggest_status["queued"]), 1)
-        self.assertEqual(suggest_status["queued"][0]["type"], "suggest")
-        self.assertEqual(suggest_status["queued"][0]["radio_id"], self.radio_id)
-        self.assertEqual(suggest_status["queued"][0]["radio_name"], "Mix")
-        self.assertEqual(status["workers"][3]["queued"], [])
-
-    async def test_the_pause_of_the_suggest_and_of_the_find_worker_is_their_own(self) -> None:
-        controller = WorkController()
-
-        for name, worker_class, worker in (("suggest", SuggestWorker, get_suggest_worker()), ("find", FindWorker, get_find_worker())):
-            answer = await controller.switch_pause(worker=name, is_paused=True)
-
-            expected_answer = {
-                "name": name,
-                "is_paused": True,
-            }
-            self.assertEqual(answer, expected_answer)
-            async with session_factory() as session:
-                setting_service = SettingService(session)
-                self.assertTrue(await setting_service.get_value(worker_class.PAUSED_KEY))
-                self.assertFalse(await setting_service.get_value(DownloadWorker.PAUSED_KEY))
-            self.assertTrue(worker.is_paused)
-            self.assertFalse(get_download_worker().is_paused)
-            self.assertFalse(get_meta_worker().is_paused)
-            await controller.switch_pause(worker=name, is_paused=False)
-
-    async def test_a_paused_worker_starts_nothing_and_a_pause_stops_the_running_suggest_and_keeps_its_row(self) -> None:
-        await self.add_to_queue("Seed")
-        self.first.answers["Seed"] = [build_wanted("w1", "Zed"), build_wanted("w2", "Zed")]
-        started = asyncio.Event()
-        gate = asyncio.Event()
-
-        async def hold_the_first(seed: Song) -> None:
-            started.set()
-            await asyncio.wait_for(gate.wait(), TIMEOUT_SECONDS)
-
-        self.first.on_suggest = hold_the_first
-        worker = SuggestWorker()
-        await worker.pause_worker()
-        waiting = await self.start_loop(worker)
-        self.assertTrue(worker.is_paused)
-
-        await self.queue_discover()
-        waiting.clear()
-        worker.wake_worker()
-        await asyncio.wait_for(waiting.wait(), TIMEOUT_SECONDS)
-        self.assertEqual(worker.running_tasks, {})
-        self.assertFalse(started.is_set())
-        self.assertIsNotNone(await self.find_suggest_work())
-
-        await worker.resume_worker()
-        await asyncio.wait_for(started.wait(), TIMEOUT_SECONDS)
-        self.assertEqual(len(worker.running_tasks), 1)
-        await worker.pause_worker()
-
-        self.assertEqual(worker.running_tasks, {})
-        work = await self.find_suggest_work()
-        self.assertEqual(work.attempts, 0)
-        self.assertEqual(work.payload["target"], 50)
-        self.assertEqual(await self.list_find_titles(), [])
-
-        gate.set()
-        await worker.resume_worker()
-        for _ in range(100):
-            if await self.find_suggest_work() is None:
-                break
-            await asyncio.sleep(0.05)
-        self.assertEqual(await self.list_find_titles(), ["w1", "w2"])
+        names = []
+        for worker_status in status["workers"]:
+            names.append((worker_status["name"], worker_status["parallel_works"]))
+        self.assertEqual(names, [("download", 3), ("meta", 1), ("discover", 3), ("suggest", 3), ("find", 3)])
+        discover_status = status["workers"][2]
+        self.assertEqual(discover_status["queued_total"], 1)
+        self.assertEqual(discover_status["queued"][0]["type"], "add_discover")
+        self.assertEqual(discover_status["queued"][0]["radio_id"], self.radio_id)
+        self.assertEqual(discover_status["queued"][0]["radio_name"], "Mix")
 
     # endregion

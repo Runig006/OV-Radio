@@ -3,17 +3,20 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
-from ov_radio.database import session_factory
-from ov_radio.models.base import utc_now
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ov_radio.database.sessions import session_factory
+from ov_radio.database.base import utc_now
 from ov_radio.models.work import PARKED_RUN_AT, Work
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.errors.module_off_error import ModuleOffError
 from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.pipelines.child_works import ChildWorks
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.workers.pipelines.work_log_tracker import get_work_log_tracker
+from ov_radio.services.logs.work_log_tracker import get_work_log_tracker
 from ov_radio.services.ws.ws_hub import get_ws_hub
 
 logger = logging.getLogger(__name__)
@@ -27,9 +30,14 @@ LOOP_RETRY_SECONDS = 30
 
 
 class BasicPipelineWorker:
-    # Runs the works of its types, as many at once as it allows but never two of the same playlist; it sleeps on its event
-    # until a wake-up, a work that ends or the next due time
+    # Runs the works of its types, as many at once as it allows; it sleeps on its event until a wake-up, a work that
+    # ends or the next due time. A work gives back its result, or the works it waits for: then it waits without a run_at
+    # until the last of them ends, and runs again at the step it saved
     WORK_TYPES: tuple[int, ...] = ()
+
+    # The workers by the types they run, each one set when it is made: a parent wakes the workers of its children, and a
+    # child that ends the worker of its parent
+    workers_by_type: dict[int, "BasicPipelineWorker"] = {}
 
     # How the settings page calls it
     NAME: str = ""
@@ -46,13 +54,15 @@ class BasicPipelineWorker:
     def __init__(self) -> None:
         self.event = asyncio.Event()
 
-        # Works running now, by id, the playlist of each and when it started
+        # Works running now, by id, and when each one started
         self.running_tasks: dict[int, asyncio.Task] = {}
-        self.running_playlist_ids: dict[int, int | None] = {}
         self.running_started_at: dict[int, datetime] = {}
 
         # A paused worker starts nothing; it is read from the setting when it runs
         self.is_paused = False
+
+        for work_type in self.WORK_TYPES:
+            BasicPipelineWorker.workers_by_type[work_type] = self
 
     def wake_worker(self) -> None:
         self.event.set()
@@ -115,14 +125,13 @@ class BasicPipelineWorker:
 
     def start_work(self, work: Work) -> None:
         # The front hears of a work that starts and of one that ends, to show what runs
-        self.running_playlist_ids[work.id] = work.playlist_id
         self.running_started_at[work.id] = utc_now()
         self.running_tasks[work.id] = asyncio.create_task(self.run_tracked_work(work.id))
         get_ws_hub().publish_change("works", [work.id], [])
 
     async def run_tracked_work(self, work_id: int) -> None:
-        # The slot and the playlist free and the loop looks again when the work ends. What the task logs meanwhile is
-        # the last line of the work
+        # The slot frees and the loop looks again when the work ends. What the task logs meanwhile is the last line of
+        # the work
         tracker = get_work_log_tracker()
         tracker.track_work(work_id)
         try:
@@ -136,23 +145,15 @@ class BasicPipelineWorker:
         finally:
             tracker.forget_work(work_id)
             del self.running_tasks[work_id]
-            del self.running_playlist_ids[work_id]
             del self.running_started_at[work_id]
             get_ws_hub().publish_change("works", [work_id], [])
             self.event.set()
 
-    def list_busy_playlist_ids(self) -> list[int]:
-        playlist_ids = []
-        for playlist_id in self.running_playlist_ids.values():
-            if playlist_id is not None:
-                playlist_ids.append(playlist_id)
-        return playlist_ids
-
     async def find_next_due_work(self) -> Work | None:
-        # The first due work that is not running and whose playlist has nothing running
+        # The first due work that is not running
         async with session_factory() as session:
             return await WorkService(session).find_next_due_work(list(self.WORK_TYPES), utc_now(),
-                                                                 list(self.running_tasks), self.list_busy_playlist_ids())
+                                                                 list(self.running_tasks))
 
     async def find_seconds_to_wait(self, parallel_works: int) -> float | None:
         # With every slot busy only a wake-up or a work that ends frees one
@@ -160,8 +161,7 @@ class BasicPipelineWorker:
             return None
 
         async with session_factory() as session:
-            next_run_at = await WorkService(session).find_next_run_at(list(self.WORK_TYPES), list(self.running_tasks),
-                                                                      self.list_busy_playlist_ids())
+            next_run_at = await WorkService(session).find_next_run_at(list(self.WORK_TYPES), list(self.running_tasks))
         if next_run_at is None:
             return None
         return max((next_run_at - utc_now()).total_seconds(), 0)
@@ -212,7 +212,7 @@ class BasicPipelineWorker:
         if work is None:
             return
         try:
-            await self.run_due_work(work)
+            outcome = await self.run_due_work(work)
         except ModuleOffError as error:
             await self.park_work(work, str(error))
         except ModuleBlockedError as error:
@@ -229,9 +229,18 @@ class BasicPipelineWorker:
         except Exception as error:
             logger.exception(f"Work {work.id} failed")
             await self.save_work_failure(work, str(error))
+        else:
+            await self.save_work_outcome(work, outcome)
 
-    async def run_due_work(self, work: Work) -> None:
+    async def run_due_work(self, work: Work) -> Any:
+        # The result of the work, an object of the result class of its type, or the ChildWorks it waits for
         raise NotImplementedError
+
+    async def save_work_outcome(self, work: Work, outcome: Any) -> None:
+        if isinstance(outcome, ChildWorks):
+            await self.wait_for_children(work, outcome)
+            return
+        await self.finish_work(work, outcome.to_payload(), None)
 
     async def find_work(self, work_id: int) -> Work | None:
         async with session_factory() as session:
@@ -244,9 +253,103 @@ class BasicPipelineWorker:
         async with session_factory() as session:
             return await SettingService(session).get_value(key)
 
-    async def delete_work(self, work_id: int) -> None:
+    # endregion
+
+    # region Parents and children
+
+    async def wait_for_children(self, work: Work, child_works: ChildWorks) -> None:
+        # The children, due now, and the parent, waiting without a run_at at the step of its payload, in one save. The
+        # step starts with all its attempts
+        if not child_works.works:
+            raise ValueError(f"Work {work.id} waits for no children")
+        now = utc_now()
+        items = []
+        child_types = []
+        for child in child_works.works:
+            item = {
+                "type": child["type"],
+                "parent_id": work.id,
+                "key": child["key"],
+                "payload": child["payload"],
+                "run_at": now,
+            }
+            items.append(item)
+            child_types.append(child["type"])
+        item = {
+            "id": work.id,
+            "payload": child_works.payload,
+            "attempts": 0,
+            "last_error": None,
+            "run_at": None,
+        }
+        items.append(item)
         async with session_factory() as session:
-            await WorkService(session).delete([work_id])
+            await WorkService(session).save(items)
+        self.announce_work_state(work)
+        self.wake_workers_of_types(child_types)
+
+    async def finish_work(self, work: Work, result_payload: dict[str, Any] | None, error_text: str | None) -> None:
+        # The work ended for good and keeps its row with its end, its result and its error, for its parent and the works
+        # page: one that ended well has no error, one that failed gives back the result it kept in its payload, if any.
+        # The parent wakes when its last child ends, unless it ended already (a child run again after its parent ended):
+        # the children are counted holding the lock of the parent, so two children that end at once never both miss it.
+        # The works that follow it go in the same save, so an end never loses them. A work whose parent was deleted
+        # meanwhile went with it
+        parent_type = None
+        async with session_factory() as session:
+            work_service = WorkService(session)
+            locked_ids = [work.id]
+            if work.parent_id is not None:
+                locked_ids.append(work.parent_id)
+            locked_by_id = {}
+            for locked in await work_service.find_locked_by_ids(locked_ids):
+                locked_by_id[locked.id] = locked
+            if work.id not in locked_by_id:
+                await session.commit()
+                logger.info(f"Work {work.id} ended, but it is not there any more")
+                return
+            if result_payload is None and error_text is not None:
+                result_payload = locked_by_id[work.id].payload.get("result")
+            item = {
+                "id": work.id,
+                "run_at": None,
+                "ended_at": utc_now(),
+                "result": result_payload,
+                "last_error": error_text,
+            }
+            items = [item]
+            parent = locked_by_id.get(work.parent_id)
+            if parent is not None and parent.ended_at is None:
+                if await work_service.count_open_children(parent.id, work.id) == 0:
+                    parent_type = parent.type
+                    item = {
+                        "id": parent.id,
+                        "run_at": utc_now(),
+                    }
+                    items.append(item)
+            items.extend(await self.build_next_works(session, work, result_payload))
+            await work_service.save(items)
+        self.announce_work_state(work)
+        if parent_type is not None:
+            self.wake_workers_of_types([parent_type])
+
+    async def build_next_works(self, session: AsyncSession, work: Work,
+                               result_payload: dict[str, Any] | None) -> list[dict[str, Any]]:
+        # The new works that follow a work that ended, read in the transaction of its end: none, unless the worker of
+        # its type has them
+        return []
+
+    def wake_workers_of_types(self, work_types: list[int]) -> None:
+        # A type with no worker made yet, in a test, has nobody to wake
+        for work_type in set(work_types):
+            worker = BasicPipelineWorker.workers_by_type.get(work_type)
+            if worker is not None:
+                worker.wake_worker()
+
+    def announce_work_state(self, work: Work) -> None:
+        # A worker whose works change what the front shows elsewhere (a radio that discovers) says so here, after the
+        # commit
+        pass
 
     # endregion
 
@@ -306,7 +409,8 @@ class BasicPipelineWorker:
 
     async def release_blocked_works(self) -> None:
         # The works that wait for a block get the run_at the block has now: due at once when it is gone, the end of the
-        # block when it holds. The works that ended or were deleted meanwhile are not saved
+        # block when it holds. The works that ended, the ones that wait for their children and the ones deleted
+        # meanwhile are not saved
         releases = get_module_registry().blocks.take_releases()
         if not releases:
             return
@@ -315,6 +419,8 @@ class BasicPipelineWorker:
             for release in releases:
                 items = []
                 for work in await work_service.find_by_ids(release["work_ids"]):
+                    if work.ended_at is not None or work.run_at is None:
+                        continue
                     item = {
                         "id": work.id,
                         "run_at": release["run_at"],
@@ -352,8 +458,14 @@ class BasicPipelineWorker:
             await WorkService(session).save([item])
 
     async def give_up_work(self, work: Work, error_text: str, attempts: int) -> None:
-        # Out of attempts: the work is dropped and the error logged
-        logger.error(f"Work {work.id} of type {work.type} dropped after {attempts} attempts: {error_text}")
-        await self.delete_work(work.id)
+        # Out of attempts: the work ends with its error, which its parent reads, and stays in the log
+        logger.error(f"Work {work.id} of type {work.type} failed for good after {attempts} attempts: {error_text}")
+        item = {
+            "id": work.id,
+            "attempts": attempts,
+        }
+        async with session_factory() as session:
+            await WorkService(session).save([item])
+        await self.finish_work(work, None, error_text)
 
     # endregion

@@ -8,7 +8,7 @@ from xml.etree import ElementTree
 import httpx
 from fastapi import FastAPI
 
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import FileStatus
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.album_service import AlbumService

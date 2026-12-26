@@ -13,7 +13,7 @@ from mutagen import MutagenError
 from mutagen.flac import Picture
 from mutagen.id3 import PictureType
 
-from ov_radio.database import session_factory, worker_session_factory
+from ov_radio.database.sessions import session_factory, worker_session_factory
 from ov_radio.models.song import FileStatus, InfoStatus, Song, SongOrigin
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.artist_service import ArtistService
@@ -27,7 +27,7 @@ from ov_radio.services.files.opus_tags import OpusTags
 from ov_radio.testing.audio_samples import FFMPEG, NO_FFMPEG_REASON, make_audio, probe
 from ov_radio.testing.catalog_samples import make_external_id, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
-from ov_radio.workers.system.change_queue import ChangeQueue
+from ov_radio.database.change_queue import ChangeQueue
 from ov_radio.workers.system.file_placement_worker import FilePlacementWorker
 
 # Folders of the files of these tests

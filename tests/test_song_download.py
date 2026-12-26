@@ -5,10 +5,11 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.http.library.song_controller import SongController
-from ov_radio.database import session_factory
+from ov_radio.database.sessions import session_factory
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.user import User
 from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
@@ -17,11 +18,12 @@ from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.pipelines.results.song_download_result import SongDownloadResult
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.testing.catalog_samples import create_song, find_song, make_external_id, save_song_values
 from ov_radio.testing.database_test_case import DatabaseTestCase
-from ov_radio.workers.pipelines.download_worker import get_download_worker
+from ov_radio.workers.pipelines.download_worker import DownloadWorker, get_download_worker
 
 FAKE_NAME = "fakesong"
 SECOND_NAME = "fakesecond"
@@ -178,12 +180,13 @@ class TestSongDownload(DatabaseTestCase):
         }
 
     async def find_works(self, work_type: WorkType) -> list[Work]:
+        # The works of the type that wait for their time
         async with session_factory() as session:
             return await WorkService(session).find_waiting_works([work_type], [], 50)
 
-    async def find_work_payloads(self) -> list[list[int]]:
+    async def find_import_payloads(self) -> list[list[int]]:
         payloads = []
-        for work in await self.find_works(WorkType.SONG_DOWNLOAD):
+        for work in await self.find_works(WorkType.IMPORT):
             payloads.append(work.payload["song_ids"])
         return payloads
 
@@ -196,18 +199,33 @@ class TestSongDownload(DatabaseTestCase):
     async def find_status(self, song_id: int) -> int:
         return (await find_song(song_id)).file_status
 
+    async def run_downloads(self) -> list[int]:
+        # The works of the downloads due now, the imports and their downloads, but not the meta they ask for
+        return await self.run_due_works(list(DownloadWorker.WORK_TYPES))
+
     async def queue_and_run(self, song_ids: list[int]) -> int:
+        # The import of the songs and its downloads, up to the meta of what they downloaded; answers the first download
         await get_download_worker().queue_songs(song_ids, None)
-        works = await self.find_works(WorkType.SONG_DOWNLOAD)
-        await get_download_worker().run_work(works[0].id)
-        return works[0].id
+        await self.run_downloads()
+        return (await self.find_all_works(WorkType.SONG_DOWNLOAD))[0].id
 
     async def run_one_song(self) -> int:
         return await self.queue_and_run([self.song_id])
 
-    async def find_work(self, work_id: int) -> Work | None:
+    async def find_all_works(self, work_type: WorkType) -> list[Work]:
         async with session_factory() as session:
-            return await session.get(Work, work_id)
+            statement = select(Work).where(Work.type == work_type).order_by(Work.id)
+            return list(await session.scalars(statement))
+
+    async def find_work(self, work_id: int) -> Work:
+        async with session_factory() as session:
+            return (await WorkService(session).find_by_ids([work_id]))[0]
+
+    async def read_result(self, work_id: int) -> SongDownloadResult:
+        work = await self.find_work(work_id)
+        self.assertIsNone(work.run_at)
+        self.assertIsNone(work.last_error)
+        return SongDownloadResult.from_payload(work.result)
 
     # endregion
 
@@ -217,7 +235,7 @@ class TestSongDownload(DatabaseTestCase):
         await get_module_registry().stop_module(self.loaded)
 
         self.assertEqual(await self.queue_redownload([self.song_id]), self.build_answer(0, 1))
-        self.assertEqual(await self.find_work_payloads(), [])
+        self.assertEqual(await self.find_import_payloads(), [])
 
     async def test_a_missing_song_fails_the_route(self) -> None:
         with self.assertRaisesRegex(LookupError, "999999"):
@@ -229,16 +247,16 @@ class TestSongDownload(DatabaseTestCase):
         answer = await self.queue_redownload([self.song_id, other_id])
 
         self.assertEqual(answer, self.build_answer(1, 1))
-        self.assertEqual(await self.find_work_payloads(), [[self.song_id]])
+        self.assertEqual(await self.find_import_payloads(), [[self.song_id]])
 
-    async def test_the_route_queues_the_songs_of_every_running_module_in_one_work(self) -> None:
+    async def test_the_route_queues_the_songs_of_every_running_module_in_one_import(self) -> None:
         await self.add_second_module(True)
         second_id = await self.create_placed_song("Second", SECOND_KEY, "second")
 
         answer = await self.queue_redownload([self.song_id, second_id])
 
         self.assertEqual(answer, self.build_answer(2, 0))
-        self.assertEqual(await self.find_work_payloads(), [[self.song_id, second_id]])
+        self.assertEqual(await self.find_import_payloads(), [[self.song_id, second_id]])
 
     async def test_the_same_song_is_queued_once(self) -> None:
         first = await self.queue_redownload([self.song_id])
@@ -246,9 +264,9 @@ class TestSongDownload(DatabaseTestCase):
 
         self.assertEqual(first, self.build_answer(1, 0))
         self.assertEqual(second, self.build_answer(0, 1))
-        self.assertEqual(len(await self.find_works(WorkType.SONG_DOWNLOAD)), 1)
+        self.assertEqual(len(await self.find_works(WorkType.IMPORT)), 1)
 
-    async def test_a_song_inside_another_pack_is_not_queued_twice(self) -> None:
+    async def test_a_song_inside_another_open_import_or_download_is_not_queued_twice(self) -> None:
         second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
         third_id = await self.create_placed_song("Third", FAKE_KEY, "third")
         await self.queue_redownload([self.song_id, second_id])
@@ -256,47 +274,59 @@ class TestSongDownload(DatabaseTestCase):
         answer = await self.queue_redownload([second_id, third_id])
 
         self.assertEqual(answer, self.build_answer(1, 1))
-        self.assertEqual(await self.find_work_payloads(), [[self.song_id, second_id], [third_id]])
+        self.assertEqual(await self.find_import_payloads(), [[self.song_id, second_id], [third_id]])
 
-    async def test_the_songs_are_queued_in_packs_of_the_pack_size(self) -> None:
+    async def test_the_import_downloads_its_songs_in_packs_of_the_pack_size(self) -> None:
         await self.save_setting("downloads.pack_size", 2)
         second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
         third_id = await self.create_placed_song("Third", FAKE_KEY, "third")
 
         queued_ids = await get_download_worker().queue_songs([self.song_id, second_id, third_id, second_id], None)
+        await self.run_downloads()
 
         self.assertEqual(queued_ids, [self.song_id, second_id, third_id])
-        self.assertEqual(await self.find_work_payloads(), [[self.song_id, second_id], [third_id]])
+        packs = []
+        for work in await self.find_all_works(WorkType.SONG_DOWNLOAD):
+            packs.append(work.payload["song_ids"])
+            self.assertEqual(work.key, f"download_{len(packs) - 1}")
+        self.assertEqual(packs, [[], []])
+        self.assertEqual(await self.find_meta_packs(), [[self.song_id, second_id], [third_id]])
 
     # endregion
 
     # region Download
 
     async def test_the_song_gets_the_new_file_and_goes_to_meta(self) -> None:
-        await self.run_one_song()
+        work_id = await self.run_one_song()
 
         song = await find_song(self.song_id)
         self.assertEqual(self.module.offered, [[self.song_id]])
         self.assertEqual(song.file, STAGED_REF)
         self.assertEqual(song.file_status, FileStatus.PENDING)
-        self.assertEqual(await self.find_works(WorkType.SONG_DOWNLOAD), [])
+        self.assertEqual((await self.read_result(work_id)).downloaded_ids, [self.song_id])
         self.assertEqual(await self.find_meta_packs(), [[self.song_id]])
 
-    async def test_the_work_of_a_song_is_of_the_user_that_asked_for_it(self) -> None:
-        await get_download_worker().queue_songs([self.song_id], None)
+    async def test_the_import_of_a_song_carries_the_user_whose_accounts_it_uses(self) -> None:
+        await get_download_worker().queue_songs([self.song_id], 7)
 
-        works = await self.find_works(WorkType.SONG_DOWNLOAD)
+        works = await self.find_works(WorkType.IMPORT)
 
-        self.assertIsNone(works[0].user_id)
-        self.assertEqual(works[0].payload, {"song_ids": [self.song_id]})
+        payload = {
+            "song_ids": [self.song_id],
+            "account_user_id": 7,
+        }
+        self.assertEqual(works[0].payload, payload)
+        self.assertIsNone(works[0].parent_id)
 
-    async def test_a_song_that_needs_no_download_leaves_the_work_and_does_not_go_to_meta(self) -> None:
+    async def test_a_song_that_needs_no_download_ends_here_and_does_not_go_to_meta(self) -> None:
         self.module.modes["abc"] = NEEDS_NONE
         status = await self.find_status(self.song_id)
 
-        await self.run_one_song()
+        work_id = await self.run_one_song()
 
-        self.assertEqual(await self.find_works(WorkType.SONG_DOWNLOAD), [])
+        result = await self.read_result(work_id)
+        self.assertEqual(result.here_ids, [self.song_id])
+        self.assertEqual(result.downloaded_ids, [])
         self.assertEqual(await self.find_meta_packs(), [])
         self.assertEqual(await self.find_status(self.song_id), status)
 
@@ -305,25 +335,14 @@ class TestSongDownload(DatabaseTestCase):
         second_id = await self.create_placed_song("Second", SECOND_KEY, "second")
         third_id = await self.create_placed_song("Third", FAKE_KEY, "third")
 
-        await self.queue_and_run([self.song_id, second_id, third_id])
+        work_id = await self.queue_and_run([self.song_id, second_id, third_id])
 
         self.assertEqual(self.module.offered, [[self.song_id, third_id]])
         self.assertEqual(second.offered, [[second_id]])
         self.assertEqual(self.module.downloaded, [self.song_id, third_id])
         self.assertEqual(second.downloaded, [second_id])
-        self.assertEqual(await self.find_works(WorkType.SONG_DOWNLOAD), [])
-        self.assertEqual(await self.find_meta_packs(), [[self.song_id, third_id], [second_id]])
-
-    async def test_the_songs_go_to_meta_in_packs_of_the_pack_size(self) -> None:
-        second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
-        third_id = await self.create_placed_song("Third", FAKE_KEY, "third")
-        await get_download_worker().queue_songs([self.song_id, second_id, third_id], None)
-        await self.save_setting("downloads.pack_size", 2)
-
-        works = await self.find_works(WorkType.SONG_DOWNLOAD)
-        await get_download_worker().run_work(works[0].id)
-
-        self.assertEqual(await self.find_meta_packs(), [[self.song_id, second_id], [third_id]])
+        self.assertEqual((await self.read_result(work_id)).downloaded_ids, [self.song_id, third_id, second_id])
+        self.assertEqual(await self.find_meta_packs(), [[self.song_id, third_id, second_id]])
 
     async def test_a_song_nobody_takes_is_dropped_with_an_error_and_the_others_are_downloaded(self) -> None:
         other_id = await create_song("Other", external_ids=[make_external_id(OTHER_KEY, "id", "another")])
@@ -333,7 +352,9 @@ class TestSongDownload(DatabaseTestCase):
 
         self.assertIn(f"[{other_id}]", logs.output[0])
         self.assertEqual(self.module.downloaded, [self.song_id])
-        self.assertIsNone(await self.find_work(work_id))
+        result = await self.read_result(work_id)
+        self.assertEqual(result.dropped_ids, [other_id])
+        self.assertEqual(result.downloaded_ids, [self.song_id])
         self.assertEqual(await self.find_meta_packs(), [[self.song_id]])
 
     async def test_a_switched_off_module_parks_only_its_songs(self) -> None:
@@ -347,14 +368,21 @@ class TestSongDownload(DatabaseTestCase):
 
         self.assertIn(f"[{other_id}]", logs.output[0])
         work = await self.find_work(work_id)
-        self.assertEqual(work.payload, {"song_ids": [waiting_id]})
+        self.assertEqual(work.payload["song_ids"], [waiting_id])
+        self.assertEqual(work.payload["result"]["downloaded_ids"], [self.song_id])
         self.assertEqual(work.run_at, PARKED_RUN_AT)
         self.assertEqual(work.last_error, f"Module {SECOND_NAME} is switched off")
         self.assertEqual(work.attempts, 0)
         self.assertEqual(second.offered, [])
         self.assertEqual(self.module.downloaded, [self.song_id])
-        self.assertEqual(await self.find_meta_packs(), [[self.song_id]])
         self.assertEqual(await self.find_status(waiting_id), waiting_status)
+
+        # Once its module runs, the parked download ends with every song and the import goes on to meta
+        await get_module_registry().start_module(get_module_registry().modules_by_name[SECOND_NAME])
+        await get_download_worker().unpark_works()
+        await self.run_downloads()
+        self.assertEqual((await self.read_result(work_id)).downloaded_ids, [self.song_id, waiting_id])
+        self.assertEqual(await self.find_meta_packs(), [[self.song_id, waiting_id]])
 
     async def test_a_song_of_a_switched_off_module_taken_by_a_running_one_is_not_parked(self) -> None:
         second = await self.add_second_module(False)
@@ -364,11 +392,10 @@ class TestSongDownload(DatabaseTestCase):
 
         work_id = await self.queue_and_run([song_id])
 
-        self.assertIsNone(await self.find_work(work_id))
+        self.assertEqual((await self.read_result(work_id)).downloaded_ids, [song_id])
         self.assertEqual(second.offered, [])
-        self.assertEqual(self.module.downloaded, [song_id])
 
-    async def test_a_song_the_module_fails_stays_alone_in_the_payload_and_the_others_go_to_meta_once(self) -> None:
+    async def test_a_song_the_module_fails_is_given_back_failed_with_why_and_keeps_its_old_file(self) -> None:
         second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
         third_id = await self.create_placed_song("Third", FAKE_KEY, "third")
         self.module.modes["second"] = FAILS_QUIETLY
@@ -379,42 +406,26 @@ class TestSongDownload(DatabaseTestCase):
         self.assertEqual(song.file, PLACED_REF)
         self.assertEqual(song.file_status, FileStatus.ALTERED)
         self.assertEqual(song.module_comments, {FAKE_NAME: FAILURE_TEXT})
-        work = await self.find_work(work_id)
-        self.assertEqual(work.payload, {"song_ids": [second_id]})
-        self.assertEqual(work.attempts, 1)
-        self.assertEqual(work.last_error, f"Songs [{second_id}] were not downloaded. song {second_id}: {FAILURE_TEXT}")
+        result = await self.read_result(work_id)
+        self.assertEqual(result.failed, {second_id: FAILURE_TEXT})
+        self.assertEqual(result.downloaded_ids, [self.song_id, third_id])
         self.assertEqual(await self.find_meta_packs(), [[self.song_id, third_id]])
 
-    async def test_the_retry_downloads_only_the_songs_left_in_the_payload(self) -> None:
-        second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
-        self.module.modes["second"] = FAILS_QUIETLY
-        work_id = await self.queue_and_run([self.song_id, second_id])
-        self.module.modes.clear()
+    async def test_a_new_song_the_module_fails_stays_failed(self) -> None:
+        new_id = await create_song("New", external_ids=[make_external_id(FAKE_KEY, "id", "new")])
+        await save_song_values(new_id, {"file_status": FileStatus.REQUESTED})
+        self.module.modes["new"] = FAILS_QUIETLY
 
-        await get_download_worker().run_work(work_id)
+        work_id = await self.queue_and_run([new_id])
 
-        self.assertEqual(self.module.offered, [[self.song_id, second_id], [second_id]])
-        self.assertEqual(self.module.downloaded, [self.song_id, second_id])
-        self.assertIsNone(await self.find_work(work_id))
-        self.assertEqual(await self.find_meta_packs(), [[self.song_id], [second_id]])
+        self.assertEqual(await self.find_status(new_id), FileStatus.FAILED)
+        self.assertEqual((await self.read_result(work_id)).failed, {new_id: FAILURE_TEXT})
 
-    async def test_a_failure_wins_over_the_songs_that_wait_for_a_switched_off_module(self) -> None:
-        await self.add_second_module(False)
-        waiting_id = await self.create_placed_song("Waiting", SECOND_KEY, "waiting")
-        self.module.modes["abc"] = FAILS_QUIETLY
-
-        work_id = await self.queue_and_run([self.song_id, waiting_id])
-
-        work = await self.find_work(work_id)
-        self.assertEqual(work.payload, {"song_ids": [self.song_id, waiting_id]})
-        self.assertEqual(work.attempts, 1)
-        self.assertNotEqual(work.run_at, PARKED_RUN_AT)
-        self.assertIn(f"Songs [{self.song_id}] were not downloaded", work.last_error)
-
-    async def test_a_song_the_module_raises_for_leaves_the_old_file_and_its_status(self) -> None:
+    async def test_a_song_the_module_raises_for_leaves_the_old_file_and_the_work_tries_again(self) -> None:
         self.module.modes["abc"] = RAISES
 
-        work_id = await self.run_one_song()
+        with self.assertLogs("ov_radio.workers", level="ERROR"):
+            work_id = await self.run_one_song()
 
         song = await find_song(self.song_id)
         self.assertEqual(song.file, PLACED_REF)
@@ -423,10 +434,24 @@ class TestSongDownload(DatabaseTestCase):
         work = await self.find_work(work_id)
         self.assertEqual(work.last_error, FAILURE_TEXT)
         self.assertEqual(work.attempts, 1)
-        self.assertEqual(work.payload, {"song_ids": [self.song_id]})
+        self.assertEqual(work.payload["song_ids"], [self.song_id])
+        self.assertIsNone(work.ended_at)
         self.assertEqual(await self.find_meta_packs(), [])
 
-    async def test_a_permanent_failure_is_given_up_at_once(self) -> None:
+    async def test_the_retry_downloads_only_the_songs_left_and_gives_back_the_ones_of_every_attempt(self) -> None:
+        second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
+        self.module.modes["second"] = RAISES
+        with self.assertLogs("ov_radio.workers", level="ERROR"):
+            work_id = await self.queue_and_run([self.song_id, second_id])
+        self.module.modes.clear()
+
+        await get_download_worker().run_work(work_id)
+
+        self.assertEqual(self.module.offered, [[self.song_id, second_id], [second_id]])
+        self.assertEqual(self.module.downloaded, [self.song_id, second_id])
+        self.assertEqual((await self.read_result(work_id)).downloaded_ids, [self.song_id, second_id])
+
+    async def test_a_permanent_failure_is_given_up_at_once_and_its_import_goes_on(self) -> None:
         self.module.modes["abc"] = RAISES
         self.module.failure_class = PermanentError
 
@@ -436,20 +461,23 @@ class TestSongDownload(DatabaseTestCase):
         song = await find_song(self.song_id)
         self.assertEqual(song.file_status, FileStatus.ALTERED)
         self.assertEqual(song.module_comments, {FAKE_NAME: FAILURE_TEXT})
-        self.assertIsNone(await self.find_work(work_id))
+        work = await self.find_work(work_id)
+        self.assertEqual(work.last_error, FAILURE_TEXT)
+        self.assertIsNotNone(work.ended_at)
+        imported = await self.find_work((await self.find_all_works(WorkType.IMPORT))[0].id)
+        self.assertEqual(imported.last_error, FAILURE_TEXT)
+        self.assertIsNotNone(imported.ended_at)
 
-    async def test_a_work_whose_songs_no_longer_exist_fails_for_good(self) -> None:
-        # An expired song is deleted for good, so its work has nothing to download
+    async def test_a_download_whose_songs_no_longer_exist_ends_with_them_dropped(self) -> None:
+        # An expired song is deleted for good, so its download has nothing to do
         await get_download_worker().queue_songs([self.song_id], None)
         async with session_factory() as session:
             await SongService(session).delete([self.song_id], trash=False)
-        works = await self.find_works(WorkType.SONG_DOWNLOAD)
 
-        with self.assertLogs("ov_radio", level="ERROR") as logs:
-            await get_download_worker().run_work(works[0].id)
+        with self.assertLogs("ov_radio", level="WARNING"):
+            work_id = (await self.run_downloads())[1]
 
-        self.assertIn(f"failed for good: Songs [{self.song_id}] do not exist", logs.output[0])
-        self.assertEqual(await self.find_works(WorkType.SONG_DOWNLOAD), [])
+        self.assertEqual((await self.read_result(work_id)).dropped_ids, [self.song_id])
         self.assertEqual(self.module.offered, [])
 
     async def test_a_song_in_the_trash_leaves_the_work_and_is_not_downloaded(self) -> None:
@@ -463,7 +491,7 @@ class TestSongDownload(DatabaseTestCase):
         self.assertIn(f"[{trashed_id}]", logs.output[0])
         self.assertEqual(self.module.offered, [[self.song_id]])
         self.assertEqual(await self.find_status(trashed_id), trashed_status)
-        self.assertIsNone(await self.find_work(work_id))
+        self.assertEqual((await self.read_result(work_id)).dropped_ids, [trashed_id])
 
     # endregion
 
@@ -482,6 +510,7 @@ class TestSongDownload(DatabaseTestCase):
         work = await self.find_work(work_id)
         self.assertEqual(work.attempts, 0)
         self.assertEqual(work.last_error, BLOCK_TEXT)
+        self.assertIsNone(work.ended_at)
 
     async def test_a_blocked_module_that_declares_no_key_of_the_songs_does_not_stop_them(self) -> None:
         # A module that declares no external key of the songs is not offered them, so its block is never looked at
@@ -493,8 +522,7 @@ class TestSongDownload(DatabaseTestCase):
         work_id = await self.run_one_song()
 
         self.assertEqual(first.offered, [])
-        self.assertEqual(self.module.downloaded, [self.song_id])
-        self.assertIsNone(await self.find_work(work_id))
+        self.assertEqual((await self.read_result(work_id)).downloaded_ids, [self.song_id])
 
     async def test_a_refusal_in_the_middle_keeps_the_done_songs_done_and_gives_the_rest_their_status(self) -> None:
         second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
@@ -506,14 +534,15 @@ class TestSongDownload(DatabaseTestCase):
 
         work = await self.find_work(work_id)
         block = get_module_registry().blocks.find_block(FAKE_NAME, None)
-        self.assertEqual(work.payload, {"song_ids": [second_id, third_id]})
+        self.assertEqual(work.payload["song_ids"], [second_id, third_id])
+        self.assertEqual(work.payload["result"]["downloaded_ids"], [self.song_id])
         self.assertEqual(work.attempts, 0)
         self.assertEqual(work.last_error, BLOCK_TEXT)
         self.assertEqual(work.run_at, block.blocked_until)
         self.assertEqual(await self.find_status(self.song_id), FileStatus.PENDING)
         self.assertEqual(await self.find_status(second_id), FileStatus.ALTERED)
         self.assertEqual(await self.find_status(third_id), third_status)
-        self.assertEqual(await self.find_meta_packs(), [[self.song_id]])
+        self.assertEqual(await self.find_meta_packs(), [])
 
     async def test_the_retry_after_a_block_does_not_download_the_done_songs_again(self) -> None:
         second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
@@ -524,11 +553,12 @@ class TestSongDownload(DatabaseTestCase):
         get_module_registry().blocks.remove_block(FAKE_NAME)
 
         await get_download_worker().run_work(work_id)
+        await self.run_downloads()
 
         self.assertEqual(self.module.offered, [[self.song_id, second_id, third_id], [second_id, third_id]])
         self.assertEqual(self.module.downloaded, [self.song_id, second_id, third_id])
-        self.assertIsNone(await self.find_work(work_id))
-        self.assertEqual(await self.find_meta_packs(), [[self.song_id], [second_id, third_id]])
+        self.assertEqual((await self.read_result(work_id)).downloaded_ids, [self.song_id, second_id, third_id])
+        self.assertEqual(await self.find_meta_packs(), [[self.song_id, second_id, third_id]])
 
     # endregion
 
@@ -552,8 +582,9 @@ class TestSongDownload(DatabaseTestCase):
         self.assertEqual(second.file_status, FileStatus.ALTERED)
         self.assertEqual(await self.find_status(self.song_id), FileStatus.PENDING)
         self.assertEqual(await self.find_status(third_id), third_status)
-        self.assertEqual(await self.find_work_payloads(), [[second_id, third_id]])
-        self.assertEqual(await self.find_meta_packs(), [[self.song_id]])
+        download = (await self.find_all_works(WorkType.SONG_DOWNLOAD))[0]
+        self.assertEqual(download.payload["song_ids"], [second_id, third_id])
+        self.assertEqual(download.payload["result"]["downloaded_ids"], [self.song_id])
         self.assertEqual(await get_download_worker().fail_downloading_songs("Download interrupted"), 0)
 
     async def test_a_placed_song_waiting_in_the_pack_keeps_its_status_until_its_download_starts(self) -> None:
