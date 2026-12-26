@@ -62,7 +62,7 @@
     "accounts": {
         "youtube": {
             "name": "YouTube",
-            "help": "La sesión de una cuenta de YouTube, para que yt-dlp pueda descargar vídeos con restricción de edad y pasar la comprobación de bots. Exporta las cookies de un navegador con la sesión de YouTube iniciada (un cookies.txt en formato Netscape) y pégalas tal cual. La sesión se renueva dos veces al día; si YouTube la cierra, vuelve a conectarla.",
+            "help": "La sesión de una cuenta de YouTube, para que yt-dlp pueda descargar vídeos con restricción de edad y pasar la comprobación de bots. Exporta las cookies de un navegador con la sesión de YouTube iniciada (un cookies.txt en formato Netscape) y pégalas tal cual. La sesión se renueva cada 10 minutos, como hace un navegador; si YouTube la cierra, vuelve a conectarla.",
             "fields": {
                 "cookies": {
                     "label": "Cookies",

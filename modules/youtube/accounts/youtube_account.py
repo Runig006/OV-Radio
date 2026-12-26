@@ -43,8 +43,19 @@ MUSIC_PATH = "/youtubei/v1/"
 SAPISID_COOKIE = "__Secure-3PAPISID"
 AUTH_USER = "0"
 
-# The session of YouTube is renewed twice a day
-RENEW_HOURS = 12
+# Where Google rotates the cookies of a session, for each domain whose session cookie the text has: the endpoint and
+# the origin a browser sends it with. A cookies.txt exported from one site has the cookies of that site only
+SESSION_COOKIE = "__Secure-1PSID"
+ROTATE_ENDPOINTS = {
+    "google.com": ("https://accounts.google.com/RotateCookies", "https://accounts.google.com"),
+    "youtube.com": ("https://accounts.youtube.com/RotateCookies", "https://accounts.youtube.com"),
+}
+ROTATE_BODY = '[000,"-0000000000000000000"]'
+
+# The session is rotated as often as Google asks a browser to ("identity.hfcr", 600 seconds in its answer)
+RENEW_MINUTES = 10
+
+SIGNED_OUT_TEXT = "YouTube says the session is signed out: connect the account again"
 
 # Two calls never write the file at once, whatever account object they got
 files_lock = threading.Lock()
@@ -100,23 +111,50 @@ class YoutubeAccount(ExternalAccount):
         }
 
     async def renew(self) -> None:
-        # The newest cookies, YouTube asked with them, and every cookie the answer sets is kept. A failure to ask is raised
-        # as it is: a temporary one. A session that is signed out is dead
+        # The newest cookies, rotated by Google as it rotates the ones of a browser, then YouTube asked with them; every
+        # cookie the answers set is kept. A failure to ask is raised as it is: a temporary one. A session that is signed
+        # out is dead
         text = await asyncio.to_thread(self.read_newest_text)
         cookies = self.read_cookies(text)
         async with self.build_http_client() as client:
             for cookie in cookies:
                 client.cookies.jar.set_cookie(cookie)
+            for domain in self.list_session_domains(cookies):
+                await self.rotate_cookies(client, domain)
             is_signed_in = await self.request_is_signed_in(client)
             kept = list(client.cookies.jar)
         if not is_signed_in:
-            raise AccountExpiredError("YouTube says the session is signed out: connect the account again")
+            raise AccountExpiredError(SIGNED_OUT_TEXT)
         self.values = {
             "cookies": self.write_cookies(self.keep_wanted_cookies(kept)),
         }
 
+    def list_session_domains(self, cookies: list[http.cookiejar.Cookie]) -> list[str]:
+        # The domains of ROTATE_ENDPOINTS whose session cookie the text has, in the order of ROTATE_ENDPOINTS
+        names = set()
+        for cookie in cookies:
+            if cookie.name == SESSION_COOKIE:
+                names.add(cookie.domain.lstrip(".").lower())
+        domains = []
+        for domain in ROTATE_ENDPOINTS:
+            if domain in names:
+                domains.append(domain)
+        return domains
+
+    async def rotate_cookies(self, client: httpx.AsyncClient, domain: str) -> None:
+        # Google answers with the new cookies of the session, which the client keeps, or with 401 when it is signed out
+        url, origin = ROTATE_ENDPOINTS[domain]
+        headers = {
+            "Content-Type": "application/json",
+            "Origin": origin,
+        }
+        response = await client.post(url, content=ROTATE_BODY, headers=headers)
+        if response.status_code == httpx.codes.UNAUTHORIZED:
+            raise AccountExpiredError(SIGNED_OUT_TEXT)
+        response.raise_for_status()
+
     def get_renew_at(self) -> datetime | None:
-        return utc_now() + timedelta(hours=RENEW_HOURS)
+        return utc_now() + timedelta(minutes=RENEW_MINUTES)
 
     async def request_is_signed_in(self, client: httpx.AsyncClient) -> bool:
         response = await client.get(CHECK_URL)

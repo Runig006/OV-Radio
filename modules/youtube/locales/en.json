@@ -62,7 +62,7 @@
     "accounts": {
         "youtube": {
             "name": "YouTube",
-            "help": "The session of a YouTube account, so yt-dlp can download age-restricted videos and get past the bot check. Export the cookies from a browser signed in to YouTube (a Netscape cookies.txt) and paste them as they are. The session is renewed twice a day; if YouTube signs it out, connect it again.",
+            "help": "The session of a YouTube account, so yt-dlp can download age-restricted videos and get past the bot check. Export the cookies from a browser signed in to YouTube (a Netscape cookies.txt) and paste them as they are. The session is renewed every 10 minutes, as a browser does; if YouTube signs it out, connect it again.",
             "fields": {
                 "cookies": {
                     "label": "Cookies",

@@ -73,6 +73,17 @@ BROWSER_COOKIES = build_cookies([
 ])
 
 
+# A session with its cookie on both domains, the export of a browser signed in to Google and YouTube
+SESSION_COOKIES = build_cookies([
+    build_line(".youtube.com", "SID", SECRET),
+    build_line(".youtube.com", "__Secure-1PSID", SECRET + "-youtube", True),
+    build_line(".google.com", "__Secure-1PSID", SECRET + "-google", True),
+])
+
+GOOGLE_ROTATE_URL = "https://accounts.google.com/RotateCookies"
+YOUTUBE_ROTATE_URL = "https://accounts.youtube.com/RotateCookies"
+
+
 class FakeYoutubeAccount(YoutubeAccount):
     # The account with a service that answers without the internet: handler is the transport of the client
     handler = None
@@ -87,6 +98,7 @@ class TestYoutubeAccount(unittest.IsolatedAsyncioTestCase):
         self.requests: list[httpx.Request] = []
         self.page = SIGNED_IN_PAGE
         self.set_cookies: list[str] = []
+        self.rotate_status = 200
         FakeYoutubeAccount.handler = self.answer
         self.work_dir = TEMP_DIR / "accounts" / self.id()
 
@@ -99,6 +111,8 @@ class TestYoutubeAccount(unittest.IsolatedAsyncioTestCase):
         headers = []
         for text in self.set_cookies:
             headers.append(("set-cookie", text))
+        if request.url.path == "/RotateCookies":
+            return httpx.Response(self.rotate_status, text=")]}'", headers=headers)
         return httpx.Response(200, text=page, headers=headers)
 
     def build_account(self, values: dict[str, str] | None = None, work_dir: Path | None = None) -> FakeYoutubeAccount:
@@ -213,10 +227,67 @@ class TestYoutubeAccount(unittest.IsolatedAsyncioTestCase):
         self.assertIn("SID\t" + SECRET + "-new", text)
         self.assertIn("#HttpOnly_.youtube.com\tTRUE\t/\tTRUE", text)
 
-    async def test_the_renew_comes_twice_a_day(self) -> None:
+    async def test_the_renew_comes_every_ten_minutes(self) -> None:
         renew_at = self.build_account().get_renew_at()
 
-        self.assertLess(abs(renew_at - (utc_now() + timedelta(hours=12))), timedelta(minutes=1))
+        self.assertLess(abs(renew_at - (utc_now() + timedelta(minutes=10))), timedelta(minutes=1))
+
+    async def test_renew_rotates_the_session_of_each_domain_before_asking_youtube(self) -> None:
+        renewed = self.build_account(await self.connect_values(SESSION_COOKIES))
+        self.requests = []
+
+        await renewed.renew()
+
+        urls = []
+        for request in self.requests:
+            urls.append(str(request.url))
+        self.assertEqual(urls, [GOOGLE_ROTATE_URL, YOUTUBE_ROTATE_URL, "https://www.youtube.com/"])
+        self.assertEqual(self.requests[0].method, "POST")
+        self.assertEqual(self.requests[0].headers["origin"], "https://accounts.google.com")
+        self.assertEqual(self.requests[1].headers["origin"], "https://accounts.youtube.com")
+        self.assertEqual(self.requests[0].content, b'[000,"-0000000000000000000"]')
+        self.assertIn("__Secure-1PSID=" + SECRET + "-google", self.requests[0].headers["cookie"])
+        self.assertIn("__Secure-1PSID=" + SECRET + "-youtube", self.requests[1].headers["cookie"])
+
+    async def test_a_cookies_file_of_youtube_alone_rotates_only_youtube(self) -> None:
+        cookies = build_cookies([
+            build_line(".youtube.com", "SID", SECRET),
+            build_line(".youtube.com", "__Secure-1PSID", SECRET + "-youtube", True),
+        ])
+        renewed = self.build_account(await self.connect_values(cookies))
+        self.requests = []
+
+        await renewed.renew()
+
+        self.assertEqual(str(self.requests[0].url), YOUTUBE_ROTATE_URL)
+        self.assertEqual(len(self.requests), 2)
+
+    async def test_the_cookies_google_rotates_are_kept(self) -> None:
+        renewed = self.build_account(await self.connect_values(SESSION_COOKIES))
+        self.set_cookies = [
+            "__Secure-1PSIDTS=rotated; Domain=.google.com; Path=/; Secure; Expires=Wed, 01 Jan 2031 00:00:00 GMT",
+        ]
+
+        await renewed.renew()
+
+        self.assertIn("__Secure-1PSIDTS\trotated", renewed.values["cookies"])
+
+    async def test_a_rotation_google_refuses_is_a_dead_session(self) -> None:
+        renewed = self.build_account(await self.connect_values(SESSION_COOKIES))
+        self.rotate_status = 401
+
+        with self.assertRaises(AccountExpiredError) as raised:
+            await renewed.renew()
+
+        self.assertIn("signed out", str(raised.exception))
+        self.assertNotIn(SECRET, str(raised.exception))
+
+    async def test_a_rotation_that_fails_otherwise_is_a_temporary_failure(self) -> None:
+        renewed = self.build_account(await self.connect_values(SESSION_COOKIES))
+        self.rotate_status = 500
+
+        with self.assertRaises(httpx.HTTPStatusError):
+            await renewed.renew()
 
     async def test_a_session_that_is_signed_out_is_dead(self) -> None:
         account = await self.connect_account()
@@ -389,8 +460,8 @@ class TestYoutubeAccount(unittest.IsolatedAsyncioTestCase):
         self.assertIn("__Secure-3PAPISID", str(raised.exception))
         self.assertNotIn(SECRET, str(raised.exception))
 
-    async def connect_values(self) -> dict[str, str]:
-        account = await self.connect_account()
+    async def connect_values(self, cookies: str = SIGNED_IN_COOKIES) -> dict[str, str]:
+        account = await self.connect_account(cookies)
         return account.values
 
 
