@@ -23,51 +23,44 @@
                 <ul v-else class="pairs">
                     <li v-for="pair in pairs" :key="pairKey(pair)" class="pair">
                         <div v-for="row in [pair.first, pair.second]" :key="row.id" class="row">
-                            <div class="info">
-                                <span class="picture">
-                                    <img v-if="pictureOf(row)" :src="pictureOf(row)" alt="">
-                                    <i v-else :class="'fa-solid ' + ICONS[kind]" aria-hidden="true"></i>
-                                </span>
-                                <div class="text">
+                            <EntityRowInfo :kind="kind" :row="row" has-aliases is-cut>
+                                <template #name>
                                     <button v-if="kind === 'songs'" type="button" class="name link" @click="openSong(row)">
-                                        {{ nameOf(row) }}
+                                        {{ nameOfRow(kind, row) }}
                                     </button>
-                                    <RouterLink v-else class="name" :to="{ name: ROUTE_NAMES[kind], params: { id: row.id } }">
-                                        {{ nameOf(row) }}
+                                    <RouterLink v-else class="name" :to="{ name: GROUP_ROUTE_NAMES[kind], params: { id: row.id } }">
+                                        {{ nameOfRow(kind, row) }}
                                     </RouterLink>
-                                    <span class="subtitle">{{ subtitleOf(row) }}</span>
-                                    <span v-if="row.aliases.length > 0" class="aliases">
-                                        {{ t('groups.duplicates.aliases', { aliases: row.aliases.join(', ') }) }}
-                                    </span>
-                                </div>
-                            </div>
-                            <button
+                                </template>
+                            </EntityRowInfo>
+                            <IconButton
                                 v-if="canManage"
-                                type="button"
-                                class="btn btn-secondary keep"
+                                class="keep"
+                                icon="object-group"
+                                :label="t('groups.duplicates.keep')"
                                 :disabled="busyKey !== null"
-                                :class="{ loading: busyKey === pairKey(pair) + '-' + row.id }"
+                                :is-busy="busyKey === pairKey(pair) + '-' + row.id"
                                 @click="merge(pair, row)"
-                            >
-                                <i class="fa-solid fa-object-group" aria-hidden="true"></i> {{ t('groups.duplicates.keep') }}
-                            </button>
+                            />
                         </div>
-                        <button
+                        <IconButton
                             v-if="canManage"
-                            type="button"
-                            class="btn btn-secondary apart"
+                            class="apart"
+                            icon="not-equal"
+                            :label="t('groups.duplicates.notSame')"
                             :disabled="busyKey !== null"
-                            :class="{ loading: busyKey === pairKey(pair) }"
+                            :is-busy="busyKey === pairKey(pair)"
                             @click="markApart(pair)"
-                        >
-                            <i class="fa-solid fa-not-equal" aria-hidden="true"></i> {{ t('groups.duplicates.notSame') }}
-                        </button>
+                        />
                     </li>
                 </ul>
                 <div v-if="total > PAGE_SIZE" class="pager">
-                    <button type="button" class="btn btn-secondary" :disabled="offset === 0 || isLoading" @click="goTo(offset - PAGE_SIZE)">
-                        <i class="fa-solid fa-chevron-left" aria-hidden="true"></i> {{ t('groups.duplicates.previous') }}
-                    </button>
+                    <IconButton
+                        icon="chevron-left"
+                        :label="t('groups.duplicates.previous')"
+                        :disabled="offset === 0 || isLoading"
+                        @click="goTo(offset - PAGE_SIZE)"
+                    />
                     <span class="range">{{ rangeText }}</span>
                     <button
                         type="button"
@@ -100,8 +93,10 @@ import { useRoute, useRouter } from 'vue-router';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
+import EntityRowInfo from '../components/EntityRowInfo.vue';
+import IconButton from '../components/IconButton.vue';
 import MergeSides from '../components/MergeSides.vue';
-import { nameOfRow, pictureOfRow, subtitleOfRow } from '../rowTexts.js';
+import { GROUP_ROUTE_NAMES, nameOfRow } from '../rowTexts.js';
 import { listDuplicates, saveRows } from '../api/crud.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useAlbumsStore, useArtistsStore, useEntityStore } from '../stores/library.js';
@@ -113,18 +108,6 @@ import StateMessage from '../components/StateMessage.vue';
 //of the two is kept and the other merged into it, or they are marked apart and never shown again
 const KINDS = ['artists', 'albums', 'songs', 'genres'];
 const PAGE_SIZE = 20;
-const ROUTE_NAMES = {
-    artists: 'library-artist',
-    albums: 'library-album',
-    genres: 'library-genre'
-};
-//What a row without a picture shows
-const ICONS = {
-    artists: 'fa-user',
-    albums: 'fa-compact-disc',
-    songs: 'fa-music',
-    genres: 'fa-tag'
-};
 
 const { t } = useI18n();
 const route = useRoute();
@@ -253,19 +236,6 @@ function goTo(newOffset) {
 
 function pairKey(pair) {
     return pair.first.id + '-' + pair.second.id;
-}
-
-function nameOf(row) {
-    return nameOfRow(kind.value, row);
-}
-
-function pictureOf(row) {
-    return pictureOfRow(kind.value, row);
-}
-
-//The line under a row, so two rows of one name can be told apart
-function subtitleOf(row) {
-    return subtitleOfRow(kind.value, row, t);
 }
 
 function openSong(row) {

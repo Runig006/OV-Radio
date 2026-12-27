@@ -53,44 +53,27 @@
                         <!-- The library first, then one block per module: a failed one is its name and its error. While it
                              searches the ring of the search key says so, and the old results go -->
                         <template v-if="!isFinding && findLibrary !== null">
-                            <div class="found-module">
-                                <p class="found-module-name">{{ t('radio.add.findLibrary') }}</p>
-                                <p v-if="findLibrary.length === 0" class="found-module-empty">{{ t('radio.add.findNoSongs') }}</p>
-                                <ul v-else class="found-songs">
-                                    <li v-for="song in findLibrary" :key="song.id" class="found-song">
-                                        <span class="found-song-text">
-                                            <span class="found-song-title">{{ song.title }}</span>
-                                            <span class="found-song-facts">{{ hintFactsText(song) }}</span>
-                                        </span>
-                                        <span class="found-badge">{{ t('radio.add.findInLibrary') }}</span>
-                                    </li>
-                                </ul>
-                            </div>
-                            <div v-for="result in findResults" :key="result.module" class="found-module">
-                                <p class="found-module-name">{{ moduleLabel(result.module) }}</p>
-                                <p v-if="result.error !== undefined" class="found-module-error">{{ result.error }}</p>
-                                <p v-else-if="result.songs.length === 0" class="found-module-empty">{{ t('radio.add.findNoSongs') }}</p>
-                                <ul v-else class="found-songs">
-                                    <li v-for="(song, index) in result.songs" :key="index" class="found-song">
-                                        <span class="found-song-text">
-                                            <span class="found-song-title">{{ song.title }}</span>
-                                            <span class="found-song-facts">{{ hintFactsText(song) }}</span>
-                                        </span>
-                                        <span v-if="song.deleted" class="found-badge">{{ t('radio.add.findInTrash') }}</span>
-                                        <span v-else-if="song.song_id !== null" class="found-badge">{{ t('radio.add.findInLibrary') }}</span>
-                                        <button
+                            <FoundModule :name="t('radio.add.findLibrary')" :songs="findLibrary" is-library />
+                            <FoundModule
+                                v-for="result in findResults"
+                                :key="result.module"
+                                :name="moduleLabel(result.module)"
+                                :error="result.error ?? null"
+                                :songs="result.songs ?? []"
+                            >
+                                <template #default="{ song, index }">
+                                    <FoundSong :song="song">
+                                        <IconButton
                                             v-if="song.deleted || song.song_id === null"
-                                            type="button"
-                                            class="btn btn-secondary"
-                                            :class="{ loading: addingKey === result.module + ' ' + index }"
+                                            :icon="song.deleted ? 'trash-can-arrow-up' : 'plus'"
+                                            :label="song.deleted ? t('radio.add.findRestore') : t('radio.add.findAdd')"
                                             :disabled="addingKey !== null"
+                                            :is-busy="addingKey === result.module + ' ' + index"
                                             @click="addFound(result.module, index, song)"
-                                        >
-                                            {{ song.deleted ? t('radio.add.findRestore') : t('radio.add.findAdd') }}
-                                        </button>
-                                    </li>
-                                </ul>
-                            </div>
+                                        />
+                                    </FoundSong>
+                                </template>
+                            </FoundModule>
                         </template>
                     </div>
                     <template #foot>
@@ -121,7 +104,9 @@ import { moduleLabel } from '../i18n.js';
 import { useSourceForm } from '../sourceForm.js';
 import { useToastStore } from '../stores/toasts.js';
 import { refText } from '../utils.js';
-import { hintFactsText } from '../songDisplay.js';
+import FoundModule from '../components/FoundModule.vue';
+import FoundSong from '../components/FoundSong.vue';
+import IconButton from '../components/IconButton.vue';
 import PageHeader from '../components/PageHeader.vue';
 import StateMessage from '../components/StateMessage.vue';
 

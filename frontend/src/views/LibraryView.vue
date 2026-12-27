@@ -40,7 +40,7 @@
                     v-for="row in rows"
                     :key="row.id"
                     class="card-link"
-                    :to="{ name: ROUTE_NAMES[mode], params: { id: row.id } }"
+                    :to="{ name: GROUP_ROUTE_NAMES[mode], params: { id: row.id } }"
                 >
                     <GroupCard
                         :title="row.name"
@@ -80,7 +80,7 @@ import { useListing } from '../composables/useListing.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
 import { LIST_FILTERS } from '../listFilters.js';
-import { artistNamesOf } from '../rowTexts.js';
+import { GROUP_ROUTE_NAMES, artistNamesOf } from '../rowTexts.js';
 
 //One page per kind of the library: songs, artists, albums or genres; the route says which
 const props = defineProps({
@@ -93,12 +93,6 @@ const SORTS = {
     artists: ['name', 'song_count'],
     albums: ['name', 'artist', 'year', 'created_at', 'song_count'],
     genres: ['name', 'song_count']
-};
-//The page each group opens
-const ROUTE_NAMES = {
-    artists: 'library-artist',
-    albums: 'library-album',
-    genres: 'library-genre'
 };
 //The icon of each sort field
 const SORT_ICONS = {
@@ -208,7 +202,7 @@ function labelKeyOf(value) {
 
 //Goes to the new group's page so it is seen at once, also when it was already there
 function openGroup(row) {
-    router.push({ name: ROUTE_NAMES[props.mode], params: { id: row.id } });
+    router.push({ name: GROUP_ROUTE_NAMES[props.mode], params: { id: row.id } });
 }
 
 //An album says its artist; the rest how many songs they have

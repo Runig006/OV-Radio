@@ -6,16 +6,13 @@
     >
         <template v-if="slide !== null">
             <div class="carousel-head">
-                <button
-                    type="button"
-                    class="btn btn-secondary"
+                <IconButton
+                    icon="chevron-left"
+                    :label="t('groups.ghosts.previous')"
+                    is-icon-only
                     :disabled="index === 0"
-                    :aria-label="t('groups.ghosts.previous')"
-                    :title="t('groups.ghosts.previous')"
                     @click="go(index - 1)"
-                >
-                    <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
-                </button>
+                />
                 <div class="carousel-wanted">
                     <span class="carousel-count">
                         {{ t('groups.ghosts.position', { position: index + 1, total: slides.length }) }}
@@ -23,16 +20,13 @@
                     <span class="carousel-title">{{ slide.ghost.title }}</span>
                     <span class="carousel-facts">{{ hintFactsText(slide.ghost) }}</span>
                 </div>
-                <button
-                    type="button"
-                    class="btn btn-secondary"
+                <IconButton
+                    icon="chevron-right"
+                    :label="t('groups.ghosts.next')"
+                    is-icon-only
                     :disabled="index === slides.length - 1"
-                    :aria-label="t('groups.ghosts.next')"
-                    :title="t('groups.ghosts.next')"
                     @click="go(index + 1)"
-                >
-                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                </button>
+                />
             </div>
 
             <!-- One dot per song: lit when one of its found songs is chosen, dim while it is still searched -->
@@ -55,50 +49,34 @@
             />
             <p v-else-if="slide.state === FAILED" class="found-module-error">{{ slide.error }}</p>
             <template v-else>
-                <div v-if="slide.library.length > 0" class="found-module">
-                    <p class="found-module-name">{{ t('radio.add.findLibrary') }}</p>
-                    <ul class="found-songs">
-                        <li v-for="song in slide.library" :key="song.id" class="found-song">
-                            <span class="found-song-text">
-                                <span class="found-song-title">{{ song.title }}</span>
-                                <span class="found-song-facts">{{ hintFactsText(song) }}</span>
-                            </span>
-                            <span class="found-badge">{{ t('radio.add.findInLibrary') }}</span>
-                        </li>
-                    </ul>
-                </div>
+                <FoundModule
+                    v-if="slide.library.length > 0"
+                    :name="t('radio.add.findLibrary')"
+                    :songs="slide.library"
+                    is-library
+                />
                 <!-- One block per module; a found song the library has cannot be chosen, one in the trash is brought back -->
-                <div v-for="result in slide.results" :key="result.module" class="found-module">
-                    <p class="found-module-name">{{ moduleLabel(result.module) }}</p>
-                    <p v-if="result.error !== undefined" class="found-module-error">{{ result.error }}</p>
-                    <p v-else-if="result.songs.length === 0" class="found-module-empty">{{ t('radio.add.findNoSongs') }}</p>
-                    <ul v-else class="found-songs">
-                        <li v-for="(song, songIndex) in result.songs" :key="songIndex">
-                            <button
-                                type="button"
-                                class="found-song found-choice"
-                                :class="{ chosen: isChosen(slide, result.module, songIndex) }"
-                                :aria-pressed="isChosen(slide, result.module, songIndex)"
-                                :disabled="isSending || isHad(song)"
-                                @click="choose(result.module, songIndex, song)"
-                            >
-                                <span class="found-song-text">
-                                    <span class="found-song-title">{{ song.title }}</span>
-                                    <span class="found-song-facts">{{ hintFactsText(song) }}</span>
-                                </span>
-                                <span v-if="song.deleted" class="found-badge">{{ t('radio.add.findInTrash') }}</span>
-                                <span v-else-if="song.song_id !== null" class="found-badge">
-                                    {{ t('radio.add.findInLibrary') }}
-                                </span>
-                                <i
-                                    v-if="isChosen(slide, result.module, songIndex)"
-                                    class="fa-solid fa-check"
-                                    aria-hidden="true"
-                                ></i>
-                            </button>
-                        </li>
-                    </ul>
-                </div>
+                <FoundModule
+                    v-for="result in slide.results"
+                    :key="result.module"
+                    :name="moduleLabel(result.module)"
+                    :error="result.error ?? null"
+                    :songs="result.songs ?? []"
+                >
+                    <template #default="{ song, index: songIndex }">
+                        <FoundSong
+                            :song="song"
+                            tag="button"
+                            class="found-choice"
+                            :class="{ chosen: isChosen(slide, result.module, songIndex) }"
+                            :aria-pressed="String(isChosen(slide, result.module, songIndex))"
+                            :disabled="isSending || isHad(song)"
+                            @click="choose(result.module, songIndex, song)"
+                        >
+                            <i v-if="isChosen(slide, result.module, songIndex)" class="fa-solid fa-check" aria-hidden="true"></i>
+                        </FoundSong>
+                    </template>
+                </FoundModule>
             </template>
         </template>
 
@@ -132,6 +110,9 @@ import { moduleLabel } from '../i18n.js';
 import { hintFactsText } from '../songDisplay.js';
 import { useToastStore } from '../stores/toasts.js';
 import AppLoading from './AppLoading.vue';
+import FoundModule from './FoundModule.vue';
+import FoundSong from './FoundSong.vue';
+import IconButton from './IconButton.vue';
 
 //The search of several ghost songs, one page each: every song is searched in turn, never at once, and its page fills
 //when its answer comes. The user chooses one found song on each page, or none, and the chosen ones are downloaded together

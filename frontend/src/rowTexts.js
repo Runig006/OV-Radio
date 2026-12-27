@@ -2,6 +2,13 @@ import { getSongCover, useAlbumsStore, useArtistsStore } from './stores/library.
 
 //How a song, artist, album or genre is shown in a short line: its name, its picture and what tells two of one name apart
 
+//The page of each kind of group
+export const GROUP_ROUTE_NAMES = {
+    artists: 'library-artist',
+    albums: 'library-album',
+    genres: 'library-genre'
+};
+
 export function nameOfRow(kind, row) {
     return kind === 'songs' ? row.title : row.name;
 }

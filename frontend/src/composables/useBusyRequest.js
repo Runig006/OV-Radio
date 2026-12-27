@@ -25,3 +25,33 @@ export function useBusyRequest() {
         run
     };
 }
+
+//The same for a list of things, each with its own key: one row of a list waits while the others go on
+export function useBusyKeys() {
+    const toasts = useToastStore();
+    const busyKeys = ref([]);
+
+    function isBusy(key) {
+        return busyKeys.value.includes(key);
+    }
+
+    async function run(key, request) {
+        busyKeys.value = [...busyKeys.value, key];
+        try {
+            await request();
+            return true;
+        } catch (error) {
+            toasts.showError(error);
+            return false;
+        } finally {
+            busyKeys.value = busyKeys.value.filter(function (busyKey) {
+                return busyKey !== key;
+            });
+        }
+    }
+
+    return {
+        isBusy,
+        run
+    };
+}

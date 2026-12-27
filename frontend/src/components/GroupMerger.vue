@@ -22,17 +22,11 @@
                         :aria-pressed="isPicked(row)"
                         @click="pick(row)"
                     >
-                        <span class="thumb" :class="{ contain: kind === 'albums' }">
-                            <img v-if="row.image" :src="row.image" alt="">
-                        </span>
-                        <span class="text">
-                            <span class="name">{{ row.name }}</span>
-                            <span class="sub">{{ subtitleOfRow(kind, row, t) }}</span>
-                        </span>
+                        <EntityRowInfo :kind="kind" :row="row" is-cut />
                     </button>
                 </li>
             </ul>
-            <p v-else-if="search.trim() !== ''" class="message">{{ t('groups.merge.nothing') }}</p>
+            <StateMessage v-else-if="search.trim() !== ''" :text="t('groups.merge.nothing')" is-inline />
 
             <section v-if="picked !== null" class="choose">
                 <p class="question">{{ t('groups.merge.whoStays') }}</p>
@@ -65,22 +59,18 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import AppDialog from './AppDialog.vue';
 import FieldRow from './form/FieldRow.vue';
+import EntityRowInfo from './EntityRowInfo.vue';
+import { GROUP_ROUTE_NAMES } from '../rowTexts.js';
 import MergeSides from './MergeSides.vue';
+import StateMessage from './StateMessage.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import { useEntityStore } from '../stores/library.js';
-import { subtitleOfRow } from '../rowTexts.js';
 import { getApiErrorText } from '../errorTexts.js';
 
 //Wait for the typing to stop before asking the API
 const SEARCH_DELAY_MS = 300;
 //Groups found at most
 const MAX_FOUND = 20;
-//The page of each kind of group
-const ROUTE_NAMES = {
-    artists: 'library-artist',
-    albums: 'library-album',
-    genres: 'library-genre'
-};
 
 const props = defineProps({
     //artists, albums or genres
@@ -207,7 +197,7 @@ async function merge() {
     }
     isOpen.value = false;
     if (kept.id !== props.group.id) {
-        router.replace({ name: ROUTE_NAMES[props.kind], params: { id: kept.id } });
+        router.replace({ name: GROUP_ROUTE_NAMES[props.kind], params: { id: kept.id } });
     }
 }
 

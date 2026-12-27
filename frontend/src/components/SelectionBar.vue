@@ -10,173 +10,20 @@
             <span v-if="selection.isCapped">{{ t('app.selection.max', { max: selection.MAX_SELECTED }) }}</span>
         </p>
         <div class="actions">
-            <button
-                v-if="canManage && isTrashSelection"
-                type="button"
-                class="btn btn-secondary labelled"
-                :class="{ loading: isBusy }"
-                :disabled="isBusy"
-                :title="t('app.selection.restore')"
-                :aria-label="t('app.selection.restore')"
-                @click="restore"
-            >
-                <i class="fa-solid fa-trash-can-arrow-up" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.restore') }}</span>
-            </button>
-            <button
-                v-if="canManage && isLiveSelection"
-                type="button"
-                class="btn btn-secondary labelled"
-                :disabled="isBusy"
-                :title="t('app.selection.edit')"
-                :aria-label="t('app.selection.edit')"
-                @click="isEditorOpen = true"
-            >
-                <i class="fa-solid fa-pen" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.edit') }}</span>
-            </button>
-            <button
-                v-if="canManage && isLiveSelection"
-                type="button"
-                class="btn btn-secondary labelled"
-                :disabled="isBusy"
-                :title="t('app.songWindow.scrape')"
-                :aria-label="t('app.songWindow.scrape')"
-                @click="isScrapeOpen = true"
-            >
-                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                <span class="label">{{ t('app.songWindow.scrape') }}</span>
-            </button>
-            <button
-                v-if="canManage && isLiveSelection"
-                type="button"
-                class="btn btn-secondary labelled"
-                :disabled="isBusy"
-                :title="t('app.selection.redownload')"
-                :aria-label="t('app.selection.redownload')"
-                @click="isRedownloadOpen = true"
-            >
-                <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.redownload') }}</span>
-            </button>
-            <button
-                v-if="canManage && isLiveSelection && markIds.length > 0"
-                type="button"
-                class="btn btn-secondary labelled"
-                :disabled="isBusy"
-                :title="t('app.selection.markTagged')"
-                :aria-label="t('app.selection.markTagged')"
-                @click="markTagged"
-            >
-                <i class="fa-solid fa-check" aria-hidden="true"></i>
-                <span class="label">{{ t('app.selection.markTagged') }}</span>
-            </button>
-            <button
-                type="button"
-                class="btn btn-secondary btn-icon"
-                :disabled="isBusy"
-                :title="t('app.selection.selectAll')"
-                :aria-label="t('app.selection.selectAll')"
-                @click="selectAll"
-            >
-                <i class="fa-solid fa-list-check" aria-hidden="true"></i>
-            </button>
-            <a
-                v-if="isLiveSelection && downloadIds.length > 0"
-                class="btn btn-secondary btn-icon"
-                :href="downloadUrl"
-                download
-                :title="t('app.selection.download', { count: downloadIds.length }, downloadIds.length)"
-                :aria-label="t('app.selection.download', { count: downloadIds.length }, downloadIds.length)"
-            >
-                <i class="fa-solid fa-download" aria-hidden="true"></i>
-            </a>
-            <button
-                v-if="canAddToPlaylist && isLiveSelection"
-                type="button"
-                class="btn btn-secondary btn-icon"
-                :disabled="isBusy"
-                :title="t('playlistsongs.addButton')"
-                :aria-label="t('playlistsongs.addButton')"
-                @click="isPlaylistOpen = true"
-            >
-                <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
-            </button>
-            <button
-                v-if="canAddToRadio && isLiveSelection"
-                type="button"
-                class="btn btn-secondary btn-icon"
-                :disabled="isBusy"
-                :title="t('radios.addButton')"
-                :aria-label="t('radios.addButton')"
-                @click="isRadioOpen = true"
-            >
-                <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>
-            </button>
-            <button
-                v-if="canManage && isLiveSelection && keepIds.length > 0"
-                type="button"
-                class="btn btn-secondary btn-icon"
-                :disabled="isBusy"
-                :title="t('app.selection.keep')"
-                :aria-label="t('app.selection.keep')"
-                @click="keep"
-            >
-                <i class="fa-solid fa-thumbtack" aria-hidden="true"></i>
-            </button>
-            <button
-                v-if="canRemoveFromPlaylist && isLiveSelection"
-                type="button"
-                class="btn btn-danger btn-icon"
-                :disabled="isBusy"
-                :title="t('playlistsongs.removeButton')"
-                :aria-label="t('playlistsongs.removeButton')"
-                @click="openRemove"
-            >
-                <i class="fa-solid fa-minus" aria-hidden="true"></i>
-            </button>
-            <button
-                v-if="canRemoveFromRadio && isLiveSelection"
-                type="button"
-                class="btn btn-danger btn-icon"
-                :disabled="isBusy"
-                :title="t('radios.removeButton')"
-                :aria-label="t('radios.removeButton')"
-                @click="isRemoveRadioOpen = true"
-            >
-                <i class="fa-solid fa-minus" aria-hidden="true"></i>
-            </button>
-            <button
-                v-if="canManage && isTrashSelection"
-                type="button"
-                class="btn btn-danger btn-icon"
-                :disabled="isBusy"
-                :title="t('app.selection.deleteForGood')"
-                :aria-label="t('app.selection.deleteForGood')"
-                @click="isDeleteForGoodOpen = true"
-            >
-                <i class="fa-solid fa-trash" aria-hidden="true"></i>
-            </button>
-            <button
-                v-if="canManage && isLiveSelection && deleteIds.length > 0"
-                type="button"
-                class="btn btn-danger btn-icon"
-                :disabled="isBusy"
-                :title="t('app.selection.delete')"
-                :aria-label="t('app.selection.delete')"
-                @click="openDelete"
-            >
-                <i class="fa-solid fa-trash" aria-hidden="true"></i>
-            </button>
-            <button
-                type="button"
-                class="btn btn-secondary btn-icon"
-                :title="t('app.selection.clear')"
-                :aria-label="t('app.selection.clear')"
-                @click="selection.clear()"
-            >
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-            </button>
+            <IconButton
+                v-for="action in barActions"
+                :key="action.key"
+                :class="{ labelled: !action.isIconOnly }"
+                :icon="action.icon"
+                :label="action.label"
+                :variant="action.variant"
+                :href="action.href"
+                :download="action.href === null ? null : ''"
+                :is-icon-only="action.isIconOnly"
+                :is-busy="action.showsBusy && isBusy"
+                :disabled="isBusy && !action.isAlwaysOn"
+                @click="runAction(action)"
+            />
         </div>
     </div>
 
@@ -229,6 +76,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import ConfirmDialog from './ConfirmDialog.vue';
+import IconButton from './IconButton.vue';
 import SongBatchEditor from './SongBatchEditor.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import AddToRadioDialog from './AddToRadioDialog.vue';
@@ -240,6 +88,7 @@ import { deleteSongsForGood, restoreSongs, songsDownloadUrl } from '../api/songs
 import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
+import { useBusyRequest } from '../composables/useBusyRequest.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useListingsStore } from '../stores/listings.js';
 import { usePlaylistsStore, useRadiosStore, useSongsStore } from '../stores/library.js';
@@ -269,17 +118,18 @@ const toasts = useToastStore();
 const isPlaylistOpen = ref(false);
 const isRadioOpen = ref(false);
 const isRemoveRadioOpen = ref(false);
-const isRemovingRadio = ref(false);
+const { isBusy: isRemovingRadio, run: runRemoveRadio } = useBusyRequest();
 const isScrapeOpen = ref(false);
 const isRedownloadOpen = ref(false);
 const isRemoveOpen = ref(false);
-const isRemoving = ref(false);
-const isBusy = ref(false);
+const { isBusy: isRemoving, run: runRemove } = useBusyRequest();
+//One request of the keys at a time: they wait for it
+const { isBusy, run: runRequest } = useBusyRequest();
 const isEditorOpen = ref(false);
 const isDeleteOpen = ref(false);
-const isDeleting = ref(false);
+const { isBusy: isDeleting, run: runDelete } = useBusyRequest();
 const isDeleteForGoodOpen = ref(false);
-const isDeletingForGood = ref(false);
+const { isBusy: isDeletingForGood, run: runDeleteForGood } = useBusyRequest();
 
 const canManage = computed(function () {
     return auth.canEditLibrary;
@@ -377,6 +227,93 @@ const downloadUrl = computed(function () {
     return songsDownloadUrl(downloadIds.value);
 });
 
+//The keys of the bar in their order: the labelled ones, then the squares. Each one runs a function or is a link
+const barActions = computed(function () {
+    const isLive = isLiveSelection.value;
+    const canChange = canManage.value && isLive;
+    const actions = [];
+    if (canManage.value && isTrashSelection.value) {
+        actions.push(buildAction('restore', 'trash-can-arrow-up', t('app.selection.restore'), restore, { showsBusy: true }));
+    }
+    if (canChange) {
+        actions.push(buildAction('edit', 'pen', t('app.selection.edit'), openerOf(isEditorOpen)));
+        actions.push(buildAction('scrape', 'magnifying-glass', t('app.songWindow.scrape'), openerOf(isScrapeOpen)));
+        actions.push(buildAction('redownload', 'cloud-arrow-down', t('app.selection.redownload'), openerOf(isRedownloadOpen)));
+    }
+    if (canChange && markIds.value.length > 0) {
+        actions.push(buildAction('markTagged', 'check', t('app.selection.markTagged'), markTagged));
+    }
+    actions.push(buildAction('selectAll', 'list-check', t('app.selection.selectAll'), selectAll, { isIconOnly: true }));
+    if (isLive && downloadIds.value.length > 0) {
+        const count = downloadIds.value.length;
+        const label = t('app.selection.download', { count: count }, count);
+        actions.push(buildAction('download', 'download', label, null, { isIconOnly: true, href: downloadUrl.value }));
+    }
+    if (canAddToPlaylist.value && isLive) {
+        const label = t('playlistsongs.addButton');
+        actions.push(buildAction('playlist', 'list-ul', label, openerOf(isPlaylistOpen), { isIconOnly: true }));
+    }
+    if (canAddToRadio.value && isLive) {
+        const label = t('radios.addButton');
+        actions.push(buildAction('radio', 'tower-broadcast', label, openerOf(isRadioOpen), { isIconOnly: true }));
+    }
+    if (canChange && keepIds.value.length > 0) {
+        actions.push(buildAction('keep', 'thumbtack', t('app.selection.keep'), keep, { isIconOnly: true }));
+    }
+    const danger = {
+        isIconOnly: true,
+        variant: 'danger'
+    };
+    if (canRemoveFromPlaylist.value && isLive) {
+        actions.push(buildAction('removePlaylist', 'minus', t('playlistsongs.removeButton'), openerOf(isRemoveOpen), danger));
+    }
+    if (canRemoveFromRadio.value && isLive) {
+        actions.push(buildAction('removeRadio', 'minus', t('radios.removeButton'), openerOf(isRemoveRadioOpen), danger));
+    }
+    if (canManage.value && isTrashSelection.value) {
+        const label = t('app.selection.deleteForGood');
+        actions.push(buildAction('deleteForGood', 'trash', label, openerOf(isDeleteForGoodOpen), danger));
+    }
+    if (canChange && deleteIds.value.length > 0) {
+        actions.push(buildAction('delete', 'trash', t('app.selection.delete'), openerOf(isDeleteOpen), danger));
+    }
+    const clear = function () {
+        selection.clear();
+    };
+    actions.push(buildAction('clear', 'xmark', t('app.selection.clear'), clear, { isIconOnly: true, isAlwaysOn: true }));
+    return actions;
+});
+
+//A key of the bar: a labelled secondary one unless the options say otherwise. isAlwaysOn keeps it working while a
+//request runs, showsBusy shows that request on it
+function buildAction(key, icon, label, run, options) {
+    return {
+        key: key,
+        icon: icon,
+        label: label,
+        run: run,
+        variant: options?.variant ?? 'secondary',
+        isIconOnly: options?.isIconOnly ?? false,
+        href: options?.href ?? null,
+        showsBusy: options?.showsBusy ?? false,
+        isAlwaysOn: options?.isAlwaysOn ?? false
+    };
+}
+
+//The function that opens the dialog of the flag
+function openerOf(flag) {
+    return function () {
+        flag.value = true;
+    };
+}
+
+//A link runs nothing: the browser follows it
+function runAction(action) {
+    if (action.run !== null) {
+        action.run();
+    }
+}
+
 //The picked songs of a kind that the batch action takes
 function idsWhere(test) {
     const ids = [];
@@ -406,18 +343,6 @@ function isNotTagged(row) {
 
 function hasCatalogFile(row) {
     return CATALOG_FILE_STATUSES.includes(row.file_status);
-}
-
-//One request at a time: the buttons wait for it, and what it fails with goes to a toast
-async function runRequest(request) {
-    isBusy.value = true;
-    try {
-        await request();
-    } catch (error) {
-        toasts.showError(error);
-    } finally {
-        isBusy.value = false;
-    }
 }
 
 //The list has only the songs seen so far: the rest up to the limit are asked first
@@ -451,25 +376,16 @@ async function markTagged() {
     });
 }
 
-//Asks first; the songs go when the dialog is confirmed
-function openDelete() {
-    isDeleteOpen.value = true;
-}
-
 //The songs go and the selection clears
 async function confirmDelete() {
     const ids = deleteIds.value;
-    isDeleting.value = true;
-    try {
-        await songs.remove(ids);
-    } catch (error) {
-        toasts.showError(error);
-        return;
-    } finally {
-        isDeleting.value = false;
+    const isDone = await runDelete(function () {
+        return songs.remove(ids);
+    });
+    if (isDone) {
+        isDeleteOpen.value = false;
+        selection.clear();
     }
-    isDeleteOpen.value = false;
-    selection.clear();
 }
 
 //The songs of the trash are downloaded again when a module can; the ones it cannot stay in the trash
@@ -483,8 +399,9 @@ async function restore() {
         }
         selection.clear();
         toasts.showSuccess(t('app.selection.restored', { count: answer.restored.length }, answer.restored.length));
-        if (answer.not_downloadable.length > 0) {
-            toasts.showSuccess(t('app.selection.notRestored', { count: answer.not_downloadable.length }, answer.not_downloadable.length));
+        const left = answer.not_downloadable.length;
+        if (left > 0) {
+            toasts.showSuccess(t('app.selection.notRestored', { count: left }, left));
         }
     });
 }
@@ -492,57 +409,40 @@ async function restore() {
 //The songs of the trash are gone for good and leave the list; the selection clears
 async function confirmDeleteForGood() {
     const ids = trashIds.value;
-    isDeletingForGood.value = true;
-    try {
+    const isDone = await runDeleteForGood(async function () {
         await deleteSongsForGood(ids);
         for (const id of ids) {
             songs.forget(id);
         }
-    } catch (error) {
-        toasts.showError(error);
-        return;
-    } finally {
-        isDeletingForGood.value = false;
+    });
+    if (isDone) {
+        isDeleteForGoodOpen.value = false;
+        selection.clear();
     }
-    isDeleteForGoodOpen.value = false;
-    selection.clear();
-}
-
-//Asks first; the songs leave the playlist when the dialog is confirmed
-function openRemove() {
-    isRemoveOpen.value = true;
 }
 
 //The songs leave the playlist of the page and stay in the library
 async function confirmRemove() {
     const ids = [...selection.ids];
-    isRemoving.value = true;
-    try {
-        await removePlaylistSongs(currentPlaylist.value.id, ids);
+    const isDone = await runRemove(function () {
+        return removePlaylistSongs(currentPlaylist.value.id, ids);
+    });
+    if (isDone) {
         selection.clear();
-    } catch (error) {
-        toasts.showError(error);
-        return;
-    } finally {
-        isRemoving.value = false;
+        isRemoveOpen.value = false;
     }
-    isRemoveOpen.value = false;
 }
 
 //The songs leave the queue of the radio of the page and stay in the library; the queue is read again when the WS says so
 async function confirmRemoveRadio() {
     const ids = [...selection.ids];
-    isRemovingRadio.value = true;
-    try {
-        await removeRadioSongs(currentRadio.value.id, ids);
+    const isDone = await runRemoveRadio(function () {
+        return removeRadioSongs(currentRadio.value.id, ids);
+    });
+    if (isDone) {
         selection.clear();
-    } catch (error) {
-        toasts.showError(error);
-        return;
-    } finally {
-        isRemovingRadio.value = false;
+        isRemoveRadioOpen.value = false;
     }
-    isRemoveRadioOpen.value = false;
 }
 
 //Escape leaves the selection, unless a dialog is open: that one takes the key

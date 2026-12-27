@@ -10,61 +10,55 @@
             :note="t('radio.works.slots', { running: worker.running.length, parallel: worker.parallel_works })"
         >
             <template #head>
-                <button
-                    type="button"
-                    class="btn btn-secondary"
-                    :class="{ loading: isBusy(worker.name) }"
-                    :disabled="isBusy(worker.name)"
+                <IconButton
+                    :icon="worker.is_paused ? 'play' : 'pause'"
+                    :label="worker.is_paused ? t('radio.works.resume') : t('radio.works.pause')"
+                    :is-busy="isBusy(worker.name)"
                     @click="togglePause(worker)"
-                >
-                    <i :class="worker.is_paused ? 'fa-solid fa-play' : 'fa-solid fa-pause'"></i>
-                    {{ worker.is_paused ? t('radio.works.resume') : t('radio.works.pause') }}
-                </button>
+                />
             </template>
             <div class="body">
                 <div v-for="block in worker.blocks" :key="blockKey(block)" class="module-block">
                     <p class="text">{{ describeBlock(block) }}</p>
-                    <button
-                        type="button"
-                        class="btn btn-secondary"
-                        :class="{ loading: isBusy(blockKey(block)) }"
-                        :disabled="isBusy(blockKey(block))"
+                    <IconButton
+                        icon="rotate"
+                        :label="t('radio.works.retryNow')"
+                        :is-busy="isBusy(blockKey(block))"
                         @click="retryNow(block)"
-                    >
-                        {{ t('radio.works.retryNow') }}
-                    </button>
+                    />
                     <FoldedText class="error" :text="block.error" />
                 </div>
                 <span v-if="worker.is_paused" class="lcd-tag">{{ t('radio.works.paused') }}</span>
                 <h3 class="group">{{ t('radio.works.running') }}</h3>
                 <StateMessage v-if="worker.running.length === 0" :text="t('radio.works.idle')" is-inline />
                 <ul v-else class="works">
-                    <li v-for="work in worker.running" :key="work.id" class="work running">
-                        <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
-                        <span class="what">{{ describeWork(work) }}</span>
-                        <span class="when">
-                            {{ t('radio.works.since', { time: formatApiTime(work.started_at, locale) }) }}
-                        </span>
-                        <span v-if="work.attempts > 0" class="attempts">{{ t('radio.works.attempt', { attempt: work.attempts + 1 }) }}</span>
+                    <WorkRow
+                        v-for="work in worker.running"
+                        :key="work.id"
+                        class="running"
+                        :work="work"
+                        :what-text="describeWork(work)"
+                        :when-text="t('radio.works.since', { time: formatApiTime(work.started_at, locale) })"
+                        :attempts-text="describeAttempt(work)"
+                    >
                         <span v-if="work.last_line !== null" class="log-line" :class="work.last_line.level">
                             {{ work.last_line.text }}
                         </span>
-                    </li>
+                    </WorkRow>
                 </ul>
 
                 <template v-for="group in listGroups(worker)" :key="group.name">
                     <h3 class="group">{{ t('radio.works.' + group.name, { total: group.total }) }}</h3>
                     <StateMessage v-if="group.works.length === 0" :text="t('radio.works.' + group.empty)" is-inline />
                     <ul v-else class="works">
-                        <li v-for="work in group.works" :key="work.id" class="work">
-                            <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
-                            <span class="what">{{ describeWork(work) }}</span>
-                            <span v-if="work.run_at !== null" class="when">
-                                {{ formatRunAt(work, worker.is_paused) }}
-                            </span>
-                            <span v-if="work.attempts > 0" class="attempts">
-                                {{ t('radio.works.attempts', { attempts: work.attempts }) }}
-                            </span>
+                        <WorkRow
+                            v-for="work in group.works"
+                            :key="work.id"
+                            :work="work"
+                            :what-text="describeWork(work)"
+                            :when-text="work.run_at === null ? null : formatRunAt(work, worker.is_paused)"
+                            :attempts-text="describeAttempts(work)"
+                        >
                             <span v-if="isWaitingForBlock(work, worker)" class="waiting-block">
                                 {{ t('radio.works.waitingBlock') }}
                             </span>
@@ -73,7 +67,7 @@
                                 class="error"
                                 :text="work.last_error"
                             />
-                        </li>
+                        </WorkRow>
                     </ul>
                     <p v-if="group.total > group.works.length" class="more">
                         {{ t('radio.works.more', { count: group.total - group.works.length }) }}
@@ -90,6 +84,9 @@ import { useI18n } from 'vue-i18n';
 import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
 import FoldedText from '../components/FoldedText.vue';
+import IconButton from '../components/IconButton.vue';
+import WorkRow from '../components/WorkRow.vue';
+import { useBusyKeys } from '../composables/useBusyRequest.js';
 import { getWorkerStatus, pauseWorker, unblockModule } from '../api/works.js';
 import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -112,8 +109,8 @@ const toasts = useToastStore();
 const workers = ref(null);
 //The last read failed: the retry key shows, the toast said what failed
 const hasLoadFailed = ref(false);
-//The names of the workers whose pause or resume request runs
-const busyNames = ref([]);
+//The workers whose pause or resume runs, and the blocks being taken away
+const { isBusy, run: runBusy } = useBusyKeys();
 let isLoading = false;
 //A message came while a read ran: one more read when it ends
 let isStale = false;
@@ -145,23 +142,22 @@ function onWorksChange() {
     load();
 }
 
-function isBusy(name) {
-    return busyNames.value.includes(name);
-}
-
 //Pauses a running worker or resumes a paused one; the works list is read again after the answer
-async function togglePause(worker) {
-    busyNames.value = [...busyNames.value, worker.name];
-    try {
+function togglePause(worker) {
+    runBusy(worker.name, async function () {
         await pauseWorker(worker.name, !worker.is_paused);
         await load();
-    } catch (caught) {
-        toasts.showError(caught);
-    } finally {
-        busyNames.value = busyNames.value.filter(function (name) {
-            return name !== worker.name;
-        });
-    }
+    });
+}
+
+//The try a running work is on, after a failed one
+function describeAttempt(work) {
+    return work.attempts > 0 ? t('radio.works.attempt', { attempt: work.attempts + 1 }) : null;
+}
+
+//How many times a waiting work was tried
+function describeAttempts(work) {
+    return work.attempts > 0 ? t('radio.works.attempts', { attempts: work.attempts }) : null;
 }
 
 //A module has a block for each account it uses, and one for its calls without account (account_id null)
@@ -170,18 +166,11 @@ function blockKey(block) {
 }
 
 //Takes away the block of a module: its next download tests it at once, and the works that wait for it are due now
-async function retryNow(block) {
-    busyNames.value = [...busyNames.value, blockKey(block)];
-    try {
+function retryNow(block) {
+    runBusy(blockKey(block), async function () {
         await unblockModule(block.module, block.account_id);
         await load();
-    } catch (caught) {
-        toasts.showError(caught);
-    } finally {
-        busyNames.value = busyNames.value.filter(function (name) {
-            return name !== blockKey(block);
-        });
-    }
+    });
 }
 
 //Whose account is blocked: the one of the server, the one of a user, or no account
