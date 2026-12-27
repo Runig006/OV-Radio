@@ -79,9 +79,6 @@
 
     //Keys big enough for a thumb
     .controls {
-        display: flex;
-        align-items: center;
-        justify-content: center;
         gap: 14px;
 
         .btn {
@@ -131,7 +128,7 @@
         overflow: hidden;
 
         li + li {
-            border-top: 1px solid #2d3638;
+            border-top: 1px solid var(--ov-line);
         }
     }
 

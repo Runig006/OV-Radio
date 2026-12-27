@@ -247,18 +247,10 @@
         }
 
         .transport {
-            display: flex;
-            justify-content: center;
-            gap: 10px;
             padding: 14px 16px 16px;
 
             .play {
                 width: 96px;
-
-                //The browser blocked the sound: the key blinks until it is pressed
-                &.blocked {
-                    animation: ov-blink 1s steps(2) infinite;
-                }
             }
         }
     }
@@ -288,5 +280,4 @@
             display: none;
         }
     }
-
 }

@@ -27,7 +27,7 @@
     padding: 14px 18px;
 
     & + .batch-field {
-        border-top: 1px solid #2d3638;
+        border-top: 1px solid var(--ov-line);
     }
 }
 

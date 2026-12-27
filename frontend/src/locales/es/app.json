@@ -36,20 +36,10 @@
         "playlists": "Playlists",
         "radios": "Radios",
         "add": "Añadir",
-        "settings": "Ajustes",
-        "menu": "Menú"
-    },
-    "connection": {
-        "on": "Conectado: los cambios llegan solos",
-        "off": "Sin conexión en directo: reconectando"
+        "settings": "Ajustes"
     },
     "header": {
-        "live": "En directo",
-        "connected": "Conectado",
-        "disconnected": "Sin conexión",
-        "sections": "Secciones",
-        "previous": "Sección anterior",
-        "next": "Sección siguiente"
+        "sections": "Secciones"
     },
     "selection": {
         "label": "Selección",
@@ -66,7 +56,6 @@
         "sent": "Ninguna canción enviada | {count} canción enviada a buscar | {count} canciones enviadas a buscar",
         "markTagged": "Marcar como lista",
         "keep": "Conservar",
-        "retry": "Reintentar",
         "delete": "Borrar",
         "clear": "Quitar selección",
         "pick": "Seleccionar",
@@ -193,9 +182,6 @@
         "infoStatus": "Etiquetado",
         "added": "Añadida",
         "tagHint": {
-            "title": "En espera",
-            "retry": "{hint}. Se vuelve a intentar a las {time}",
-            "noRetry": "{hint}",
             "log": "Log de {module}"
         },
         "blockMeta": "Metadatos",
@@ -284,8 +270,7 @@
         "open": "Abrir en su web",
         "confirm": "Elegir",
         "queued": "Elegido: los módulos de metadatos vuelven a mirar la canción.",
-        "cancel": "Cancelar",
-        "close": "Cerrar"
+        "cancel": "Cancelar"
     },
     "login": {
         "name": "Usuario",
@@ -463,8 +448,8 @@
         "keys": {
             "title": "Claves de API",
             "hint": "Para entrar desde un reproductor sin darle tu contraseña. La clave solo se enseña al crearla.",
-        "create": "Crear clave",
-        "name": "Para qué es: Symfonium, MCP…",
+            "create": "Crear clave",
+            "name": "Para qué es: Symfonium, MCP…",
             "empty": "Todavía no hay ninguna clave.",
             "createdAt": "Creada el {date}",
             "copyNow": "Clave de {name}. Cópiala ahora: no se vuelve a enseñar.",

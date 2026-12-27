@@ -7,7 +7,7 @@
         border: 1px solid #ffffff40;
         border-radius: 10px;
         background: var(--ov-panel-deep);
-        box-shadow: 0 5px 12px #000000a0;
+        box-shadow: 0 5px 12px var(--ov-shadow);
     }
 
     .inside {
@@ -68,7 +68,7 @@
             position: absolute;
             inset: 12% 28% 40%;
             border-radius: 1px;
-            background: #fbfcfc;
+            background: var(--ov-label);
         }
     }
 

@@ -19,16 +19,10 @@
     }
 }
 
+//A notice of the sheets (components/_sheet.scss) that floats: its frame, and it goes by itself
 .toast {
-    display: flex;
-    align-items: center;
-    gap: 12px;
     padding: 6px;
-    border: 1px solid var(--ov-border);
-    border-radius: 8px;
-    background: var(--ov-ground-line);
     box-shadow: 0 0 0 1px var(--ov-steel), 0 12px 26px #000;
-    font-size: 16px;
     //An error stays longer than a done
     animation: toast-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), toast-out 0.4s ease-in 10s forwards;
 
@@ -38,11 +32,6 @@
 
     &:hover {
         animation-play-state: paused;
-    }
-
-    .lcd-tag {
-        min-height: 36px;
-        background: var(--ov-panel);
     }
 
     .toast-text {

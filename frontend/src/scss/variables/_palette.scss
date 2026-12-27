@@ -30,6 +30,12 @@ $ov-accent-ok: #3a5f00;
 $ov-label: #fbfcfc;
 $ov-label-soft: #3f484b;
 $ov-shadow: #000000a0;
+//The shine over the plastic of the discs and the cards
+$ov-shine: #ffffff80;
+//The lines inside a sheet, between its rows
+$ov-line: #2d3638;
+//A warning: a log line or a work that waits
+$ov-warning: #f6d562;
 $ov-font-sans: Saira, system-ui, sans-serif;
 $ov-font-lcd: VT323, 'Courier New', monospace;
 
@@ -66,6 +72,9 @@ $ov-palette: (
     'label': $ov-label,
     'label-soft': $ov-label-soft,
     'shadow': $ov-shadow,
+    'shine': $ov-shine,
+    'line': $ov-line,
+    'warning': $ov-warning,
     'font-sans': $ov-font-sans,
     'font-lcd': $ov-font-lcd
 );

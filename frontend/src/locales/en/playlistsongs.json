@@ -8,7 +8,6 @@
     "added": "None added to “{name}” | 1 added to “{name}” | {added} added to “{name}”",
     "skipped": "{n} was already there | {n} were already there",
     "add": "Add",
-    "close": "Close",
     "cancel": "Cancel",
     "removeTitle": "Remove 1 song from «{name}»? | Remove {count} songs from «{name}»?",
     "removeText": "They stay in the library. Songs that come from a source come back on the next sync if the source still has them.",

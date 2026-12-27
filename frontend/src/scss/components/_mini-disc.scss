@@ -6,10 +6,10 @@
     width: 100%;
     aspect-ratio: 1 / 1.08;
     overflow: hidden;
-    border: 1px solid #ffffff80;
+    border: 1px solid var(--ov-shine);
     border-radius: 10px;
     background: var(--ov-card-shell);
-    box-shadow: 0 5px 12px #000000a0;
+    box-shadow: 0 5px 12px var(--ov-shadow);
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     isolation: isolate;
@@ -27,7 +27,7 @@
     //The small one of a row of a queue: no texts, a tighter shell
     &.compact {
         border-radius: 6px;
-        box-shadow: 0 3px 7px #000000a0;
+        box-shadow: 0 3px 7px var(--ov-shadow);
     }
 
     //The record turns while the song sounds
@@ -169,7 +169,7 @@
         min-width: 0;
         padding: 0 8px;
         border-radius: 3px;
-        background: #fbfcfc;
+        background: var(--ov-label);
         color: var(--ov-ink);
     }
 
@@ -190,7 +190,7 @@
         font-size: 12px;
         font-weight: 500;
         line-height: 15px;
-        color: #3f484b;
+        color: var(--ov-label-soft);
 
         &.busy,
         &.failed {

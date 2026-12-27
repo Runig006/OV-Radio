@@ -1,0 +1,12 @@
+//The keys of a player in one centred row; each page says how big they are
+.player-keys {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    //The browser blocked the sound: the play key blinks until it is pressed
+    .play.blocked {
+        animation: ov-blink 1s steps(2) infinite;
+    }
+}

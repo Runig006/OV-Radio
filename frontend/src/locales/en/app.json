@@ -36,20 +36,10 @@
         "playlists": "Playlists",
         "radios": "Radios",
         "add": "Add",
-        "settings": "Settings",
-        "menu": "Menu"
-    },
-    "connection": {
-        "on": "Connected: changes arrive on their own",
-        "off": "No live connection: reconnecting"
+        "settings": "Settings"
     },
     "header": {
-        "live": "Live",
-        "connected": "Connected",
-        "disconnected": "Disconnected",
-        "sections": "Sections",
-        "previous": "Previous section",
-        "next": "Next section"
+        "sections": "Sections"
     },
     "selection": {
         "label": "Selection",
@@ -66,7 +56,6 @@
         "sent": "No songs sent | {count} song sent to look up | {count} songs sent to look up",
         "markTagged": "Mark as ready",
         "keep": "Keep",
-        "retry": "Retry",
         "delete": "Delete",
         "clear": "Clear selection",
         "pick": "Select",
@@ -193,9 +182,6 @@
         "infoStatus": "Tagging",
         "added": "Added",
         "tagHint": {
-            "title": "Waiting",
-            "retry": "{hint}. Trying again at {time}",
-            "noRetry": "{hint}",
             "log": "{module} log"
         },
         "blockMeta": "Metadata",
@@ -284,8 +270,7 @@
         "open": "Open on its site",
         "confirm": "Choose",
         "queued": "Chosen: the metadata modules look at the song again.",
-        "cancel": "Cancel",
-        "close": "Close"
+        "cancel": "Cancel"
     },
     "login": {
         "name": "User name",
@@ -463,8 +448,8 @@
         "keys": {
             "title": "API keys",
             "hint": "To log in from a player without giving it your password. The key is only shown when it is created.",
-        "create": "Create key",
-        "name": "What it is for: Symfonium, MCP…",
+            "create": "Create key",
+            "name": "What it is for: Symfonium, MCP…",
             "empty": "There are no keys yet.",
             "createdAt": "Created on {date}",
             "copyNow": "Key for {name}. Copy it now: it will not be shown again.",

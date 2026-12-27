@@ -3,7 +3,7 @@
         <div
             v-for="toast in toasts.toasts"
             :key="toast.id"
-            class="toast"
+            class="notice toast"
             :class="{ 'is-success': toast.isSuccess }"
             role="status"
             @animationend="onAnimationEnd($event, toast.id)"

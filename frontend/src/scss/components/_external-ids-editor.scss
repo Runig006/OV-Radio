@@ -1,7 +1,7 @@
 //The external ids of an entity: one row per id, and the form to add one, folded in a row of the form
 .external-ids-editor {
     padding: 14px 18px;
-    border-top: 1px solid #2d3638;
+    border-top: 1px solid var(--ov-line);
 
     //The head reads as the name of a row
     > summary {
@@ -102,7 +102,7 @@
     .add {
         margin-top: 14px;
         padding-top: 14px;
-        border-top: 1px solid #2d3638;
+        border-top: 1px solid var(--ov-line);
     }
 
     .add-title {

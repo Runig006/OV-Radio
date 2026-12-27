@@ -1,5 +1,5 @@
-//The frame every page shares: the title with its count and its buttons on one line, and the line shown when there is
-//nothing or something failed. Header and message hang right off the page, so a card or a dialog inside never takes them
+//The frame every page shares: the title with its count and its buttons on one line (PageHeader). The header hangs right
+//off the page, so a card or a dialog inside never takes it
 .page {
     > .header {
         display: flex;
@@ -28,16 +28,6 @@
             flex-wrap: wrap;
             gap: 8px;
             margin-left: auto;
-        }
-    }
-
-    > .message {
-        margin-top: 32px;
-        text-align: center;
-        color: var(--ov-muted);
-
-        &.error {
-            color: var(--ov-danger);
         }
     }
 }

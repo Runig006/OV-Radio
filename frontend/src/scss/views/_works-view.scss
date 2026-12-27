@@ -72,7 +72,7 @@
         }
 
         .attempts {
-            color: #f6d562;
+            color: var(--ov-warning);
         }
 
         //The last line a running work wrote to the log, cut to one line
@@ -86,7 +86,7 @@
             text-overflow: ellipsis;
 
             &.warning {
-                color: #f6d562;
+                color: var(--ov-warning);
             }
 
             &.error,
