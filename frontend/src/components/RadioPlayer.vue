@@ -28,39 +28,20 @@
             @update:model-value="onSeekInput"
             @change="onSeekRelease"
         />
-        <div class="transport">
-            <button
-                type="button"
-                class="btn btn-secondary btn-icon"
-                :disabled="!radio.can_edit || !hasSong"
-                :title="t('radios.player.previous')"
-                :aria-label="t('radios.player.previous')"
-                @click="player.previous(radio.id)"
-            >
-                <i class="fa-solid fa-backward-step" aria-hidden="true"></i>
-            </button>
-            <button
-                type="button"
-                class="btn btn-primary btn-icon play"
-                :class="{ blocked: isBlocked }"
-                :disabled="!canPress"
-                :title="playTitle"
-                :aria-label="playTitle"
-                @click="togglePlay"
-            >
-                <i class="fa-solid" :class="showsPause ? 'fa-pause' : 'fa-play'" aria-hidden="true"></i>
-            </button>
-            <button
-                type="button"
-                class="btn btn-secondary btn-icon"
-                :disabled="!radio.can_edit || !hasSong"
-                :title="t('radios.player.next')"
-                :aria-label="t('radios.player.next')"
-                @click="player.next(radio.id)"
-            >
-                <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
-            </button>
-        </div>
+        <PlayerKeys
+            class="transport"
+            :is-playing="showsPause"
+            :play-text="isBlocked ? t('radios.player.blocked') : t('radios.player.play')"
+            :pause-text="t('radios.player.pause')"
+            :previous-text="t('radios.player.previous')"
+            :next-text="t('radios.player.next')"
+            :is-move-disabled="!radio.can_edit || !hasSong"
+            :is-play-disabled="!canPress"
+            :is-blocked="isBlocked"
+            @previous="player.previous(radio.id)"
+            @toggle="togglePlay"
+            @next="player.next(radio.id)"
+        />
         <!-- The only sound of the app: it goes with this page, and the radio goes on for the others -->
         <audio
             ref="audio"
@@ -79,9 +60,10 @@ import { useI18n } from 'vue-i18n';
 import AppSheet from './AppSheet.vue';
 import MiniDisc from './MiniDisc.vue';
 import DialSlider from './form/DialSlider.vue';
+import PlayerKeys from './PlayerKeys.vue';
+import { useSongAudio } from '../composables/useSongAudio.js';
 import { songFileUrl } from '../api/songs.js';
 import { formatDuration, getRadioShellClass, joinArtistNames } from '../songDisplay.js';
-import { connectSongGain } from '../songGain.js';
 import { useArtistsStore, useSongsStore } from '../stores/library.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
@@ -121,8 +103,6 @@ const isAudioPlaying = ref(false);
 const isBlocked = ref(false);
 //The song whose file the audio element has
 let loadedSongId = null;
-//The sound of the audio element, with the gain of the song
-let sound = null;
 let timer = null;
 
 const shellClass = computed(function () {
@@ -183,13 +163,6 @@ const showsPause = computed(function () {
     return isSounding.value && !isBlocked.value;
 });
 
-const playTitle = computed(function () {
-    if (isBlocked.value) {
-        return t('radios.player.blocked');
-    }
-    return showsPause.value ? t('radios.player.pause') : t('radios.player.play');
-});
-
 const titleText = computed(function () {
     if (!hasSong.value) {
         return t('radios.player.nothing');
@@ -245,24 +218,17 @@ const songGain = computed(function () {
 //Every state the server gives (a change of anybody, or the answer of a key) sets the sound again
 watch(state, syncAudio);
 
-watch(songGain, function (gain) {
-    sound.setSongGain(gain);
-});
+//Leaving the page stops the sound here
+const { play, resumeSound, isSoundRunning, onSoundStateChange } = useSongAudio(audio, songGain);
+onSoundStateChange(checkSoundBlocked);
 
 onMounted(function () {
-    sound = connectSongGain(audio.value);
-    sound.addStateListener(checkSoundBlocked);
-    sound.setSongGain(songGain.value);
     syncAudio();
     timer = setInterval(tick, TICK_MS);
 });
 
-//Leaving the page stops the sound here; a removed audio element would go on sounding
 onBeforeUnmount(function () {
     clearInterval(timer);
-    silence();
-    sound.removeStateListener(checkSoundBlocked);
-    sound.disconnectSound();
 });
 
 //Where the song is for the server now: its position, plus what passed since it was read while it plays
@@ -300,8 +266,7 @@ function syncAudio() {
         audio.value.pause();
         return;
     }
-    sound.resumeSound();
-    audio.value.play().then(checkSoundBlocked).catch(onPlayRefused);
+    play().then(checkSoundBlocked).catch(onPlayRefused);
 }
 
 //The file plays, but it is mute until the browser lets the sound start
@@ -309,7 +274,7 @@ function checkSoundBlocked() {
     if (audio.value.paused) {
         return;
     }
-    isBlocked.value = !sound.isSoundRunning();
+    isBlocked.value = !isSoundRunning();
 }
 
 //A play blocked by the browser is shown on the play key; any other failure is the one of the file, which has its event
@@ -350,7 +315,7 @@ function reportError() {
 
 //A blocked sound is unlocked by this click, without asking the server; otherwise it pauses what sounds, or plays
 function togglePlay() {
-    sound.resumeSound();
+    resumeSound();
     if (isBlocked.value) {
         syncAudio();
         return;

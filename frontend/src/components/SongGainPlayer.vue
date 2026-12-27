@@ -1,14 +1,12 @@
 <template>
     <div class="song-gain-player">
-        <button
-            type="button"
-            class="btn btn-secondary btn-icon"
-            :title="isPlaying ? t('app.gain.pause') : t('app.gain.play')"
-            :aria-label="isPlaying ? t('app.gain.pause') : t('app.gain.play')"
+        <PlayButton
+            variant="secondary"
+            :is-playing="isPlaying"
+            :play-text="t('app.gain.play')"
+            :pause-text="t('app.gain.pause')"
             @click="togglePlayback"
-        >
-            <i class="fa-solid" :class="isPlaying ? 'fa-pause' : 'fa-play'" aria-hidden="true"></i>
-        </button>
+        />
         <div class="song-gain-track">
             <span class="song-gain-title">{{ song.title }}</span>
             <span class="song-gain-artist">{{ artistText }}</span>
@@ -37,12 +35,13 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import DialSlider from './form/DialSlider.vue';
+import PlayButton from './PlayButton.vue';
+import { useSongAudio } from '../composables/useSongAudio.js';
 import { songFileUrl } from '../api/songs.js';
 import { formatDuration, joinArtistNames } from '../songDisplay.js';
-import { connectSongGain } from '../songGain.js';
 import { useArtistsStore } from '../stores/library.js';
 
 //One song of the volume dialog, with its own place and its own gain. It stays on one song: another one is another player
@@ -67,33 +66,17 @@ const isPlaying = ref(false);
 const position = ref(0);
 const duration = ref(props.song.duration ?? 0);
 const hasFailed = ref(false);
-//The sound of the audio element, with the gain
-let sound = null;
 
 const artistText = computed(function () {
     return joinArtistNames(props.song, artists, t('app.library.unknownArtist'));
 });
 
-watch(function () {
+const { play } = useSongAudio(audio, function () {
     return props.gain;
-}, function (gain) {
-    sound.setSongGain(gain);
-});
-
-onMounted(function () {
-    sound = connectSongGain(audio.value);
-    sound.setSongGain(props.gain);
-});
-
-//A removed audio element would go on sounding
-onBeforeUnmount(function () {
-    audio.value.pause();
-    sound.disconnectSound();
 });
 
 function startPlayback() {
-    sound.resumeSound();
-    audio.value.play().catch(updatePlaying);
+    play().catch(updatePlaying);
 }
 
 function pausePlayback() {

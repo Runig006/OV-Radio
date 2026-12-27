@@ -39,35 +39,17 @@
                     @update:model-value="seek"
                 />
 
-                <div class="controls">
-                    <button
-                        type="button"
-                        class="btn btn-secondary btn-icon"
-                        :title="t('party.previous')"
-                        :aria-label="t('party.previous')"
-                        @click="playPrevious"
-                    >
-                        <i class="fa-solid fa-backward-step" aria-hidden="true"></i>
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-primary btn-icon play"
-                        :title="isPlaying ? t('party.pause') : t('party.play')"
-                        :aria-label="isPlaying ? t('party.pause') : t('party.play')"
-                        @click="togglePlay"
-                    >
-                        <i class="fa-solid" :class="isPlaying ? 'fa-pause' : 'fa-play'" aria-hidden="true"></i>
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-secondary btn-icon"
-                        :title="t('party.next')"
-                        :aria-label="t('party.next')"
-                        @click="playNext"
-                    >
-                        <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
-                    </button>
-                </div>
+                <PlayerKeys
+                    class="controls"
+                    :is-playing="isPlaying"
+                    :play-text="t('party.play')"
+                    :pause-text="t('party.pause')"
+                    :previous-text="t('party.previous')"
+                    :next-text="t('party.next')"
+                    @previous="playPrevious"
+                    @toggle="togglePlay"
+                    @next="playNext"
+                />
 
                 <div class="volume">
                     <i class="fa-solid fa-volume-high" aria-hidden="true"></i>
@@ -137,10 +119,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { buildPartyCoverUrl, buildPartyFileUrl, getParty, PARTY_PAGE_SIZE, scrollPartySongs } from '../api/party.js';
-import { connectSongGain } from '../songGain.js';
 import { formatDuration } from '../songDisplay.js';
 import AppLoading from '../components/AppLoading.vue';
 import DialSlider from '../components/form/DialSlider.vue';
+import PlayerKeys from '../components/PlayerKeys.vue';
+import { useSongAudio } from '../composables/useSongAudio.js';
 import StateMessage from '../components/StateMessage.vue';
 
 const props = defineProps({
@@ -175,8 +158,6 @@ const position = ref(0);
 const duration = ref(0);
 const volume = ref(1);
 const isStopped = ref(false);
-//The sound of the audio element, with the gain of the song
-let sound = null;
 let failuresInRow = 0;
 let lastReadAt = 0;
 let isReading = false;
@@ -196,17 +177,11 @@ watch(volume, function (value) {
     audio.value.volume = value;
 });
 
-onMounted(function () {
-    sound = connectSongGain(audio.value);
-    setUpMediaSession();
-});
+//The gain is the one of the song that is on
+const { play, setGain } = useSongAudio(audio);
 
-onBeforeUnmount(function () {
-    audio.value.pause();
-    audio.value.removeAttribute('src');
-    sound.disconnectSound();
-    tearDownMediaSession();
-});
+onMounted(setUpMediaSession);
+onBeforeUnmount(tearDownMediaSession);
 
 //The name and the queue; a dead link is a 404 and says so
 async function load() {
@@ -304,9 +279,8 @@ function playIndex(index) {
     position.value = 0;
     duration.value = song.duration ?? 0;
     audio.value.src = buildPartyFileUrl(props.token, song.id);
-    sound.setSongGain(song.replaygain_track_gain);
-    sound.resumeSound();
-    audio.value.play().catch(ignoreRejectedPlay);
+    setGain(song.replaygain_track_gain);
+    play().catch(ignoreRejectedPlay);
     updateMediaSession(song);
     if (countPlayableLeft() <= SONGS_LEFT_TO_READ && !isReading && Date.now() - lastReadAt > READ_GAP_MS) {
         readQueueAgain();
@@ -369,8 +343,7 @@ function togglePlay() {
         return;
     }
     if (audio.value.paused) {
-        sound.resumeSound();
-        audio.value.play().catch(ignoreRejectedPlay);
+        play().catch(ignoreRejectedPlay);
     } else {
         audio.value.pause();
     }
