@@ -58,7 +58,6 @@
             "songs": "Canciones",
             "genres": "Géneros"
         },
-        "loading": "Buscando duplicados…",
         "none": "No hay duplicados.",
         "count": "Ninguna pareja | {count} pareja | {count} parejas",
         "aliases": "Alias: {aliases}",
@@ -85,7 +84,6 @@
         "hide": "Ocultar lo que falta",
         "albumsTitle": "Álbumes que faltan",
         "songsTitle": "Canciones que faltan",
-        "loading": "Preguntando a los módulos…",
         "noAlbums": "No falta ningún álbum.",
         "noSongs": "No falta ninguna canción.",
         "findOne": "Buscar y descargar",

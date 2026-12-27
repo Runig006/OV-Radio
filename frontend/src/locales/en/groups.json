@@ -58,7 +58,6 @@
             "songs": "Songs",
             "genres": "Genres"
         },
-        "loading": "Looking for duplicates…",
         "none": "No duplicates.",
         "count": "No pairs | {count} pair | {count} pairs",
         "aliases": "Aliases: {aliases}",
@@ -85,7 +84,6 @@
         "hide": "Hide what is missing",
         "albumsTitle": "Missing albums",
         "songsTitle": "Missing songs",
-        "loading": "Asking the modules…",
         "noAlbums": "No album is missing.",
         "noSongs": "No song is missing.",
         "findOne": "Find and download",

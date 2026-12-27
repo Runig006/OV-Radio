@@ -3,6 +3,7 @@
     "logout": "Log out",
     "error": "Error {status}: {detail}",
     "retry": "Retry",
+    "loading": "Loading…",
     "showWhole": "Click to see it whole",
     "toast": {
         "close": "Close notice"
@@ -57,7 +58,6 @@
         "download": "Download the song | Download {count} songs in a zip",
         "scrapeTitle": "Scraping of {count} song | Scraping of {count} songs",
         "scrapeText": "Modules that will look at the songs:",
-        "scrapeLoading": "Loading the modules…",
         "scrapeNoModules": "No metadata module is switched on.",
         "confirmScrape": "Start",
         "sent": "No songs sent | {count} song sent to look up | {count} songs sent to look up",
@@ -208,7 +208,6 @@
         "noModuleComments": "No module left anything about this song.",
         "loudness": "Loudness",
         "loudnessValue": "{lufs} LUFS · gain {gain} dB",
-        "playlistsLoading": "Loading the playlists…",
         "noPlaylists": "It is in no playlist"
     },
     "cut": {
@@ -261,7 +260,6 @@
         "albumTextLabel": "Album (not sure)",
         "albumTextPlaceholder": "Write it, if you pick none",
         "search": "Search",
-        "searching": "Searching…",
         "from": "No candidate. | 1 candidate. | {count} candidates, best first.",
         "open": "Open on its site",
         "confirm": "Choose",

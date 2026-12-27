@@ -3,6 +3,7 @@
     "logout": "Salir",
     "error": "Error {status}: {detail}",
     "retry": "Reintentar",
+    "loading": "Cargando…",
     "showWhole": "Pincha para verlo entero",
     "toast": {
         "close": "Cerrar aviso"
@@ -57,7 +58,6 @@
         "download": "Descargar la canción | Descargar {count} canciones en un zip",
         "scrapeTitle": "Scraping de {count} canción | Scraping de {count} canciones",
         "scrapeText": "Módulos que van a mirar las canciones:",
-        "scrapeLoading": "Cargando los módulos…",
         "scrapeNoModules": "No hay ningún módulo de metadatos encendido.",
         "confirmScrape": "Lanzar",
         "sent": "Ninguna canción enviada | {count} canción enviada a buscar | {count} canciones enviadas a buscar",
@@ -208,7 +208,6 @@
         "noModuleComments": "Ningún módulo ha dejado nada sobre esta canción.",
         "loudness": "Volumen",
         "loudnessValue": "{lufs} LUFS · ganancia {gain} dB",
-        "playlistsLoading": "Cargando las playlists…",
         "noPlaylists": "No está en ninguna playlist"
     },
     "cut": {
@@ -261,7 +260,6 @@
         "albumTextLabel": "Álbum (no seguro)",
         "albumTextPlaceholder": "Escríbelo si no eliges ninguno",
         "search": "Buscar",
-        "searching": "Buscando…",
         "from": "Ningún candidato. | 1 candidato. | {count} candidatos, el mejor primero.",
         "open": "Abrir en su web",
         "confirm": "Elegir",

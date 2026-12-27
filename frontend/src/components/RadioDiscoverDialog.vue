@@ -85,7 +85,7 @@
                 @click="discoverNow"
             >
                 <template v-if="radio.is_discovering">
-                    <i class="fa-solid fa-spinner fa-spin"></i> {{ t('radios.discovering') }}
+                    <span class="ov-ring" aria-hidden="true"></span> {{ t('radios.discovering') }}
                 </template>
                 <template v-else>
                     <i class="fa-solid fa-wand-magic-sparkles"></i> {{ t('radios.discoverNow') }}

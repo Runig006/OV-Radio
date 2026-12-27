@@ -50,9 +50,10 @@
                 ></button>
             </div>
 
-            <p v-if="slide.state === WAITING || slide.state === SEARCHING" class="message">
-                {{ t('groups.ghosts.searching') }}
-            </p>
+            <AppLoading
+                v-if="slide.state === WAITING || slide.state === SEARCHING"
+                :text="t('groups.ghosts.searching')"
+            />
             <p v-else-if="slide.state === FAILED" class="found-module-error">{{ slide.error }}</p>
             <template v-else>
                 <div v-if="slide.library.length > 0" class="found-module">
@@ -131,6 +132,7 @@ import { getApiErrorText } from '../errorTexts.js';
 import { moduleLabel } from '../i18n.js';
 import { hintFactsText } from '../songDisplay.js';
 import { useToastStore } from '../stores/toasts.js';
+import AppLoading from './AppLoading.vue';
 
 //The search of several ghost songs, one page each: every song is searched in turn, never at once, and its page fills
 //when its answer comes. The user chooses one found song on each page, or none, and the chosen ones are downloaded together

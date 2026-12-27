@@ -1,6 +1,6 @@
 <template>
     <div class="ghost-songs">
-        <p v-if="isLoading" class="message">{{ t('groups.ghosts.loading') }}</p>
+        <AppLoading v-if="isLoading" />
         <template v-else-if="results !== null">
             <div v-for="result in results" :key="result.module" class="ghost-module">
                 <p class="ghost-module-name">{{ moduleLabel(result.module) }}</p>
@@ -44,6 +44,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AppLoading from './AppLoading.vue';
 import FindCarouselDialog from './FindCarouselDialog.vue';
 import { listGhostSongs } from '../api/ghosts.js';
 import { moduleLabel } from '../i18n.js';

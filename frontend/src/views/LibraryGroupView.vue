@@ -5,6 +5,7 @@
             {{ t('app.library.back') }}
         </router-link>
 
+        <AppLoading v-if="group === null && !isReady && !hasLoadFailed" />
         <p v-if="group === null && isReady && !hasLoadFailed" class="message">{{ t('crud.group.notFound') }}</p>
 
         <header v-if="group !== null" class="panel">
@@ -103,6 +104,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AppLoading from '../components/AppLoading.vue';
 import ExternalLinks from '../components/ExternalLinks.vue';
 import GhostAlbums from '../components/GhostAlbums.vue';
 import GhostSongsPanel from '../components/GhostSongsPanel.vue';

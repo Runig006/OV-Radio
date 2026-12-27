@@ -56,7 +56,7 @@
                 <p v-if="hasLoadFailed" class="message">
                     <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
                 </p>
-                <p v-else-if="store.modules === null" class="message">{{ t('radio.settings.loading') }}</p>
+                <AppLoading v-else-if="store.modules === null" />
                 <template v-else-if="activeSection !== null">
                     <AppSheet
                         :key="activeSection.name"
@@ -159,6 +159,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
+import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
 import ExternalAccounts from '../components/ExternalAccounts.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';

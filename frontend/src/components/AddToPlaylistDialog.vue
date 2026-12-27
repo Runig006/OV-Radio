@@ -5,7 +5,7 @@
         class="add-to-playlist-dialog"
         @update:model-value="setOpen"
     >
-        <p v-if="isLoading" class="message">{{ t('playlistsongs.loading') }}</p>
+        <AppLoading v-if="isLoading" />
         <template v-else-if="listing.error === null && ownPlaylists.length === 0">
             <p class="message">{{ t('playlistsongs.noPlaylists') }}</p>
             <RouterLink
@@ -61,6 +61,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
+import AppLoading from './AppLoading.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
 import { addPlaylistSongs } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';

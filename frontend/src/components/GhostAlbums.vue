@@ -1,6 +1,6 @@
 <template>
     <div class="ghost-albums">
-        <p v-if="isLoading" class="message">{{ t('groups.ghosts.loading') }}</p>
+        <AppLoading v-if="isLoading" />
         <template v-else-if="results !== null">
             <div v-for="result in results" :key="result.module" class="ghost-module">
                 <p class="ghost-module-name">{{ moduleLabel(result.module) }}</p>
@@ -27,6 +27,7 @@
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
+import AppLoading from './AppLoading.vue';
 import GroupCard from './GroupCard.vue';
 import { listGhostAlbums } from '../api/ghosts.js';
 import { moduleLabel } from '../i18n.js';

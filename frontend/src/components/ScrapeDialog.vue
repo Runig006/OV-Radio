@@ -5,7 +5,7 @@
         class="scrape-dialog"
         @update:model-value="setOpen"
     >
-        <p v-if="isLoading" class="message">{{ t('app.selection.scrapeLoading') }}</p>
+        <AppLoading v-if="isLoading" />
         <p v-else-if="!hasLoadFailed && modules.length === 0" class="message">{{ t('app.selection.scrapeNoModules') }}</p>
         <template v-else-if="modules.length > 0">
             <p>{{ t('app.selection.scrapeText') }}</p>
@@ -45,6 +45,7 @@ import { getModules } from '../api/modules.js';
 import { scrapeSongs } from '../api/songs.js';
 import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
+import AppLoading from './AppLoading.vue';
 
 const props = defineProps({
     //Whether it is open: v-model

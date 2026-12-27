@@ -3,7 +3,7 @@
         <div v-if="hasLoadFailed" class="message">
             <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
         </div>
-        <p v-else-if="workers === null" class="message">{{ t('radio.works.loading') }}</p>
+        <AppLoading v-else-if="workers === null" />
         <AppSheet
             v-for="worker in workers"
             :key="worker.name"
@@ -87,6 +87,7 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
 import FoldedText from '../components/FoldedText.vue';
 import { getWorkerStatus, pauseWorker, unblockModule } from '../api/works.js';

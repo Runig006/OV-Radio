@@ -67,7 +67,7 @@ const isSounding = computed(function () {
 
 const title = computed(function () {
     if (state.value === undefined) {
-        return t('radios.loading');
+        return t('app.loading');
     }
     if (state.value.song_id === null) {
         return t('radios.nothingInQueue');

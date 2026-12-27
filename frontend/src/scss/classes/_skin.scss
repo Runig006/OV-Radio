@@ -12,6 +12,24 @@
     }
 }
 
+//The one ring of everything that waits: a busy button, a page that loads, a work that runs behind. As big as the text
+//around it, in its colour
+@mixin ov-ring {
+    flex: none;
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentcolor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: ov-spin 0.8s linear infinite;
+}
+
+.ov-ring {
+    @include ov-ring;
+    vertical-align: -0.125em;
+}
+
 //One focus ring for everything the keyboard reaches
 :focus-visible {
     outline: 3px solid var(--ov-focus);
@@ -42,6 +60,18 @@ textarea::placeholder {
 
     i {
         font-size: 18px;
+    }
+
+    //Working: the ring goes before the text, in the place of the icon
+    &.loading {
+        &::before {
+            content: "";
+            @include ov-ring;
+        }
+
+        > i:first-child {
+            display: none;
+        }
     }
 }
 
@@ -104,11 +134,6 @@ textarea::placeholder {
     flex: none;
     width: 48px;
     padding: 0;
-
-    //Working, the ring takes the place of the icon
-    &.loading i {
-        display: none;
-    }
 }
 
 .btn-link {

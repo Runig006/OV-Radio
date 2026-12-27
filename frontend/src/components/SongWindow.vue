@@ -155,7 +155,7 @@
         </div>
 
         <div v-if="activeTab === 'playlists'" class="tab-playlists">
-            <p v-if="playlistsListing.total === null && playlistsListing.error === null" class="message">{{ t('app.songWindow.playlistsLoading') }}</p>
+            <AppLoading v-if="playlistsListing.total === null && playlistsListing.error === null" />
             <p v-else-if="playlistsListing.total === 0" class="message">{{ t('app.songWindow.noPlaylists') }}</p>
             <template v-else>
                 <router-link
@@ -326,6 +326,7 @@ import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
 import { deleteSongsForGood, restoreSongs, songsDownloadUrl } from '../api/songs.js';
 import { moduleLabel } from '../i18n.js';
 import { formatApiDateTime } from '../utils.js';
+import AppLoading from './AppLoading.vue';
 import ExternalLinks from './ExternalLinks.vue';
 import AppDialog from './AppDialog.vue';
 import SongEditor from './SongEditor.vue';

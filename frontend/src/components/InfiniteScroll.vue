@@ -1,6 +1,6 @@
 <template>
     <div ref="sentinel" class="infinite-scroll">
-        <i v-if="loading" class="fa-solid fa-spinner fa-spin-pulse"></i>
+        <span v-if="loading" class="ov-ring" aria-hidden="true"></span>
     </div>
 </template>
 

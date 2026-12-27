@@ -20,7 +20,7 @@
                 <p v-if="hasLoadFailed" class="message">
                     <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
                 </p>
-                <p v-else-if="pairs === null" class="empty">{{ t('groups.duplicates.loading') }}</p>
+                <AppLoading v-else-if="pairs === null" />
                 <p v-else-if="pairs.length === 0" class="empty">{{ t('groups.duplicates.none') }}</p>
                 <ul v-else class="pairs">
                     <li v-for="pair in pairs" :key="pairKey(pair)" class="pair">
@@ -101,6 +101,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import AppDialog from '../components/AppDialog.vue';
+import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
 import MergeSides from '../components/MergeSides.vue';
 import { nameOfRow, pictureOfRow, subtitleOfRow } from '../rowTexts.js';

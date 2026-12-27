@@ -79,9 +79,9 @@
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {{ t('app.find.search') }}
             </button>
         </form>
-        <p v-if="isSearching" class="message">{{ t('app.find.searching') }}</p>
-        <!-- One block per module: a failed one is only its name and its error; the others fold, open at the start -->
-        <template v-else>
+        <!-- One block per module: a failed one is only its name and its error; the others fold, open at the start. While
+             it searches the ring of the search key says so, and the old results go -->
+        <template v-if="!isSearching">
             <template v-for="result in results" :key="result.module">
                 <p v-if="result.error !== null" class="find-module find-module-head">
                     <span class="find-module-name">{{ moduleLabel(result.module) }}</span>

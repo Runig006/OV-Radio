@@ -1,5 +1,6 @@
 <template>
     <section class="page radio-view container-xxl">
+        <AppLoading v-if="!isReady && radio === undefined && !hasLoadFailed" />
         <p v-if="isReady && radio === undefined && !hasLoadFailed" class="message">{{ t('radios.notFound') }}</p>
         <template v-else-if="radio !== undefined">
             <div class="header">
@@ -14,10 +15,10 @@
                 <h1 class="title" :title="radio.name">{{ radio.name }}</h1>
                 <!-- Who has the key of the discover reads it there -->
                 <span v-if="radio.is_discovering && !canDiscover" class="total" :title="t('radios.discovering')">
-                    <i class="fa-solid fa-rotate fa-spin" aria-hidden="true"></i> {{ t('radios.discovering') }}
+                    <span class="ov-ring" aria-hidden="true"></span> {{ t('radios.discovering') }}
                 </span>
                 <span v-if="radio.is_loading_source" class="total" :title="t('radios.loadingSource')">
-                    <i class="fa-solid fa-rotate fa-spin" aria-hidden="true"></i> {{ t('radios.loadingSource') }}
+                    <span class="ov-ring" aria-hidden="true"></span> {{ t('radios.loadingSource') }}
                 </span>
                 <span class="lcd-tag">{{ t('radios.modes.' + radio.mode + '.name') }}</span>
                 <div v-if="radio.can_edit || canMakePlaylist" class="actions">
@@ -43,11 +44,8 @@
                             :aria-label="discoverText"
                             @click="isDiscoverOpen = true"
                         >
-                            <i
-                                class="fa-solid"
-                                :class="radio.is_discovering ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"
-                                aria-hidden="true"
-                            ></i>
+                            <span v-if="radio.is_discovering" class="ov-ring" aria-hidden="true"></span>
+                            <i v-else class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
                             <span class="label">{{ discoverText }}</span>
                         </button>
                         <button
@@ -157,7 +155,7 @@
                                 </span>
                                 <span class="facts">
                                     <span>{{ ghost.duration === null ? '' : formatDuration(ghost.duration) }}</span>
-                                    <span class="origin">{{ t('radios.ghostSearching') }}</span>
+                                    <span class="origin"><span class="ov-ring" aria-hidden="true"></span> {{ t('radios.ghostSearching') }}</span>
                                 </span>
                             </div>
                             <!-- The room of the buttons of a song row, so the facts of a ghost line up with theirs -->
@@ -198,7 +196,7 @@
             v-model="isSourceOpen"
             :title="t('radios.addSourceTitle', { name: radio === undefined ? '' : radio.name })"
         >
-            <p v-if="types === null" class="message">{{ t('radio.add.typesLoading') }}</p>
+            <AppLoading v-if="types === null" />
             <p v-else-if="types.length === 0" class="message">{{ t('radio.add.noTypes') }}</p>
             <form v-else @submit.prevent="sendSource">
                 <SourceFields
@@ -250,6 +248,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
 import AppDialog from '../components/AppDialog.vue';
+import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import RadioDiscoverDialog from '../components/RadioDiscoverDialog.vue';

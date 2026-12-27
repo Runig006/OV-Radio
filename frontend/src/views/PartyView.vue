@@ -1,6 +1,6 @@
 <template>
     <section class="page party-view">
-        <p v-if="state === STATE.LOADING" class="message">{{ t('party.loading') }}</p>
+        <AppLoading v-if="state === STATE.LOADING" />
         <div v-else-if="state === STATE.DEAD" class="notice-block">
             <i class="fa-solid fa-link-slash" aria-hidden="true"></i>
             <p class="message">{{ t('party.dead') }}</p>
@@ -145,6 +145,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { buildPartyCoverUrl, buildPartyFileUrl, getParty, PARTY_PAGE_SIZE, scrollPartySongs } from '../api/party.js';
 import { connectSongGain } from '../songGain.js';
+import AppLoading from '../components/AppLoading.vue';
 
 const props = defineProps({
     token: { type: String, required: true }

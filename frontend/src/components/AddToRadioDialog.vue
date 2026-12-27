@@ -5,7 +5,7 @@
         class="add-to-radio-dialog"
         @update:model-value="setOpen"
     >
-        <p v-if="isLoading" class="message">{{ t('radios.loading') }}</p>
+        <AppLoading v-if="isLoading" />
         <template v-else>
             <p v-if="listing.error === null && ownRadios.length === 0" class="message">{{ t('radios.noRadios') }}</p>
             <div v-else-if="ownRadios.length > 0" class="radio-list">
@@ -65,6 +65,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
+import AppLoading from './AppLoading.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
 import { addRadioSongs } from '../api/radios.js';
 import { useRadiosStore } from '../stores/library.js';

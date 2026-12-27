@@ -1,0 +1,9 @@
+//A page, a list or a dialog that waits for its data: the ring and its text, centred where the data will go
+.app-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 0;
+    padding: 24px 0;
+}

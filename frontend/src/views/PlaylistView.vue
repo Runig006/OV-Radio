@@ -1,5 +1,6 @@
 <template>
     <section class="page playlist-view container-xxl">
+        <AppLoading v-if="!isReady && playlist === undefined && !hasLoadFailed" />
         <p v-if="isReady && playlist === undefined && !hasLoadFailed" class="message">{{ t('crud.playlist.notFound') }}</p>
         <template v-else-if="playlist !== undefined">
             <div class="header">
@@ -15,7 +16,7 @@
                     {{ t('app.library.total', { total: listing.total ?? 0 }, listing.total ?? 0) }}
                 </span>
                 <span v-if="isSyncing" class="total">
-                    <i class="fa-solid fa-rotate fa-spin"></i> {{ t('app.playlists.syncing') }}
+                    <span class="ov-ring" aria-hidden="true"></span> {{ t('app.playlists.syncing') }}
                 </span>
                 <div class="actions">
                     <!-- Whoever sees the playlist makes a radio of its own from it -->
@@ -96,6 +97,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import AppDialog from '../components/AppDialog.vue';
+import AppLoading from '../components/AppLoading.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import RadioNameDialog from '../components/RadioNameDialog.vue';
 import SongCard from '../components/SongCard.vue';

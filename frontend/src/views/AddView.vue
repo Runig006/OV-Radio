@@ -52,9 +52,9 @@
                                 :disabled="isFinding"
                             >
                         </div>
-                        <p v-if="isFinding" class="message">{{ t('radio.add.findSearching') }}</p>
-                        <!-- The library first, then one block per module: a failed one is its name and its error -->
-                        <template v-else-if="findLibrary !== null">
+                        <!-- The library first, then one block per module: a failed one is its name and its error. While it
+                             searches the ring of the search key says so, and the old results go -->
+                        <template v-if="!isFinding && findLibrary !== null">
                             <div class="found-module">
                                 <p class="found-module-name">{{ t('radio.add.findLibrary') }}</p>
                                 <p v-if="findLibrary.length === 0" class="found-module-empty">{{ t('radio.add.findNoSongs') }}</p>

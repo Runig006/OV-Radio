@@ -51,7 +51,6 @@
     "addButton": "Añadir a radio",
     "removeButton": "Quitar de la radio",
     "addTitle": "Añadir 1 canción a una radio | Añadir {count} canciones a una radio",
-    "loading": "Cargando radios…",
     "noRadios": "Todavía no tienes ninguna radio.",
     "songCount": "Ninguna canción | {count} canción | {count} canciones",
     "newName": "O crea una radio nueva",

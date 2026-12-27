@@ -34,7 +34,6 @@
         "unchanged": "No changes",
         "changed": "{count} unsaved",
         "invalid": "Some fields have errors",
-        "loading": "Loading…",
         "noModules": "No modules.",
         "works": "Workers",
         "duplicates": "Duplicates",
@@ -59,12 +58,10 @@
         "queued": "Queued: {text}",
         "alreadyQueued": "Already in the queue: {text}",
         "noTypes": "No download module is loaded.",
-        "typesLoading": "Loading types…",
         "findSheet": "Add by Finder",
         "findTitle": "Title",
         "findArtist": "Artist",
         "findSearch": "Search",
-        "findSearching": "Searching…",
         "findNoSongs": "No songs.",
         "findAdd": "Add",
         "findInLibrary": "In the library",
@@ -125,7 +122,6 @@
         }
     },
     "works": {
-        "loading": "Loading…",
         "workers": {
             "download": "Downloads",
             "meta": "Metadata",

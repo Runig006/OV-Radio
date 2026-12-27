@@ -2,7 +2,6 @@
     "addButton": "Add to playlist",
     "removeButton": "Remove from list",
     "addTitle": "Add 1 song to a playlist | Add {count} songs to a playlist",
-    "loading": "Loading playlists…",
     "noPlaylists": "There is no playlist you can edit.",
     "newPlaylist": "Create a playlist",
     "songCount": "No songs | {count} song | {count} songs",
