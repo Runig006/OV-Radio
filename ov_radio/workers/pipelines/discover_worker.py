@@ -11,6 +11,8 @@ from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.pipelines.add_discover_flow import END_STEP, QUEUE_STEP, AddDiscoverFlow
 from ov_radio.modules.pipelines.child_works import ChildWorks
+from ov_radio.modules.pipelines.payloads.add_discover_payload import AddDiscoverPayload
+from ov_radio.modules.pipelines.payloads.find_payload import FindPayload
 from ov_radio.modules.pipelines.results.add_discover_result import AddDiscoverResult
 from ov_radio.modules.pipelines.results.find_result import FindResult
 from ov_radio.modules.songs.song_hint import SongHint
@@ -59,15 +61,16 @@ class DiscoverWorker(BasicPipelineWorker):
                 raise InvalidInputError("No module suggests songs")
             if registry.find_running_module_with(module_name, ModuleCapability.SUGGEST) is None:
                 raise InvalidInputError(f"{module_name} is not a running module that suggests songs")
+            payload = AddDiscoverPayload(
+                radio_id=radio_id,
+                count=count,
+                module=module_name,
+                suggest_account_user_id=suggest_account_user_id,
+                account_user_id=account_user_id,
+            )
             item = {
                 "type": WorkType.ADD_DISCOVER,
-                "payload": {
-                    "radio_id": radio_id,
-                    "count": count,
-                    "module": module_name,
-                    "suggest_account_user_id": suggest_account_user_id,
-                    "account_user_id": account_user_id,
-                },
+                "payload": payload.to_payload(),
                 "run_at": utc_now(),
             }
             await WorkService(session).save([item])
@@ -108,32 +111,32 @@ class DiscoverWorker(BasicPipelineWorker):
         for discover in discovers:
             if discover.id not in counting_ids:
                 continue
-            radio_id = discover.payload["radio_id"]
-            if radio_id not in hints_by_radio_id:
-                hints_by_radio_id[radio_id] = []
-            hints_by_radio_id[radio_id].extend(self.list_ghost_hints(discover, children_by_discover_id[discover.id]))
+            payload = AddDiscoverPayload.from_payload(discover.payload)
+            if payload.radio_id not in hints_by_radio_id:
+                hints_by_radio_id[payload.radio_id] = []
+            ghost_hints = self.list_ghost_hints(payload, children_by_discover_id[discover.id])
+            hints_by_radio_id[payload.radio_id].extend(ghost_hints)
         return hints_by_radio_id
 
     def is_waiting_or_running(self, work: Work) -> bool:
         # A work that waits for its children has no time, and a parked one has no time that will come
         return work.run_at is not None and not work.is_parked()
 
-    def list_ghost_hints(self, discover: Work, children: list[Work]) -> list[SongHint]:
+    def list_ghost_hints(self, payload: AddDiscoverPayload, children: list[Work]) -> list[SongHint]:
         # What the radio shows of a discover that counts. Waiting for its finds: the songs of the ones still open or
         # that found a song, count of them at most. Waiting for its imports: the songs of the finds whose songs are
         # being imported, by the keys the queue step kept. Any other step shows nothing
-        step = discover.payload.get("step")
         hints = []
-        if step == QUEUE_STEP:
+        if payload.step == QUEUE_STEP:
             for child in children:
-                if len(hints) >= discover.payload["count"]:
+                if len(hints) >= payload.count:
                     break
                 if child.type == WorkType.FIND_SONG and self.is_ghost_find(child):
-                    hints.append(SongHint.from_payload(child.payload["wanted"]))
-        elif step == END_STEP:
+                    hints.append(FindPayload.from_payload(child.payload).wanted)
+        elif payload.step == END_STEP:
             for child in children:
-                if child.key in discover.payload["importing_find_keys"]:
-                    hints.append(SongHint.from_payload(child.payload["wanted"]))
+                if child.key in payload.importing_find_keys:
+                    hints.append(FindPayload.from_payload(child.payload).wanted)
         return hints
 
     def is_ghost_find(self, find: Work) -> bool:
@@ -151,7 +154,8 @@ class DiscoverWorker(BasicPipelineWorker):
 
     def announce_work_state(self, work: Work) -> None:
         # The radio says whether it discovers and the songs it looks for
-        get_ws_hub().publish_change("radios", [work.payload["radio_id"]], [])
+        payload = AddDiscoverPayload.from_payload(work.payload)
+        get_ws_hub().publish_change("radios", [payload.radio_id], [])
 
 
 @lru_cache

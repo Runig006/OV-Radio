@@ -24,6 +24,7 @@ from ov_radio.modules.accounts.account_scope import AccountScope
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
+from ov_radio.modules.pipelines.payloads.radio_source_payload import RadioSourcePayload
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.radio_service import RadioService
@@ -371,7 +372,7 @@ class RadioController(SharedCrudController):
         discover_states = await get_discover_worker().find_discover_states(session, radio_ids)
         loading_ids = set()
         for work in await WorkService(session).find_open_works_by_radio_ids(WorkType.RADIO_SOURCE, radio_ids):
-            loading_ids.add(work.payload["radio_id"])
+            loading_ids.add(RadioSourcePayload.from_payload(work.payload).radio_id)
         default_module = get_module_registry().find_default_suggest_name()
         rows = self.serialize_for_user(models, user)
         for index, model in enumerate(models):

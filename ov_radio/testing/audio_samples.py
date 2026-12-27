@@ -20,7 +20,7 @@ if FFMPEG is None or FFPROBE is None:
 NO_FFMPEG_REASON = "ffmpeg and ffprobe are not installed here (not in OV_RADIO_FFMPEG_DIR nor in the PATH); they are needed to make real audio files"
 
 
-def make_audio(path: Path, args: list[str], seconds: int = 1) -> Path:
+def make_audio(path: Path, args: list[str], seconds: float = 1) -> Path:
     # A real tiny file: a sine wave encoded the way args say; the output format comes from the extension of path
     command = [
         FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",

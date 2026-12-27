@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import patch
 
 from ov_radio.database.sessions import session_factory
+from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.song import Song, SongOrigin
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.user import Permission
@@ -14,6 +15,7 @@ from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.songs.found_source import FoundSource
+from ov_radio.modules.songs.hint_reader import read_song_hint
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -243,6 +245,25 @@ class TestFoundRoutes(HttpTestCase):
         self.assertEqual(empty.status_code, 422, msg=empty.text)
         self.assertEqual(wrong.status_code, 422, msg=wrong.text)
 
+    async def test_a_hint_and_a_search_take_a_duration_with_decimals_and_the_hint_reader_refuses_a_boolean(self) -> None:
+        await self.start_modules({FINDER_NAME: FakeFinderModule([build_found_hint("New", "new")])})
+        ghost = SongHint(title="Ghost Song", artists=["Ada"], duration=185.4)
+
+        by_hint = await self.client.request("QUERY", "/songs/found", json={"hint": ghost.to_payload()})
+        search = {
+            "title": "Wanted",
+            "artists": ["Ada"],
+            "duration": 185.4,
+        }
+        by_search = await self.client.request("QUERY", "/songs/found", json=search)
+
+        self.assertEqual(by_hint.status_code, 200, msg=by_hint.text)
+        self.assertEqual(by_search.status_code, 200, msg=by_search.text)
+        self.assertEqual(read_song_hint(ghost.to_payload()).duration, 185.4)
+        self.assertEqual(read_song_hint(SongHint(title="Whole", duration=185).to_payload()).duration, 185)
+        with self.assertRaises(InvalidInputError):
+            read_song_hint(SongHint(title="Boolean", duration=True).to_payload())
+
     async def test_a_download_with_a_hint_that_is_not_one_is_refused(self) -> None:
         await self.start_modules({FINDER_NAME: FakeFinderModule([])})
         body = {
@@ -268,6 +289,7 @@ class TestFoundRoutes(HttpTestCase):
             {"artists": "Ada"},
             {"artists": [7]},
             {"duration": "200"},
+            {"duration": True},
         ]
         for wrong in wrongs:
             hint = dict(good)

@@ -13,7 +13,7 @@ class SongCandidate:
     artists: list[str]
     album: str | None
     year: int | None
-    duration: int | None
+    duration: float | None
     note: str | None
 
     @classmethod

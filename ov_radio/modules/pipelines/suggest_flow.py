@@ -10,6 +10,7 @@ from ov_radio.modules.module import Module
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.modules.module_registry import ModuleRegistry
+from ov_radio.modules.pipelines.payloads.suggest_payload import SuggestPayload
 from ov_radio.modules.pipelines.results.suggest_result import SuggestResult
 from ov_radio.modules.songs.song_hint import SongHint
 
@@ -43,18 +44,18 @@ class SuggestFlow:
     # The songs one module would like to hear after some songs of the library, the seeds: only the module of the work,
     # and it gives them back in its order, without repeats. With an account_user_id it is asked with the own account of
     # that user for its service, when the user has a usable one; with None, with no account of any user. payload:
-    # module, seed_ids, limit and account_user_id
+    # SuggestPayload
 
     def __init__(self, session_factory: async_sessionmaker, registry: ModuleRegistry) -> None:
         self.session_factory = session_factory
         self.registry = registry
 
     async def suggest_songs(self, work: Work) -> SuggestResult:
-        module = self.registry.find_running_module_with(work.payload["module"], ModuleCapability.SUGGEST)
+        payload = SuggestPayload.from_payload(work.payload)
+        module = self.registry.find_running_module_with(payload.module, ModuleCapability.SUGGEST)
         if module is None:
-            raise ModuleOffError(f"{work.payload['module']} is not a running module that suggests songs")
-        hints = await self.ask_suggestions(module, work.payload["seed_ids"], work.payload["limit"],
-                                           work.payload["account_user_id"])
+            raise ModuleOffError(f"{payload.module} is not a running module that suggests songs")
+        hints = await self.ask_suggestions(module, payload.seed_ids, payload.limit, payload.account_user_id)
         return SuggestResult(hints=drop_repeated_songs(hints, []))
 
     async def ask_suggestions(self, module: Module, seed_ids: list[int], limit: int,

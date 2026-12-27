@@ -55,17 +55,18 @@ class FileService:
         with av.open(str(local)) as source:
             return len(source.streams.audio) > 0
 
-    async def measure_duration(self, ref: str) -> int:
-        # Seconds of audio of the file of the ref, measured by FFmpeg: the file says how long it is, not the downloader
+    async def measure_duration(self, ref: str) -> float:
+        # Seconds of audio of the file of the ref, to the millisecond, measured by FFmpeg: the file says how long it is, not
+        # the downloader
         name, key = self.split_ref(ref)
         async with self.backend(name).open_local(key) as local:
             return await asyncio.to_thread(self.read_duration, local)
 
-    def read_duration(self, local: Path) -> int:
+    def read_duration(self, local: Path) -> float:
         with av.open(str(local)) as source:
             if source.duration is None:
                 raise ValueError(f"FFmpeg gives no duration for {local.name}")
-            return round(source.duration / av.time_base)
+            return round(source.duration / av.time_base, 3)
 
     async def convert(self, local: Path) -> Path:
         # Audio to Ogg Opus, anything else to WebP; the local file is replaced by the result

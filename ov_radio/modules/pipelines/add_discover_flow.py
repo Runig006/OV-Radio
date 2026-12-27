@@ -10,6 +10,11 @@ from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import ModuleRegistry
 from ov_radio.modules.pipelines.child_works import ChildWorks
+from ov_radio.modules.pipelines.payloads.add_discover_payload import AddDiscoverPayload
+from ov_radio.modules.pipelines.payloads.find_payload import FindPayload
+from ov_radio.modules.pipelines.payloads.import_songs_payload import ImportSongsPayload
+from ov_radio.modules.pipelines.payloads.import_source_payload import ImportSourcePayload
+from ov_radio.modules.pipelines.payloads.suggest_payload import SuggestPayload
 from ov_radio.modules.pipelines.results.add_discover_result import AddDiscoverResult
 from ov_radio.modules.pipelines.results.find_result import FindResult
 from ov_radio.modules.pipelines.results.import_result import ImportResult
@@ -51,38 +56,34 @@ class AddDiscoverFlow:
     # the queue as discovered at once; the ones not here are imported and go to the queue when their file is there. A
     # found song whose external ids no download module declares is imported from its source instead, and goes to the
     # queue when it is there. A new song no playlist has is temporary: it expires in radios.song_hours from when it
-    # goes to the queue. A radio deleted meanwhile ends it with what it did. payload: radio_id, count, module,
-    # suggest_account_user_id, whose own accounts the suggest gets, and account_user_id, whose own accounts the finds
-    # and the imports get; after the queue step also song_ids, the ones in the queue already, and
-    # importing_find_keys, the keys of the finds whose songs are imported
+    # goes to the queue. A radio deleted meanwhile ends it with what it did. payload: AddDiscoverPayload
 
     def __init__(self, session_factory: async_sessionmaker, registry: ModuleRegistry) -> None:
         self.session_factory = session_factory
         self.registry = registry
 
     async def add_discover(self, work: Work) -> ChildWorks | AddDiscoverResult:
-        step = work.payload.get("step")
-        radio_id = work.payload["radio_id"]
+        payload = AddDiscoverPayload.from_payload(work.payload)
         async with self.session_factory() as session:
-            radios = await RadioService(session).find_plain_by_ids([radio_id])
+            radios = await RadioService(session).find_plain_by_ids([payload.radio_id])
             children = await WorkService(session).find_child_works([work.id])
             await session.commit()
         if not radios:
-            logger.info("Radio %s does not exist any more: its discover ends", radio_id)
-            return AddDiscoverResult(song_ids=list(work.payload.get("song_ids") or []))
-        if step is None:
-            return await self.start_suggest(work)
-        if step == FIND_STEP:
-            return await self.start_finds(work, children)
-        if step == QUEUE_STEP:
-            return await self.queue_found_songs(work, children)
-        return await self.end_discover(work, children)
+            logger.info("Radio %s does not exist any more: its discover ends", payload.radio_id)
+            return AddDiscoverResult(song_ids=list(payload.song_ids or []))
+        if payload.step is None:
+            return await self.start_suggest(payload)
+        if payload.step == FIND_STEP:
+            return await self.start_finds(payload, children)
+        if payload.step == QUEUE_STEP:
+            return await self.queue_found_songs(work, payload, children)
+        return await self.end_discover(work, payload, children)
 
     # region Suggest and find
 
-    async def start_suggest(self, work: Work) -> ChildWorks:
+    async def start_suggest(self, payload: AddDiscoverPayload) -> ChildWorks:
         # The module does not know the queue: it is asked for as many more as the queue has, which may all come repeated
-        radio_id = work.payload["radio_id"]
+        radio_id = payload.radio_id
         async with self.session_factory() as session:
             radio_service = RadioService(session)
             seeds = await radio_service.find_seed_songs(radio_id, SEED_LIMIT)
@@ -90,46 +91,46 @@ class AddDiscoverFlow:
             await session.commit()
         if not seeds:
             raise PermanentError(f"Radio {radio_id} has no songs of its own to discover from")
+        suggest_payload = SuggestPayload(
+            module=payload.module,
+            seed_ids=[seed.id for seed in seeds],
+            limit=min(payload.count + len(queue_keys), SUGGEST_LIMIT),
+            account_user_id=payload.suggest_account_user_id,
+        )
         child = {
             "key": "suggest",
             "type": WorkType.SUGGEST,
-            "payload": {
-                "module": work.payload["module"],
-                "seed_ids": [seed.id for seed in seeds],
-                "limit": min(work.payload["count"] + len(queue_keys), SUGGEST_LIMIT),
-                "account_user_id": work.payload["suggest_account_user_id"],
-            },
+            "payload": suggest_payload.to_payload(),
         }
-        payload = dict(work.payload)
-        payload["step"] = FIND_STEP
-        return ChildWorks(payload=payload, works=[child])
+        payload.step = FIND_STEP
+        return ChildWorks(payload=payload.to_payload(), works=[child])
 
-    async def start_finds(self, work: Work, children: list[Work]) -> ChildWorks | AddDiscoverResult:
+    async def start_finds(self, payload: AddDiscoverPayload, children: list[Work]) -> ChildWorks | AddDiscoverResult:
         # One find per suggested song the queue does not have, in the order of the suggestions
         suggested = self.find_child(children, "suggest")
         if suggested.last_error is not None:
             raise PermanentError(suggested.last_error)
         async with self.session_factory() as session:
-            queue_keys = await RadioService(session).find_queue_keys(work.payload["radio_id"])
+            queue_keys = await RadioService(session).find_queue_keys(payload.radio_id)
             await session.commit()
         hints = drop_repeated_songs(SuggestResult.from_payload(suggested.result).hints, queue_keys)
         finds = []
-        for hint in hints[:FIND_FACTOR * work.payload["count"]]:
+        for hint in hints[:FIND_FACTOR * payload.count]:
+            find_payload = FindPayload(
+                wanted=hint,
+                account_user_id=payload.account_user_id,
+            )
             child = {
                 "key": f"find_{len(finds)}",
                 "type": WorkType.FIND_SONG,
-                "payload": {
-                    "wanted": hint.to_payload(),
-                    "account_user_id": work.payload["account_user_id"],
-                },
+                "payload": find_payload.to_payload(),
             }
             finds.append(child)
         if not finds:
-            logger.info("Radio %s discover: no song to find", work.payload["radio_id"])
+            logger.info("Radio %s discover: no song to find", payload.radio_id)
             return AddDiscoverResult(song_ids=[])
-        payload = dict(work.payload)
-        payload["step"] = QUEUE_STEP
-        return ChildWorks(payload=payload, works=finds)
+        payload.step = QUEUE_STEP
+        return ChildWorks(payload=payload.to_payload(), works=finds)
 
     def find_child(self, children: list[Work], key: str) -> Work:
         for child in children:
@@ -141,11 +142,12 @@ class AddDiscoverFlow:
 
     # region Queue
 
-    async def queue_found_songs(self, work: Work, children: list[Work]) -> ChildWorks | AddDiscoverResult:
+    async def queue_found_songs(self, work: Work, payload: AddDiscoverPayload,
+                                children: list[Work]) -> ChildWorks | AddDiscoverResult:
         # The first count songs found, in the order of the suggestions: the ones here or on their way go to the queue
         # now; the ones not here are imported and go to the queue at the end step, and so do the ones only a source
         # brings, imported from it
-        entries = self.list_found_entries(work, children)
+        entries = self.list_found_entries(payload, children)
         await self.save_found_songs(entries)
         song_ids = []
         source_founds = []
@@ -160,24 +162,23 @@ class AddDiscoverFlow:
             for song_id in song_ids:
                 if song_id not in imported_ids:
                     queued_ids.append(song_id)
-            await RadioService(session).add_songs(work.payload["radio_id"], queued_ids, RadioSongOrigin.DISCOVERED,
+            await RadioService(session).add_songs(payload.radio_id, queued_ids, RadioSongOrigin.DISCOVERED,
                                                   work.created_at)
-        imports = self.build_imports(work, imported_ids, source_founds)
+        imports = self.build_imports(payload, imported_ids, source_founds)
         if not imports:
             return AddDiscoverResult(song_ids=queued_ids)
-        payload = dict(work.payload)
-        payload["step"] = END_STEP
-        payload["song_ids"] = queued_ids
-        payload["importing_find_keys"] = self.list_importing_find_keys(entries, imported_ids)
-        return ChildWorks(payload=payload, works=imports)
+        payload.step = END_STEP
+        payload.song_ids = queued_ids
+        payload.importing_find_keys = self.list_importing_find_keys(entries, imported_ids)
+        return ChildWorks(payload=payload.to_payload(), works=imports)
 
-    def list_found_entries(self, work: Work, children: list[Work]) -> list[dict[str, Any]]:
+    def list_found_entries(self, payload: AddDiscoverPayload, children: list[Work]) -> list[dict[str, Any]]:
         # The finds that found the song, in the order of the suggestions, count of them at most, each with its key, the
         # song of the library it found (none yet for a song found elsewhere), the song found elsewhere and whether a
         # module downloads it. That is decided here, once, so the whole step agrees on it
         entries = []
         for child in children:
-            if len(entries) >= work.payload["count"]:
+            if len(entries) >= payload.count:
                 break
             if child.type != WorkType.FIND_SONG or child.result is None:
                 continue
@@ -294,38 +295,40 @@ class AddDiscoverFlow:
                 imported_ids.append(song_id)
         return imported_ids
 
-    def build_imports(self, work: Work, imported_ids: list[int],
+    def build_imports(self, payload: AddDiscoverPayload, imported_ids: list[int],
                       source_founds: list[FoundSource]) -> list[dict[str, Any]]:
         imports = []
         if imported_ids:
+            songs_payload = ImportSongsPayload(
+                song_ids=imported_ids,
+                account_user_id=payload.account_user_id,
+            )
             child = {
                 "key": "import",
                 "type": WorkType.IMPORT,
-                "payload": {
-                    "song_ids": imported_ids,
-                    "account_user_id": work.payload["account_user_id"],
-                },
+                "payload": songs_payload.to_payload(),
             }
             imports.append(child)
         for found in source_founds:
+            source_payload = ImportSourcePayload(
+                source=found.source,
+                origin=SongOrigin.SINGLE_DOWNLOAD,
+                hint=found.hint,
+                account_user_id=payload.account_user_id,
+            )
             child = {
                 "key": f"import_source_{len(imports)}",
                 "type": WorkType.IMPORT,
-                "payload": {
-                    "source": found.source,
-                    "origin": SongOrigin.SINGLE_DOWNLOAD,
-                    "hint": found.hint.to_payload(),
-                    "account_user_id": work.payload["account_user_id"],
-                },
+                "payload": source_payload.to_payload(),
             }
             imports.append(child)
         return imports
 
-    async def end_discover(self, work: Work, children: list[Work]) -> AddDiscoverResult:
+    async def end_discover(self, work: Work, payload: AddDiscoverPayload, children: list[Work]) -> AddDiscoverResult:
         # The songs the imports left with their file there go to the queue now, as they are then: the ones of the import
         # of songs first, then the ones imported from sources, up to count songs in all with the ones queued already. A
         # song whose download failed stays out
-        song_ids = list(work.payload["song_ids"])
+        song_ids = list(payload.song_ids)
         imported_songs = []
         for child in children:
             if child.type != WorkType.IMPORT or child.result is None:
@@ -339,13 +342,13 @@ class AddDiscoverFlow:
                 song_by_id[song.id] = song
             imported_ids = []
             for song_id in current_ids:
-                if len(song_ids) + len(imported_ids) >= work.payload["count"]:
+                if len(song_ids) + len(imported_ids) >= payload.count:
                     break
                 if song_by_id[song_id].file_status in IMPORTED_FILE_STATUSES:
                     imported_ids.append(song_id)
             if imported_ids:
-                await RadioService(session).add_songs(work.payload["radio_id"], imported_ids,
-                                                      RadioSongOrigin.DISCOVERED, work.created_at)
+                await RadioService(session).add_songs(payload.radio_id, imported_ids, RadioSongOrigin.DISCOVERED,
+                                                      work.created_at)
         return AddDiscoverResult(song_ids=song_ids + imported_ids)
 
     # endregion

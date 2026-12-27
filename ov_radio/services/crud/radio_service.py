@@ -170,12 +170,12 @@ class RadioService(SharedCrudService):
             successor.playing = True
             await self.session.flush()
 
-    async def find_current_entries(self, radio_ids: list[int]) -> dict[int, tuple[int, int | None]]:
+    async def find_current_entries(self, radio_ids: list[int]) -> dict[int, tuple[int, float | None]]:
         # What each radio is on: the song of its marked entry, or of the first one, and its duration. A radio with an empty
         # queue is not in it
         return await self.repository.find_current_entries(radio_ids)
 
-    async def read_playable_duration(self, radio_id: int, song_id: int) -> int:
+    async def read_playable_duration(self, radio_id: int, song_id: int) -> float:
         # The song is in the queue and it can sound now
         entries = await self.repository.find_entries_of_songs(radio_id, [song_id])
         if not entries:
@@ -185,12 +185,17 @@ class RadioService(SharedCrudService):
             raise InvalidInputError(f"Song {song_id} cannot be played yet")
         return duration
 
-    async def find_adjacent_playable_song(self, radio_id: int, song_id: int, is_next: bool) -> tuple[int, int] | None:
+    async def find_adjacent_playable_song(self, radio_id: int, song_id: int, is_next: bool) -> tuple[int, float] | None:
         # The song id and the duration of the playable entry after (or before) the one of that song; None past the end
         entries = await self.repository.find_entries_of_songs(radio_id, [song_id])
         if not entries:
             raise NotFoundError(f"Song {song_id} is not in the queue of the radio {radio_id}")
         return await self.repository.find_adjacent_playable(radio_id, entries[0].sort, entries[0].id, is_next)
+
+    async def find_next_playable_songs(self, current_song_ids: dict[int, int]) -> dict[int, tuple[int, float]]:
+        # What follows the song each radio is on: the song and the duration of the next entry that can sound. A radio with
+        # none after is not in it
+        return await self.repository.find_next_playable_entries(current_song_ids)
 
     async def move_marker(self, radio_id: int, song_id: int) -> None:
         # The radio goes on at that song: the old marker off and flushed before the new one is on, in one transaction

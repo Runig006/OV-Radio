@@ -189,7 +189,7 @@ class SongController(MergeableCrudController):
         self,
         title: str | None = Body(default=None, embed=True),
         artists: list[str] = Body(default_factory=list, embed=True),
-        duration: int | None = Body(default=None, embed=True),
+        duration: float | None = Body(default=None, embed=True),
         hint: dict[str, Any] | None = Body(default=None, embed=True),
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),

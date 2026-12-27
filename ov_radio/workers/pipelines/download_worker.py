@@ -15,9 +15,14 @@ from ov_radio.models.work import PARKED_RUN_AT, Work, WorkType
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.pipelines.download_flow import DownloadFlow
 from ov_radio.modules.pipelines.import_flow import ImportFlow
+from ov_radio.modules.pipelines.payloads.import_songs_payload import ImportSongsPayload
+from ov_radio.modules.pipelines.payloads.import_source_payload import ImportSourcePayload
+from ov_radio.modules.pipelines.payloads.radio_source_payload import RadioSourcePayload
+from ov_radio.modules.pipelines.payloads.sync_source_payload import SyncSourcePayload
 from ov_radio.modules.pipelines.radio_source_flow import RadioSourceFlow
 from ov_radio.modules.pipelines.song_download_flow import SongDownloadFlow
 from ov_radio.modules.pipelines.sync_source_flow import SyncSourceFlow
+from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.account_service import AccountService
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
@@ -193,13 +198,14 @@ class DownloadWorker(BasicPipelineWorker):
 
     def build_sync_item(self, playlist_id: int, source: dict[str, Any], run_at: datetime) -> dict[str, Any]:
         # The sync uses the accounts of the user that added the source, whoever asks for it
+        payload = SyncSourcePayload(
+            playlist_id=playlist_id,
+            account_user_id=source.get("user_id"),
+        )
         return {
             "type": WorkType.SYNC_SOURCE,
             "source_id": source["id"],
-            "payload": {
-                "playlist_id": playlist_id,
-                "account_user_id": source.get("user_id"),
-            },
+            "payload": payload.to_payload(),
             "run_at": run_at,
         }
 
@@ -239,11 +245,11 @@ class DownloadWorker(BasicPipelineWorker):
                     continue
                 if work.id in self.running_tasks or work.run_at is None:
                     continue
-                payload = dict(work.payload)
-                payload["account_user_id"] = source.get("user_id")
+                payload = SyncSourcePayload.from_payload(work.payload)
+                payload.account_user_id = source.get("user_id")
                 item = {
                     "id": work.id,
-                    "payload": payload,
+                    "payload": payload.to_payload(),
                     "run_at": now,
                     "attempts": 0,
                     "last_error": None,
@@ -271,12 +277,13 @@ class DownloadWorker(BasicPipelineWorker):
                     known_ids.add(song_id)
                     queued_ids.append(song_id)
             if queued_ids:
+                payload = ImportSongsPayload(
+                    song_ids=queued_ids,
+                    account_user_id=account_user_id,
+                )
                 item = {
                     "type": WorkType.IMPORT,
-                    "payload": {
-                        "song_ids": queued_ids,
-                        "account_user_id": account_user_id,
-                    },
+                    "payload": payload.to_payload(),
                     "run_at": utc_now(),
                 }
                 await work_service.save([item])
@@ -289,6 +296,15 @@ class DownloadWorker(BasicPipelineWorker):
         # A single download: the import of the source, with the hint of what its finder believes the song is. False when
         # the same source with the same hint is open already. The works of the table are locked from the look to the
         # save
+        song_hint = None
+        if hint is not None:
+            song_hint = SongHint.from_payload(hint)
+        payload = ImportSourcePayload(
+            source=source,
+            origin=SongOrigin.SINGLE_DOWNLOAD,
+            hint=song_hint,
+            account_user_id=account_user_id,
+        )
         async with session_factory() as session:
             await lock_for_save(session, Work.__tablename__)
             work_service = WorkService(session)
@@ -301,12 +317,7 @@ class DownloadWorker(BasicPipelineWorker):
                 return False
             item = {
                 "type": WorkType.IMPORT,
-                "payload": {
-                    "source": source,
-                    "origin": SongOrigin.SINGLE_DOWNLOAD,
-                    "hint": hint,
-                    "account_user_id": account_user_id,
-                },
+                "payload": payload.to_payload(),
                 "run_at": utc_now(),
             }
             await work_service.save([item])
@@ -326,13 +337,14 @@ class DownloadWorker(BasicPipelineWorker):
             if await work_service.find_open_work(WorkType.RADIO_SOURCE, values) is not None:
                 await session.commit()
                 return False
+            payload = RadioSourcePayload(
+                radio_id=radio_id,
+                source=source,
+                account_user_id=account_user_id,
+            )
             item = {
                 "type": WorkType.RADIO_SOURCE,
-                "payload": {
-                    "radio_id": radio_id,
-                    "source": source,
-                    "account_user_id": account_user_id,
-                },
+                "payload": payload.to_payload(),
                 "run_at": utc_now(),
             }
             await work_service.save([item])
@@ -364,7 +376,8 @@ class DownloadWorker(BasicPipelineWorker):
         # be asked, and one asked for again meanwhile already has its sync
         if work.type != WorkType.SYNC_SOURCE:
             return []
-        playlists = await PlaylistService(session).find_by_ids([work.payload["playlist_id"]])
+        payload = SyncSourcePayload.from_payload(work.payload)
+        playlists = await PlaylistService(session).find_by_ids([payload.playlist_id])
         if not playlists or await WorkService(session).find_open_source_work(work.source_id, [work.id]) is not None:
             return []
         items = []
@@ -378,7 +391,8 @@ class DownloadWorker(BasicPipelineWorker):
     def announce_work_state(self, work: Work) -> None:
         # A radio says whether a source of it is loading
         if work.type == WorkType.RADIO_SOURCE:
-            get_ws_hub().publish_change("radios", [work.payload["radio_id"]], [])
+            payload = RadioSourcePayload.from_payload(work.payload)
+            get_ws_hub().publish_change("radios", [payload.radio_id], [])
 
     # endregion
 

@@ -122,7 +122,7 @@ class TestSongFile(HttpTestCase):
         song = await find_song(self.song_id)
         self.assertEqual(song.size, len(content))
         self.assertEqual(song.md5, hashlib.md5(content).hexdigest())
-        self.assertEqual(song.duration, 6)
+        self.assertAlmostEqual(song.duration, 5.5, delta=0.05)
         self.assertEqual(list((self.path.parent / ".tmp").iterdir()), [])
 
     async def test_a_cut_takes_the_gain_out_and_asks_only_for_the_loudness(self) -> None:

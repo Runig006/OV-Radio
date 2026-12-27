@@ -13,6 +13,7 @@ from ov_radio.modules.module import Module
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.modules.module_registry import ModuleRegistry
+from ov_radio.modules.pipelines.payloads.song_download_payload import SongDownloadPayload
 from ov_radio.modules.pipelines.results.song_download_result import SongDownloadResult
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
@@ -29,7 +30,7 @@ class SongDownloadFlow:
     # payload at once and goes into the result kept there, so a pause, a block or a retry never does it twice. The pack
     # is not set REQUESTED: a placed song stays playable until its own download starts. However the flow ends, the songs
     # not done get back the status they had, and a song of the catalog that failed comes back ALTERED with its old file.
-    # payload: song_ids, the ones still to do, and account_user_id, whose accounts the modules use before the server's
+    # payload: SongDownloadPayload
 
     def __init__(self, session_factory: async_sessionmaker, registry: ModuleRegistry, cache_root: Path) -> None:
         self.session_factory = session_factory
@@ -40,8 +41,10 @@ class SongDownloadFlow:
         self.songs_by_id: dict[int, Song] = {}
         self.status_by_id: dict[int, int] = {}
 
-        # The payload: the songs not done yet. The untaken are the ones no module took so far
+        # The payload: the songs not done yet and the user whose accounts the modules use. The untaken are the ones no
+        # module took so far
         self.remaining_ids: list[int] = []
+        self.account_user_id: int | None = None
         self.untaken_ids: list[int] = []
 
         # What the work gives back, the songs of earlier attempts too, and the songs that failed in this one; the
@@ -73,9 +76,11 @@ class SongDownloadFlow:
 
     async def load_songs(self, work: Work) -> None:
         # The songs that do not exist or are in the trash are dropped
-        if work.payload.get("result") is not None:
-            self.result = SongDownloadResult.from_payload(work.payload["result"])
-        song_ids = work.payload["song_ids"]
+        payload = SongDownloadPayload.from_payload(work.payload)
+        if payload.result is not None:
+            self.result = payload.result
+        self.account_user_id = payload.account_user_id
+        song_ids = payload.song_ids
         async with self.session_factory() as session:
             songs = await SongService(session).find_by_ids(song_ids)
         for song in songs:
@@ -95,12 +100,14 @@ class SongDownloadFlow:
             await self.save_payload(work)
 
     async def save_payload(self, work: Work) -> None:
-        payload = dict(work.payload)
-        payload["song_ids"] = list(self.remaining_ids)
-        payload["result"] = self.result.to_payload()
+        payload = SongDownloadPayload(
+            song_ids=self.remaining_ids,
+            account_user_id=self.account_user_id,
+            result=self.result,
+        )
         item = {
             "id": work.id,
-            "payload": payload,
+            "payload": payload.to_payload(),
         }
         async with self.session_factory() as session:
             await WorkService(session).save([item])
@@ -137,7 +144,7 @@ class SongDownloadFlow:
         if not declared_ids:
             return
         context = await ModuleContextBuilder(session).build_context(module, CallPurpose.DOWNLOAD,
-                                                                   work.payload["account_user_id"], cache_dir)
+                                                                   self.account_user_id, cache_dir)
         # No transaction stays open while the service of the module answers
         await session.commit()
         account_id = module.find_download_account_id(context)

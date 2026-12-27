@@ -3,7 +3,7 @@ from decimal import Decimal
 from enum import IntEnum
 from typing import Any
 
-from sqlalchemy import CHAR, JSON, BigInteger, DateTime, Numeric, SmallInteger, String, Text
+from sqlalchemy import CHAR, JSON, BigInteger, DateTime, Double, Numeric, SmallInteger, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from ov_radio.casts.catalog_path import CatalogPath, validate_ref
@@ -82,8 +82,8 @@ class Song(SearchableAliases, Entity):
     origin: Mapped[int] = mapped_column(SmallInteger)
     variant: Mapped[str | None] = mapped_column(String(20))
 
-    # Music info, duration in seconds
-    duration: Mapped[int | None]
+    # Music info, duration in seconds with millisecond precision
+    duration: Mapped[float | None] = mapped_column(Double)
     size: Mapped[int | None] = mapped_column(BigInteger)
     bit_rate: Mapped[int | None]
     sampling_rate: Mapped[int | None]

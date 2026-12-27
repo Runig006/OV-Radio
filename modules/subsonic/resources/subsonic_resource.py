@@ -96,7 +96,9 @@ def sum_song_durations(songs: list[Song]) -> int:
     for song in songs:
         if song.duration is not None:
             total = total + song.duration
-    return total
+
+    # Subsonic counts the seconds of a list in whole numbers
+    return round(total)
 
 
 def get_song_path(song: Song) -> str:
@@ -123,7 +125,10 @@ def get_song_resource(song: Song) -> dict[str, Any]:
         "created": format_subsonic_time(song.created_at),
     }
     set_when_present(values, "size", song.size)
-    set_when_present(values, "duration", song.duration)
+
+    # Subsonic gives the seconds of a song in whole numbers
+    if song.duration is not None:
+        values["duration"] = round(song.duration)
     set_when_present(values, "bitRate", song.bit_rate)
     set_when_present(values, "samplingRate", song.sampling_rate)
     set_when_present(values, "channelCount", song.channel_count)

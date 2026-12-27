@@ -8,6 +8,7 @@ from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.modules.module_registry import ModuleRegistry
+from ov_radio.modules.pipelines.payloads.meta_payload import MetaPayload
 from ov_radio.modules.pipelines.results.meta_result import MetaResult
 from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.services.crud.song_service import SongService
@@ -20,7 +21,7 @@ class MetaFlow:
     # after the modules that declare the external ids it requires. Each module decides itself whether it does anything
     # and sets the info_status itself; one that requires ids only gets the songs that have them by then. A song merged
     # into another goes on as the one that stays. The songs that fail go back to the modules they failed in and to the
-    # ones that require the ids of those. payload: song_ids and modules, empty for every running meta module
+    # ones that require the ids of those. payload: MetaPayload
 
     def __init__(self, session_factory: async_sessionmaker, registry: ModuleRegistry) -> None:
         self.session_factory = session_factory
@@ -29,8 +30,9 @@ class MetaFlow:
     async def process_songs(self, work: Work) -> MetaResult:
         failed = {}
         merged = {}
-        song_ids = list(work.payload["song_ids"])
-        for module in self.list_modules_to_run(work.payload["modules"]):
+        payload = MetaPayload.from_payload(work.payload)
+        song_ids = payload.song_ids
+        for module in self.list_modules_to_run(payload.modules):
             module_song_ids = await self.find_songs_with_required_ids(module, song_ids)
             if not module_song_ids:
                 continue

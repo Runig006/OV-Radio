@@ -319,7 +319,15 @@ class TestFilePlacementWorker(unittest.IsolatedAsyncioTestCase):
 
         song = await self.load_song(song_id)
         self.assertEqual(song.file_status, FileStatus.PLACED)
-        self.assertEqual(song.duration, REAL_SECONDS)
+        self.assertAlmostEqual(song.duration, REAL_SECONDS, delta=0.05)
+
+    @unittest.skipIf(FFMPEG is None, NO_FFMPEG_REASON)
+    async def test_the_duration_of_a_real_file_is_read_to_the_millisecond(self) -> None:
+        # A real WAV of 1.234 seconds: no encoder delay, so FFmpeg gives its length to the millisecond
+        self.duration_patcher.stop()
+        audio = make_audio(self.work_dir / "fraction.wav", ["-c:a", "pcm_s16le"], 1.234)
+
+        self.assertEqual(self.service.read_duration(audio), 1.234)
 
     async def test_artist_rename_moves_file(self) -> None:
         ref = await self.stage_file("one.tmp.opus", CONTENT)

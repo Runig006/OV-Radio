@@ -1,6 +1,7 @@
 from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
 import asyncio
+import time
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -10,9 +11,10 @@ from sqlalchemy.exc import IntegrityError
 
 from ov_radio.database.sessions import engine, session_factory
 from ov_radio.models.radio_song import RadioSong
+from ov_radio.models.song import Song
 from ov_radio.models.user import Permission
 from ov_radio.services.crud.radio_service import RadioService
-from ov_radio.services.radios.radio_player import RadioPlayer, get_radio_player
+from ov_radio.services.radios.radio_player import MAX_LATE_SECONDS, START_LEAD_SECONDS, RadioPlayer, get_radio_player
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.testing.catalog_samples import create_song, save_song_values
 from ov_radio.testing.http_test_case import HttpTestCase
@@ -24,6 +26,7 @@ DURATIONS = {
     "Charlie": 80,
     "Delta": 40,
     "Echo": 30,
+    "Foxtrot": 185.4,
 }
 FILE_SIZE = 4000
 
@@ -228,6 +231,7 @@ class TestRadioPlayer(HttpTestCase):
         self.assertEqual(state["song_id"], self.song_ids["Bravo"])
         self.assertEqual(state["position"], 0)
         self.assertFalse(state["is_paused"])
+        self.assertAlmostEqual(state["started_at"], self.clock.now + START_LEAD_SECONDS)
         self.assertEqual(self.drain_playback(), [build_playback_message(radio_id)])
 
     # endregion
@@ -240,24 +244,25 @@ class TestRadioPlayer(HttpTestCase):
         state = await self.play_song(radio_id, "Alpha")
         self.assertEqual(state["position"], 0)
         self.assertFalse(state["is_paused"])
-        self.clock.advance(10)
-        self.assertEqual((await self.read_state(radio_id))["position"], 10)
+        # The song sounds one lead after the order
+        self.clock.advance(START_LEAD_SECONDS + 10)
+        self.assertAlmostEqual((await self.read_state(radio_id))["position"], 10)
 
         response = await self.control("pause", radio_id)
-        self.assertEqual(response.json()["position"], 10)
+        self.assertAlmostEqual(response.json()["position"], 10)
         self.assertTrue(response.json()["is_paused"])
         self.clock.advance(50)
-        self.assertEqual((await self.read_state(radio_id))["position"], 10)
+        self.assertAlmostEqual((await self.read_state(radio_id))["position"], 10)
 
         response = await self.control("play", radio_id)
         self.assertFalse(response.json()["is_paused"])
-        self.clock.advance(5)
-        self.assertEqual((await self.read_state(radio_id))["position"], 15)
+        self.clock.advance(START_LEAD_SECONDS + 5)
+        self.assertAlmostEqual((await self.read_state(radio_id))["position"], 15)
 
         response = await self.control("seek", radio_id, position=70)
         self.assertEqual(response.json()["position"], 70)
-        self.clock.advance(10)
-        self.assertEqual((await self.read_state(radio_id))["position"], 80)
+        self.clock.advance(START_LEAD_SECONDS + 10)
+        self.assertAlmostEqual((await self.read_state(radio_id))["position"], 80)
 
         # Paused, a seek keeps it paused where it was sent
         await self.control("pause", radio_id)
@@ -274,13 +279,13 @@ class TestRadioPlayer(HttpTestCase):
         loop = asyncio.get_running_loop()
 
         await self.play_song(radio_id, "Alpha")
-        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 100, delta=2)
+        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 100 + START_LEAD_SECONDS, delta=0.5)
         await self.control("seek", radio_id, position=70)
-        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 30, delta=2)
+        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 30 + START_LEAD_SECONDS, delta=0.5)
         await self.control("pause", radio_id)
         self.assertNotIn(radio_id, self.player.timers)
         await self.control("play", radio_id)
-        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 30, delta=2)
+        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 30 + START_LEAD_SECONDS, delta=0.5)
 
     async def test_next_and_previous_go_to_the_playable_entry_from_the_start(self) -> None:
         radio_id = await self.make_radio(["Alpha", "Bravo", "Charlie", "Delta"])
@@ -444,7 +449,7 @@ class TestRadioPlayer(HttpTestCase):
         response = await self.control("pause", radio_id)
         self.assertEqual(response.status_code, 403)
 
-    async def test_the_state_of_several_radios_comes_in_the_order_of_the_ids_with_one_query(self) -> None:
+    async def test_the_state_of_several_radios_comes_in_the_order_of_the_ids_with_two_queries(self) -> None:
         first_id = await self.make_radio(["Alpha"], "First")
         second_id = await self.make_radio(["Bravo", "Delta"], "Second")
         empty_id = await self.make_radio([], "Empty")
@@ -466,10 +471,237 @@ class TestRadioPlayer(HttpTestCase):
         self.addCleanup(event.remove, engine.sync_engine, "before_cursor_execute", count_statement)
         states = await self.read_states([second_id, empty_id, first_id])
 
-        self.assertEqual(len(statements), 1, msg=statements)
+        # One query reads what the radios are on, and one more what follows each of them
+        self.assertEqual(len(statements), 2, msg=statements)
         self.assertEqual([state["radio_id"] for state in states], [second_id, empty_id, first_id])
         self.assertEqual([state["song_id"] for state in states], [self.song_ids["Delta"], None, self.song_ids["Alpha"]])
         self.assertEqual([state["duration"] for state in states], [40, None, 100])
+
+    # endregion
+
+    # region The timeline
+
+    def test_the_clock_is_epoch_time_and_a_correction_of_the_system_clock_does_not_move_it(self) -> None:
+        player = RadioPlayer()
+        before = player.read_clock()
+
+        with patch("ov_radio.services.radios.radio_player.time.time", return_value=0.0):
+            after = player.read_clock()
+
+        self.assertAlmostEqual(before, time.time(), delta=5)
+        self.assertAlmostEqual(after, before, delta=1)
+
+    async def test_the_answer_has_the_type_and_the_epoch_times_of_the_real_clock(self) -> None:
+        # The real clock, not the one of the tests
+        del self.player.read_clock
+        radio_id = await self.make_radio(["Alpha", "Bravo"])
+        empty_id = await self.make_radio([], "Empty")
+
+        state = await self.read_state(radio_id)
+        self.assertEqual(state["type"], "song")
+        self.assertIsNone(state["started_at"])
+        self.assertAlmostEqual(state["server_time"], time.time(), delta=5)
+        self.assertEqual(state["next"]["song_id"], self.song_ids["Bravo"])
+        self.assertIsNone(state["next"]["starts_at"])
+
+        empty = await self.read_state(empty_id)
+        self.assertIsNone(empty["type"])
+        self.assertIsNone(empty["started_at"])
+        self.assertIsNone(empty["next"])
+
+        state = await self.play_song(radio_id, "Alpha")
+        self.assertAlmostEqual(state["server_time"], time.time(), delta=5)
+        self.assertAlmostEqual(state["started_at"] - state["server_time"], START_LEAD_SECONDS, delta=0.2)
+        self.assertEqual(state["next"]["type"], "song")
+        self.assertEqual(state["next"]["song_id"], self.song_ids["Bravo"])
+        self.assertEqual(state["next"]["duration"], 60)
+        self.assertAlmostEqual(state["next"]["starts_at"], state["started_at"] + 100)
+
+    async def test_every_order_puts_the_start_one_lead_ahead_and_pausing_is_immediate(self) -> None:
+        radio_id = await self.make_radio(["Alpha", "Bravo", "Delta"])
+        lead = START_LEAD_SECONDS
+
+        state = await self.play_song(radio_id, "Alpha")
+        self.assertAlmostEqual(state["started_at"], self.clock.now + lead)
+        self.assertEqual(state["server_time"], self.clock.now)
+        self.assertEqual(state["position"], 0)
+
+        self.clock.advance(10)
+        state = (await self.control("pause", radio_id)).json()
+        self.assertIsNone(state["started_at"])
+        self.assertAlmostEqual(state["position"], 10 - lead)
+
+        # Resumed, it sounds from where it was paused one lead later
+        state = (await self.control("play", radio_id)).json()
+        self.assertAlmostEqual(state["started_at"], self.clock.now + lead - (10 - lead))
+        self.assertAlmostEqual(state["position"], 10 - lead)
+
+        state = (await self.control("seek", radio_id, position=50)).json()
+        self.assertAlmostEqual(state["started_at"], self.clock.now + lead - 50)
+        self.assertEqual(state["position"], 50)
+
+        state = (await self.control("next", radio_id)).json()
+        self.assertEqual(state["song_id"], self.song_ids["Bravo"])
+        self.assertAlmostEqual(state["started_at"], self.clock.now + lead)
+        self.assertEqual(state["position"], 0)
+
+        state = (await self.control("previous", radio_id)).json()
+        self.assertEqual(state["song_id"], self.song_ids["Alpha"])
+        self.assertAlmostEqual(state["started_at"], self.clock.now + lead)
+
+    async def test_pausing_or_seeking_inside_the_lead_works(self) -> None:
+        radio_id = await self.make_radio(["Alpha", "Bravo"])
+        loop = asyncio.get_running_loop()
+        await self.play_song(radio_id, "Alpha")
+        self.clock.advance(START_LEAD_SECONDS / 3)
+
+        # Paused before it sounded: it is at the start
+        state = (await self.control("pause", radio_id)).json()
+        self.assertTrue(state["is_paused"])
+        self.assertEqual(state["position"], 0)
+        self.assertNotIn(radio_id, self.player.timers)
+
+        # Resumed from 20 and paused again before it sounds: it is still at 20
+        await self.control("seek", radio_id, position=20)
+        await self.control("play", radio_id)
+        self.clock.advance(START_LEAD_SECONDS / 3)
+        state = (await self.control("pause", radio_id)).json()
+        self.assertEqual(state["position"], 20)
+
+        await self.control("play", radio_id)
+        self.clock.advance(START_LEAD_SECONDS / 3)
+        state = (await self.control("seek", radio_id, position=40)).json()
+        self.assertEqual(state["position"], 40)
+        self.assertAlmostEqual(state["started_at"], self.clock.now + START_LEAD_SECONDS - 40)
+        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 60 + START_LEAD_SECONDS, delta=0.5)
+        self.clock.advance(START_LEAD_SECONDS + 1)
+        self.assertAlmostEqual((await self.read_state(radio_id))["position"], 41)
+
+    async def test_the_next_song_starts_when_the_one_that_ended_did_even_if_the_timer_fired_late(self) -> None:
+        radio_id = await self.make_radio(["Alpha", "Bravo", "Delta"])
+        loop = asyncio.get_running_loop()
+        started_at = (await self.play_song(radio_id, "Alpha"))["started_at"]
+
+        # The timer fires 7 ms late: Bravo starts where Alpha ended, with no lead
+        self.clock.advance(started_at + 100 + 0.007 - self.clock.now)
+        await self.fire_song_end(radio_id)
+        state = await self.read_state(radio_id)
+        self.assertEqual(state["song_id"], self.song_ids["Bravo"])
+        self.assertAlmostEqual(state["started_at"], started_at + 100)
+        self.assertAlmostEqual(state["position"], 0.007)
+        self.assertEqual(state["next"]["song_id"], self.song_ids["Delta"])
+        self.assertAlmostEqual(state["next"]["starts_at"], started_at + 160)
+
+        # Fired late again, nearly five seconds this time: no drift builds up
+        late = MAX_LATE_SECONDS - 0.1
+        self.clock.advance(started_at + 160 + late - self.clock.now)
+        await self.fire_song_end(radio_id)
+        state = await self.read_state(radio_id)
+        self.assertEqual(state["song_id"], self.song_ids["Delta"])
+        self.assertAlmostEqual(state["started_at"], started_at + 160)
+        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 40 - late, delta=0.5)
+
+    async def test_a_song_that_ended_more_than_five_seconds_ago_is_followed_now_with_the_lead(self) -> None:
+        radio_id = await self.make_radio(["Alpha", "Bravo", "Delta"])
+        started_at = (await self.play_song(radio_id, "Alpha"))["started_at"]
+
+        # The machine slept: the timer fires 6 s late, and the queue is not run through
+        self.clock.advance(started_at + 100 + MAX_LATE_SECONDS + 1 - self.clock.now)
+        await self.fire_song_end(radio_id)
+
+        state = await self.read_state(radio_id)
+        self.assertEqual(state["song_id"], self.song_ids["Bravo"])
+        self.assertAlmostEqual(state["started_at"], self.clock.now + START_LEAD_SECONDS)
+        self.assertEqual(state["position"], 0)
+        self.assertEqual(await self.read_marked_song_ids(radio_id), [self.song_ids["Bravo"]])
+
+    async def test_the_next_of_each_radio_comes_in_one_query_skipping_what_cannot_be_played(self) -> None:
+        # Charlie has no file
+        first_id = await self.make_radio(["Alpha", "Bravo"], "First")
+        second_id = await self.make_radio(["Bravo", "Charlie", "Delta"], "Second")
+        last_id = await self.make_radio(["Echo"], "Last")
+        empty_id = await self.make_radio([], "Empty")
+        await self.read_states([first_id, second_id, last_id])
+
+        statements = []
+
+        def count_statement(connection, cursor, statement, parameters, context, executemany) -> None:
+            if "radio_songs" in statement:
+                statements.append(statement)
+
+        event.listen(engine.sync_engine, "before_cursor_execute", count_statement)
+        self.addCleanup(event.remove, engine.sync_engine, "before_cursor_execute", count_statement)
+        states = await self.read_states([first_id, second_id, last_id])
+        self.assertEqual(len(statements), 1, msg=statements)
+        await self.read_states([second_id])
+        self.assertEqual(len(statements), 2, msg=statements)
+
+        # Paused, they do not start at any moment yet
+        self.assertEqual(states[0]["next"], {
+            "type": "song",
+            "song_id": self.song_ids["Bravo"],
+            "duration": 60,
+            "starts_at": None,
+        })
+        self.assertEqual(states[1]["next"], {
+            "type": "song",
+            "song_id": self.song_ids["Delta"],
+            "duration": 40,
+            "starts_at": None,
+        })
+        self.assertIsNone(states[2]["next"])
+        self.assertIsNone((await self.read_state(empty_id))["next"])
+
+        # Sounding, the next starts when the song ends; on the last entry of the queue there is none
+        state = await self.play_song(first_id, "Alpha")
+        self.assertAlmostEqual(state["next"]["starts_at"], state["started_at"] + 100)
+        response = await self.control("next", first_id)
+        self.assertIsNone(response.json()["next"])
+
+    async def test_a_state_without_duration_sounds_with_no_timer_and_no_next(self) -> None:
+        radio_id = await self.make_radio(["Alpha", "Bravo"])
+        await self.read_state(radio_id)
+        state = self.player.states[radio_id]
+        state["duration"] = None
+        state["position"] = 5
+
+        self.player.resume_song(radio_id)
+
+        self.assertNotIn(radio_id, self.player.timers)
+        self.clock.advance(START_LEAD_SECONDS + 1000)
+        answer = await self.read_state(radio_id)
+        self.assertFalse(answer["is_paused"])
+        self.assertIsNone(answer["duration"])
+        self.assertIsNone(answer["next"])
+        self.assertAlmostEqual(answer["position"], 1005)
+        response = await self.control("seek", radio_id, position=3)
+        self.assertEqual(response.status_code, 422, msg=response.text)
+
+    async def test_durations_keep_their_milliseconds(self) -> None:
+        radio_id = await self.make_radio(["Foxtrot", "Bravo"])
+        loop = asyncio.get_running_loop()
+        async with session_factory() as session:
+            stored = await session.scalar(select(Song.duration).where(Song.id == self.song_ids["Foxtrot"]))
+        self.assertEqual(stored, 185.4)
+
+        state = await self.play_song(radio_id, "Foxtrot")
+        self.assertEqual(state["duration"], 185.4)
+        self.assertAlmostEqual(state["next"]["starts_at"], state["started_at"] + 185.4)
+        self.assertAlmostEqual(self.player.timers[radio_id].when() - loop.time(), 185.4 + START_LEAD_SECONDS, delta=0.5)
+        self.clock.advance(START_LEAD_SECONDS + 100.25)
+        self.assertAlmostEqual((await self.read_state(radio_id))["position"], 100.25)
+
+        # The last millisecond is still inside the song, its end is not
+        response = await self.control("seek", radio_id, position=185.4)
+        self.assertEqual(response.status_code, 422, msg=response.text)
+        response = await self.control("seek", radio_id, position=185.399)
+        self.assertEqual(response.status_code, 200, msg=response.text)
+        started_at = response.json()["started_at"]
+        self.clock.advance(started_at + 185.4 + 0.002 - self.clock.now)
+        await self.fire_song_end(radio_id)
+        state = await self.read_state(radio_id)
+        self.assertEqual(state["song_id"], self.song_ids["Bravo"])
+        self.assertAlmostEqual(state["started_at"], started_at + 185.4)
 
     # endregion
 

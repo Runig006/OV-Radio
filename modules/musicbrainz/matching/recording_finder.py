@@ -50,7 +50,7 @@ class RecordingFinder:
         self.client = client
         self.matcher = RecordingMatcher()
 
-    async def search_song(self, song: Song, duration: int | None) -> RecordingSearch:
+    async def search_song(self, song: Song, duration: float | None) -> RecordingSearch:
         # duration is the length of the file of the song, None when it has no file. The ISRC is searched first, then each
         # clue in a cascade, stopping at the first recording the matcher chooses: the title with the artists and the album,
         # the title with the artists, the title alone. A song without artists is searched by its title, whatever comes
@@ -60,11 +60,11 @@ class RecordingFinder:
             clues = [SongClue(clean_title(song.title), [])]
         return await self.search_clues(clues, SongHint.from_info_hint(song.info_hint).isrc, duration)
 
-    async def search_written(self, song: Song, written: SongHint, duration: int | None) -> RecordingSearch:
+    async def search_written(self, song: Song, written: SongHint, duration: float | None) -> RecordingSearch:
         # The search by hand with what the user wrote in place of what the song has: no ISRC, only the written clues
         return await self.search_clues(build_written_clues(song, written), None, duration)
 
-    async def search_clues(self, clues: list[SongClue], isrc: str | None, duration: int | None) -> RecordingSearch:
+    async def search_clues(self, clues: list[SongClue], isrc: str | None, duration: float | None) -> RecordingSearch:
         recordings: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
         if isrc:
@@ -110,21 +110,21 @@ class RecordingFinder:
         answer = await self.client.read_recording(recording_id)
         return RecordingInfo(answer)
 
-    def choose_for_clue(self, recordings: list[dict[str, Any]], clue: SongClue, duration: int | None) -> dict[str, Any] | None:
+    def choose_for_clue(self, recordings: list[dict[str, Any]], clue: SongClue, duration: float | None) -> dict[str, Any] | None:
         # Without the length of the file the matcher has nothing to compare, so nothing is chosen
         if duration is None:
             return None
         return self.matcher.choose_recording(recordings, clue, duration)
 
     def choose_by_clues(self, recordings: list[dict[str, Any]], clues: list[SongClue],
-                        duration: int | None) -> dict[str, Any] | None:
+                        duration: float | None) -> dict[str, Any] | None:
         for clue in clues:
             chosen = self.choose_for_clue(recordings, clue, duration)
             if chosen is not None:
                 return chosen
         return None
 
-    def describe_clue_failure(self, recordings: list[dict[str, Any]], clue: SongClue, duration: int | None) -> str:
+    def describe_clue_failure(self, recordings: list[dict[str, Any]], clue: SongClue, duration: float | None) -> str:
         if duration is None:
             return NO_FILE_TEXT
         return self.matcher.describe_failure(recordings, clue, duration)

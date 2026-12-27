@@ -213,7 +213,7 @@ class MusicbrainzModule(Module):
     def build_http_client(self, contact: str) -> httpx.AsyncClient:
         return musicbrainz_client.build_http_client(self.version, contact)
 
-    async def measure_song_duration(self, song: Song) -> int | None:
+    async def measure_song_duration(self, song: Song) -> float | None:
         # A song without its file is searched too, only its length is not matched. Neither is the one of a variant: a
         # nightcore is shorter than its original
         if song.file is None or song.variant is not None:

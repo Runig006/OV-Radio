@@ -78,7 +78,7 @@ class RecordingMatcher:
         recording_words.difference_update(PLAIN_VERSION_WORDS)
         return recording_words.issubset(find_version_words(clue.title))
 
-    def find_tier(self, recording: dict[str, Any], duration: int) -> int | None:
+    def find_tier(self, recording: dict[str, Any], duration: float) -> int | None:
         length = recording.get("length")
         if length is None:
             return None
@@ -92,7 +92,7 @@ class RecordingMatcher:
             return TIER_NEAR_OWN_ALBUM
         return None
 
-    def is_match(self, recording: dict[str, Any], clue: SongClue, duration: int) -> bool:
+    def is_match(self, recording: dict[str, Any], clue: SongClue, duration: float) -> bool:
         if not self.is_title_and_artist(recording, clue):
             return False
         if self.is_dj_mix_track(recording):
@@ -111,7 +111,7 @@ class RecordingMatcher:
         self,
         recording: dict[str, Any],
         clue: SongClue,
-        duration: int,
+        duration: float,
         tier: int,
     ) -> tuple[int, int, int, int, int, int, str, float, str]:
         # Best first: the tier, not a video, the whole title, the best album, official, with a date, the earliest, the closest
@@ -125,7 +125,7 @@ class RecordingMatcher:
         difference = abs(recording["length"] / 1000 - duration)
         return (tier, video, whole_title, album_rank, official, missing_date, date or "", difference, recording["id"])
 
-    def choose_recording(self, recordings: list[dict[str, Any]], clue: SongClue, duration: int) -> dict[str, Any] | None:
+    def choose_recording(self, recordings: list[dict[str, Any]], clue: SongClue, duration: float) -> dict[str, Any] | None:
         best = None
         best_key = None
         for recording in recordings:
@@ -147,7 +147,7 @@ class RecordingMatcher:
                 count += 1
         return count
 
-    def describe_failure(self, recordings: list[dict[str, Any]], clue: SongClue, duration: int) -> str:
+    def describe_failure(self, recordings: list[dict[str, Any]], clue: SongClue, duration: float) -> str:
         artist = ", ".join(clue.artists)
         count = self.count_title_and_artist(recordings, clue)
         if count == 0:
@@ -159,6 +159,6 @@ class RecordingMatcher:
             + "' by "
             + artist
             + ", none lasts "
-            + str(duration)
+            + str(round(duration))
             + " s"
         )

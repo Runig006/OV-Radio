@@ -147,7 +147,7 @@ class RadioRepository(SharedRepository):
             statement = statement.where(self.build_adjacent_condition(marked_entry.sort, marked_entry.id, True))
         return await self.session.scalar(statement)
 
-    async def find_current_entries(self, radio_ids: list[int]) -> dict[int, tuple[int, int | None]]:
+    async def find_current_entries(self, radio_ids: list[int]) -> dict[int, tuple[int, float | None]]:
         # Of each radio with a queue, the song its marked entry has and its duration; the first entry of the queue when
         # none is marked. One query for all of them
         first_entry = aliased(RadioSong)
@@ -174,14 +174,14 @@ class RadioRepository(SharedRepository):
                 current[radio_id] = (song_id, duration)
         return current
 
-    async def find_playable_duration(self, radio_id: int, song_id: int) -> int | None:
+    async def find_playable_duration(self, radio_id: int, song_id: int) -> float | None:
         statement = select(Song.duration)
         statement = statement.select_from(RadioSong)
         statement = statement.join(Song, Song.id == RadioSong.song_id)
         statement = statement.where(RadioSong.radio_id == radio_id, RadioSong.song_id == song_id, *self.build_playable_conditions())
         return await self.session.scalar(statement)
 
-    async def find_adjacent_playable(self, radio_id: int, sort: int, entry_id: int, is_next: bool) -> tuple[int, int] | None:
+    async def find_adjacent_playable(self, radio_id: int, sort: int, entry_id: int, is_next: bool) -> tuple[int, float] | None:
         # The song id and the duration of the playable entry that goes after (or before) that position of the queue
         statement = select(RadioSong.song_id, Song.duration)
         statement = statement.join(Song, Song.id == RadioSong.song_id)
@@ -194,6 +194,36 @@ class RadioRepository(SharedRepository):
         if row is None:
             return None
         return (row[0], row[1])
+
+    async def find_next_playable_entries(self, current_song_ids: dict[int, int]) -> dict[int, tuple[int, float]]:
+        # Of each radio, the song and the duration of the playable entry after the one of the song it is on; a radio with
+        # none after is not in it. One query for all of them
+        current_entry = aliased(RadioSong)
+        next_entry = aliased(RadioSong)
+        next_song = aliased(Song)
+
+        next_id = select(RadioSong.id)
+        next_id = next_id.join(Song, Song.id == RadioSong.song_id)
+        next_id = next_id.where(RadioSong.radio_id == current_entry.radio_id, *self.build_playable_conditions())
+        next_id = next_id.where(self.build_adjacent_condition(current_entry.sort, current_entry.id, True))
+        next_id = next_id.order_by(*self.build_adjacent_order(True))
+        next_id = next_id.limit(1)
+        next_id = next_id.correlate(current_entry)
+
+        current_conditions = []
+        for radio_id, song_id in current_song_ids.items():
+            current_conditions.append(and_(current_entry.radio_id == radio_id, current_entry.song_id == song_id))
+
+        statement = select(current_entry.radio_id, next_entry.song_id, next_song.duration)
+        statement = statement.select_from(current_entry)
+        statement = statement.join(next_entry, next_entry.id == next_id.scalar_subquery())
+        statement = statement.join(next_song, next_song.id == next_entry.song_id)
+        statement = statement.where(or_(*current_conditions))
+        result = await self.session.execute(statement)
+        following = {}
+        for radio_id, song_id, duration in result.all():
+            following[radio_id] = (song_id, duration)
+        return following
 
     async def find_adjacent_entry(self, radio_id: int, sort: int, entry_id: int, is_next: bool) -> RadioSong | None:
         # The entry of the queue, not deleted song, that goes after (or before) that position
@@ -209,7 +239,8 @@ class RadioRepository(SharedRepository):
         # A song that sounds: not deleted, with its file, its size and its duration
         return [Song.deleted_at.is_(None), Song.file.is_not(None), Song.size.is_not(None), Song.duration.is_not(None)]
 
-    def build_adjacent_condition(self, sort: int, entry_id: int, is_next: bool) -> ColumnElement[bool]:
+    def build_adjacent_condition(self, sort: int | ColumnElement[int], entry_id: int | ColumnElement[int],
+                                 is_next: bool) -> ColumnElement[bool]:
         if is_next:
             return or_(RadioSong.sort > sort, and_(RadioSong.sort == sort, RadioSong.id > entry_id))
         return or_(RadioSong.sort < sort, and_(RadioSong.sort == sort, RadioSong.id < entry_id))

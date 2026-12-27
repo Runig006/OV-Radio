@@ -12,6 +12,7 @@ VARIANT_MAX_LENGTH = 20
 
 def read_song_hint(payload: Any) -> SongHint:
     # A song may be named by it: a title and a variant that fit the song, the artists as names, the duration in seconds
+    # (whole or with decimals)
     try:
         song_hint = SongHint.from_payload(payload)
     except (KeyError, TypeError, AttributeError) as error:
@@ -22,7 +23,7 @@ def read_song_hint(payload: Any) -> SongHint:
             raise InvalidInputError(f"The variant of the hint is not a text of at most {VARIANT_MAX_LENGTH} characters")
     check_artists(payload["artists"])
     if song_hint.duration is not None:
-        if isinstance(song_hint.duration, bool) or not isinstance(song_hint.duration, int):
+        if isinstance(song_hint.duration, bool) or not isinstance(song_hint.duration, (int, float)):
             raise InvalidInputError("The duration of the hint is not a number of seconds")
     return song_hint
 

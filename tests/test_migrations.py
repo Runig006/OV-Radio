@@ -428,6 +428,71 @@ class TestMigrations(unittest.TestCase):
         self.assertNotIn("auto_discover_module", self.list_columns("radios"))
         self.assertEqual(self.read_rows("radios", "id, name, auto_discover"), [(1, "Mix", 1)])
 
+    def read_column_type(self, table: str, column: str) -> str:
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            for row in connection.execute(f"PRAGMA table_info({table})").fetchall():
+                if row[1] == column:
+                    return row[2].upper()
+            raise AssertionError(f"The table {table} has no column {column}")
+        finally:
+            connection.close()
+
+    def test_the_song_durations_get_milliseconds_and_the_placed_songs_are_altered_and_it_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0048"])
+        self.assertEqual(self.read_column_type("songs", "duration"), "INTEGER")
+
+        # (id, file, file_status, duration): placed with a file, placed without one, pending, altered, failed, and a placed
+        # one that has no duration yet
+        songs = [
+            (1, "local://a.opus", 3, 185),
+            (2, None, 3, 200),
+            (3, "local://c.opus", 1, 100),
+            (4, "local://d.opus", 4, 90),
+            (5, "local://e.opus", 5, 60),
+            (6, "local://f.opus", 3, None),
+        ]
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            for song_id, file, file_status, duration in songs:
+                song = {
+                    "id": song_id,
+                    "title": f"Song {song_id}",
+                    "title_searchable": f"song {song_id}",
+                    "file": file,
+                    "file_status": file_status,
+                    "duration": duration,
+                }
+                insert_row(connection, "songs", song)
+            connection.commit()
+        finally:
+            connection.close()
+
+        # Only the placed songs with a file are altered, so the placement worker measures them again; the durations stay
+        self.assert_alembic(["upgrade", "0049"])
+        self.assertEqual(self.read_column_type("songs", "duration"), "DOUBLE")
+        self.assertEqual(self.read_rows("songs", "id, file_status, duration"), [
+            (1, 4, 185.0),
+            (2, 3, 200.0),
+            (3, 1, 100.0),
+            (4, 4, 90.0),
+            (5, 5, 60.0),
+            (6, 4, None),
+        ])
+
+        # The way back keeps the statuses as they are
+        self.assert_alembic(["downgrade", "0048"])
+        self.assertEqual(self.read_column_type("songs", "duration"), "INTEGER")
+        self.assertEqual(self.read_rows("songs", "id, file_status, duration"), [
+            (1, 4, 185),
+            (2, 3, 200),
+            (3, 1, 100),
+            (4, 4, 90),
+            (5, 5, 60),
+            (6, 4, None),
+        ])
+
     def test_the_external_accounts_come_and_the_works_get_their_user_and_it_all_goes_back(self) -> None:
         DATABASE_PATH.unlink(missing_ok=True)
         self.assert_alembic(["upgrade", "0038"])

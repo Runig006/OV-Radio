@@ -23,7 +23,7 @@ class SongHint:
     # Of the song itself, never in info_hint; duration in seconds, external ids of the services it may be found by. The md5
     # of its file only for a song of the library: the same md5 is the same file
     variant: str | None = None
-    duration: int | None = None
+    duration: float | None = None
     external_ids: list[SongExternalId] = field(default_factory=list)
     md5: str | None = None
 

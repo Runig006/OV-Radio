@@ -10,6 +10,7 @@ from ov_radio.database.sessions import session_factory
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.pipelines.meta_flow import MetaFlow
+from ov_radio.modules.pipelines.payloads.meta_payload import MetaPayload
 from ov_radio.modules.pipelines.results.meta_result import MetaResult
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
@@ -43,12 +44,13 @@ class MetaWorker(BasicPipelineWorker):
             pack_size = await SettingService(session).get_value("downloads.pack_size")
             items = []
             for start in range(0, len(song_ids), pack_size):
+                payload = MetaPayload(
+                    song_ids=song_ids[start:start + pack_size],
+                    modules=module_names,
+                )
                 item = {
                     "type": WorkType.META,
-                    "payload": {
-                        "song_ids": song_ids[start:start + pack_size],
-                        "modules": module_names,
-                    },
+                    "payload": payload.to_payload(),
                     "run_at": utc_now(),
                 }
                 items.append(item)
@@ -66,7 +68,8 @@ class MetaWorker(BasicPipelineWorker):
         if result_payload is None:
             return []
         failed = MetaResult.from_payload(result_payload).failed
-        retries = MetaFlow(session_factory, get_module_registry()).list_retries(work.payload["modules"], failed)
+        module_names = MetaPayload.from_payload(work.payload).modules
+        retries = MetaFlow(session_factory, get_module_registry()).list_retries(module_names, failed)
         attempts = work.attempts + 1
         max_attempts = await SettingService(session).get_value(self.MAX_ATTEMPTS_KEY)
         items = []
@@ -75,12 +78,13 @@ class MetaWorker(BasicPipelineWorker):
                 logger.error(f"Meta work {work.id} songs {retry['song_ids']} of modules {retry['modules']} dropped "
                              f"after {attempts} attempts: {retry['last_error']}")
                 continue
+            payload = MetaPayload(
+                song_ids=retry["song_ids"],
+                modules=retry["modules"],
+            )
             item = {
                 "type": WorkType.META,
-                "payload": {
-                    "song_ids": retry["song_ids"],
-                    "modules": retry["modules"],
-                },
+                "payload": payload.to_payload(),
                 "attempts": attempts,
                 "last_error": retry["last_error"],
                 "run_at": utc_now() + timedelta(seconds=self.compute_retry_delay_seconds(attempts)),
