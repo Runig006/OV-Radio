@@ -14,14 +14,17 @@
         <section class="page">
             <PageHeader :title="t('app.library.title')" :total="listing.total === null ? null : totalText">
                 <template #actions>
+                    <SortTiles v-model:field="sort" v-model:direction="direction" :fields="sortFields" />
                     <IconButton
                         v-if="canCreate"
+                        class="action-tile small"
                         icon="plus"
                         variant="primary"
                         :label="t('groups.new.' + mode)"
                         @click="isCreating = true"
                     />
                     <IconButton
+                        class="action-tile small"
                         icon="rotate"
                         :label="t('radio.library.refresh')"
                         :is-busy="listing.isLoading"
@@ -29,8 +32,6 @@
                     />
                 </template>
             </PageHeader>
-            <SortTiles v-model:field="sort" v-model:direction="direction" :fields="sortFields" />
-            <p v-if="mode === 'songs'" class="help">{{ t('radio.library.autoRefresh') }}</p>
 
             <div v-if="mode === 'songs'" class="card-grid">
                 <SongCard v-for="song in rows" :key="song.id" :song="song" :listing="listing" />

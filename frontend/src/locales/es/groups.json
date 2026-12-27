@@ -85,7 +85,6 @@
         "songsTitle": "Canciones que faltan",
         "noAlbums": "No falta ningún álbum.",
         "noSongs": "No falta ninguna canción.",
-        "findOne": "Buscar y descargar",
         "findChecked": "Buscar y descargar la marcada | Buscar y descargar las {count} marcadas",
         "findAll": "Buscar y descargar | Buscar y descargar | Buscar y descargar las {count}",
         "queued": "En cola",

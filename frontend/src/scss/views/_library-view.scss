@@ -1,6 +1,11 @@
 .library-view {
-    .help {
-        font-size: 15px;
-        color: var(--ov-muted);
+    //The sort and the keys of the page on the line of the title, each group a little apart
+    > .page > .header {
+        align-items: center;
+
+        .actions {
+            align-items: center;
+            gap: 16px;
+        }
     }
 }

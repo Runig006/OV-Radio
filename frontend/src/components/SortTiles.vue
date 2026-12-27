@@ -1,19 +1,21 @@
 <template>
     <div class="sort-tiles" role="group" :aria-label="title">
-        <span class="sort-tiles-title">{{ title }}</span>
-        <button
-            v-for="option in fields"
-            :key="option.value"
-            type="button"
-            class="btn action-tile small"
-            :class="option.value === field ? 'btn-primary' : 'btn-secondary'"
-            :aria-pressed="option.value === field ? 'true' : 'false'"
-            :title="option.label"
-            @click="pickField(option.value)"
-        >
-            <i class="fa-solid" :class="'fa-' + option.icon" aria-hidden="true"></i>
-            <span class="action-tile-label">{{ option.label }}</span>
-        </button>
+        <div class="sort-tiles-fields">
+            <span class="sort-tiles-title">{{ title }}</span>
+            <button
+                v-for="option in fields"
+                :key="option.value"
+                type="button"
+                class="btn action-tile small"
+                :class="option.value === field ? 'btn-primary' : 'btn-secondary'"
+                :aria-pressed="option.value === field ? 'true' : 'false'"
+                :title="option.label"
+                @click="pickField(option.value)"
+            >
+                <i class="fa-solid" :class="'fa-' + option.icon" aria-hidden="true"></i>
+                <span class="action-tile-label">{{ option.label }}</span>
+            </button>
+        </div>
         <button
             type="button"
             class="btn btn-secondary action-tile small"

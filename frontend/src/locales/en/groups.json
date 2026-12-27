@@ -85,7 +85,6 @@
         "songsTitle": "Missing songs",
         "noAlbums": "No album is missing.",
         "noSongs": "No song is missing.",
-        "findOne": "Find and download",
         "findChecked": "Find and download the checked one | Find and download the {count} checked",
         "findAll": "Find and download | Find and download | Find and download all {count}",
         "queued": "Queued",

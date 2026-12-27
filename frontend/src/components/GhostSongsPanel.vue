@@ -6,27 +6,36 @@
                 <p class="ghost-module-name">{{ moduleLabel(result.module) }}</p>
                 <p v-if="result.error !== undefined" class="ghost-module-error">{{ result.error }}</p>
                 <p v-else-if="result.songs.length === 0" class="ghost-module-empty">{{ t('groups.ghosts.noSongs') }}</p>
-                <ul v-else class="ghost-list">
-                    <li v-for="(ghost, ghostIndex) in result.songs" :key="ghostIndex" class="ghost-song">
-                        <input
-                            :id="checkId(result.module, ghostIndex)"
-                            type="checkbox"
-                            class="dms-input"
-                            :checked="checked.includes(ghost)"
-                            :disabled="queued.includes(ghost)"
-                            @change="toggleChecked(ghost, $event.target.checked)"
+                <div v-else class="card-grid">
+                    <article
+                        v-for="(ghost, ghostIndex) in result.songs"
+                        :key="ghostIndex"
+                        class="song-card ghost-song-card"
+                        :class="cardClasses(ghost)"
+                        :tabindex="queued.includes(ghost) ? -1 : 0"
+                        :aria-label="ghost.title"
+                        :aria-disabled="queued.includes(ghost) ? 'true' : 'false'"
+                        :title="hintFactsText(ghost)"
+                        @click="openGhost(ghost)"
+                        @keydown.enter="openGhost(ghost)"
+                    >
+                        <button
+                            v-if="!queued.includes(ghost)"
+                            type="button"
+                            class="select"
+                            :class="{ checked: checked.includes(ghost) }"
+                            role="checkbox"
+                            :aria-checked="checked.includes(ghost) ? 'true' : 'false'"
+                            :aria-label="t('app.selection.pick')"
+                            :title="t('app.selection.pick')"
+                            @click.stop="toggleChecked(ghost)"
+                            @keydown.enter.stop.prevent="toggleChecked(ghost)"
                         >
-                        <label class="ghost-song-text" :for="checkId(result.module, ghostIndex)">
-                            <span class="ghost-song-title">{{ ghost.title }}</span>
-                            <span class="ghost-song-facts">{{ hintFactsText(ghost) }}</span>
-                        </label>
-                        <span v-if="queued.includes(ghost)" class="ghost-badge">{{ t('groups.ghosts.queued') }}</span>
-                        <button v-else type="button" class="btn btn-secondary" @click="openCarousel([ghost])">
-                            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                            {{ t('groups.ghosts.findOne') }}
+                            <span class="tick" aria-hidden="true"></span>
                         </button>
-                    </li>
-                </ul>
+                        <GhostMiniDisc :ghost="ghost" :shell="ghostIndex" :is-queued="queued.includes(ghost)" />
+                    </article>
+                </div>
             </div>
             <div v-if="pendingGhosts.length > 0" class="ghost-actions">
                 <button v-if="checked.length > 0" type="button" class="btn btn-primary" @click="openCarousel(checked)">
@@ -46,15 +55,15 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLoading from './AppLoading.vue';
 import FindCarouselDialog from './FindCarouselDialog.vue';
+import GhostMiniDisc from './GhostMiniDisc.vue';
 import { listGhostSongs } from '../api/ghosts.js';
 import { moduleLabel } from '../i18n.js';
 import { hintFactsText } from '../songDisplay.js';
 import { useToastStore } from '../stores/toasts.js';
-import { slugify } from '../utils.js';
 
-//The songs of an album the library does not have, as the modules that know discographies list them: each one, the
-//checked ones or all of them are searched and downloaded in the carousel. Nothing is kept: closing the page forgets
-//them
+//The songs of an album the library does not have, as the modules that know discographies list them, as cards of songs
+//drawn faded: a click searches and downloads one in the carousel, and the checked ones or all of them go together.
+//Nothing is kept: closing the page forgets them
 const props = defineProps({
     albumId: {
         type: Number,
@@ -105,11 +114,25 @@ async function loadGhosts() {
     }
 }
 
-function checkId(moduleName, ghostIndex) {
-    return slugify('ghost-' + moduleName + '-' + ghostIndex);
+//As the cards of the library: while any is checked, every card shows its checkbox
+function cardClasses(ghost) {
+    const isQueued = queued.value.includes(ghost);
+    return {
+        picking: checked.value.length > 0 && !isQueued,
+        selected: checked.value.includes(ghost),
+        queued: isQueued
+    };
 }
 
-function toggleChecked(ghost, isOn) {
+function openGhost(ghost) {
+    if (queued.value.includes(ghost)) {
+        return;
+    }
+    openCarousel([ghost]);
+}
+
+function toggleChecked(ghost) {
+    const isOn = !checked.value.includes(ghost);
     const kept = [];
     for (const item of checked.value) {
         if (item !== ghost) {

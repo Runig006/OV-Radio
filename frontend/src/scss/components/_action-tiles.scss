@@ -58,13 +58,18 @@
     }
 }
 
-//The sort of a list (SortTiles): its title and its tiles on one line, as many lines as they need on a narrow screen
-.sort-tiles {
+//The sort of a list (SortTiles): its title and its tiles on one line, as many lines as they need on a narrow
+//screen. The direction is not one more field: it goes a little apart from them
+.sort-tiles,
+.sort-tiles-fields {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin-bottom: 16px;
+}
+
+.sort-tiles {
+    gap: 16px;
 }
 
 .sort-tiles-title {
@@ -73,7 +78,9 @@
     color: var(--ov-muted);
 }
 
-.action-tile-label {
+//The name of a tile, also of an IconButton that is a tile
+.action-tile-label,
+.btn.action-tile > .label {
     font-size: 13px;
     line-height: 1.15;
     overflow-wrap: anywhere;

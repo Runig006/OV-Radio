@@ -36,12 +36,17 @@ export function getSongShellClass(song) {
     ) {
         return 'ov-shell-failed';
     }
-    return 'ov-shell-' + (song.id % SHELLS);
+    return getShellClass(song.id);
 }
 
 //The class of the shell of a radio: its id picks one of the palette; it is not stored
 export function getRadioShellClass(radio) {
-    return 'ov-shell-' + (radio.id % SHELLS);
+    return getShellClass(radio.id);
+}
+
+//The class of a shell of the palette for a number: the id of a song or a radio, the place of a ghost
+export function getShellClass(number) {
+    return 'ov-shell-' + (number % SHELLS);
 }
 
 //The names of the artists of a song the store has, separated by commas; the unknown text when it has none

@@ -1,5 +1,5 @@
 //What the library does not have of an artist or an album: one block per module, its ghost albums as cases with no discs
-//or its ghost songs one per row
+//and its ghost songs as discs with no cover, both faded
 .ghost-albums,
 .ghost-songs {
     display: flex;
@@ -51,42 +51,32 @@
     }
 }
 
+//A ghost song: a card of a song with GhostMiniDisc, faded as the ghost albums; a click searches it. One sent to the
+//queue stays faded and says so on its tag
 .ghost-songs {
-    .ghost-list {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-    }
-
-    .ghost-song {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px;
-        padding: 6px 8px;
-        border: 1px dashed var(--ov-border);
-        border-radius: 6px;
-    }
-
-    .ghost-song-text {
-        display: flex;
-        flex: 1 1 12em;
-        flex-direction: column;
-        min-width: 0;
+    .ghost-song-card {
         cursor: pointer;
-    }
+        opacity: 0.55;
+        filter: grayscale(1);
 
-    .ghost-song-facts {
-        color: var(--ov-muted);
-        font-size: 0.9em;
-    }
+        &:not(.queued):hover,
+        &:not(.queued):focus-visible,
+        &.selected {
+            opacity: 1;
+            filter: none;
+        }
 
-    .ghost-badge {
-        flex: none;
-        color: var(--ov-lcd);
+        &.queued {
+            cursor: default;
+        }
+
+        //Without a mouse there is no hover to show the checkbox
+        @media (hover: none) {
+            .select {
+                visibility: visible;
+                pointer-events: auto;
+            }
+        }
     }
 
     .ghost-actions {
