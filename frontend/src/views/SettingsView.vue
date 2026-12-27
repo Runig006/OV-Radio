@@ -82,6 +82,16 @@
                             </div>
                         </template>
                         <div v-if="activeSection.module !== null" class="body module-info">
+                            <div class="module-tags">
+                                <span class="lcd-tag">{{ t('radio.settings.type.' + activeSection.module.type) }}</span>
+                                <span
+                                    v-for="tag in capabilityTags(activeSection.module)"
+                                    :key="tag"
+                                    class="lcd-tag dim"
+                                >
+                                    {{ tag }}
+                                </span>
+                            </div>
                             <p class="default">
                                 <span>{{ t('radio.settings.stateLabel') }}: {{ t('radio.settings.state.' + activeSection.module.state) }}</span>
                                 <span v-if="activeSection.module.version !== null">{{ t('radio.settings.version', { version: activeSection.module.version }) }}</span>
@@ -95,9 +105,6 @@
                                 <RouterLink :to="{ name: 'logs', query: { file: activeSection.logFile } }">
                                     {{ t('radio.settings.viewLog') }}
                                 </RouterLink>
-                            </p>
-                            <p v-if="activeSection.module.capabilities.length > 0" class="default">
-                                {{ t('radio.settings.capabilities') }}: {{ capabilitiesText(activeSection.module) }}
                             </p>
                         </div>
 
@@ -331,17 +338,24 @@ function saveBarText(section) {
     return count === 0 ? t('radio.settings.unchanged') : t('radio.settings.changed', { count: count });
 }
 
-//What a module does; the download capability with the types of source it takes
-function capabilitiesText(module) {
-    const names = [];
+//What a module does, a tag each: its capabilities, the download one with the types of source it takes, and whether it
+//uses accounts or takes API keys
+function capabilityTags(module) {
+    const tags = [];
     for (const capability of module.capabilities) {
-        let name = t('radio.settings.capability.' + capability);
+        let tag = t('radio.settings.capability.' + capability);
         if (capability === 'download_source' && module.source_types.length > 0) {
-            name = name + ' (' + module.source_types.join(', ') + ')';
+            tag = tag + ' (' + module.source_types.join(', ') + ')';
         }
-        names.push(name);
+        tags.push(tag);
     }
-    return names.join(', ');
+    if (module.has_accounts) {
+        tags.push(t('radio.settings.capability.accounts'));
+    }
+    if (module.accepts_api_keys) {
+        tags.push(t('radio.settings.capability.api_keys'));
+    }
+    return tags;
 }
 
 function openSection(name) {

@@ -1,3 +1,4 @@
 {
-    "module_name": "Subsonic"
+    "module_name": "Subsonic",
+    "intro": "OpenSubsonic server at /rest, so Symfonium, Feishin, DSub and the like browse, stream and keep the library. It takes an API key."
 }

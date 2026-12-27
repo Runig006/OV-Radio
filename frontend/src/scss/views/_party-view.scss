@@ -92,26 +92,6 @@
         overflow-wrap: anywhere;
     }
 
-    .progress {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-
-        .seek {
-            flex: 1;
-            min-width: 0;
-        }
-    }
-
-    .time {
-        flex: none;
-        min-width: 3.2ch;
-        font-family: var(--ov-font-lcd);
-        font-size: 20px;
-        color: var(--ov-muted);
-        text-align: center;
-    }
-
     //Keys big enough for a thumb
     .controls {
         display: flex;

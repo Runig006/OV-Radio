@@ -55,6 +55,16 @@
                     "help": "Suggested songs that are searched at the same time, of one radio or of several."
                 }
             },
+            "discover": {
+                "max_attempts": {
+                    "label": "Autodiscover attempts",
+                    "help": "Times the autodiscover of a radio is tried before giving up."
+                },
+                "parallel_works": {
+                    "label": "Autodiscovers at once",
+                    "help": "Radios that discover songs at the same time."
+                }
+            },
             "radios": {
                 "song_hours": {
                     "label": "Hours a new song lasts",

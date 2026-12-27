@@ -1,3 +1,4 @@
 name = "deezer"
 version = "1.0.0"
 entry = "deezer_module:DeezerModule"
+type = "discover"

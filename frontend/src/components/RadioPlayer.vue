@@ -17,22 +17,17 @@
             </div>
         </div>
         <!-- The dial sends the position only when it is released -->
-        <div class="seek">
-            <output>{{ formatDuration(shownPosition) }}</output>
-            <input
-                class="dial"
-                type="range"
-                min="0"
-                :max="duration"
-                step="1"
-                :value="shownPosition"
-                :disabled="!radio.can_edit || !hasSong"
-                :aria-label="t('radios.player.seek')"
-                @input="onSeekInput"
-                @change="onSeekRelease"
-            >
-            <output>{{ formatDuration(duration) }}</output>
-        </div>
+        <DialSlider
+            class="seek"
+            :model-value="shownPosition"
+            :max="duration"
+            :disabled="!radio.can_edit || !hasSong"
+            :aria-label="t('radios.player.seek')"
+            :start-text="formatDuration(shownPosition)"
+            :end-text="formatDuration(duration)"
+            @update:model-value="onSeekInput"
+            @change="onSeekRelease"
+        />
         <div class="transport">
             <button
                 type="button"
@@ -83,6 +78,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from './AppSheet.vue';
 import MiniDisc from './MiniDisc.vue';
+import DialSlider from './form/DialSlider.vue';
 import { songFileUrl } from '../api/songs.js';
 import { formatDuration, getRadioShellClass, joinArtistNames } from '../songDisplay.js';
 import { connectSongGain } from '../songGain.js';
@@ -366,13 +362,12 @@ function togglePlay() {
     player.play(props.radio.id);
 }
 
-function onSeekInput(event) {
-    draggedPosition.value = Number(event.target.value);
+function onSeekInput(position) {
+    draggedPosition.value = position;
 }
 
 //Released: the position goes to the server, and the dial follows the answer
-async function onSeekRelease(event) {
-    const position = Number(event.target.value);
+async function onSeekRelease(position) {
     draggedPosition.value = position;
     await player.seek(props.radio.id, position);
     draggedPosition.value = null;

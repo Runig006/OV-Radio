@@ -1,5 +1,6 @@
 {
     "module_name": "Local files",
+    "intro": "Imports songs uploaded from your computer, loose or in a ZIP, RAR or 7z. The title, the artist and the album come from the tags of each song, and they are saved as Opus.",
     "refs": {
         "files": {
             "label": "Files",

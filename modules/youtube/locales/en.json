@@ -1,5 +1,6 @@
 {
     "module_name": "YouTube",
+    "intro": "Downloads from YouTube and YouTube Music with yt-dlp, which it fetches and keeps up to date by itself. It can use a YouTube account for what needs a session.",
     "settings": {
         "timeout_seconds": {
             "label": "Time limit (seconds)",

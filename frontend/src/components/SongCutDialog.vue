@@ -10,18 +10,16 @@
         <p v-if="loadError !== null" class="problem">{{ loadError }}</p>
         <AppLoading v-else-if="!isReady" :text="t('app.cut.loading')" />
         <template v-else>
-            <input
-                class="song-cut-seek"
-                type="range"
-                min="0"
+            <DialSlider
+                :model-value="position"
                 :max="duration"
-                step="0.1"
-                :value="position"
+                :step="0.1"
                 :aria-label="t('app.cut.position')"
-                @input="seek"
-            >
+                :start-text="formatTime(position)"
+                :end-text="formatTime(duration)"
+                @update:model-value="seek"
+            />
             <div class="song-cut-bar">
-                <span class="song-cut-times">{{ formatTime(position) }} / {{ formatTime(duration) }}</span>
                 <span class="song-cut-buttons">
                     <button type="button" class="btn btn-secondary" @click="setStartHere">
                         <i class="fa-solid fa-backward-step" aria-hidden="true"></i> {{ t('app.cut.startHere') }}
@@ -74,6 +72,7 @@ import AppDialog from './AppDialog.vue';
 import { cutSongFile, songFileUrl } from '../api/songs.js';
 import { getApiErrorText } from '../errorTexts.js';
 import AppLoading from './AppLoading.vue';
+import DialSlider from './form/DialSlider.vue';
 
 //Opus is cut on its packets, of 20 ms: a smaller change is no cut
 const PACKET_SECONDS = 0.02;
@@ -195,8 +194,8 @@ function readRegion() {
 }
 
 //The slider moves the cursor; while it plays, it goes on from there
-function seek(event) {
-    surfer.setTime(Number(event.target.value));
+function seek(value) {
+    surfer.setTime(value);
 }
 
 //Plays from the cursor to the end of the song

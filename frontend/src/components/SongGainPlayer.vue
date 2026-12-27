@@ -12,18 +12,15 @@
         <div class="song-gain-track">
             <span class="song-gain-title">{{ song.title }}</span>
             <span class="song-gain-artist">{{ artistText }}</span>
-            <div class="song-gain-seek">
-                <input
-                    type="range"
-                    min="0"
-                    :max="duration"
-                    step="0.1"
-                    :value="position"
-                    :aria-label="t('app.gain.position')"
-                    @input="seekPosition"
-                >
-                <span class="song-gain-time">{{ formatDuration(position) }} / {{ formatDuration(duration) }}</span>
-            </div>
+            <DialSlider
+                :model-value="position"
+                :max="duration"
+                :step="0.1"
+                :aria-label="t('app.gain.position')"
+                :start-text="formatDuration(position)"
+                :end-text="formatDuration(duration)"
+                @update:model-value="seekPosition"
+            />
             <p v-if="hasFailed" class="problem">{{ t('app.gain.loadFailed') }}</p>
         </div>
         <audio
@@ -42,6 +39,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import DialSlider from './form/DialSlider.vue';
 import { songFileUrl } from '../api/songs.js';
 import { formatDuration, joinArtistNames } from '../songDisplay.js';
 import { connectSongGain } from '../songGain.js';
@@ -122,8 +120,8 @@ function updatePlaying() {
     }
 }
 
-function seekPosition(event) {
-    audio.value.currentTime = Number(event.target.value);
+function seekPosition(value) {
+    audio.value.currentTime = value;
 }
 
 //The browser may send it once more after the player is gone, when the ref is empty already

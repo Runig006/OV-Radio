@@ -211,53 +211,7 @@
             <button v-if="canDeleteForGood" type="button" class="btn btn-danger" @click="isDeleteForGoodOpen = true">
                 <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.deleteForGood') }}
             </button>
-            <button
-                v-if="canMarkTagged"
-                type="button"
-                class="btn btn-secondary"
-                :class="{ loading: isMarking }"
-                :disabled="isMarking"
-                @click="markTagged"
-            >
-                <i class="fa-solid fa-check" aria-hidden="true"></i> {{ t('app.songWindow.markTagged') }}
-            </button>
-            <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isEditorOpen = true">
-                <i class="fa-solid fa-pen" aria-hidden="true"></i> {{ t('app.songWindow.edit') }}
-            </button>
-            <button v-if="canAddToPlaylist" type="button" class="btn btn-secondary" @click="isPlaylistOpen = true">
-                <i class="fa-solid fa-list-ul" aria-hidden="true"></i> {{ t('playlistsongs.addButton') }}
-            </button>
-            <button v-if="canAddToRadio" type="button" class="btn btn-secondary" @click="isRadioOpen = true">
-                <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> {{ t('radios.addButton') }}
-            </button>
-            <button
-                v-if="canKeep"
-                type="button"
-                class="btn btn-secondary"
-                :class="{ loading: isKeeping }"
-                :disabled="isKeeping"
-                @click="keep"
-            >
-                <i class="fa-solid fa-thumbtack" aria-hidden="true"></i> {{ t('app.songWindow.keep') }}
-            </button>
-            <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isRedownloadOpen = true">
-                <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.songWindow.redownload') }}
-            </button>
-            <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isScrapeOpen = true">
-                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {{ t('app.songWindow.scrape') }}
-            </button>
-            <button v-if="canEdit" type="button" class="btn btn-secondary" @click="isFindOpen = true">
-                <i class="fa-solid fa-list-check" aria-hidden="true"></i> {{ t('app.songWindow.find') }}
-            </button>
-            <button v-if="canCut" type="button" class="btn btn-secondary" @click="isCutOpen = true">
-                <i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ t('app.songWindow.cut') }}
-            </button>
-            <button v-if="canCut" type="button" class="btn btn-secondary" @click="isGainOpen = true">
-                <i class="fa-solid fa-volume-high" aria-hidden="true"></i> {{ t('app.songWindow.gain') }}
-            </button>
-            <a v-if="canDownload" class="btn btn-secondary" :href="downloadUrl" download>
-                <i class="fa-solid fa-download" aria-hidden="true"></i> {{ t('app.songWindow.download') }}
-            </a>
+            <ActionTiles :groups="actionGroups" />
             <button v-if="canDelete" type="button" class="btn btn-danger" @click="openDelete">
                 <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.delete') }}
             </button>
@@ -338,6 +292,7 @@ import FindDialog from './FindDialog.vue';
 import SongCutDialog from './SongCutDialog.vue';
 import SongGainDialog from './SongGainDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
+import ActionTiles from './ActionTiles.vue';
 import { getSongCover, useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
 import { useListingsStore } from '../stores/listings.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
@@ -552,6 +507,83 @@ const downloadUrl = computed(function () {
 const canMarkTagged = computed(function () {
     return auth.can('library.edit') && !isInTrash.value && song.value.info_status !== INFO_STATUS.TAGGED;
 });
+
+//The actions of the tab as tiles, in groups: where it goes, its data, its file. Restore and the deletes stay as keys
+//under them
+const actionGroups = computed(function () {
+    const addActions = [];
+    const dataActions = [];
+    const fileActions = [];
+    if (canAddToPlaylist.value) {
+        addActions.push(buildDialogAction('playlist', 'list-ul', t('playlistsongs.addButton'), isPlaylistOpen));
+    }
+    if (canAddToRadio.value) {
+        addActions.push(buildDialogAction('radio', 'tower-broadcast', t('radios.addButton'), isRadioOpen));
+    }
+    if (canEdit.value) {
+        dataActions.push(buildDialogAction('edit', 'pen', t('app.songWindow.edit'), isEditorOpen));
+        dataActions.push(buildDialogAction('scrape', 'magnifying-glass', t('app.songWindow.scrape'), isScrapeOpen));
+        dataActions.push(buildDialogAction('find', 'list-check', t('app.songWindow.find'), isFindOpen));
+    }
+    if (canMarkTagged.value) {
+        const markAction = {
+            key: 'markTagged',
+            icon: 'check',
+            label: t('app.songWindow.tiles.markTagged'),
+            title: t('app.songWindow.markTagged'),
+            isBusy: isMarking.value,
+            run: markTagged
+        };
+        dataActions.push(markAction);
+    }
+    if (canKeep.value) {
+        const keepAction = {
+            key: 'keep',
+            icon: 'thumbtack',
+            label: t('app.songWindow.tiles.keep'),
+            title: t('app.songWindow.keep'),
+            isBusy: isKeeping.value,
+            run: keep
+        };
+        fileActions.push(keepAction);
+    }
+    if (canEdit.value) {
+        const redownloadTitle = t('app.songWindow.redownload');
+        fileActions.push(buildDialogAction('redownload', 'cloud-arrow-down', redownloadTitle, isRedownloadOpen));
+    }
+    if (canCut.value) {
+        fileActions.push(buildDialogAction('cut', 'scissors', t('app.songWindow.cut'), isCutOpen));
+        fileActions.push(buildDialogAction('gain', 'volume-high', t('app.songWindow.gain'), isGainOpen));
+    }
+    if (canDownload.value) {
+        const downloadAction = {
+            key: 'download',
+            icon: 'download',
+            label: t('app.songWindow.tiles.download'),
+            title: t('app.songWindow.download'),
+            href: downloadUrl.value
+        };
+        fileActions.push(downloadAction);
+    }
+    return [
+        { key: 'add', title: t('app.songWindow.groups.add'), actions: addActions },
+        { key: 'data', title: t('app.songWindow.groups.data'), actions: dataActions },
+        { key: 'file', title: t('app.songWindow.groups.file'), actions: fileActions }
+    ];
+});
+
+//A tile that opens one of the dialogs of the window; its short name is the one of the tiles
+function buildDialogAction(key, icon, title, openFlag) {
+    return {
+        key: key,
+        icon: icon,
+        label: t('app.songWindow.tiles.' + key),
+        title: title,
+        run: function () {
+            openFlag.value = true;
+        }
+    };
+}
 
 //The comments of the modules go by hand, when a module left one wrong
 const canCleanComments = computed(function () {

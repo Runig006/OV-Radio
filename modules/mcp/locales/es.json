@@ -1,3 +1,4 @@
 {
-    "module_name": "MCP"
+    "module_name": "MCP",
+    "intro": "Servidor MCP en /mcp para que un agente busque en la biblioteca y arregle artistas, álbumes y canciones. Entra con una API key como token Bearer."
 }

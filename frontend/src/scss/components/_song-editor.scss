@@ -35,11 +35,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.song-cut-seek {
-    width: 100%;
-    margin-bottom: 8px;
-}
-
 .song-cut-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -68,7 +63,7 @@
         }
     }
 
-    .dial-input {
+    .dial-slider.dial-input {
         width: 100%;
     }
 }
@@ -86,6 +81,10 @@
     min-width: 0;
 }
 
+.song-gain-track .dial-slider {
+    margin-top: 4px;
+}
+
 .song-gain-title,
 .song-gain-artist {
     overflow: hidden;
@@ -97,22 +96,6 @@
 .song-gain-label {
     color: var(--ov-muted);
     font-size: 0.9em;
-}
-
-.song-gain-seek {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-
-    input {
-        flex: 1;
-        min-width: 0;
-    }
-}
-
-.song-gain-time {
-    flex: none;
-    font-variant-numeric: tabular-nums;
 }
 
 .song-gain-field {

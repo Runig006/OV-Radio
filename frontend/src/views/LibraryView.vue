@@ -1,6 +1,6 @@
 <template>
     <div class="library-view container-xxl">
-        <!-- The search, the sort and the filters, in the left side of the page; each kind starts its own -->
+        <!-- The search and the filters, in the left side of the page; each kind starts its own -->
         <Teleport defer to="#left-side">
             <ListFilters
                 :key="mode"
@@ -9,20 +9,7 @@
                 :search="state.search"
                 @change="viewStore.setFilters(mode, $event)"
                 @search="viewStore.setSearch(mode, $event)"
-            >
-                <div class="sort">
-                    <SelectInput v-model="sort" name="sort" label="app.library.sort" :options="sortOptions" />
-                    <button
-                        type="button"
-                        class="btn btn-secondary btn-icon"
-                        :title="isAscending ? t('app.library.ascending') : t('app.library.descending')"
-                        :aria-label="isAscending ? t('app.library.ascending') : t('app.library.descending')"
-                        @click="toggleDirection"
-                    >
-                        <i :class="isAscending ? 'fa-solid fa-arrow-down-short-wide' : 'fa-solid fa-arrow-down-wide-short'"></i>
-                    </button>
-                </div>
-            </ListFilters>
+            />
         </Teleport>
         <section class="page">
             <div class="header">
@@ -46,6 +33,7 @@
                     <i class="fa-solid fa-rotate"></i> {{ t('radio.library.refresh') }}
                 </button>
             </div>
+            <SortTiles v-model:field="sort" v-model:direction="direction" :fields="sortFields" />
             <p v-if="mode === 'songs'" class="help">{{ t('radio.library.autoRefresh') }}</p>
 
             <div v-if="mode === 'songs'" class="card-grid">
@@ -89,12 +77,12 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import GroupEditor from '../components/GroupEditor.vue';
 import ListFilters from '../components/ListFilters.vue';
 import GroupCard from '../components/GroupCard.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import SongCard from '../components/SongCard.vue';
+import SortTiles from '../components/SortTiles.vue';
 import { useAuthStore } from '../stores/auth.js';
 import { useArtistsStore } from '../stores/library.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
@@ -119,7 +107,17 @@ const ROUTE_NAMES = {
     albums: 'library-album',
     genres: 'library-genre'
 };
-//The text of each sort option
+//The icon of each sort field
+const SORT_ICONS = {
+    title: 'music',
+    artist: 'user',
+    album: 'compact-disc',
+    year: 'calendar',
+    created_at: 'clock',
+    name: 'font',
+    song_count: 'hashtag'
+};
+//The text of each sort field
 const SORT_LABELS = {
     title: 'app.library.sorts.title',
     artist: 'app.library.sorts.artist',
@@ -185,19 +183,25 @@ const sort = computed({
     }
 });
 
-const isAscending = computed(function () {
-    return state.value.direction !== 'desc';
+const direction = computed({
+    get: function () {
+        return state.value.direction;
+    },
+    set: function (value) {
+        state.value.direction = value;
+    }
 });
 
-const sortOptions = computed(function () {
-    const options = [];
+const sortFields = computed(function () {
+    const fields = [];
     for (const value of SORTS[props.mode]) {
-        options.push({
+        fields.push({
             value: value,
+            icon: SORT_ICONS[value],
             label: t(labelKeyOf(value))
         });
     }
-    return options;
+    return fields;
 });
 
 const totalText = computed(function () {
@@ -227,10 +231,6 @@ function labelKeyOf(value) {
         return 'browse.albumCreatedAt';
     }
     return SORT_LABELS[value];
-}
-
-function toggleDirection() {
-    state.value.direction = isAscending.value ? 'desc' : 'asc';
 }
 
 //Goes to the new group's page so it is seen at once, also when it was already there

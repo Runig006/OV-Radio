@@ -1,3 +1,4 @@
 name = "youtube"
 version = "1.0.0"
 entry = "youtube_module:YoutubeModule"
+type = "source"

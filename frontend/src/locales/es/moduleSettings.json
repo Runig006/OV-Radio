@@ -55,6 +55,16 @@
                     "help": "Canciones sugeridas que se buscan al mismo tiempo, de una radio o de varias."
                 }
             },
+            "discover": {
+                "max_attempts": {
+                    "label": "Intentos de autodescubrimiento",
+                    "help": "Veces que se intenta un autodescubrimiento de una radio antes de rendirse."
+                },
+                "parallel_works": {
+                    "label": "Autodescubrimientos a la vez",
+                    "help": "Radios que descubren canciones al mismo tiempo."
+                }
+            },
             "radios": {
                 "song_hours": {
                     "label": "Horas que dura una canción nueva",

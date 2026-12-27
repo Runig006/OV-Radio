@@ -16,11 +16,6 @@ from ov_radio.workers.pipelines.find_worker import get_find_worker
 from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
 from ov_radio.workers.system.account_worker import get_account_worker
 
-# The capabilities the front shows as tags of a module; a song source is not one of them
-FRONT_CAPABILITIES = [ModuleCapability.DOWNLOAD_SOURCE, ModuleCapability.ADD_META, ModuleCapability.IDENTIFY_SONG,
-                    ModuleCapability.FIND_SONG, ModuleCapability.SUGGEST, ModuleCapability.LIST_DISCOGRAPHY]
-
-
 class ModuleController(HttpController):
     PREFIX: str = "modules"
 
@@ -51,12 +46,16 @@ class ModuleController(HttpController):
         return get_module_registry().build_texts_by_locale()
 
     def serialize_module(self, loaded: LoadedModule) -> dict[str, Any]:
+        # Every capability it has, shown as tags, with the source types it downloads and whether it has accounts or takes
+        # API keys
         capabilities = []
         source_types = []
         accepts_api_keys = False
+        has_accounts = False
         if loaded.instance is not None:
             accepts_api_keys = loaded.instance.ACCEPTS_API_KEYS
-            for capability in FRONT_CAPABILITIES:
+            has_accounts = len(loaded.instance.ACCOUNTS) > 0
+            for capability in ModuleCapability:
                 if loaded.instance.has_capability(capability):
                     capabilities.append(capability.value)
             if loaded.instance.has_capability(ModuleCapability.DOWNLOAD_SOURCE):
@@ -69,12 +68,14 @@ class ModuleController(HttpController):
             "name": loaded.name,
             "version": loaded.version,
             "priority": loaded.priority,
+            "type": loaded.module_type,
             "state": state,
             "is_enabled": loaded.is_enabled,
             "error": loaded.error,
             "capabilities": capabilities,
             "source_types": source_types,
             "accepts_api_keys": accepts_api_keys,
+            "has_accounts": has_accounts,
         }
         return module
 

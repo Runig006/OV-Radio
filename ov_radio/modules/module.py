@@ -68,6 +68,7 @@ class Module:
         ModuleCapability.FIND_SONG: ["find_song_sources"],
         ModuleCapability.SUGGEST: ["suggest_songs"],
         ModuleCapability.LIST_DISCOGRAPHY: ["list_artist_albums", "list_album_songs"],
+        ModuleCapability.ROUTES: ["build_routers"],
     }
 
     @property

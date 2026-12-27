@@ -6,22 +6,20 @@
         :label="customValidationTexts?.fieldLabel || label || name"
         v-slot="{ field, errors }"
     >
-        <div class="dial-input">
-            <input
-                type="range"
-                :id="goodId"
-                :min="min"
-                :max="max"
-                :step="step"
-                :value="valueProxy"
-                :disabled="disabled"
-                :aria-label="ariaName"
-                :aria-invalid="errors.length > 0 ? 'true' : 'false'"
-                @input="changeValue"
-                @blur="field.onBlur"
-                />
-            <output>{{ shownValue }}</output>
-        </div>
+        <DialSlider
+            class="dial-input"
+            :input-id="goodId"
+            :model-value="Number(valueProxy)"
+            :min="min"
+            :max="max"
+            :step="step"
+            :disabled="disabled"
+            :aria-label="ariaName"
+            :invalid="errors.length > 0"
+            :end-text="shownValue"
+            @update:model-value="changeValue"
+            @blur="field.onBlur"
+        />
 
         <div class="invalid-feedback" v-if="errors.length" :id="errorId" aria-live="polite">
             <p v-for="(err, i) in errors" :key="i">{{ err }}</p>
@@ -33,9 +31,10 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Field } from 'vee-validate';
+import DialSlider from './DialSlider.vue';
 import { fieldProps, getInputUtils } from './inputUtils.js'
 
-//A slider for a number between two limits, with the value written beside it
+//A form field for a number between two limits: the dial of the app, with the value written beside it
 const emit = defineEmits(['update:modelValue']);
 const props = defineProps({
     ...fieldProps,
@@ -69,7 +68,7 @@ const shownValue = computed(function () {
     });
 });
 
-function changeValue(event) {
-    valueProxy.value = Number(event.target.value);
+function changeValue(value) {
+    valueProxy.value = value;
 }
 </script>

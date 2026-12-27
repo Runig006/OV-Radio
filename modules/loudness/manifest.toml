@@ -1,4 +1,5 @@
 name = "loudness"
 version = "1.0.0"
 entry = "loudness_module:LoudnessModule"
+type = "meta"
 priority = 130

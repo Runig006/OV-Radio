@@ -30,21 +30,15 @@
                     <p v-if="current !== null" class="now-artists">{{ getArtistsText(current) }}</p>
                 </div>
 
-                <div class="progress">
-                    <span class="time">{{ formatTime(position) }}</span>
-                    <input
-                        type="range"
-                        class="seek"
-                        min="0"
-                        :max="duration"
-                        step="1"
-                        :value="position"
-                        :disabled="current === null"
-                        :aria-label="t('party.progress')"
-                        @input="seek"
-                    >
-                    <span class="time">{{ formatTime(duration) }}</span>
-                </div>
+                <DialSlider
+                    :model-value="position"
+                    :max="duration"
+                    :disabled="current === null"
+                    :aria-label="t('party.progress')"
+                    :start-text="formatTime(position)"
+                    :end-text="formatTime(duration)"
+                    @update:model-value="seek"
+                />
 
                 <div class="controls">
                     <button
@@ -146,6 +140,7 @@ import { useI18n } from 'vue-i18n';
 import { buildPartyCoverUrl, buildPartyFileUrl, getParty, PARTY_PAGE_SIZE, scrollPartySongs } from '../api/party.js';
 import { connectSongGain } from '../songGain.js';
 import AppLoading from '../components/AppLoading.vue';
+import DialSlider from '../components/form/DialSlider.vue';
 
 const props = defineProps({
     token: { type: String, required: true }
@@ -403,8 +398,8 @@ function markPlaying(value) {
     }
 }
 
-function seek(event) {
-    audio.value.currentTime = Number(event.target.value);
+function seek(value) {
+    audio.value.currentTime = value;
 }
 
 function readPosition() {

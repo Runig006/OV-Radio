@@ -4,7 +4,7 @@
         "menuAria": "Secciones de ajustes",
         "core": "Sistema",
         "coreIntro": "Ajustes del propio sistema.",
-        "modules": "Plugins",
+        "modules": "Módulos",
         "state": {
             "loaded": "Cargado",
             "error": "Con error",
@@ -16,14 +16,24 @@
         "priority": "Prioridad {priority}",
         "priorityHelp": "Los módulos se usan de menor a mayor prioridad, en el orden del menú; la pone cada módulo. En los metadatos, el módulo que da los ids que otro necesita va antes que él.",
         "viewLog": "Ver el log",
-        "capabilities": "Hace",
         "capability": {
             "download_source": "Descarga",
             "add_meta": "Metadatos",
             "identify_song": "Búsqueda a mano",
             "find_song": "Busca canciones",
             "suggest": "Sugiere canciones",
-            "list_discography": "Conoce discografías"
+            "download_song": "Descarga canciones de la biblioteca",
+            "list_discography": "Conoce discografías",
+            "routes": "Rutas propias",
+            "accounts": "Usa cuentas",
+            "api_keys": "Acepta API keys"
+        },
+        "type": {
+            "source": "Fuente",
+            "meta": "Metadatos",
+            "discover": "Descubrimiento",
+            "api": "Servidor",
+            "other": "Otro"
         },
         "secretSet": "Valor asignado.",
         "secretOverwrite": "Sobrescribir",

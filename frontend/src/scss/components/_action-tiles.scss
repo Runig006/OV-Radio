@@ -1,0 +1,80 @@
+//The actions as tiles (ActionTiles): each group under its small title, and its tiles as many per line as fit
+.action-tiles {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.action-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.action-group-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: normal;
+    color: var(--ov-muted);
+}
+
+.action-group-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 8px;
+}
+
+//The icon on top and the name under it, in two lines at most
+.btn.action-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 68px;
+    padding: 8px 4px;
+    white-space: normal;
+    text-align: center;
+
+    > i {
+        font-size: 22px;
+    }
+
+    &.loading::before {
+        width: 22px;
+        height: 22px;
+    }
+}
+
+//The small ones: a line of choices, as the sort of a list
+.btn.action-tile.small {
+    min-width: 72px;
+    min-height: 54px;
+    padding: 6px 8px;
+    gap: 4px;
+
+    > i {
+        font-size: 18px;
+    }
+}
+
+//The sort of a list (SortTiles): its title and its tiles on one line, as many lines as they need on a narrow screen
+.sort-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.sort-tiles-title {
+    margin-right: 4px;
+    font-size: 14px;
+    color: var(--ov-muted);
+}
+
+.action-tile-label {
+    font-size: 13px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}

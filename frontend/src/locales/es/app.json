@@ -204,6 +204,24 @@
             "modules": "Módulos",
             "actions": "Acciones"
         },
+        "groups": {
+            "add": "Añadir a",
+            "data": "Datos",
+            "file": "Archivo"
+        },
+        "tiles": {
+            "playlist": "Playlist",
+            "radio": "Radio",
+            "edit": "Editar",
+            "scrape": "Scraping",
+            "find": "A mano",
+            "markTagged": "Lista",
+            "keep": "Conservar",
+            "redownload": "Redescargar",
+            "cut": "Cortar",
+            "gain": "Volumen",
+            "download": "Descargar"
+        },
         "modulesWaiting": "En espera: los módulos todavía tienen que volver a mirarla.",
         "noModuleComments": "Ningún módulo ha dejado nada sobre esta canción.",
         "loudness": "Volumen",

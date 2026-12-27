@@ -1,0 +1,75 @@
+//The one slider of the app (DialSlider): a black slot with the ticks of a scale, lit up to the thumb, and its texts in
+//the font of the display on each side
+@mixin dial-thumb {
+    box-sizing: border-box;
+    width: 16px;
+    height: 40px;
+    border: 3px solid var(--ov-input-bg);
+    border-radius: 5px;
+    background: var(--ov-lcd);
+}
+
+.dial-slider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+
+    > output {
+        flex: none;
+        min-width: 4ch;
+        font-family: var(--ov-font-lcd);
+        font-size: 23px;
+        line-height: 1;
+        color: var(--ov-lcd);
+        text-align: center;
+    }
+
+    input[type="range"] {
+        //The lit part sits under the ticks, dim enough for them to be read
+        --dial-lit: color-mix(in srgb, var(--ov-lcd-glow) 40%, transparent);
+
+        flex: 1;
+        width: 0;
+        min-width: 0;
+        height: 44px;
+        margin: 0;
+        appearance: none;
+        -webkit-appearance: none;
+        border: 1px solid var(--ov-chrome);
+        border-radius: 6px;
+        cursor: pointer;
+        background:
+            repeating-linear-gradient(90deg, var(--ov-lcd) 0 1px, transparent 1px 5%) 0 100% / 100% 12px no-repeat,
+            repeating-linear-gradient(90deg, var(--ov-lcd) 0 2px, transparent 2px 25%) 0 100% / 100% 22px no-repeat,
+            linear-gradient(var(--dial-lit), var(--dial-lit)) 0 0 / var(--dial-fill, 0%) 100% no-repeat,
+            var(--ov-input-bg);
+
+        &::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            @include dial-thumb;
+        }
+
+        &::-moz-range-thumb {
+            @include dial-thumb;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ov-lcd-hi);
+            outline-offset: 2px;
+        }
+
+        &[aria-invalid="true"] {
+            border-color: var(--ov-danger);
+        }
+    }
+
+    &.disabled {
+        opacity: 0.5;
+
+        input[type="range"] {
+            cursor: default;
+        }
+    }
+}

@@ -15,7 +15,7 @@ from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
-from ov_radio.modules.loaded_module import LoadedModule
+from ov_radio.modules.loaded_module import DEFAULT_MODULE_TYPE, MODULE_TYPES, LoadedModule
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_blocks import ModuleBlocks
 from ov_radio.modules.module_capability import ModuleCapability
@@ -377,8 +377,11 @@ class ModuleRegistry:
         instance.version = manifest["version"]
         instance.locales = self.read_locales(module_folder)
         priority = manifest.get("priority", DEFAULT_PRIORITY)
+        module_type = manifest.get("type", DEFAULT_MODULE_TYPE)
+        if module_type not in MODULE_TYPES:
+            raise ValueError(f"manifest.toml of {name} has the type {module_type}, not one of {', '.join(MODULE_TYPES)}")
         logger.info(f"Module {name} {instance.version} loaded")
-        return LoadedModule(name, instance.version, priority, "loaded", None, instance)
+        return LoadedModule(name, instance.version, priority, "loaded", None, instance, module_type)
 
     def build_texts_by_locale(self) -> dict[str, dict[str, Any]]:
         # The texts of every loaded module by locale, each under the name of its module

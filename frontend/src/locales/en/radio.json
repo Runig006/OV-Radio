@@ -4,7 +4,7 @@
         "menuAria": "Settings sections",
         "core": "System",
         "coreIntro": "Settings of the system itself.",
-        "modules": "Plugins",
+        "modules": "Modules",
         "state": {
             "loaded": "Loaded",
             "error": "Failed",
@@ -16,14 +16,24 @@
         "priority": "Priority {priority}",
         "priorityHelp": "Modules are used from the lowest priority to the highest, in the order of the menu; each module sets its own. In metadata, the module that gives the ids another one needs goes before it.",
         "viewLog": "See the log",
-        "capabilities": "Does",
         "capability": {
             "download_source": "Download",
             "add_meta": "Metadata",
             "identify_song": "Search by hand",
             "find_song": "Finds songs",
             "suggest": "Suggests songs",
-            "list_discography": "Knows discographies"
+            "download_song": "Downloads songs of the library",
+            "list_discography": "Knows discographies",
+            "routes": "Own routes",
+            "accounts": "Uses accounts",
+            "api_keys": "Takes API keys"
+        },
+        "type": {
+            "source": "Source",
+            "meta": "Metadata",
+            "discover": "Discovery",
+            "api": "Server",
+            "other": "Other"
         },
         "secretSet": "A value is saved.",
         "secretOverwrite": "Overwrite",

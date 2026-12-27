@@ -245,58 +245,10 @@
             overflow-wrap: anywhere;
         }
 
+        //The seek dial is the DialSlider; here it only gets the margins of the player
         .seek {
-            display: flex;
-            align-items: center;
-            gap: 10px;
+            width: auto;
             padding: 0 16px;
-
-            > output {
-                flex: none;
-                font-family: var(--ov-font-lcd);
-                font-size: 23px;
-                line-height: 1;
-                color: var(--ov-lcd);
-            }
-        }
-
-        //The seek dial: a black slot with the ticks of a scale and a lit thumb
-        .dial {
-            flex: 1;
-            width: 0;
-            min-width: 0;
-            height: 44px;
-            margin: 0;
-            appearance: none;
-            -webkit-appearance: none;
-            border: 1px solid var(--ov-chrome);
-            border-radius: 6px;
-            background:
-                repeating-linear-gradient(90deg, var(--ov-lcd) 0 1px, transparent 1px 5%) 0 100% / 100% 12px no-repeat,
-                repeating-linear-gradient(90deg, var(--ov-lcd) 0 2px, transparent 2px 25%) 0 100% / 100% 22px no-repeat,
-                var(--ov-input-bg);
-
-            &::-webkit-slider-thumb {
-                -webkit-appearance: none;
-                width: 16px;
-                height: 40px;
-                border: 3px solid var(--ov-input-bg);
-                border-radius: 5px;
-                background: var(--ov-lcd);
-            }
-
-            &::-moz-range-thumb {
-                box-sizing: border-box;
-                width: 16px;
-                height: 40px;
-                border: 3px solid var(--ov-input-bg);
-                border-radius: 5px;
-                background: var(--ov-lcd);
-            }
-
-            &:disabled {
-                opacity: 0.5;
-            }
         }
 
         .transport {

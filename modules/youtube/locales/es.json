@@ -1,5 +1,6 @@
 {
     "module_name": "YouTube",
+    "intro": "Descarga de YouTube y YouTube Music con yt-dlp, que se baja y mantiene al día solo. Puede usar una cuenta de YouTube para lo que pide sesión.",
     "settings": {
         "timeout_seconds": {
             "label": "Tiempo máximo (segundos)",

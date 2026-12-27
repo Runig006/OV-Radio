@@ -119,6 +119,19 @@
         gap: 4px;
     }
 
+    //The type of the module and what it does, a small tag each, in as many lines as they need
+    .module-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 8px;
+
+        .lcd-tag {
+            min-height: 32px;
+            font-size: 18px;
+        }
+    }
+
     //The button that writes the files of every song again, under the system settings
     .retag {
         display: flex;

@@ -16,3 +16,5 @@ class ModuleCapability(StrEnum):
     SUGGEST = "suggest"
     # The module knows the albums of an artist and the songs of an album, for the ones the library does not have
     LIST_DISCOGRAPHY = "list_discography"
+    # The module answers routes of its own at the root of the app, e.g. /rest or /mcp
+    ROUTES = "routes"

@@ -1,5 +1,6 @@
 {
     "module_name": "Archivos locales",
+    "intro": "Importa canciones subidas desde tu equipo, sueltas o en un ZIP, RAR o 7z. El título, el artista y el álbum salen de las etiquetas de cada canción, y se guardan en Opus.",
     "refs": {
         "files": {
             "label": "Archivos",

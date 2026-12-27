@@ -1,5 +1,6 @@
 {
     "module_name": "MusicBrainz",
+    "intro": "Identifies each song with its MusicBrainz recording and gives it its data and its ids. If two songs are the same recording, it merges them into one.",
     "settings": {
         "contact": {
             "label": "Contact",

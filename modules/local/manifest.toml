@@ -1,4 +1,5 @@
 name = "local"
 version = "1.0.0"
 entry = "local_module:LocalModule"
+type = "source"
 priority = 10
