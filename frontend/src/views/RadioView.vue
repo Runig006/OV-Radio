@@ -67,16 +67,12 @@
                     <div v-if="radio.can_edit && isSharingOpen" class="sharing">
                         <Form class="sharing-users" @submit="saveUsers">
                             <SharedUsers v-model="users" :locked-user-id="null" />
-                            <div class="sharing-actions">
-                                <button
-                                    type="submit"
-                                    class="btn btn-primary"
-                                    :class="{ loading: isSavingUsers }"
-                                    :disabled="isSavingUsers || !isUsersChanged"
-                                >
-                                    {{ t('radios.shareSave') }}
-                                </button>
-                            </div>
+                            <SaveBar
+                                :text="isUsersChanged ? t('app.form.changed') : t('app.form.unchanged')"
+                                :is-lit="isUsersChanged"
+                                :is-saving="isSavingUsers"
+                                :save-text="t('radios.shareSave')"
+                            />
                         </Form>
                         <RadioModeSheet class="sharing-mode" :radio="radio" />
                     </div>
@@ -112,23 +108,7 @@
                     </ol>
                     <!-- The songs the discover looks for, after the last song of the queue, until the ones it finds take their place -->
                     <ol v-if="ghosts.length > 0" class="queue-rows queue-ghosts">
-                        <li v-for="(ghost, index) in ghosts" :key="index" class="queue-row ghost" :title="t('radios.ghost')">
-                            <div class="pick">
-                                <span class="place"><i class="fa-solid fa-ghost" aria-hidden="true"></i></span>
-                                <span class="row-disc" aria-hidden="true"></span>
-                                <span class="row-label">
-                                    <span class="row-name">{{ ghost.title }}</span>
-                                    <span class="row-sub">{{ ghost.artists.join(', ') }}</span>
-                                </span>
-                                <span class="facts">
-                                    <span>{{ ghost.duration === null ? '' : formatDuration(ghost.duration) }}</span>
-                                    <span class="origin"><span class="ov-ring" aria-hidden="true"></span> {{ t('radios.ghostSearching') }}</span>
-                                </span>
-                            </div>
-                            <!-- The room of the buttons of a song row, so the facts of a ghost line up with theirs -->
-                            <span class="btn-icon" aria-hidden="true"></span>
-                            <span v-if="radio.can_edit" class="btn-icon" aria-hidden="true"></span>
-                        </li>
+                        <RadioGhostRow v-for="(ghost, index) in ghosts" :key="index" :ghost="ghost" :has-drop-room="radio.can_edit" />
                     </ol>
                     <ListingScroll :listing-key="listingKey" is-inline />
                 </AppSheet>
@@ -209,9 +189,11 @@ import IconButton from '../components/IconButton.vue';
 import ListingScroll from '../components/ListingScroll.vue';
 import PageHeader from '../components/PageHeader.vue';
 import RadioDiscoverDialog from '../components/RadioDiscoverDialog.vue';
+import RadioGhostRow from '../components/RadioGhostRow.vue';
 import RadioModeSheet from '../components/RadioModeSheet.vue';
 import RadioPlayer from '../components/RadioPlayer.vue';
 import RadioNameDialog from '../components/RadioNameDialog.vue';
+import SaveBar from '../components/SaveBar.vue';
 import SharedUsers from '../components/SharedUsers.vue';
 import RadioSongRow from '../components/RadioSongRow.vue';
 import SourceFields from '../components/SourceFields.vue';
@@ -225,7 +207,7 @@ import { usePlaylistsStore, useRadiosStore, useSongsStore } from '../stores/libr
 import { useListingsStore } from '../stores/listings.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
-import { formatDuration, getRadioShellClass } from '../songDisplay.js';
+import { getRadioShellClass } from '../songDisplay.js';
 import { formatApiDateTime, refText } from '../utils.js';
 
 const props = defineProps({
