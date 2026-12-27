@@ -5,7 +5,13 @@
         :class="'on-' + activeTab"
         :aria-label="song.title"
     >
-        <IconButton class="close" icon="xmark" :label="t('app.songWindow.close')" is-icon-only @click="windowStore.close" />
+        <IconButton
+            class="close"
+            icon="xmark"
+            :label="t('app.songWindow.close')"
+            is-icon-only
+            @click="windowStore.close"
+        />
         <button
             v-if="canSelect"
             type="button"
@@ -46,7 +52,11 @@
                 <span v-if="artists.length === 0">{{ t('app.library.unknownArtist') }}</span>
             </p>
             <p class="meta">
-                <router-link v-if="album !== null" :to="{ name: 'library-album', params: { id: album.id } }" @click="windowStore.close">
+                <router-link
+                    v-if="album !== null"
+                    :to="{ name: 'library-album', params: { id: album.id } }"
+                    @click="windowStore.close"
+                >
                     {{ album.name }}
                 </router-link>
                 <span v-else>{{ t('app.songWindow.single') }}</span>
@@ -70,7 +80,12 @@
 
         <div v-if="hasActions" class="actions">
             <template v-if="canManageTrash">
-                <IconButton icon="trash-can-arrow-up" :label="t('app.songWindow.restore')" :is-busy="isRestoring" @click="restore" />
+                <IconButton
+                    icon="trash-can-arrow-up"
+                    :label="t('app.songWindow.restore')"
+                    :is-busy="isRestoring"
+                    @click="restore"
+                />
                 <IconButton
                     icon="trash"
                     variant="danger"

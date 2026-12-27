@@ -105,7 +105,8 @@ const saveBarText = computed(function () {
     return t('app.form.unchanged');
 });
 
-//Only called once the rules pass. The password goes only when the new one is typed; the API wants the current one for it
+//Only called once the rules pass. The password goes only when the new one is typed; the API wants the current one for
+//it
 async function submit() {
     isSaved.value = false;
     if (newPassword.value !== repeatPassword.value) {

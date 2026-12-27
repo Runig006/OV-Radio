@@ -34,8 +34,8 @@ const ROUTES = [
             isPublic: true
         }
     },
-    //The party of a radio: whoever has the link listens, without a session. meta.isParty keeps the guard from asking the API for
-    //one and App from drawing the header of the app
+    //The party of a radio: whoever has the link listens, without a session. meta.isParty keeps the guard from asking
+    //the API for one and App from drawing the header of the app
     {
         path: '/party/:token',
         name: 'party',

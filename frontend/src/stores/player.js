@@ -5,10 +5,10 @@ import { handleAppError } from '../errors.js';
 import { useToastStore } from './toasts.js';
 import { useWsStore } from './ws.js';
 
-//The playback of the radios the pages show, as the server says it, and the controls that change it. It has no sound: the one
-//audio element is in the radio page (components/RadioPlayer.vue). The state comes from the WS (kind 'playback') and from the
-//answers of the controls. A state is {radio_id, song_id, position, is_paused, duration}, plus receivedAt, the performance.now()
-//of the moment it was read, so a page can tell how far a song that plays has gone since
+//The playback of the radios the pages show, as the server says it, and the controls that change it. It has no sound:
+//the one audio element is in the radio page (components/RadioPlayer.vue). The state comes from the WS (kind 'playback')
+//and from the answers of the controls. A state is {radio_id, song_id, position, is_paused, duration}, plus receivedAt,
+//the performance.now() of the moment it was read, so a page can tell how far a song that plays has gone since
 export const usePlayerStore = defineStore('player', function () {
     const ws = useWsStore();
     const toasts = useToastStore();

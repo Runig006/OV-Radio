@@ -66,7 +66,8 @@ const props = defineProps({
     song: { type: Object, required: true },
     //The listing of stores/listings.js this card is in; null when the card is not part of a selectable list
     listing: { type: Object, default: null },
-    //What the page that draws the card says of it, already translated: lines under the ones of the back, and when it expires, under the hourglass on the cover
+    //What the page that draws the card says of it, already translated: lines under the ones of the back, and when it
+    //expires, under the hourglass on the cover
     notes: {
         type: Array,
         default: function () {
@@ -84,7 +85,16 @@ const selection = useSongSelectionStore();
 const { failureText, artistNames } = useSongDisplay(function () {
     return props.song;
 });
-const { isSelectable, isSelected, onClick, toggleSelect, onPointerDown, onPointerMove, endPress, onContextMenu } = useSongPick(
+const {
+    isSelectable,
+    isSelected,
+    onClick,
+    toggleSelect,
+    onPointerDown,
+    onPointerMove,
+    endPress,
+    onContextMenu
+} = useSongPick(
     function () {
         return props.song;
     },
@@ -93,8 +103,8 @@ const { isSelectable, isSelected, onClick, toggleSelect, onPointerDown, onPointe
     }
 );
 
-//The shell of the card, and the state of the selection: a card of a list can be picked; while any song is picked, every such
-//card shows its checkbox
+//The shell of the card, and the state of the selection: a card of a list can be picked; while any song is picked, every
+//such card shows its checkbox
 const cardClasses = computed(function () {
     const classes = [getSongShellClass(props.song)];
     if (isSelectable.value) {

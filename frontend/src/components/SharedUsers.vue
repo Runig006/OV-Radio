@@ -58,8 +58,8 @@ import FieldRow from './form/FieldRow.vue';
 import { searchUserNames } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 
-//Who a playlist or a radio is shared with, {user_id, user_name, can_edit}: the list is changed in place, the page that holds it
-//sends it. It is the same for both, so it lives here once
+//Who a playlist or a radio is shared with, {user_id, user_name, can_edit}: the list is changed in place, the page that
+//holds it sends it. It is the same for both, so it lives here once
 const users = defineModel({ type: Array, required: true });
 
 const props = defineProps({

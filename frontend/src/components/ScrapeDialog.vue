@@ -5,7 +5,9 @@
         class="scrape-dialog"
     >
         <AppLoading v-if="isLoading" />
-        <p v-else-if="!hasLoadFailed && modules.length === 0" class="message">{{ t('app.selection.scrapeNoModules') }}</p>
+        <p v-else-if="!hasLoadFailed && modules.length === 0" class="message">
+            {{ t('app.selection.scrapeNoModules') }}
+        </p>
         <template v-else-if="modules.length > 0">
             <p>{{ t('app.selection.scrapeText') }}</p>
             <label v-for="entry in modules" :key="entry.name" class="choice">

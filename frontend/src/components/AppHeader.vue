@@ -85,7 +85,8 @@ const sections = SECTIONS.map(function (section) {
     return { ...section, path: toPixelPath(PIXEL_ICONS[section.icon]) };
 });
 
-//Which section the screen is on: the section in the meta of its route, so the subviews and the settings pages count; -1 on none
+//Which section the screen is on: the section in the meta of its route, so the subviews and the settings pages count; -1
+//on none
 const activeIndex = computed(function () {
     return sections.findIndex(function (section) {
         return section.key === route.meta.section;

@@ -106,9 +106,15 @@
                             />
                         </template>
                     </ol>
-                    <!-- The songs the discover looks for, after the last song of the queue, until the ones it finds take their place -->
+                    <!-- The songs the discover looks for, after the last song of the queue, until the ones it finds
+                         take their place -->
                     <ol v-if="ghosts.length > 0" class="queue-rows queue-ghosts">
-                        <RadioGhostRow v-for="(ghost, index) in ghosts" :key="index" :ghost="ghost" :has-drop-room="radio.can_edit" />
+                        <RadioGhostRow
+                            v-for="(ghost, index) in ghosts"
+                            :key="index"
+                            :ghost="ghost"
+                            :has-drop-room="radio.can_edit"
+                        />
                     </ol>
                     <ListingScroll :listing-key="listingKey" is-inline />
                 </AppSheet>
@@ -219,8 +225,8 @@ const NOT_FOUND_STATUS = 404;
 //What this page is called when it tells the player which radio it shows
 const PLAYER_KEY = 'radio';
 
-//One radio: its queue in order, as the card grid of a playlist, and what its works do. The WS says when the queue or a work
-//of the radio changes (stores/ws.js): the radio is read again and the open list too, so nothing is polled
+//One radio: its queue in order, as the card grid of a playlist, and what its works do. The WS says when the queue or a
+//work of the radio changes (stores/ws.js): the radio is read again and the open list too, so nothing is polled
 const { t, locale } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
@@ -239,8 +245,8 @@ const isRenaming = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const isSourceOpen = ref(false);
-//The sharing of the radio is a panel its editors open: who it is shared with, as {user_id, user_name, can_edit}, is a copy
-//the form changes until it is saved, and the mode has its own sheet
+//The sharing of the radio is a panel its editors open: who it is shared with, as {user_id, user_name, can_edit}, is a
+//copy the form changes until it is saved, and the mode has its own sheet
 const isSharingOpen = ref(false);
 const users = ref([]);
 const loadedUsers = ref('');
@@ -322,7 +328,8 @@ watch(function () {
     load();
 }, { immediate: true });
 
-//Leaving the page ends the sound of this browser (the audio is in the player, which goes with the page); the radio goes on
+//Leaving the page ends the sound of this browser (the audio is in the player, which goes with the page); the radio goes
+//on
 onBeforeUnmount(function () {
     player.hide(PLAYER_KEY);
 });

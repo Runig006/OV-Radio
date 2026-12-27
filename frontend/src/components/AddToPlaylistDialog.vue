@@ -113,8 +113,8 @@ function pick(playlist) {
     pickedName.value = playlist.name;
 }
 
-//The songs go to the end of the picked playlist, the ones it has already are skipped; the parent hears added, the dialog
-//closes and a toast says how many went
+//The songs go to the end of the picked playlist, the ones it has already are skipped; the parent hears added, the
+//dialog closes and a toast says how many went
 async function send() {
     const playlistId = pickedId.value;
     const playlistName = pickedName.value;

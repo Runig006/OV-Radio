@@ -2,8 +2,8 @@ import { buildQuery, callApi } from './client.js';
 
 //The songs are read and saved with api/crud.js; these are the routes they have of their own
 
-//Sends the songs to the metadata modules again: 202 {queued: n}
-//modules are the names of the metadata modules that run; empty means all of them. A 422 when no metadata module is on or a name is not one of them
+//Sends the songs to the metadata modules again: 202 {queued: n} modules are the names of the metadata modules that run;
+//empty means all of them. A 422 when no metadata module is on or a name is not one of them
 export function scrapeSongs(ids, modules) {
     return callApi('POST', '/api/songs/scrape', { ids: ids, modules: modules });
 }
@@ -14,8 +14,8 @@ export function redownloadSongs(ids) {
     return callApi('POST', '/api/songs/redownload', { ids: ids });
 }
 
-//Deletes the songs for good, the ones in the trash too: their rows, external ids and files are gone and a sync can bring
-//them back. 204. The songs api/crud.js deletes go to the trash
+//Deletes the songs for good, the ones in the trash too: their rows, external ids and files are gone and a sync can
+//bring them back. 204. The songs api/crud.js deletes go to the trash
 export function deleteSongsForGood(ids) {
     return callApi('DELETE', '/api/songs/delete', { ids: ids, trash: false });
 }
@@ -27,9 +27,9 @@ export function restoreSongs(ids) {
 }
 
 //Searches one song by hand in every module that finds songs: [{module, candidates, error}], one per module, the one
-//with more weight first; error is the text of its failure, null when it searched. candidates are [{provider,
-//key_type, external_id, url, title, artists, album, year, duration, note}] best first. query is {title, artist_ids, artist, album_id, album};
-//all empty is the automatic search
+//with more weight first; error is the text of its failure, null when it searched. candidates are [{provider, key_type,
+//external_id, url, title, artists, album, year, duration, note}] best first. query is {title, artist_ids, artist,
+//album_id, album}; all empty is the automatic search
 export function findSongCandidates(id, query) {
     return callApi('QUERY', '/api/songs/candidates', {
         id: id,
@@ -50,8 +50,8 @@ export function findSongs(title, artists, duration) {
     return callApi('QUERY', '/api/songs/found', { title: title, artists: artists, duration: duration });
 }
 
-//The same search of a ghost song, as listGhostSongs gave it: the hint of each found song is then the ghost with the file
-//of that one, so the download is named as the ghost
+//The same search of a ghost song, as listGhostSongs gave it: the hint of each found song is then the ghost with the
+//file of that one, so the download is named as the ghost
 export function findGhostSong(ghost) {
     return callApi('QUERY', '/api/songs/found', { hint: ghost });
 }
@@ -61,20 +61,20 @@ export function songFileUrl(id) {
     return '/api/songs/' + id + '/file';
 }
 
-//The URL that downloads the files of the songs, for a link: one song is its file, more a zip with all of them. Only songs
-//in the catalog; a 422 when one has no file there
+//The URL that downloads the files of the songs, for a link: one song is its file, more a zip with all of them. Only
+//songs in the catalog; a 422 when one has no file there
 export function songsDownloadUrl(ids) {
     return '/api/songs/download?' + buildQuery({ ids: ids });
 }
 
-//Only the audio from startMs to endMs stays in the file of the song; the old file is gone. 204, a 422 when the song has no
-//placed file or the cut has no audio
+//Only the audio from startMs to endMs stays in the file of the song; the old file is gone. 204, a 422 when the song has
+//no placed file or the cut has no audio
 export function cutSongFile(id, startMs, endMs) {
     return callApi('POST', '/api/songs/cut', { id: id, start_ms: startMs, end_ms: endMs });
 }
 
-//The candidate the user chose, as findSongCandidates answered it: the module writes it into the song and meta looks at it
-//again. 202 {queued}
+//The candidate the user chose, as findSongCandidates answered it: the module writes it into the song and meta looks at
+//it again. 202 {queued}
 export function pickSongCandidate(id, module, candidate) {
     const body = {
         id: id,

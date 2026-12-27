@@ -107,7 +107,12 @@
                     :custom-validation-texts="{ fieldLabel: 'app.songEditor.fields.infoStatus' }"
                 />
             </FieldRow>
-            <FieldRow label="app.songEditor.fields.blockMeta" hint="app.songEditor.fields.blockMetaHint" name="blockMeta" wide>
+            <FieldRow
+                label="app.songEditor.fields.blockMeta"
+                hint="app.songEditor.fields.blockMetaHint"
+                name="blockMeta"
+                wide
+            >
                 <CheckBoxInput
                     v-model="blockMeta"
                     name="blockMeta"
@@ -253,7 +258,9 @@ const hasGenresChanged = computed(function () {
 //The album, its track and its disc go together: they are the entry of the song on its album
 const hasAlbumChanged = computed(function () {
     const albumId = album.value === null ? null : album.value.id;
-    return albumId !== props.song.album_id || textToNumber(track.value) !== props.song.track || textToNumber(disc.value) !== props.song.disc;
+    return albumId !== props.song.album_id
+        || textToNumber(track.value) !== props.song.track
+        || textToNumber(disc.value) !== props.song.disc;
 });
 
 //The whole list goes at the save, so any difference in it counts

@@ -1,5 +1,5 @@
-//The front of a MiniDisc: a translucent shell, the disc behind the cover window and the silver shutter on the right. The cards
-//flip it to their back; the rows and the player of a radio show it as it is
+//The front of a MiniDisc: a translucent shell, the disc behind the cover window and the silver shutter on the right.
+//The cards flip it to their back; the rows and the player of a radio show it as it is
 .mini-disc {
     position: relative;
     box-sizing: border-box;
@@ -35,7 +35,8 @@
         animation: ov-spin 1.8s linear infinite;
     }
 
-    //Front: the disc, as tall as the cover and the label, sits behind the shutter; a failed one is jammed out of its slot
+    //Front: the disc, as tall as the cover and the label, sits behind the shutter; a failed one is jammed out of its
+    //slot
     .disc {
         position: absolute;
         z-index: -1;

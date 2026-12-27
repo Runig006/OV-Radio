@@ -1,5 +1,13 @@
 <template>
-    <li class="queue-row" :class="rowClasses" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="endPress" @pointercancel="endPress" @contextmenu="onContextMenu">
+    <li
+        class="queue-row"
+        :class="rowClasses"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="endPress"
+        @pointercancel="endPress"
+        @contextmenu="onContextMenu"
+    >
         <button
             v-if="isSelectable"
             type="button"
@@ -73,8 +81,9 @@ import { useSongSelectionStore } from '../stores/songSelection.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { useToastStore } from '../stores/toasts.js';
 
-//One song of the queue of a radio: its place, its MiniDisc, its label with the title and the artists, the time and how it came in,
-//then the keys that open its window and take it out. The current one is outlined and the ones already played are dimmed
+//One song of the queue of a radio: its place, its MiniDisc, its label with the title and the artists, the time and how
+//it came in, then the keys that open its window and take it out. The current one is outlined and the ones already
+//played are dimmed
 const props = defineProps({
     //A SongResource of the API
     song: { type: Object, required: true },
@@ -103,7 +112,17 @@ const isRemoving = ref(false);
 const { subtitle, subtitleClass } = useSongDisplay(function () {
     return props.song;
 });
-const { isSelectable, isSelected, isPicking, onClick, toggleSelect, onPointerDown, onPointerMove, endPress, onContextMenu } = useSongPick(
+const {
+    isSelectable,
+    isSelected,
+    isPicking,
+    onClick,
+    toggleSelect,
+    onPointerDown,
+    onPointerMove,
+    endPress,
+    onContextMenu
+} = useSongPick(
     function () {
         return props.song;
     },

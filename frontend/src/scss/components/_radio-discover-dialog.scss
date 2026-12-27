@@ -1,10 +1,12 @@
-//The dialog of the discover of a radio: one number for the manual and the automatic one, and what only the automatic one has
+//The dialog of the discover of a radio: one number for the manual and the automatic one, and what only the automatic
+//one has
 .radio-discover {
     display: flex;
     flex-direction: column;
     gap: 16px;
 
-    //The text on the left and its number on the right, like the switches; the number goes under it when there is no room
+    //The text on the left and its number on the right, like the switches; the number goes under it when there is no
+    //room
     .discover-field {
         display: flex;
         flex-wrap: wrap;
@@ -46,8 +48,8 @@
         margin-right: auto;
     }
 
-    //The list of the select is longer than what is under it: it goes over the edge of the dialog instead of being cut. On a
-    //low screen the dialog scrolls, as any other
+    //The list of the select is longer than what is under it: it goes over the edge of the dialog instead of being cut.
+    //On a low screen the dialog scrolls, as any other
     @media (min-height: 700px) {
         overflow: visible;
 

@@ -55,7 +55,8 @@
                     :songs="slide.library"
                     is-library
                 />
-                <!-- One block per module; a found song the library has cannot be chosen, one in the trash is brought back -->
+                <!-- One block per module; a found song the library has cannot be chosen, one in the trash is brought
+                     back -->
                 <FoundModule
                     v-for="result in slide.results"
                     :key="result.module"
@@ -73,7 +74,13 @@
                             :disabled="isSending || isHad(song)"
                             @click="choose(result.module, songIndex, song)"
                         >
-                            <i v-if="isChosen(slide, result.module, songIndex)" class="fa-solid fa-check" aria-hidden="true"></i>
+                            <i
+                                v-if="isChosen(slide, result.module, songIndex)"
+                                class="fa-solid fa-check"
+                                aria-hidden="true"
+                            >
+                                
+                            </i>
                         </FoundSong>
                     </template>
                 </FoundModule>
@@ -115,8 +122,8 @@ import FoundSong from './FoundSong.vue';
 import IconButton from './IconButton.vue';
 
 //The search of several ghost songs, one page each: every song is searched in turn, never at once, and its page fills
-//when its answer comes. The user chooses one found song on each page, or none, and the chosen ones are downloaded together
-//at the end, each named as its ghost; one in the trash is brought back instead
+//when its answer comes. The user chooses one found song on each page, or none, and the chosen ones are downloaded
+//together at the end, each named as its ghost; one in the trash is brought back instead
 const props = defineProps({
     //The ghost songs, hints as listGhostSongs gave them
     ghosts: {

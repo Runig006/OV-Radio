@@ -1,6 +1,10 @@
 <template>
     <div class="merge-sides">
-        <div class="sides" :role="selectable ? 'group' : null" :aria-label="selectable ? t('groups.merge.whoStays') : null">
+        <div
+            class="sides"
+            :role="selectable ? 'group' : null"
+            :aria-label="selectable ? t('groups.merge.whoStays') : null"
+        >
             <component
                 :is="selectable ? 'button' : 'div'"
                 v-for="row in rows"
@@ -12,7 +16,9 @@
                 @click="pick(row)"
             >
                 <span class="tag">
-                    <i :class="'fa-solid ' + (roleOf(row) === 'kept' ? 'fa-check' : 'fa-trash-can')" aria-hidden="true"></i>
+                    <i :class="'fa-solid ' + (roleOf(row) === 'kept' ? 'fa-check' : 'fa-trash-can')" aria-hidden="true">
+                        
+                    </i>
                     {{ t('groups.duplicates.' + roleOf(row)) }}
                 </span>
                 <EntityRowInfo :kind="kind" :row="row" has-aliases />

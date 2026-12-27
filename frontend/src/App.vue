@@ -34,7 +34,8 @@ const selection = useSongSelectionStore();
 const ws = useWsStore();
 const route = useRoute();
 
-//The page of a party has no header, no sides and no socket, even for a user that is logged in: it is the page of a guest
+//The page of a party has no header, no sides and no socket, even for a user that is logged in: it is the page of a
+//guest
 const isParty = computed(function () {
     return route.meta.isParty === true;
 });

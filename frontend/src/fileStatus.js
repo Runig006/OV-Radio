@@ -9,6 +9,6 @@ export const FILE_STATUS = {
     REQUESTED: 7
 };
 
-//The statuses of a song whose file is in the catalog: it plays, downloads and cuts. ALTERED is one saved with changes the
-//file does not have yet, a moment until the backend writes them
+//The statuses of a song whose file is in the catalog: it plays, downloads and cuts. ALTERED is one saved with changes
+//the file does not have yet, a moment until the backend writes them
 export const CATALOG_FILE_STATUSES = [FILE_STATUS.PLACED, FILE_STATUS.ALTERED];

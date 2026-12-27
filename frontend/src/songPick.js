@@ -5,9 +5,9 @@ import { useSongSelectionStore } from './stores/songSelection.js';
 const LONG_PRESS_MS = 500;
 const MOVE_LIMIT = 10;
 
-//How a song of a list is picked: Ctrl or Cmd picks it, Alt or Shift picks the range up to it, a touch held picks it. What a
-//plain click does is of the one that draws the song (it opens its window, it plays it). getSong and getListing give the
-//song and the listing of stores/listings.js it is in; a null listing is a song that cannot be picked
+//How a song of a list is picked: Ctrl or Cmd picks it, Alt or Shift picks the range up to it, a touch held picks it.
+//What a plain click does is of the one that draws the song (it opens its window, it plays it). getSong and getListing
+//give the song and the listing of stores/listings.js it is in; a null listing is a song that cannot be picked
 export function useSongPick(getSong, getListing) {
     const selection = useSongSelectionStore();
     //The long press of a touch: its timer, where the finger went down, and whether it already picked the song
@@ -30,8 +30,8 @@ export function useSongPick(getSong, getListing) {
 
     onBeforeUnmount(endPress);
 
-    //A plain click does plainAction, picked songs or not; with Ctrl or Cmd it picks the song; Alt or Shift picks every song
-    //from the last one picked one by one up to this one. A song without a list always does plainAction
+    //A plain click does plainAction, picked songs or not; with Ctrl or Cmd it picks the song; Alt or Shift picks every
+    //song from the last one picked one by one up to this one. A song without a list always does plainAction
     function onClick(event, plainAction) {
         //The click that follows a long press is the press's: it neither does its action nor toggles again
         if (pressFired) {

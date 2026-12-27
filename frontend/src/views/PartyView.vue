@@ -287,13 +287,14 @@ function playIndex(index) {
     }
 }
 
-//The browser may refuse to start by itself: the play button does it. A song that cannot be loaded says so on its own event
+//The browser may refuse to start by itself: the play button does it. A song that cannot be loaded says so on its own
+//event
 function ignoreRejectedPlay() {
     isPlaying.value = !audio.value.paused;
 }
 
-//The next song with a file; at the end the queue is read again first, because it may have grown, and when it really ends it
-//starts over. Nothing playable at all stops it
+//The next song with a file; at the end the queue is read again first, because it may have grown, and when it really
+//ends it starts over. Nothing playable at all stops it
 async function playNext() {
     let index = findPlayableForward(currentIndex.value + 1);
     if (index === -1 && !isReading) {

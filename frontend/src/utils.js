@@ -62,8 +62,8 @@ export function slugify(str) {
         .replace(/(^-|-$)/g, '')
 }
 
-//The values of the ref of a source as one text: a list of objects (files) gives their names, joined with ', '; any other
-//value goes as it is, and the parts are joined with a space
+//The values of the ref of a source as one text: a list of objects (files) gives their names, joined with ', '; any
+//other value goes as it is, and the parts are joined with a space
 export function refText(ref) {
     const parts = [];
     for (const value of Object.values(ref)) {

@@ -7,7 +7,8 @@ export function getModules() {
     return callApi('QUERY', '/api/modules/list', {});
 }
 
-//The texts of the modules, for every locale: {<locale>: {<module name>: {module_name, intro, settings, refs, externalKeys}}}; every part is optional
+//The texts of the modules, for every locale: {<locale>: {<module name>: {module_name, intro, settings, refs,
+//externalKeys}}}; every part is optional
 export function getModuleTexts() {
     return callApi('QUERY', '/api/modules/texts', {});
 }

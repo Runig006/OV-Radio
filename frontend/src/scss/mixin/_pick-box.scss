@@ -24,7 +24,12 @@
         width: 3px;
         height: 3px;
         background: currentColor;
-        box-shadow: 3px 3px 0 currentColor, 6px 6px 0 currentColor, 9px 3px 0 currentColor, 12px 0 0 currentColor, 15px -3px 0 currentColor;
+        box-shadow:
+            3px 3px 0 currentColor,
+            6px 6px 0 currentColor,
+            9px 3px 0 currentColor,
+            12px 0 0 currentColor,
+            15px -3px 0 currentColor;
         opacity: 0;
     }
 

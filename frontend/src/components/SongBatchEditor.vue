@@ -454,7 +454,8 @@ function sameValue(a, b) {
     return a === b;
 }
 
-//The ids a song ends with for one list field: replace takes the chosen ones, add appends the new ones, remove drops them
+//The ids a song ends with for one list field: replace takes the chosen ones, add appends the new ones, remove drops
+//them
 function listTarget(currentIds, mode, rows) {
     if (mode === 'replace') {
         return idsOf(rows);

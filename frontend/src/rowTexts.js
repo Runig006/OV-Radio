@@ -1,6 +1,7 @@
 import { getSongCover, useAlbumsStore, useArtistsStore } from './stores/library.js';
 
-//How a song, artist, album or genre is shown in a short line: its name, its picture and what tells two of one name apart
+//How a song, artist, album or genre is shown in a short line: its name, its picture and what tells two of one name
+//apart
 
 //The page of each kind of group
 export const GROUP_ROUTE_NAMES = {

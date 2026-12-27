@@ -15,8 +15,8 @@
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import ModuleSettingsForm from './ModuleSettingsForm.vue';
 
-//The type of a source and the fields of its ref, drawn from what useSourceForm (sourceForm.js) holds: the page keeps the
-//type and the reference in it, and sends them
+//The type of a source and the fields of its ref, drawn from what useSourceForm (sourceForm.js) holds: the page keeps
+//the type and the reference in it, and sends them
 defineProps({
     typeOptions: { type: Array, required: true },
     //The type chosen as the API sends it, with its module and fields; null while there is none

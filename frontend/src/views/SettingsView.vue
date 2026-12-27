@@ -18,10 +18,18 @@
                 <RouterLink v-if="auth.can('users.manage')" :to="{ name: 'users' }" :class="{ activated: isUsersPage }">
                     {{ t('app.users.title') }}
                 </RouterLink>
-                <RouterLink v-if="auth.can('library.view')" :to="{ name: 'duplicates' }" :class="{ activated: route.name === 'duplicates' }">
+                <RouterLink
+                    v-if="auth.can('library.view')"
+                    :to="{ name: 'duplicates' }"
+                    :class="{ activated: route.name === 'duplicates' }"
+                >
                     {{ t('radio.settings.duplicates') }}
                 </RouterLink>
-                <RouterLink v-if="auth.can('users.manage')" :to="{ name: 'works' }" :class="{ activated: route.name === 'works' }">
+                <RouterLink
+                    v-if="auth.can('users.manage')"
+                    :to="{ name: 'works' }"
+                    :class="{ activated: route.name === 'works' }"
+                >
                     {{ t('radio.settings.works') }}
                 </RouterLink>
                 <RouterLink :to="{ name: 'logs' }" :class="{ activated: route.name === 'logs' }">
@@ -89,14 +97,21 @@
                                 </span>
                             </div>
                             <p class="default">
-                                <span>{{ t('radio.settings.stateLabel') }}: {{ t('radio.settings.state.' + activeSection.module.state) }}</span>
-                                <span v-if="activeSection.module.version !== null">{{ t('radio.settings.version', { version: activeSection.module.version }) }}</span>
+                                <span>
+                                    {{ t('radio.settings.stateLabel') }}:
+                                    {{ t('radio.settings.state.' + activeSection.module.state) }}
+                                </span>
+                                <span v-if="activeSection.module.version !== null">
+                                    {{ t('radio.settings.version', { version: activeSection.module.version }) }}
+                                </span>
                                 <span>
                                     {{ t('radio.settings.priority', { priority: activeSection.module.priority }) }}
                                 </span>
                             </p>
                             <p class="default">{{ t('radio.settings.priorityHelp') }}</p>
-                            <p v-if="activeSection.module.error !== null" class="default bad">{{ activeSection.module.error }}</p>
+                            <p v-if="activeSection.module.error !== null" class="default bad">
+                                {{ activeSection.module.error }}
+                            </p>
                             <p v-if="activeSection.logFile !== null" class="default">
                                 <RouterLink :to="{ name: 'logs', query: { file: activeSection.logFile } }">
                                     {{ t('radio.settings.viewLog') }}
@@ -104,7 +119,12 @@
                             </p>
                         </div>
 
-                        <Form :key="'form-' + activeSection.name" class="body" @submit="save(activeSection)" @invalid-submit="onInvalidSubmit">
+                        <Form
+                            :key="'form-' + activeSection.name"
+                            class="body"
+                            @submit="save(activeSection)"
+                            @invalid-submit="onInvalidSubmit"
+                        >
                             <ModuleSettingsForm
                                 :definitions="activeSection.definitions"
                                 :model-value="drafts[activeSection.name]"
@@ -128,7 +148,8 @@
                                 :disabled="isRetagging"
                                 @click="sendRetag"
                             >
-                                <i class="fa-solid fa-tags" aria-hidden="true"></i> {{ t('radio.settings.retag.button') }}
+                                <i class="fa-solid fa-tags" aria-hidden="true"></i>
+                                {{ t('radio.settings.retag.button') }}
                             </button>
                         </div>
                         <div v-if="activeSection.module === null && auth.can('users.manage')" class="body retag">
@@ -140,7 +161,8 @@
                                 :disabled="isCleaning"
                                 @click="sendCleaner"
                             >
-                                <i class="fa-solid fa-broom" aria-hidden="true"></i> {{ t('radio.settings.cleaner.button') }}
+                                <i class="fa-solid fa-broom" aria-hidden="true"></i>
+                                {{ t('radio.settings.cleaner.button') }}
                             </button>
                         </div>
                     </AppSheet>

@@ -3,8 +3,8 @@ import { ref } from 'vue';
 import { getModules, saveModuleSwitch } from '../api/modules.js';
 import { listSettings, saveSettingRows } from '../api/settings.js';
 
-//The modules of the settings page as QUERY /modules/list gives them, and the rows of the settings table. The settings of a
-//module are the rows whose key starts with its name; the system ones are the rest
+//The modules of the settings page as QUERY /modules/list gives them, and the rows of the settings table. The settings
+//of a module are the rows whose key starts with its name; the system ones are the rest
 export const useModulesStore = defineStore('modules', function () {
     //null until loaded
     const modules = ref(null);
@@ -25,8 +25,9 @@ export const useModulesStore = defineStore('modules', function () {
         rows.value = byKey;
     }
 
-    //A row as the settings form wants it: a select is a text with choices, a multiselect a list of them, a secret a hidden
-    //text that says whether it has a value, min and max its limits. No default: the backend creates every row with its default as the value
+    //A row as the settings form wants it: a select is a text with choices, a multiselect a list of them, a secret a
+    //hidden text that says whether it has a value, min and max its limits. No default: the backend creates every row
+    //with its default as the value
     function buildDefinition(row) {
         const options = row.options ?? {};
         let type = row.type;

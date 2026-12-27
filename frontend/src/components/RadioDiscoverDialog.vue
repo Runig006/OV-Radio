@@ -19,7 +19,8 @@
                 />
             </div>
 
-            <!-- The only module that suggests the songs, for both too; the one of the radio is there also while it is off -->
+            <!-- The only module that suggests the songs, for both too; the one of the radio is there also while it
+                     is off -->
             <div>
                 <div class="discover-field">
                     <span class="discover-label">{{ t('radios.discoverModule') }}</span>
@@ -35,7 +36,9 @@
                         />
                     </div>
                 </div>
-                <p v-if="isModuleOff" class="discover-off">{{ t('radios.moduleOff', { name: moduleLabel(module) }) }}</p>
+                <p v-if="isModuleOff" class="discover-off">
+                    {{ t('radios.moduleOff', { name: moduleLabel(module) }) }}
+                </p>
             </div>
 
             <!-- The same discover by itself: when it runs and whose accounts it uses, only while it is on -->
@@ -125,8 +128,9 @@ const MAX_COUNT = 50;
 const MIN_BELOW = 1;
 const MAX_BELOW = 20;
 
-//Discovering songs in a radio: one number of songs and one module that suggests them, used by the discover now and by the
-//automatic one, which adds when it runs and the account it uses. Only an editor with library.add opens it. The WS keeps the radio up to date, so nothing is polled
+//Discovering songs in a radio: one number of songs and one module that suggests them, used by the discover now and by
+//the automatic one, which adds when it runs and the account it uses. Only an editor with library.add opens it. The WS
+//keeps the radio up to date, so nothing is polled
 const props = defineProps({
     radio: {
         type: Object,
@@ -146,8 +150,8 @@ const isAuto = ref(props.radio.auto_discover);
 const module = ref(props.radio.auto_discover_module);
 //The modules that are on, read each time the dialog opens; null until they come
 const modules = ref(null);
-//The account switch: it starts on when the automatic one uses the account of any user. Until the user presses it the account
-//is kept as it is; after, on sends the account of this user and off the ones of the server
+//The account switch: it starts on when the automatic one uses the account of any user. Until the user presses it the
+//account is kept as it is; after, on sends the account of this user and off the ones of the server
 const isMine = ref(props.radio.auto_discover_user_id !== null);
 const isAccountTouched = ref(false);
 const isQueuing = ref(false);
@@ -262,7 +266,8 @@ const isChanged = computed(function () {
         || account.value !== 'keep';
 });
 
-//Switched off its fields are hidden: a wrong number there goes back to the one of the radio, so it does not block the save
+//Switched off its fields are hidden: a wrong number there goes back to the one of the radio, so it does not block the
+//save
 function setAuto(value) {
     isAuto.value = value;
     if (!value && !isBelowValid.value) {
@@ -275,7 +280,8 @@ function setMine(value) {
     isAccountTouched.value = true;
 }
 
-//The manual discover is queued; the 422 texts of the backend go to a toast as they come, queued false says one is going already
+//The manual discover is queued; the 422 texts of the backend go to a toast as they come, queued false says one is going
+//already
 async function discoverNow() {
     if (isQueuing.value || props.radio.is_discovering || !isCountValid.value || !isModuleOn.value) {
         return;
@@ -292,7 +298,8 @@ async function discoverNow() {
     }
 }
 
-//The automatic discover is saved with the numbers as they are, and the radio the answer brings replaces the one in the store
+//The automatic discover is saved with the numbers as they are, and the radio the answer brings replaces the one in the
+//store
 async function saveAuto() {
     if (isSaving.value || !isChanged.value || !isCountValid.value || !isBelowValid.value || module.value === null) {
         return;

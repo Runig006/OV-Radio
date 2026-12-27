@@ -1,7 +1,7 @@
 import { i18n } from './i18n.js';
 
-//What an ApiError says on the screen: its status and its detail as the backend wrote them; a detail that is not text (the
-//validation of a 422 sends a list) goes as JSON. A 403 without a detail says it is not allowed
+//What an ApiError says on the screen: its status and its detail as the backend wrote them; a detail that is not text
+//(the validation of a 422 sends a list) goes as JSON. A 403 without a detail says it is not allowed
 export function getApiErrorText(error) {
     let detail = error.detail;
     if (typeof detail !== 'string') {

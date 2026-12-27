@@ -12,7 +12,12 @@
         </Teleport>
         <PageHeader :title="t('app.playlists.title')">
             <template v-if="auth.can('playlists.create')" #actions>
-                <IconButton icon="plus" variant="primary" :label="t('app.playlists.new')" :to="{ name: 'playlist-new' }" />
+                <IconButton
+                    icon="plus"
+                    variant="primary"
+                    :label="t('app.playlists.new')"
+                    :to="{ name: 'playlist-new' }"
+                />
             </template>
         </PageHeader>
 

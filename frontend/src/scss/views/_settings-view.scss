@@ -13,7 +13,11 @@
         padding: 8px;
         border-radius: 6px;
         background: var(--ov-lcd);
-        box-shadow: 0 0 0 5px var(--ov-silver-mid), 0 0 0 6px var(--ov-steel), 0 10px 20px #000, inset 0 0 26px var(--ov-lcd-glow);
+        box-shadow:
+            0 0 0 5px var(--ov-silver-mid),
+            0 0 0 6px var(--ov-steel),
+            0 10px 20px #000,
+            inset 0 0 26px var(--ov-lcd-glow);
 
         button,
         a {

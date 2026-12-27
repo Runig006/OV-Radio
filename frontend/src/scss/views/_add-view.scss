@@ -1,5 +1,6 @@
 .add-view {
-    //Two sheets: the type of the source with its fields, and the search of songs by Finder; the panels grid puts them side by side when there is room
+    //Two sheets: the type of the source with its fields, and the search of songs by Finder; the panels grid puts them
+    //side by side when there is room
     .panels {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));

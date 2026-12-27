@@ -6,7 +6,14 @@
             <span v-if="isFallback && fallbackTag !== null" class="lcd-tag fallback-tag">{{ t(fallbackTag) }}</span>
         </span>
         <div class="buttons">
-            <FilePicker :name="name" :label="label" accept="image/*" compact @pick="pickFile" @refuse="refusedNames = $event">
+            <FilePicker
+                :name="name"
+                :label="label"
+                accept="image/*"
+                compact
+                @pick="pickFile"
+                @refuse="refusedNames = $event"
+            >
                 <i class="fa-solid fa-image" aria-hidden="true"></i>
                 {{ pickText }}
             </FilePicker>

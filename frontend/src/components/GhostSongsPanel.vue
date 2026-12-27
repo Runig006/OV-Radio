@@ -52,8 +52,9 @@ import { hintFactsText } from '../songDisplay.js';
 import { useToastStore } from '../stores/toasts.js';
 import { slugify } from '../utils.js';
 
-//The songs of an album the library does not have, as the modules that know discographies list them: each one, the checked
-//ones or all of them are searched and downloaded in the carousel. Nothing is kept: closing the page forgets them
+//The songs of an album the library does not have, as the modules that know discographies list them: each one, the
+//checked ones or all of them are searched and downloaded in the carousel. Nothing is kept: closing the page forgets
+//them
 const props = defineProps({
     albumId: {
         type: Number,

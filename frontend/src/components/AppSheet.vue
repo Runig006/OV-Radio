@@ -1,7 +1,13 @@
 <template>
     <section class="sheet">
         <div class="head">
-            <svg v-if="icon" :class="[shellClass, { chip: shellClass !== '' }]" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+            <svg
+                v-if="icon"
+                :class="[shellClass, { chip: shellClass !== '' }]"
+                viewBox="0 0 8 8"
+                shape-rendering="crispEdges"
+                aria-hidden="true"
+            >
                 <path :d="iconPath" fill="currentColor"></path>
             </svg>
             <h2>{{ title }}</h2>

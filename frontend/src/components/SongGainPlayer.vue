@@ -44,7 +44,8 @@ import { songFileUrl } from '../api/songs.js';
 import { formatDuration, joinArtistNames } from '../songDisplay.js';
 import { useArtistsStore } from '../stores/library.js';
 
-//One song of the volume dialog, with its own place and its own gain. It stays on one song: another one is another player
+//One song of the volume dialog, with its own place and its own gain. It stays on one song: another one is another
+//player
 const props = defineProps({
     //The song as the songs store has it
     song: {

@@ -2,12 +2,16 @@
     <FieldRow :label="label" :hint="hint" :name="isEditing ? name : null" :wide="isEditing">
         <div v-if="!isEditing" class="secret-input saved">
             <span class="state">{{ t('radio.settings.secretSet') }}</span>
-            <button type="button" class="btn btn-secondary" @click="startEditing">{{ t('radio.settings.secretOverwrite') }}</button>
+            <button type="button" class="btn btn-secondary" @click="startEditing">
+                {{ t('radio.settings.secretOverwrite') }}
+            </button>
         </div>
         <div v-else class="secret-input">
             <TextareaInput v-if="multiline" v-model="valueProxy" :name="name" :aria-label="t(label)" :rows="8" mono />
             <PasswordInput v-else v-model="valueProxy" :name="name" :aria-label="t(label)" />
-            <button v-if="isSet" type="button" class="btn btn-link" @click="cancelEditing">{{ t('radio.settings.secretKeep') }}</button>
+            <button v-if="isSet" type="button" class="btn btn-link" @click="cancelEditing">
+                {{ t('radio.settings.secretKeep') }}
+            </button>
         </div>
     </FieldRow>
 </template>

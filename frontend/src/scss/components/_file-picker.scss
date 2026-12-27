@@ -93,7 +93,12 @@
             border: 2px solid currentColor;
             background:
                 radial-gradient(circle, currentColor 0 12%, transparent 12%),
-                conic-gradient(currentColor 0 30deg, transparent 30deg 180deg, currentColor 180deg 210deg, transparent 210deg);
+                conic-gradient(
+                    currentColor 0 30deg,
+                    transparent 30deg 180deg,
+                    currentColor 180deg 210deg,
+                    transparent 210deg
+                );
         }
     }
 

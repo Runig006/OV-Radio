@@ -94,7 +94,8 @@
         }
     }
 
-    //Narrow screens: the icons alone, the labels hidden. The count takes its line, the keys share the next one in equal parts
+    //Narrow screens: the icons alone, the labels hidden. The count takes its line, the keys share the next one in equal
+    //parts
     @media (max-width: 599.98px) {
         flex-wrap: wrap;
         width: calc(100% - 28px);

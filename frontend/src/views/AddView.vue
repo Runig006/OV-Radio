@@ -50,8 +50,8 @@
                                 :disabled="isFinding"
                             >
                         </div>
-                        <!-- The library first, then one block per module: a failed one is its name and its error. While it
-                             searches the ring of the search key says so, and the old results go -->
+                        <!-- The library first, then one block per module: a failed one is its name and its error.
+                             While it searches the ring of the search key says so, and the old results go -->
                         <template v-if="!isFinding && findLibrary !== null">
                             <FoundModule :name="t('radio.add.findLibrary')" :songs="findLibrary" is-library />
                             <FoundModule
@@ -112,16 +112,16 @@ import StateMessage from '../components/StateMessage.vue';
 
 //Adds one download: the type of the source and its ref, drawn from the fields its module asks for. The backend answers
 //202 {queued: true}, or {queued: false} when the same download is already in the queue; its errors (422 when the module
-//cannot read the ref) go to a toast with the text it sends. The Finder sheet searches the songs the user wants in the library
-//and in every module that finds songs: a song found is added as any download, with its source and its hint; one the library
-//has has no button, and one in the trash has a Restore one that brings it back
+//cannot read the ref) go to a toast with the text it sends. The Finder sheet searches the songs the user wants in the
+//library and in every module that finds songs: a song found is added as any download, with its source and its hint; one
+//the library has has no button, and one in the trash has a Restore one that brings it back
 const { t } = useI18n();
 const toasts = useToastStore();
 const { types, type, reference, selectedType, isComplete, typeOptions, loadTypes } = useSourceForm();
 const isSending = ref(false);
 
-//Add by Finder: what the user writes, the songs of the library and the answer of every module that finds songs (null before
-//the first search) and the song being added, as its module and place in the answer
+//Add by Finder: what the user writes, the songs of the library and the answer of every module that finds songs (null
+//before the first search) and the song being added, as its module and place in the answer
 const findTitle = ref('');
 const findArtist = ref('');
 const findLibrary = ref(null);

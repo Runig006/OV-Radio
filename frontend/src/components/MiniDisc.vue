@@ -56,8 +56,8 @@ const SAVED_STATUSES = [SONG_STATUS.READY, SONG_STATUS.PLACE_PENDING, SONG_STATU
 
 const HOURGLASS_PATH = toPixelPath(PIXEL_ICONS.hourglass);
 
-//The front of a MiniDisc: the disc behind the cover window, the shutter, the tag of what goes on with the song and the label with
-//its title. The cards flip it, the rows and the player of a radio show it as it is
+//The front of a MiniDisc: the disc behind the cover window, the shutter, the tag of what goes on with the song and the
+//label with its title. The cards flip it, the rows and the player of a radio show it as it is
 const props = defineProps({
     //A SongResource of the API
     song: { type: Object, required: true },

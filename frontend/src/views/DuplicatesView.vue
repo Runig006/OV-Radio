@@ -1,6 +1,11 @@
 <template>
     <section class="duplicates-view">
-        <AppSheet :title="t('groups.duplicates.title')" icon="list" :note="noteText" :intro="t('groups.duplicates.intro')">
+        <AppSheet
+            :title="t('groups.duplicates.title')"
+            icon="list"
+            :note="noteText"
+            :intro="t('groups.duplicates.intro')"
+        >
             <template #head>
                 <div class="kinds" role="group" :aria-label="t('groups.duplicates.kindsAria')">
                     <button
@@ -25,10 +30,19 @@
                         <div v-for="row in [pair.first, pair.second]" :key="row.id" class="row">
                             <EntityRowInfo :kind="kind" :row="row" has-aliases is-cut>
                                 <template #name>
-                                    <button v-if="kind === 'songs'" type="button" class="name link" @click="openSong(row)">
+                                    <button
+                                        v-if="kind === 'songs'"
+                                        type="button"
+                                        class="name link"
+                                        @click="openSong(row)"
+                                    >
                                         {{ nameOfRow(kind, row) }}
                                     </button>
-                                    <RouterLink v-else class="name" :to="{ name: GROUP_ROUTE_NAMES[kind], params: { id: row.id } }">
+                                    <RouterLink
+                                        v-else
+                                        class="name"
+                                        :to="{ name: GROUP_ROUTE_NAMES[kind], params: { id: row.id } }"
+                                    >
                                         {{ nameOfRow(kind, row) }}
                                     </RouterLink>
                                 </template>
@@ -81,7 +95,12 @@
             :disabled="busyKey !== null"
             @confirm="confirmMerge"
         >
-            <MergeSides v-if="mergeAsk" :kind="kind" :rows="[mergeAsk.kept, mergeAsk.gone]" :kept-id="mergeAsk.kept.id" />
+            <MergeSides
+                v-if="mergeAsk"
+                :kind="kind"
+                :rows="[mergeAsk.kept, mergeAsk.gone]"
+                :kept-id="mergeAsk.kept.id"
+            />
         </ConfirmDialog>
     </section>
 </template>

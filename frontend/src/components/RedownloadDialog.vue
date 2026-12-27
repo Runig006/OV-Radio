@@ -9,7 +9,13 @@
             <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('app.redownload.cancel') }}
             </button>
-            <button type="button" class="btn btn-primary" :class="{ loading: isSending }" :disabled="isSending" @click="sendSongs">
+            <button
+                type="button"
+                class="btn btn-primary"
+                :class="{ loading: isSending }"
+                :disabled="isSending"
+                @click="sendSongs"
+            >
                 <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i> {{ t('app.redownload.confirm') }}
             </button>
         </template>

@@ -24,7 +24,11 @@
                 </template>
                 <template #actions>
                     <!-- Whoever sees the playlist makes a radio of its own from it -->
-                    <IconButton icon="tower-broadcast" :label="t('app.playlists.makeRadio')" @click="isMakeRadioOpen = true" />
+                    <IconButton
+                        icon="tower-broadcast"
+                        :label="t('app.playlists.makeRadio')"
+                        @click="isMakeRadioOpen = true"
+                    />
                     <IconButton
                         v-if="canEdit && playlist.sources.length > 0 && auth.can('library.add')"
                         icon="rotate"
@@ -39,7 +43,12 @@
                             :label="t('app.playlists.edit')"
                             :to="{ name: 'playlist-edit', params: { id: id } }"
                         />
-                        <IconButton icon="trash" variant="danger" :label="t('app.playlists.delete')" @click="openDelete" />
+                        <IconButton
+                            icon="trash"
+                            variant="danger"
+                            :label="t('app.playlists.delete')"
+                            @click="openDelete"
+                        />
                     </template>
                 </template>
             </PageHeader>

@@ -233,12 +233,14 @@ const barActions = computed(function () {
     const canChange = canManage.value && isLive;
     const actions = [];
     if (canManage.value && isTrashSelection.value) {
-        actions.push(buildAction('restore', 'trash-can-arrow-up', t('app.selection.restore'), restore, { showsBusy: true }));
+        const label = t('app.selection.restore');
+        actions.push(buildAction('restore', 'trash-can-arrow-up', label, restore, { showsBusy: true }));
     }
     if (canChange) {
         actions.push(buildAction('edit', 'pen', t('app.selection.edit'), openerOf(isEditorOpen)));
         actions.push(buildAction('scrape', 'magnifying-glass', t('app.songWindow.scrape'), openerOf(isScrapeOpen)));
-        actions.push(buildAction('redownload', 'cloud-arrow-down', t('app.selection.redownload'), openerOf(isRedownloadOpen)));
+        const label = t('app.selection.redownload');
+        actions.push(buildAction('redownload', 'cloud-arrow-down', label, openerOf(isRedownloadOpen)));
     }
     if (canChange && markIds.value.length > 0) {
         actions.push(buildAction('markTagged', 'check', t('app.selection.markTagged'), markTagged));
@@ -265,10 +267,12 @@ const barActions = computed(function () {
         variant: 'danger'
     };
     if (canRemoveFromPlaylist.value && isLive) {
-        actions.push(buildAction('removePlaylist', 'minus', t('playlistsongs.removeButton'), openerOf(isRemoveOpen), danger));
+        const label = t('playlistsongs.removeButton');
+        actions.push(buildAction('removePlaylist', 'minus', label, openerOf(isRemoveOpen), danger));
     }
     if (canRemoveFromRadio.value && isLive) {
-        actions.push(buildAction('removeRadio', 'minus', t('radios.removeButton'), openerOf(isRemoveRadioOpen), danger));
+        const label = t('radios.removeButton');
+        actions.push(buildAction('removeRadio', 'minus', label, openerOf(isRemoveRadioOpen), danger));
     }
     if (canManage.value && isTrashSelection.value) {
         const label = t('app.selection.deleteForGood');
@@ -280,7 +284,11 @@ const barActions = computed(function () {
     const clear = function () {
         selection.clear();
     };
-    actions.push(buildAction('clear', 'xmark', t('app.selection.clear'), clear, { isIconOnly: true, isAlwaysOn: true }));
+    const clearOptions = {
+        isIconOnly: true,
+        isAlwaysOn: true
+    };
+    actions.push(buildAction('clear', 'xmark', t('app.selection.clear'), clear, clearOptions));
     return actions;
 });
 
@@ -433,7 +441,8 @@ async function confirmRemove() {
     }
 }
 
-//The songs leave the queue of the radio of the page and stay in the library; the queue is read again when the WS says so
+//The songs leave the queue of the radio of the page and stay in the library; the queue is read again when the WS says
+//so
 async function confirmRemoveRadio() {
     const ids = [...selection.ids];
     const isDone = await runRemoveRadio(function () {

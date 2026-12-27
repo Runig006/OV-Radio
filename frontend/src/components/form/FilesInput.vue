@@ -1,6 +1,13 @@
 <template>
     <div class="files-input">
-        <FilePicker :name="name" :label="label" :accept="ACCEPT" multiple @pick="takeFiles" @refuse="refusedNames = $event">
+        <FilePicker
+            :name="name"
+            :label="label"
+            :accept="ACCEPT"
+            multiple
+            @pick="takeFiles"
+            @refuse="refusedNames = $event"
+        >
             <span class="drop">{{ t('radio.upload.drop') }}</span>
             <span v-if="hint !== null" class="drop-hint">{{ t(hint) }}</span>
             <span class="drop-hint">{{ t('radio.upload.formats') }}</span>
@@ -46,11 +53,28 @@ import { useI18n } from 'vue-i18n';
 import { Upload } from 'tus-js-client';
 import FilePicker from './FilePicker.vue';
 
-//Files that go to the backend as soon as they are picked, with TUS: a cut upload goes on where it was. The value is the list of {id, name} once all of them are there, and null meanwhile
+//Files that go to the backend as soon as they are picked, with TUS: a cut upload goes on where it was. The value is the
+//list of {id, name} once all of them are there, and null meanwhile
 defineOptions({ inheritAttrs: false });
 
 //The audio the importer reads; the picker offers them by name too, since many systems send no type for them
-const ACCEPTED_EXTENSIONS = ['.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.wma', '.aif', '.aiff', '.ape', '.wv', '.mka', '.webm'];
+const ACCEPTED_EXTENSIONS = [
+    '.mp3',
+    '.flac',
+    '.wav',
+    '.m4a',
+    '.aac',
+    '.ogg',
+    '.oga',
+    '.opus',
+    '.wma',
+    '.aif',
+    '.aiff',
+    '.ape',
+    '.wv',
+    '.mka',
+    '.webm'
+];
 //The archives the backend opens: every audio inside one becomes a song
 const ARCHIVE_EXTENSIONS = ['.zip', '.rar', '.7z'];
 const ACCEPT = 'audio/*,' + ACCEPTED_EXTENSIONS.join(',') + ',' + ARCHIVE_EXTENSIONS.join(',');
@@ -79,7 +103,8 @@ const props = defineProps({
 const { t } = useI18n();
 //{key, name, size, sent, state, errorText, id}
 const rows = ref([]);
-//The names of the files of the last pick or drop that are neither audio nor an archive; the list starts over with each one
+//The names of the files of the last pick or drop that are neither audio nor an archive; the list starts over with each
+//one
 const refusedNames = ref([]);
 //The tus uploads and the picked files by row key: outside the reactive state
 const uploads = new Map();

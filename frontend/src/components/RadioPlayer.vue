@@ -76,10 +76,10 @@ const TICK_MS = 250;
 //The browser refused to start the sound by itself
 const BLOCKED_ERROR = 'NotAllowedError';
 
-//The player of a radio: the song that is on with its big MiniDisc, the dial and the keys. The one audio element of the app is
-//here and goes with the page: this browser hears the radio only while the page is open, and the server goes on. The sound follows
-//the state of the server (song, place, paused or not) and never goes on to the next song by itself. The keys are for the editors
-//of the radio; the rest only hear it
+//The player of a radio: the song that is on with its big MiniDisc, the dial and the keys. The one audio element of the
+//app is here and goes with the page: this browser hears the radio only while the page is open, and the server goes on.
+//The sound follows the state of the server (song, place, paused or not) and never goes on to the next song by itself.
+//The keys are for the editors of the radio; the rest only hear it
 const props = defineProps({
     //A radio of stores/library.js
     radio: { type: Object, required: true },

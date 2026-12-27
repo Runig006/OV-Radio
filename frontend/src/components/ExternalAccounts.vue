@@ -5,7 +5,9 @@
                 <h3 class="account-name">{{ typeName(type) }}</h3>
                 <p v-if="typeHelp(type) !== ''" class="account-help">{{ typeHelp(type) }}</p>
                 <p class="account-state" :class="'is-' + stateOf(type)">
-                    <span class="lcd-tag" :class="{ dim: stateOf(type) === 'none' }">{{ t('accounts.states.' + stateOf(type)) }}</span>
+                    <span class="lcd-tag" :class="{ dim: stateOf(type) === 'none' }">
+                        {{ t('accounts.states.' + stateOf(type)) }}
+                    </span>
                     <span v-if="stateOf(type) === 'expired'">{{ t('accounts.expiredHint') }}</span>
                 </p>
                 <FoldedText v-if="lastErrorOf(type) !== null" class="error" :text="lastErrorOf(type)" />
@@ -65,10 +67,10 @@ import { textOr } from '../i18n.js';
 import { useAccountsStore } from '../stores/accounts.js';
 import { useToastStore } from '../stores/toasts.js';
 
-//The external accounts of a scope, one block for each account type of the running modules that has it: its name and help, its
-//state, a form drawn from its fields, and the keys to connect (or replace) and disconnect. Used twice: in the profile, with
-//scope 'user', and in the settings of a module, with scope 'server' and the name of the module. The texts of a type are in the
-//locales of its module at accounts.<name>: name, help and fields.<key>.label and help
+//The external accounts of a scope, one block for each account type of the running modules that has it: its name and
+//help, its state, a form drawn from its fields, and the keys to connect (or replace) and disconnect. Used twice: in the
+//profile, with scope 'user', and in the settings of a module, with scope 'server' and the name of the module. The texts
+//of a type are in the locales of its module at accounts.<name>: name, help and fields.<key>.label and help
 const props = defineProps({
     scope: { type: String, required: true },
     //Only the types of this module; all of them when it is empty

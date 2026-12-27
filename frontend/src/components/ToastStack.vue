@@ -37,8 +37,9 @@ const { t } = useI18n();
 const toasts = useToastStore();
 const stack = ref(null);
 
-//The stack is a popover: it lives in the top layer, so it is seen over an open dialog too. With a dialog open it is shown
-//again on a new toast, so it goes over a dialog opened after it (that starts the animations of the old toasts again)
+//The stack is a popover: it lives in the top layer, so it is seen over an open dialog too. With a dialog open it is
+//shown again on a new toast, so it goes over a dialog opened after it (that starts the animations of the old toasts
+//again)
 watch(function () {
     return toasts.toasts.length;
 }, function (count, oldCount) {

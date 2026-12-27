@@ -19,8 +19,9 @@ export function convertGainToFactor(gain) {
     return 10 ** (Number(gain) / DECIBELS_PER_DECADE);
 }
 
-//Takes the sound of an audio element through Web Audio, since its volume cannot go over 1 and a quiet song needs more. The
-//element sounds only while the context runs, and a browser starts it after a click: resumeSound goes with every play
+//Takes the sound of an audio element through Web Audio, since its volume cannot go over 1 and a quiet song needs more.
+//The element sounds only while the context runs, and a browser starts it after a click: resumeSound goes with every
+//play
 export function connectSongGain(element) {
     const context = getAudioContext();
     const source = context.createMediaElementSource(element);

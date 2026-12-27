@@ -5,8 +5,8 @@ import { listAccounts, listAccountTypes } from '../api/accounts.js';
 import { useAuthStore } from './auth.js';
 import { useWsStore } from './ws.js';
 
-//The account types of the running modules and the accounts of the user (and of the server, for who manages the users). The
-//backend says only that they changed, and they are read again
+//The account types of the running modules and the accounts of the user (and of the server, for who manages the users).
+//The backend says only that they changed, and they are read again
 export const useAccountsStore = defineStore('accounts', function () {
     const auth = useAuthStore();
     const ws = useWsStore();

@@ -1,5 +1,10 @@
 <template>
-    <FormPrinter class="module-settings-form" :schema="schema" :item="item" :registered-components="REGISTERED_COMPONENTS" />
+    <FormPrinter
+        class="module-settings-form"
+        :schema="schema"
+        :item="item"
+        :registered-components="REGISTERED_COMPONENTS"
+    />
 </template>
 
 <script setup>
@@ -11,16 +16,14 @@ import SecretInput from './form/SecretInput.vue';
 import FilesInput from './form/FilesInput.vue';
 import CheckboxesInput from './form/CheckboxesInput.vue';
 
-//The settings of a module (or the system ones) drawn by formPrinter:
-//  definitions: [{ key, type: 'string'|'int'|'float'|'bool'|'list'|'multiselect'|'files', default, secret, isSet, multiline, savedAt, minimum,
-//                 maximum, choices }]
-//  modelValue:  { [key]: value }, the full key as the definition has it
-//  moduleName:  the section, 'core' when it is not given; its texts are read from the locales of the front at
-//               moduleSettings.core.<group>.<key>.label, .help and .choices.<choice> for the system ones, and at
-//               <moduleName>.<group>.<key>.label, .help and .choices.<choice> for a module (texts the API gives),
-//               <key> being the key without the <moduleName>. prefix
-//  group:       'settings', or 'refs' for the fields of the ref of a source
-//  namePrefix:  goes before the names of the fields, so two forms inside one vee-validate form do not share them
+//The settings of a module (or the system ones) drawn by formPrinter: definitions: [{ key, type:
+//'string'|'int'|'float'|'bool'|'list'|'multiselect'|'files', default, secret, isSet, multiline, savedAt, minimum,
+//maximum, choices }] modelValue: { [key]: value }, the full key as the definition has it moduleName: the section,
+//'core' when it is not given; its texts are read from the locales of the front at
+//moduleSettings.core.<group>.<key>.label, .help and .choices.<choice> for the system ones, and at
+//<moduleName>.<group>.<key>.label, .help and .choices.<choice> for a module (texts the API gives), <key> being the key
+//without the <moduleName>. prefix group: 'settings', or 'refs' for the fields of the ref of a source namePrefix: goes
+//before the names of the fields, so two forms inside one vee-validate form do not share them
 const props = defineProps({
     definitions: { type: Array, required: true },
     modelValue: {
@@ -161,7 +164,9 @@ watch(
 function rulesOf(definition) {
     const rules = [];
     const hasDefault = definition.default !== null && definition.default !== undefined;
-    if ((definition.required === true || hasDefault) && definition.type !== 'bool' && definition.type !== 'list' && definition.type !== 'multiselect' && !definition.secret) {
+    //A switch, a list and a secret can be empty
+    const canBeEmpty = ['bool', 'list', 'multiselect'].includes(definition.type) || definition.secret === true;
+    if ((definition.required === true || hasDefault) && !canBeEmpty) {
         rules.push('required');
     }
     if (definition.type === 'int') {
@@ -229,9 +234,22 @@ function buildField(definition) {
     }
     if (definition.type === 'list') {
         if (hasChoices(definition)) {
-            return { ...field, type: 'select', multiple: true, allowEmpty: true, options: choiceOptions(definition) };
+            return {
+                ...field,
+                type: 'select',
+                multiple: true,
+                allowEmpty: true,
+                options: choiceOptions(definition)
+            };
         }
-        return { ...field, type: 'select', multiple: true, taggable: true, allowEmpty: true, options: listOptions(definition) };
+        return {
+            ...field,
+            type: 'select',
+            multiple: true,
+            taggable: true,
+            allowEmpty: true,
+            options: listOptions(definition)
+        };
     }
     //Every choice is a checkbox, the value the list of the checked ones
     if (definition.type === 'multiselect') {

@@ -80,8 +80,8 @@ export function hintFactsText(song) {
     return facts.join(' · ');
 }
 
-//What a MiniDisc and the card around it say of a song: its tag, the reason it failed, its artists and the line of its label.
-//getSong gives the song at the moment of reading, so the texts follow it
+//What a MiniDisc and the card around it say of a song: its tag, the reason it failed, its artists and the line of its
+//label. getSong gives the song at the moment of reading, so the texts follow it
 export function useSongDisplay(getSong) {
     const { t, te } = useI18n();
     const artists = useArtistsStore();

@@ -22,7 +22,8 @@ import { useI18n } from 'vue-i18n';
 import FieldRow from './FieldRow.vue';
 import { slugify } from '../../utils.js';
 
-//A setting that holds several of its choices: a checkbox per choice, the value the checked ones in the order of the choices
+//A setting that holds several of its choices: a checkbox per choice, the value the checked ones in the order of the
+//choices
 defineOptions({ inheritAttrs: false });
 
 const emit = defineEmits(['update:modelValue']);

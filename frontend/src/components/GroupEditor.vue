@@ -27,7 +27,13 @@
                 />
             </FieldRow>
 
-            <FieldRow v-if="kind === 'albums'" label="groups.fields.artists" hint="groups.fields.artistsHint" name="artists" wide>
+            <FieldRow
+                v-if="kind === 'albums'"
+                label="groups.fields.artists"
+                hint="groups.fields.artistsHint"
+                name="artists"
+                wide
+            >
                 <SelectInput
                     v-model="artists"
                     name="artists"

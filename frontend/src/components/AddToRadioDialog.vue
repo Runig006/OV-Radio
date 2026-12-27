@@ -89,8 +89,8 @@ const props = defineProps({
 const isOpen = defineModel({ type: Boolean, default: false });
 const emit = defineEmits(['added']);
 
-//The same dialog as AddToPlaylistDialog for the radios: pick one of them, or write the name of a new one. Only the radios the user
-//edits are listed: the others are read only for it
+//The same dialog as AddToPlaylistDialog for the radios: pick one of them, or write the name of a new one. Only the
+//radios the user edits are listed: the others are read only for it
 const { t } = useI18n();
 const auth = useAuthStore();
 const radios = useRadiosStore();
@@ -134,8 +134,8 @@ async function makeRadio() {
     return saved[0];
 }
 
-//The songs go to the end of the radio, the ones it has already are skipped; the parent hears added, the dialog closes and
-//a toast says how many went
+//The songs go to the end of the radio, the ones it has already are skipped; the parent hears added, the dialog closes
+//and a toast says how many went
 async function send() {
     let radioId = pickedId.value;
     let radioName = pickedName.value;

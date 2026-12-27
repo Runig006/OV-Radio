@@ -94,8 +94,8 @@ import { useWsStore } from '../stores/ws.js';
 import { formatApiTime, parseApiDate, refText } from '../utils.js';
 import StateMessage from '../components/StateMessage.vue';
 
-//What the workers of the backend do: the works each one runs and the ones that wait. Read again on every "works" message
-//of the WS, which comes when a work is saved, deleted, starts or ends
+//What the workers of the backend do: the works each one runs and the ones that wait. Read again on every "works"
+//message of the WS, which comes when a work is saved, deleted, starts or ends
 const WS_KIND = 'works';
 //The countdown of the retries moves with a local clock; nothing is asked to the backend
 const CLOCK_MS = 1000;
@@ -184,7 +184,8 @@ function describeOwner(block) {
     return t('radio.works.accountUser', { name: block.account_owner });
 }
 
-//What a module refuses, for which account, and until when; a block whose time has passed waits for a download to test it
+//What a module refuses, for which account, and until when; a block whose time has passed waits for a download to test
+//it
 function describeBlock(block) {
     const label = moduleLabel(block.module) + ' (' + describeOwner(block) + ')';
     if (block.is_probing) {

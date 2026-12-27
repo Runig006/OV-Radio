@@ -92,8 +92,8 @@ async function readRows(listing, cursor, wanted) {
     };
 }
 
-//Every list of the app, by key ("library:songs"): its ids in the order of the backend and the cursor of the next stretch;
-//the rows live in the store of their kind
+//Every list of the app, by key ("library:songs"): its ids in the order of the backend and the cursor of the next
+//stretch; the rows live in the store of their kind
 export const useListingsStore = defineStore('listings', function () {
     const listings = reactive({});
     //The read under way of each list, for who has to wait for it
@@ -132,7 +132,8 @@ export const useListingsStore = defineStore('listings', function () {
     //Opens the list; the same source and query as the one there is only read again
     function open(key, source, query) {
         const existing = listings[key];
-        if (existing !== undefined && existing.source === source && JSON.stringify(existing.query) === JSON.stringify(query)) {
+        const isSame = existing !== undefined && existing.source === source;
+        if (isSame && JSON.stringify(existing.query) === JSON.stringify(query)) {
             existing.isOpen = true;
             return refresh(key);
         }

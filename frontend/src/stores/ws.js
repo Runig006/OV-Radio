@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia';
 import { handleAppError } from '../errors.js';
-import { useAlbumsStore, useArtistsStore, useGenresStore, usePlaylistsStore, useRadiosStore, useSongsStore } from './library.js';
+import {
+    useAlbumsStore,
+    useArtistsStore,
+    useGenresStore,
+    usePlaylistsStore,
+    useRadiosStore,
+    useSongsStore
+} from './library.js';
 import { useListingsStore } from './listings.js';
 
 //After the socket drops, try again this long after; not a poll, only a reconnection

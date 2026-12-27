@@ -6,8 +6,9 @@ html {
     scroll-padding-top: 59px;
 }
 
-//The header is the LCD itself, with only a thin silver bezel round it: the top line, then the pixel sections with the cursor
-//The header floats at the top of the viewport, on PC and mobile; AppHeader.vue keeps its place in the flow with a spacer
+//The header is the LCD itself, with only a thin silver bezel round it: the top line, then the pixel sections with the
+//cursor The header floats at the top of the viewport, on PC and mobile; AppHeader.vue keeps its place in the flow with
+//a spacer
 .app-header {
     position: fixed;
     top: 0;
@@ -145,8 +146,10 @@ html {
             height: 13px;
             pointer-events: none;
             background:
-                repeating-linear-gradient(90deg, var(--ov-lcd-ink) 0 2px, transparent 2px 2%) 0 100% / 100% 6px no-repeat,
-                repeating-linear-gradient(90deg, var(--ov-lcd-ink) 0 2px, transparent 2px 10%) 0 100% / 100% 13px no-repeat;
+                repeating-linear-gradient(90deg, var(--ov-lcd-ink) 0 2px, transparent 2px 2%)
+                    0 100% / 100% 6px no-repeat,
+                repeating-linear-gradient(90deg, var(--ov-lcd-ink) 0 2px, transparent 2px 10%)
+                    0 100% / 100% 13px no-repeat;
         }
     }
 
@@ -218,7 +221,8 @@ html {
         }
     }
 
-    //Compact, once the page has scrolled at all: only the buttons, about 59px; the top line and the labels go, the paddings and icons shrink
+    //Compact, once the page has scrolled at all: only the buttons, about 59px; the top line and the labels go, the
+    //paddings and icons shrink
     &.compact {
         padding-top: 4px;
         padding-bottom: 4px;

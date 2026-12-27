@@ -12,8 +12,8 @@ export class ApiError extends Error {
     }
 }
 
-//What to do when a call is answered 401 outside the login itself: the session is gone, so the front goes to the login. It is
-//set by main.js, as the router cannot be imported from here
+//What to do when a call is answered 401 outside the login itself: the session is gone, so the front goes to the login.
+//It is set by main.js, as the router cannot be imported from here
 let onUnauthorized = null;
 //Calls whose 401 is an answer of their own: wrong credentials, or nobody logged in yet
 const OPEN_PATHS = ['/api/auth/login', '/api/auth/me'];

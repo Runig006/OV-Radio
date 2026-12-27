@@ -9,7 +9,9 @@
             </span>
             <span class="facts">
                 <span>{{ ghost.duration === null ? '' : formatDuration(ghost.duration) }}</span>
-                <span class="origin"><span class="ov-ring" aria-hidden="true"></span> {{ t('radios.ghostSearching') }}</span>
+                <span class="origin">
+                    <span class="ov-ring" aria-hidden="true"></span> {{ t('radios.ghostSearching') }}
+                </span>
             </span>
         </div>
         <!-- The room of the keys of a song row, so the facts of a ghost line up with theirs -->

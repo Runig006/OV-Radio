@@ -35,8 +35,9 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { slugify } from '../../utils.js';
 
-//The only place of the app that takes files from the computer, picked or dropped: a tray with the player drawn in it, or a
-//button when it is compact. The slot is its text. It sends nothing: whoever uses it decides what to do with the files
+//The only place of the app that takes files from the computer, picked or dropped: a tray with the player drawn in it,
+//or a button when it is compact. The slot is its text. It sends nothing: whoever uses it decides what to do with the
+//files
 const props = defineProps({
     name: { type: String, required: true },
     //The i18n key of the label
@@ -46,7 +47,8 @@ const props = defineProps({
     multiple: { type: Boolean, default: false },
     compact: { type: Boolean, default: false }
 });
-//pick: the files it takes, a list with one at least. refuse: the names of the ones it does not, empty when it took them all
+//pick: the files it takes, a list with one at least. refuse: the names of the ones it does not, empty when it took them
+//all
 const emit = defineEmits(['pick', 'refuse']);
 
 const { t } = useI18n();

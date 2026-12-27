@@ -3,8 +3,8 @@ import { useI18n } from 'vue-i18n';
 import { getDownloadTypes } from './api/downloads.js';
 import { useToastStore } from './stores/toasts.js';
 
-//The form of a source to add, the same one in the Add page and in a radio: the type chosen and the ref its module asks for,
-//drawn by SourceFields.vue. loadTypes asks for the types; the page that sends the form reads type and reference
+//The form of a source to add, the same one in the Add page and in a radio: the type chosen and the ref its module asks
+//for, drawn by SourceFields.vue. loadTypes asks for the types; the page that sends the form reads type and reference
 export function useSourceForm() {
     const { t, te } = useI18n();
     const toasts = useToastStore();

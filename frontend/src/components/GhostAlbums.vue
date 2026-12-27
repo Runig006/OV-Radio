@@ -5,7 +5,9 @@
             <div v-for="result in results" :key="result.module" class="ghost-module">
                 <p class="ghost-module-name">{{ moduleLabel(result.module) }}</p>
                 <p v-if="result.error !== undefined" class="ghost-module-error">{{ result.error }}</p>
-                <p v-else-if="result.albums.length === 0" class="ghost-module-empty">{{ t('groups.ghosts.noAlbums') }}</p>
+                <p v-else-if="result.albums.length === 0" class="ghost-module-empty">
+                    {{ t('groups.ghosts.noAlbums') }}
+                </p>
                 <div v-else class="card-grid">
                     <button
                         v-for="(album, albumIndex) in result.albums"

@@ -49,8 +49,8 @@
 .app-dialog.song-gain-dialog {
     width: min(560px, 92vw);
 
-    //The list of the select is longer than what is under it: it goes over the edge of the dialog instead of being cut. On a
-    //low screen the dialog scrolls, as any other
+    //The list of the select is longer than what is under it: it goes over the edge of the dialog instead of being cut.
+    //On a low screen the dialog scrolls, as any other
     @media (min-height: 700px) {
         overflow: visible;
 

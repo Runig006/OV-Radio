@@ -57,7 +57,8 @@ export function fieldLabel(keys, provider, keyType, field) {
     if (key === null) {
         return field;
     }
-    return textOr(key.module + ".externalKeys['" + provider + "'].key_types['" + keyType + "'].fields['" + field + "']", field);
+    const path = key.module + ".externalKeys['" + provider + "'].key_types['" + keyType + "'].fields['" + field + "']";
+    return textOr(path, field);
 }
 
 //The first row of the key, or the one that ranks better when it has a language field

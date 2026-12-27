@@ -36,7 +36,7 @@
             </div>
             <div class="song-cut-bar">
                 <span class="song-cut-times">
-                    {{ t('app.cut.range', { start: formatTime(start), end: formatTime(end), length: formatTime(end - start) }) }}
+                    {{ rangeText }}
                 </span>
                 <button type="button" class="btn btn-secondary" :disabled="isPlaying" @click="playRegion">
                     <i class="fa-solid fa-play" aria-hidden="true"></i> {{ t('app.cut.play') }}
@@ -96,6 +96,15 @@ const loadError = ref(null);
 const duration = ref(0);
 const start = ref(0);
 const end = ref(0);
+
+//Where the cut starts and ends, and how long it is
+const rangeText = computed(function () {
+    return t('app.cut.range', {
+        start: formatTime(start.value),
+        end: formatTime(end.value),
+        length: formatTime(end.value - start.value)
+    });
+});
 //Where the cursor is, in seconds: the slider and the waveform move it, and playing starts from it
 const position = ref(0);
 const isPlaying = ref(false);
