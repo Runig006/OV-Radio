@@ -64,18 +64,7 @@
                     <RadioPlayer :radio="radio" :listing="listing" />
 
                     <!-- Who it is shared with and its mode -->
-                    <div v-if="radio.can_edit && isSharingOpen" class="sharing">
-                        <Form class="sharing-users" @submit="saveUsers">
-                            <SharedUsers v-model="users" :locked-user-id="null" />
-                            <SaveBar
-                                :text="isUsersChanged ? t('app.form.changed') : t('app.form.unchanged')"
-                                :is-lit="isUsersChanged"
-                                :is-saving="isSavingUsers"
-                                :save-text="t('radios.shareSave')"
-                            />
-                        </Form>
-                        <RadioModeSheet class="sharing-mode" :radio="radio" />
-                    </div>
+                    <RadioSharing v-if="radio.can_edit && isSharingOpen" :radio="radio" />
                 </div>
 
                 <AppSheet
@@ -186,7 +175,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { Form } from 'vee-validate';
 import AppDialog from '../components/AppDialog.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import AppLoading from '../components/AppLoading.vue';
@@ -196,11 +184,9 @@ import ListingScroll from '../components/ListingScroll.vue';
 import PageHeader from '../components/PageHeader.vue';
 import RadioDiscoverDialog from '../components/RadioDiscoverDialog.vue';
 import RadioGhostRow from '../components/RadioGhostRow.vue';
-import RadioModeSheet from '../components/RadioModeSheet.vue';
 import RadioPlayer from '../components/RadioPlayer.vue';
 import RadioNameDialog from '../components/RadioNameDialog.vue';
-import SaveBar from '../components/SaveBar.vue';
-import SharedUsers from '../components/SharedUsers.vue';
+import RadioSharing from '../components/RadioSharing.vue';
 import RadioSongRow from '../components/RadioSongRow.vue';
 import SourceFields from '../components/SourceFields.vue';
 import StateMessage from '../components/StateMessage.vue';
@@ -245,12 +231,7 @@ const isRenaming = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const isSourceOpen = ref(false);
-//The sharing of the radio is a panel its editors open: who it is shared with, as {user_id, user_name, can_edit}, is a
-//copy the form changes until it is saved, and the mode has its own sheet
 const isSharingOpen = ref(false);
-const users = ref([]);
-const loadedUsers = ref('');
-const isSavingUsers = ref(false);
 const isSendingSource = ref(false);
 //The dialog of the discover, the manual one and the automatic one
 const isDiscoverOpen = ref(false);
@@ -273,11 +254,6 @@ const canMakePlaylist = computed(function () {
 
 const discoverText = computed(function () {
     return radio.value.is_discovering ? t('radios.discovering') : t('radios.discover');
-});
-
-//The copy of the users differs from the ones the radio has
-const isUsersChanged = computed(function () {
-    return JSON.stringify(buildUsers()) !== loadedUsers.value;
 });
 
 //The queue of the radio, in its order
@@ -387,46 +363,9 @@ async function sendSource() {
     }
 }
 
-//The panel opens with the users the radio has now
+//The panel opens with the users the radio has now: it starts again each time
 function toggleSharing() {
     isSharingOpen.value = !isSharingOpen.value;
-    if (isSharingOpen.value) {
-        fillUsers();
-    }
-}
-
-function fillUsers() {
-    users.value = [];
-    for (const user of radio.value.users) {
-        users.value.push({
-            user_id: user.user_id,
-            user_name: user.user_name,
-            can_edit: user.can_edit
-        });
-    }
-    loadedUsers.value = JSON.stringify(buildUsers());
-}
-
-//The users in the shape of POST /radios/save
-function buildUsers() {
-    const built = [];
-    for (const user of users.value) {
-        built.push({ user_id: user.user_id, can_edit: user.can_edit });
-    }
-    return built;
-}
-
-async function saveUsers() {
-    isSavingUsers.value = true;
-    try {
-        await radios.save([{ id: props.id, users: buildUsers() }]);
-        toasts.showSuccess(t('radios.shareSaved'));
-        fillUsers();
-    } catch (requestError) {
-        toasts.showError(requestError);
-    } finally {
-        isSavingUsers.value = false;
-    }
 }
 
 async function renameRadio(name) {
