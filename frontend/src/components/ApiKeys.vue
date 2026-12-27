@@ -61,22 +61,16 @@
                             </span>
                         </span>
                     </span>
-                    <button
-                        type="button"
-                        class="btn btn-danger btn-icon"
-                        :title="t('app.profile.keys.delete')"
-                        :aria-label="t('app.profile.keys.delete')"
+                    <IconButton
+                        icon="trash"
+                        variant="danger"
+                        :label="t('app.profile.keys.delete')"
+                        is-icon-only
                         @click="askDeleteKey(apiKey)"
-                    >
-                        <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                    </button>
+                    />
                 </li>
             </ul>
-            <InfiniteScroll
-                :disabled="!listings.hasMore(OWN_API_KEYS_KEY) || listing.error !== null"
-                :loading="listing.isLoading"
-                @load-more="listings.loadMore(OWN_API_KEYS_KEY)"
-            />
+            <ListingScroll :listing-key="OWN_API_KEYS_KEY" is-inline />
         </div>
         <template #foot>
             <form class="key-form" @submit.prevent="createKey">
@@ -113,14 +107,15 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from './AppSheet.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
-import InfiniteScroll from './InfiniteScroll.vue';
+import IconButton from './IconButton.vue';
+import ListingScroll from './ListingScroll.vue';
+import { useListing } from '../composables/useListing.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useApiKeysStore } from '../stores/library.js';
-import { useListingsStore } from '../stores/listings.js';
 import { createApiKey } from '../api/apiKeys.js';
 import { getModules } from '../api/modules.js';
 import { moduleLabel } from '../i18n.js';
@@ -131,7 +126,6 @@ const OWN_API_KEYS_KEY = 'own-api-keys';
 
 const { t, locale } = useI18n();
 const auth = useAuthStore();
-const listings = useListingsStore();
 const keysStore = useApiKeysStore();
 const toasts = useToastStore();
 const created = ref(null);
@@ -148,30 +142,18 @@ const pendingKey = ref(null);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 
-const listing = computed(function () {
-    return listings.of(OWN_API_KEYS_KEY);
+//The keys of the user, by name
+const { listing, rows: keys, refresh } = useListing(OWN_API_KEYS_KEY, 'api-keys', {
+    filters: {
+        user_id: auth.user.id
+    },
+    sort: 'name'
 });
 const isLoaded = computed(function () {
     return listing.value.total !== null;
 });
-//The keys of the listing, by name
-const keys = computed(function () {
-    return listings.rowsOf(OWN_API_KEYS_KEY);
-});
 
-onMounted(function () {
-    loadKeyModules();
-    listings.open(OWN_API_KEYS_KEY, 'api-keys', {
-        filters: {
-            user_id: auth.user.id
-        },
-        sort: 'name'
-    });
-});
-
-onBeforeUnmount(function () {
-    listings.close(OWN_API_KEYS_KEY);
-});
+onMounted(loadKeyModules);
 
 //Any name: one key per player or tool, so each one can be deleted on its own
 async function createKey() {
@@ -186,7 +168,7 @@ async function createKey() {
         created.value = { api_key: keysStore.put(answer.api_key), key: answer.key };
         isCopied.value = false;
         newName.value = '';
-        await listings.refresh(OWN_API_KEYS_KEY);
+        await refresh();
     } catch (error) {
         toasts.showError(error);
     } finally {
@@ -204,7 +186,7 @@ async function deleteKey() {
     isDeleting.value = true;
     try {
         await keysStore.remove([apiKey.id]);
-        await listings.refresh(OWN_API_KEYS_KEY);
+        await refresh();
     } catch (error) {
         toasts.showError(error);
         return;

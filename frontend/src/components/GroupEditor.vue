@@ -1,11 +1,10 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="titleText"
         class="group-dialog group-editor-dialog"
-        @update:model-value="setOpen"
     >
-        <Form v-if="modelValue" ref="form" class="group-editor" @submit="save">
+        <Form v-if="isOpen" ref="form" class="group-editor" @submit="save">
             <FieldRow label="groups.fields.name" name="name" wide>
                 <GeneralInput
                     v-model="name"
@@ -79,7 +78,7 @@
                 :is-saving="isSaving"
                 :save-text="saveText"
                 :cancel-text="t('groups.cancel')"
-                @cancel="setOpen(false)"
+                @cancel="isOpen = false"
             />
         </Form>
     </AppDialog>
@@ -112,14 +111,14 @@ import {
 import { useToastStore } from '../stores/toasts.js';
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: { type: Boolean, default: false },
     //artists, albums or genres
     kind: { type: String, required: true },
     //The group as the store has it; null makes a new one
     group: { type: Object, default: null }
 });
-const emit = defineEmits(['update:modelValue', 'saved']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
+const emit = defineEmits(['saved']);
 
 const { t } = useI18n();
 const artistsStore = useArtistsStore();
@@ -176,10 +175,8 @@ const barText = computed(function () {
 });
 
 //The form starts again from the group each time it opens
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         fill();
     }
 });
@@ -279,12 +276,8 @@ async function save() {
     } finally {
         isSaving.value = false;
     }
-    setOpen(false);
+    isOpen.value = false;
     emit('saved', row);
-}
-
-function setOpen(isOpen) {
-    emit('update:modelValue', isOpen);
 }
 
 //The aliases as the select shows them: the value is the text itself

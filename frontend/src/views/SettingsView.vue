@@ -1,8 +1,6 @@
 <template>
     <section class="page settings-view container-xxl">
-        <div class="header">
-            <h1 class="title">{{ t('radio.settings.title') }}</h1>
-        </div>
+        <PageHeader :title="t('radio.settings.title')" />
         <div ref="layout" class="layout">
             <nav class="menu" :aria-label="t('radio.settings.menuAria')">
                 <button
@@ -53,9 +51,7 @@
 
             <RouterView v-if="!isOverview" class="content" />
             <div v-else class="content">
-                <p v-if="hasLoadFailed" class="message">
-                    <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
-                </p>
+                <StateMessage v-if="hasLoadFailed" can-retry @retry="load" />
                 <AppLoading v-else-if="store.modules === null" />
                 <template v-else-if="activeSection !== null">
                     <AppSheet
@@ -155,7 +151,7 @@
                         :module-name="activeSection.name"
                     />
                 </template>
-                <p v-else class="message">{{ t('radio.settings.noModules') }}</p>
+                <StateMessage v-else :text="t('radio.settings.noModules')" />
             </div>
         </div>
     </section>
@@ -177,6 +173,8 @@ import { moduleLabel, textOr } from '../i18n.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useModulesStore } from '../stores/modules.js';
 import { useToastStore } from '../stores/toasts.js';
+import PageHeader from '../components/PageHeader.vue';
+import StateMessage from '../components/StateMessage.vue';
 
 //The settings page: the system settings and the ones of every module, from QUERY /modules/list and the settings table,
 //saved with POST /settings/save; beside them the users and the logs

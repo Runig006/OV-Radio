@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { getMe, login as postLogin, logout as postLogout, updateMe as patchMe } from '../api/auth.js';
 import { UNAUTHORIZED_STATUS } from '../api/client.js';
 import { getModuleTexts } from '../api/modules.js';
@@ -10,6 +10,10 @@ export const useAuthStore = defineStore('auth', function () {
     const user = ref(null);
     //False until /api/auth/me answers once: the router waits for it before choosing a page
     const isChecked = ref(false);
+    //Whether the user changes the library: edits, deletes, merges and tags its rows
+    const canEditLibrary = computed(function () {
+        return can('library.edit');
+    });
 
     //The texts of the modules go into the messages before the user is set: a page drawn earlier would not see them
     async function loadModuleTexts() {
@@ -70,6 +74,7 @@ export const useAuthStore = defineStore('auth', function () {
     return {
         user,
         isChecked,
+        canEditLibrary,
         loadUser,
         login,
         logout,

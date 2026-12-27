@@ -282,7 +282,7 @@ const isDeleteForGoodOpen = ref(false);
 const isDeletingForGood = ref(false);
 
 const canManage = computed(function () {
-    return auth.can('library.edit');
+    return auth.canEditLibrary;
 });
 
 //Anyone can be an editor of a playlist shared with them: the dialog lists the ones the user edits

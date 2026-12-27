@@ -1,9 +1,8 @@
 <template>
     <AppDialog
         class="radio-discover-dialog"
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="t('radios.discoverTitle', { name: radio.name })"
-        @update:model-value="setOpen"
     >
         <div class="radio-discover">
             <!-- One number for both: how many songs a discover looks for, by hand or by itself -->
@@ -91,7 +90,7 @@
                     <i class="fa-solid fa-wand-magic-sparkles"></i> {{ t('radios.discoverNow') }}
                 </template>
             </button>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('radios.cancel') }}
             </button>
             <button
@@ -129,17 +128,13 @@ const MAX_BELOW = 20;
 //Discovering songs in a radio: one number of songs and one module that suggests them, used by the discover now and by the
 //automatic one, which adds when it runs and the account it uses. Only an editor with library.add opens it. The WS keeps the radio up to date, so nothing is polled
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     radio: {
         type: Object,
         required: true
     }
 });
-const emit = defineEmits(['update:modelValue']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -159,10 +154,8 @@ const isQueuing = ref(false);
 const isSaving = ref(false);
 
 //Each time the dialog opens it starts from the radio as it is
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         fillFromRadio();
         loadModules();
     }
@@ -269,10 +262,6 @@ const isChanged = computed(function () {
         || account.value !== 'keep';
 });
 
-function setOpen(value) {
-    emit('update:modelValue', value);
-}
-
 //Switched off its fields are hidden: a wrong number there goes back to the one of the radio, so it does not block the save
 function setAuto(value) {
     isAuto.value = value;
@@ -320,7 +309,7 @@ async function saveAuto() {
         );
         radios.put(saved);
         toasts.showSuccess(t('radios.autoSaved'));
-        setOpen(false);
+        isOpen.value = false;
     } catch (requestError) {
         toasts.showError(requestError);
     } finally {

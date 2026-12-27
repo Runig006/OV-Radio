@@ -14,20 +14,25 @@ export function pictureOfRow(kind, row) {
     return row.image ?? null;
 }
 
+//The names of the artists in the store, or Various artists when none is known; t is the one of the component
+export function artistNamesOf(artistIds, t) {
+    const artistsStore = useArtistsStore();
+    const names = [];
+    for (const artistId of artistIds) {
+        const artistRow = artistsStore.byId[artistId];
+        if (artistRow !== undefined) {
+            names.push(artistRow.name);
+        }
+    }
+    return names.length > 0 ? names.join(', ') : t('groups.variousArtists');
+}
+
 //Its artists, its album or its year, and its songs; t is the one of the component
 export function subtitleOfRow(kind, row, t) {
-    const artistsStore = useArtistsStore();
     const albumsStore = useAlbumsStore();
     const parts = [];
     if (kind === 'albums' || kind === 'songs') {
-        const names = [];
-        for (const artistId of row.artist_ids) {
-            const artistRow = artistsStore.byId[artistId];
-            if (artistRow !== undefined) {
-                names.push(artistRow.name);
-            }
-        }
-        parts.push(names.length > 0 ? names.join(', ') : t('groups.variousArtists'));
+        parts.push(artistNamesOf(row.artist_ids, t));
     }
     if (kind === 'songs' && row.album_id !== null) {
         const albumRow = albumsStore.byId[row.album_id];

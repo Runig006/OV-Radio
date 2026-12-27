@@ -1,8 +1,6 @@
 <template>
     <section class="page profile-view container-xxl">
-        <div class="header">
-            <h1 class="title">{{ t('app.profile.title') }}</h1>
-        </div>
+        <PageHeader :title="t('app.profile.title')" />
         <div class="columns">
             <Form ref="form" class="form" @submit="submit">
                 <AppSheet :title="t('app.profile.title')" icon="person">
@@ -76,6 +74,7 @@ import PasswordInput from '@doubledot/dmsc/components/form/inputs/passwordInput.
 import { useAuthStore } from '../stores/auth.js';
 import { translateErrorCode } from '../errorTexts.js';
 import { useToastStore } from '../stores/toasts.js';
+import PageHeader from '../components/PageHeader.vue';
 
 const { t } = useI18n();
 const auth = useAuthStore();

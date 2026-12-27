@@ -1,25 +1,16 @@
 <template>
     <section class="page radios-view container-xxl">
-        <div class="header">
-            <h1 class="title">{{ t('radios.title') }}</h1>
-            <div class="actions">
-                <button type="button" class="btn btn-primary" @click="isNewOpen = true">
-                    <i class="fa-solid fa-plus"></i> {{ t('radios.new') }}
-                </button>
-            </div>
-        </div>
+        <PageHeader :title="t('radios.title')">
+            <template #actions>
+                <IconButton icon="plus" variant="primary" :label="t('radios.new')" @click="isNewOpen = true" />
+            </template>
+        </PageHeader>
 
-        <p v-if="listing.total === 0" class="message">
-            {{ t('radios.empty') }}
-        </p>
+        <StateMessage v-if="listing.total === 0" :text="t('radios.empty')" />
         <div v-else-if="listing.total !== null" class="radio-sheets">
             <RadioSheet v-for="radio in rows" :key="radio.id" :radio="radio" />
         </div>
-        <InfiniteScroll
-            :disabled="!listings.hasMore(key) || listing.error !== null"
-            :loading="listing.isLoading"
-            @load-more="listings.loadMore(key)"
-        />
+        <ListingScroll :listing-key="key" />
 
         <RadioNameDialog
             v-model="isNewOpen"
@@ -35,18 +26,20 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import InfiniteScroll from '../components/InfiniteScroll.vue';
+import IconButton from '../components/IconButton.vue';
+import ListingScroll from '../components/ListingScroll.vue';
+import PageHeader from '../components/PageHeader.vue';
 import RadioNameDialog from '../components/RadioNameDialog.vue';
 import RadioSheet from '../components/RadioSheet.vue';
+import StateMessage from '../components/StateMessage.vue';
+import { useListing } from '../composables/useListing.js';
 import { useRadiosStore, useSongsStore } from '../stores/library.js';
-import { useListingsStore } from '../stores/listings.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
 
 const { t } = useI18n();
 const router = useRouter();
 const radios = useRadiosStore();
-const listings = useListingsStore();
 const player = usePlayerStore();
 const songs = useSongsStore();
 const toasts = useToastStore();
@@ -58,15 +51,7 @@ const key = 'radios';
 //What this page is called when it tells the player which radios it shows
 const PLAYER_KEY = 'radios';
 
-const listing = computed(function () {
-    return listings.of(key);
-});
-
-const rows = computed(function () {
-    return listings.rowsOf(key);
-});
-
-listings.open(key, 'radios', {});
+const { listing, rows } = useListing(key, 'radios', {});
 
 //The playback of the radios shown, in one QUERY; a radio that comes in by scrolling is asked for alone. The WS says the rest
 watch(function () {
@@ -103,7 +88,6 @@ watch(missingSongIds, async function (ids) {
 }, { immediate: true });
 
 onBeforeUnmount(function () {
-    listings.close(key);
     player.hide(PLAYER_KEY);
 });
 

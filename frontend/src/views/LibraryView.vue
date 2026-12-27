@@ -12,27 +12,23 @@
             />
         </Teleport>
         <section class="page">
-            <div class="header">
-                <h1 class="title">{{ t('app.library.title') }}</h1>
-                <span v-if="listing.total !== null" class="total">{{ totalText }}</span>
-                <button
-                    v-if="canCreate"
-                    type="button"
-                    class="btn btn-primary"
-                    @click="isCreating = true"
-                >
-                    <i class="fa-solid fa-plus"></i> {{ t('groups.new.' + mode) }}
-                </button>
-                <button
-                    type="button"
-                    class="btn btn-secondary"
-                    :class="{ loading: listing.isLoading }"
-                    :disabled="listing.isLoading"
-                    @click="listings.refresh(key)"
-                >
-                    <i class="fa-solid fa-rotate"></i> {{ t('radio.library.refresh') }}
-                </button>
-            </div>
+            <PageHeader :title="t('app.library.title')" :total="listing.total === null ? null : totalText">
+                <template #actions>
+                    <IconButton
+                        v-if="canCreate"
+                        icon="plus"
+                        variant="primary"
+                        :label="t('groups.new.' + mode)"
+                        @click="isCreating = true"
+                    />
+                    <IconButton
+                        icon="rotate"
+                        :label="t('radio.library.refresh')"
+                        :is-busy="listing.isLoading"
+                        @click="refresh"
+                    />
+                </template>
+            </PageHeader>
             <SortTiles v-model:field="sort" v-model:direction="direction" :fields="sortFields" />
             <p v-if="mode === 'songs'" class="help">{{ t('radio.library.autoRefresh') }}</p>
 
@@ -57,37 +53,34 @@
                 </router-link>
             </div>
 
-            <p v-if="listing.total === 0" class="message">
-                {{ mode === 'songs' ? t('app.library.empty') : t('app.library.groupEmpty') }}
-            </p>
-            <div v-if="listing.error !== null" class="message">
-                <button type="button" class="btn btn-primary" @click="listings.refresh(key)">{{ t('app.retry') }}</button>
-            </div>
-            <InfiniteScroll
-                :disabled="!listings.hasMore(key) || listing.error !== null"
-                :loading="listing.isLoading"
-                @load-more="listings.loadMore(key)"
+            <StateMessage
+                v-if="listing.total === 0"
+                :text="mode === 'songs' ? t('app.library.empty') : t('app.library.groupEmpty')"
             />
+            <ListingScroll :listing-key="key" />
         </section>
         <GroupEditor v-if="isGroupMode" v-model="isCreating" :kind="mode" @saved="openGroup" />
     </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import GroupEditor from '../components/GroupEditor.vue';
 import ListFilters from '../components/ListFilters.vue';
 import GroupCard from '../components/GroupCard.vue';
-import InfiniteScroll from '../components/InfiniteScroll.vue';
+import IconButton from '../components/IconButton.vue';
+import ListingScroll from '../components/ListingScroll.vue';
+import PageHeader from '../components/PageHeader.vue';
 import SongCard from '../components/SongCard.vue';
 import SortTiles from '../components/SortTiles.vue';
+import StateMessage from '../components/StateMessage.vue';
+import { useListing } from '../composables/useListing.js';
 import { useAuthStore } from '../stores/auth.js';
-import { useArtistsStore } from '../stores/library.js';
 import { useLibraryViewStore } from '../stores/libraryView.js';
-import { useListingsStore } from '../stores/listings.js';
 import { LIST_FILTERS } from '../listFilters.js';
+import { artistNamesOf } from '../rowTexts.js';
 
 //One page per kind of the library: songs, artists, albums or genres; the route says which
 const props = defineProps({
@@ -130,9 +123,7 @@ const SORT_LABELS = {
 const { t } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
-const artistsStore = useArtistsStore();
 const viewStore = useLibraryViewStore();
-const listings = useListingsStore();
 
 //Only artists and albums can be created by hand
 const isGroupMode = computed(function () {
@@ -140,7 +131,7 @@ const isGroupMode = computed(function () {
 });
 
 const canCreate = computed(function () {
-    return isGroupMode.value && auth.can('library.edit');
+    return isGroupMode.value && auth.canEditLibrary;
 });
 
 const isCreating = ref(false);
@@ -154,14 +145,6 @@ const key = computed(function () {
     return 'library:' + props.mode;
 });
 
-const listing = computed(function () {
-    return listings.of(key.value);
-});
-
-const rows = computed(function () {
-    return listings.rowsOf(key.value);
-});
-
 //What the backend searches, filters and sorts by
 const query = computed(function () {
     return {
@@ -172,7 +155,10 @@ const query = computed(function () {
     };
 });
 
-let openedKey = null;
+//A new page, search, sort or filter asks the backend for its list again
+const { listing, rows, refresh } = useListing(key, function () {
+    return props.mode;
+}, query);
 
 const sort = computed({
     get: function () {
@@ -212,19 +198,6 @@ const totalText = computed(function () {
     return t('app.library.groupTotal.' + props.mode, { total: total }, total);
 });
 
-//A new page, search, sort or filter asks the backend for its list again
-watch([key, query], function () {
-    if (openedKey !== null && openedKey !== key.value) {
-        listings.close(openedKey);
-    }
-    openedKey = key.value;
-    listings.open(key.value, props.mode, query.value);
-}, { immediate: true });
-
-onBeforeUnmount(function () {
-    listings.close(key.value);
-});
-
 //The albums' creation date reads differently from the songs'
 function labelKeyOf(value) {
     if (props.mode === 'albums' && value === 'created_at') {
@@ -241,15 +214,7 @@ function openGroup(row) {
 //An album says its artist; the rest how many songs they have
 function subtitleOf(row) {
     if (props.mode === 'albums') {
-        if (row.artist_ids.length === 0) {
-            return t('groups.variousArtists');
-        }
-        const names = [];
-        for (const artistId of row.artist_ids) {
-            const artist = artistsStore.byId[artistId];
-            names.push(artist === undefined ? '' : artist.name);
-        }
-        return names.join(', ');
+        return artistNamesOf(row.artist_ids, t);
     }
     const count = row.song_count ?? 0;
     return t('app.library.songCount', { count: count }, count);

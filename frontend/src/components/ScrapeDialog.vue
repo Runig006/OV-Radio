@@ -1,9 +1,8 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="t('app.selection.scrapeTitle', { count: openedCount }, openedCount)"
         class="scrape-dialog"
-        @update:model-value="setOpen"
     >
         <AppLoading v-if="isLoading" />
         <p v-else-if="!hasLoadFailed && modules.length === 0" class="message">{{ t('app.selection.scrapeNoModules') }}</p>
@@ -21,7 +20,7 @@
         </template>
 
         <template #actions>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('app.selection.cancel') }}
             </button>
             <button
@@ -48,11 +47,6 @@ import { useToastStore } from '../stores/toasts.js';
 import AppLoading from './AppLoading.vue';
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     //The ids of the selected songs
     songIds: {
         type: Array,
@@ -61,7 +55,9 @@ const props = defineProps({
         }
     }
 });
-const emit = defineEmits(['update:modelValue', 'sent']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
+const emit = defineEmits(['sent']);
 
 const { t } = useI18n();
 const toasts = useToastStore();
@@ -77,19 +73,13 @@ const isSending = ref(false);
 const openedCount = ref(0);
 
 //The form starts again each time it opens
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         //Keeps the count the dialog opened with
         openedCount.value = props.songIds.length;
         start();
     }
 });
-
-function setOpen(value) {
-    emit('update:modelValue', value);
-}
 
 //Clears the form and loads the modules
 function start() {
@@ -160,6 +150,6 @@ async function sendSongs() {
     }
     toasts.showSuccess(t('app.selection.sent', { count: ids.length }, ids.length));
     emit('sent', ids.length);
-    setOpen(false);
+    isOpen.value = false;
 }
 </script>

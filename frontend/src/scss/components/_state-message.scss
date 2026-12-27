@@ -1,0 +1,30 @@
+//The line where there is nothing to show, or what failed with its key to try again: centered on a page, one more line
+//in a sheet or a dialog
+.state-message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin: 32px 0;
+    text-align: center;
+    color: var(--ov-muted);
+
+    > .fa-solid {
+        font-size: 40px;
+    }
+
+    .text {
+        margin: 0;
+    }
+
+    &.is-error {
+        color: var(--ov-danger);
+    }
+
+    &.is-inline {
+        align-items: flex-start;
+        gap: 8px;
+        margin: 0;
+        text-align: left;
+    }
+}

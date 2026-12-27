@@ -1,13 +1,16 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="t('radios.addTitle', { count: openedCount }, openedCount)"
         class="add-to-radio-dialog"
-        @update:model-value="setOpen"
     >
         <AppLoading v-if="isLoading" />
         <template v-else>
-            <p v-if="listing.error === null && ownRadios.length === 0" class="message">{{ t('radios.noRadios') }}</p>
+            <StateMessage
+                v-if="listing.error === null && ownRadios.length === 0"
+                :text="t('radios.noRadios')"
+                is-inline
+            />
             <div v-else-if="ownRadios.length > 0" class="radio-list">
                 <button
                     v-for="radio in ownRadios"
@@ -24,11 +27,7 @@
                         {{ t('radios.songCount', { count: radio.song_count }, radio.song_count) }}
                     </span>
                 </button>
-                <InfiniteScroll
-                    :disabled="!listings.hasMore(OWN_RADIOS_KEY) || listing.error !== null"
-                    :loading="listing.isLoading"
-                    @load-more="listings.loadMore(OWN_RADIOS_KEY)"
-                />
+                <ListingScroll :listing-key="OWN_RADIOS_KEY" is-inline />
             </div>
             <!-- Or a new one: typing a name leaves the radio picked -->
             <div class="dms-input-wrapper">
@@ -45,7 +44,7 @@
         </template>
 
         <template #actions>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('radios.cancel') }}
             </button>
             <button
@@ -62,26 +61,22 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import AppLoading from './AppLoading.vue';
-import InfiniteScroll from './InfiniteScroll.vue';
+import ListingScroll from './ListingScroll.vue';
+import StateMessage from './StateMessage.vue';
+import { useListing } from '../composables/useListing.js';
 import { addRadioSongs } from '../api/radios.js';
 import { useRadiosStore } from '../stores/library.js';
 import { useAuthStore } from '../stores/auth.js';
-import { useListingsStore } from '../stores/listings.js';
 import { useToastStore } from '../stores/toasts.js';
 
 //The listing of the radios the user edits
 const OWN_RADIOS_KEY = 'own-radios';
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     //The ids of the songs to add
     songIds: {
         type: Array,
@@ -90,24 +85,24 @@ const props = defineProps({
         }
     }
 });
-const emit = defineEmits(['update:modelValue', 'added']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
+const emit = defineEmits(['added']);
 
 //The same dialog as AddToPlaylistDialog for the radios: pick one of them, or write the name of a new one. Only the radios the user
 //edits are listed: the others are read only for it
 const { t } = useI18n();
 const auth = useAuthStore();
 const radios = useRadiosStore();
-const listings = useListingsStore();
 const toasts = useToastStore();
-const listing = computed(function () {
-    return listings.of(OWN_RADIOS_KEY);
-});
+//The radios the user edits, in their order, read while the dialog is open
+const { listing, rows: ownRadios } = useListing(OWN_RADIOS_KEY, 'radios', {
+    filters: {
+        editor_id: auth.user.id
+    }
+}, isOpen);
 const isLoading = computed(function () {
     return listing.value.total === null && listing.value.error === null;
-});
-//The radios in the order of the listing
-const ownRadios = computed(function () {
-    return listings.rowsOf(OWN_RADIOS_KEY);
 });
 const pickedId = ref(null);
 const pickedName = ref('');
@@ -117,39 +112,14 @@ const isSending = ref(false);
 const openedCount = ref(0);
 
 //The form starts again each time it opens
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         openedCount.value = props.songIds.length;
-        start();
-    } else {
-        listings.close(OWN_RADIOS_KEY);
+        pickedId.value = null;
+        pickedName.value = '';
+        newName.value = '';
     }
 });
-
-//The window of a song takes its dialog with it when the song goes, maybe while it is open
-onBeforeUnmount(function () {
-    if (props.modelValue) {
-        listings.close(OWN_RADIOS_KEY);
-    }
-});
-
-function setOpen(value) {
-    emit('update:modelValue', value);
-}
-
-//Clears the form and loads the radios
-function start() {
-    pickedId.value = null;
-    pickedName.value = '';
-    newName.value = '';
-    listings.open(OWN_RADIOS_KEY, 'radios', {
-        filters: {
-            editor_id: auth.user.id
-        }
-    });
-}
 
 //Picking a radio leaves the name of a new one
 function pick(radio) {
@@ -196,6 +166,6 @@ async function send() {
     }
     emit('added', added);
     toasts.showSuccess(text);
-    setOpen(false);
+    isOpen.value = false;
 }
 </script>

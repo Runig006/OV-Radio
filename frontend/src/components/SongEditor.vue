@@ -1,11 +1,10 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="t('app.songEditor.title', { title: song.title })"
         class="song-editor-dialog"
-        @update:model-value="setOpen"
     >
-        <Form v-if="modelValue" ref="form" class="song-editor" @submit="save">
+        <Form v-if="isOpen" ref="form" class="song-editor" @submit="save">
             <FieldRow label="app.songEditor.fields.title" name="title" wide>
                 <GeneralInput
                     v-model="title"
@@ -141,7 +140,7 @@
                 :is-saving="isSaving"
                 :save-text="t('app.songEditor.save')"
                 :cancel-text="t('app.songEditor.cancel')"
-                @cancel="setOpen(false)"
+                @cancel="isOpen = false"
             />
         </Form>
     </AppDialog>
@@ -179,12 +178,11 @@ import { useToastStore } from '../stores/toasts.js';
 const VARIANTS = ['original', 'nightcore', 'daycore', 'sped_up', 'slowed'];
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: { type: Boolean, default: false },
     //The song as the songs store has it
     song: { type: Object, required: true }
 });
-const emit = defineEmits(['update:modelValue']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
 
 const { t } = useI18n();
 const songs = useSongsStore();
@@ -285,10 +283,8 @@ const barText = computed(function () {
 });
 
 //The form starts again from the song each time it opens
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         fill();
     }
 });
@@ -409,10 +405,7 @@ async function save() {
     } finally {
         isSaving.value = false;
     }
-    setOpen(false);
+    isOpen.value = false;
 }
 
-function setOpen(isOpen) {
-    emit('update:modelValue', isOpen);
-}
 </script>

@@ -1,9 +1,8 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="t('app.find.title')"
         class="find-dialog"
-        @update:model-value="setOpen"
     >
         <p>{{ t('app.find.text') }}</p>
         <form class="find-query" @submit.prevent="searchFromFields">
@@ -129,7 +128,7 @@
         </template>
 
         <template #actions>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('app.find.cancel') }}
             </button>
             <button
@@ -159,18 +158,14 @@ import { makeSearch, formRows, idsOf } from '../utils.js';
 import { formatDuration } from '../songDisplay.js';
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     //The song as the songs store has it
     song: {
         type: Object,
         required: true
     }
 });
-const emit = defineEmits(['update:modelValue']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
 
 const { t } = useI18n();
 const toasts = useToastStore();
@@ -221,10 +216,8 @@ const picked = computed(function () {
 });
 
 //The form starts again each time it opens: filled with the song, no search yet
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         openedId.value = props.song.id;
         fill();
         clearResults();
@@ -239,10 +232,6 @@ function fill() {
     const albumRows = formRows(albumsStore.byId, song.album_id === null ? [] : [song.album_id]);
     album.value = albumRows.length === 0 ? null : albumRows[0];
     albumText.value = '';
-}
-
-function setOpen(value) {
-    emit('update:modelValue', value);
 }
 
 //Two modules may answer the same id: the module is part of the key
@@ -327,7 +316,7 @@ async function pickCandidate() {
         isSending.value = false;
     }
     toasts.showSuccess(t('app.find.queued'));
-    setOpen(false);
+    isOpen.value = false;
 }
 
 //An empty text is null

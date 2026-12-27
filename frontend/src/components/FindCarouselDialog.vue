@@ -1,9 +1,8 @@
 <template>
     <AppDialog
         class="find-carousel"
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="t('groups.ghosts.carouselTitle')"
-        @update:model-value="setOpen"
     >
         <template v-if="slide !== null">
             <div class="carousel-head">
@@ -105,7 +104,7 @@
 
         <template #actions>
             <span class="carousel-chosen">{{ t('groups.ghosts.chosen', { count: chosenCount }, chosenCount) }}</span>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('groups.ghosts.cancel') }}
             </button>
             <button
@@ -138,11 +137,6 @@ import AppLoading from './AppLoading.vue';
 //when its answer comes. The user chooses one found song on each page, or none, and the chosen ones are downloaded together
 //at the end, each named as its ghost; one in the trash is brought back instead
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     //The ghost songs, hints as listGhostSongs gave them
     ghosts: {
         type: Array,
@@ -152,7 +146,9 @@ const props = defineProps({
     }
 });
 //queued: the ghosts whose chosen song went to the queue or came back from the trash
-const emit = defineEmits(['update:modelValue', 'queued']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
+const emit = defineEmits(['queued']);
 
 //The states of a page: not searched yet, searched now, with its answer, or the search failed
 const WAITING = 'waiting';
@@ -183,18 +179,12 @@ const chosenCount = computed(function () {
     return count;
 });
 
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
+watch(isOpen, function (isShown) {
     searchRun += 1;
-    if (isOpen) {
+    if (isShown) {
         openSlides();
     }
 });
-
-function setOpen(value) {
-    emit('update:modelValue', value);
-}
 
 function openSlides() {
     const built = [];
@@ -326,6 +316,6 @@ async function sendChoices() {
     }
     toasts.showSuccess(parts.join(' · '));
     emit('queued', sentGhosts);
-    setOpen(false);
+    isOpen.value = false;
 }
 </script>

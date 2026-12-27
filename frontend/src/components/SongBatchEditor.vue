@@ -1,11 +1,10 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="dialogTitle"
         class="song-batch-editor-dialog"
-        @update:model-value="setOpen"
     >
-        <Form v-if="modelValue" class="song-batch-editor" @submit="save">
+        <Form v-if="isOpen" class="song-batch-editor" @submit="save">
             <div class="batch-fields">
                 <section class="batch-field">
                     <div class="batch-head">
@@ -176,7 +175,7 @@
                 :is-saving="isSaving"
                 :save-text="t('app.songEditor.save')"
                 :cancel-text="t('app.songEditor.cancel')"
-                @cancel="setOpen(false)"
+                @cancel="isOpen = false"
             />
         </Form>
     </AppDialog>
@@ -204,11 +203,6 @@ const MODES = ['replace', 'add', 'remove'];
 const LISTED_TITLES = 5;
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     //The ids of the selected songs, as the songs store has them
     songIds: {
         type: Array,
@@ -217,7 +211,8 @@ const props = defineProps({
         }
     }
 });
-const emit = defineEmits(['update:modelValue']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
 
 const { t } = useI18n();
 const toasts = useToastStore();
@@ -388,10 +383,8 @@ const noArtistText = computed(function () {
 });
 
 //The form starts again from the songs each time it opens
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         fill();
     }
 }, { immediate: true });
@@ -581,10 +574,7 @@ async function save() {
     } finally {
         isSaving.value = false;
     }
-    setOpen(false);
+    isOpen.value = false;
 }
 
-function setOpen(isOpen) {
-    emit('update:modelValue', isOpen);
-}
 </script>

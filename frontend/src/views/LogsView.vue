@@ -25,9 +25,7 @@
                     />
                 </div>
 
-                <div v-if="logs.error !== null" class="message">
-                    <button type="button" class="btn btn-primary" @click="logs.loadMore()">{{ t('app.retry') }}</button>
-                </div>
+                <StateMessage v-if="logs.error !== null" can-retry is-inline @retry="logs.loadMore()" />
 
                 <DmsTable
                     class="log-table"
@@ -64,6 +62,7 @@ import KeysInput from '../components/form/KeysInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import DmsTable from '@doubledot/dmsc/components/table/table.vue';
 import { useLogsStore } from '../stores/logs.js';
+import StateMessage from '../components/StateMessage.vue';
 
 //Wait for the typing to stop before asking the backend
 const SEARCH_DELAY_MS = 300;

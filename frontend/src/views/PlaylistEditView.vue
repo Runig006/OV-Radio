@@ -1,8 +1,6 @@
 <template>
     <section class="page playlist-edit-view container-xxl">
-        <div class="header">
-            <h1 class="title">{{ id === null ? t('app.playlists.new') : t('app.playlists.edit') }}</h1>
-        </div>
+        <PageHeader :title="id === null ? t('app.playlists.new') : t('app.playlists.edit')" />
         <Form v-if="isReady" ref="form" class="form" @submit="submit">
             <div class="columns">
                 <AppSheet class="data" :title="t('app.playlists.data')" icon="list">
@@ -165,6 +163,7 @@ import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
 import { formatApiDateTime } from '../utils.js';
+import PageHeader from '../components/PageHeader.vue';
 
 //Hours between automatic syncs; 0 stands for null, only by hand, because the select cannot hold null
 const MANUAL_SYNC = 0;

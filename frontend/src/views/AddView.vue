@@ -1,9 +1,7 @@
 <template>
     <section class="page add-view container-xxl">
-        <div class="header">
-            <h1 class="title">{{ t('radio.add.title') }}</h1>
-        </div>
-        <p v-if="types !== null && types.length === 0" class="message">{{ t('radio.add.noTypes') }}</p>
+        <PageHeader :title="t('radio.add.title')" />
+        <StateMessage v-if="types !== null && types.length === 0" :text="t('radio.add.noTypes')" />
 
         <div class="panels">
             <form class="panel" @submit.prevent="send">
@@ -124,6 +122,8 @@ import { useSourceForm } from '../sourceForm.js';
 import { useToastStore } from '../stores/toasts.js';
 import { refText } from '../utils.js';
 import { hintFactsText } from '../songDisplay.js';
+import PageHeader from '../components/PageHeader.vue';
+import StateMessage from '../components/StateMessage.vue';
 
 //Adds one download: the type of the source and its ref, drawn from the fields its module asks for. The backend answers
 //202 {queued: true}, or {queued: false} when the same download is already in the queue; its errors (422 when the module

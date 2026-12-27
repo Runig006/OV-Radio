@@ -17,11 +17,9 @@
                 </div>
             </template>
             <div class="body">
-                <p v-if="hasLoadFailed" class="message">
-                    <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
-                </p>
+                <StateMessage v-if="hasLoadFailed" can-retry is-inline @retry="load" />
                 <AppLoading v-else-if="pairs === null" />
-                <p v-else-if="pairs.length === 0" class="empty">{{ t('groups.duplicates.none') }}</p>
+                <StateMessage v-else-if="pairs.length === 0" :text="t('groups.duplicates.none')" is-inline />
                 <ul v-else class="pairs">
                     <li v-for="pair in pairs" :key="pairKey(pair)" class="pair">
                         <div v-for="row in [pair.first, pair.second]" :key="row.id" class="row">
@@ -109,6 +107,7 @@ import { useAuthStore } from '../stores/auth.js';
 import { useAlbumsStore, useArtistsStore, useEntityStore } from '../stores/library.js';
 import { useSongWindowStore } from '../stores/songWindow.js';
 import { useToastStore } from '../stores/toasts.js';
+import StateMessage from '../components/StateMessage.vue';
 
 //The pairs of rows that look like the same one, kind by kind and a page at a time from QUERY /<kind>/duplicates: one
 //of the two is kept and the other merged into it, or they are marked apart and never shown again
@@ -155,7 +154,7 @@ const kind = computed(function () {
 });
 
 const canManage = computed(function () {
-    return auth.can('library.edit');
+    return auth.canEditLibrary;
 });
 
 const noteText = computed(function () {

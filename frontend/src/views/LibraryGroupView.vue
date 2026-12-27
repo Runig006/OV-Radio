@@ -1,12 +1,10 @@
 <template>
     <section class="page library-group container-xxl">
-        <router-link class="btn btn-secondary back" :to="{ name: 'library-' + kind }">
-            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-            {{ t('app.library.back') }}
-        </router-link>
+        <IconButton class="back" icon="arrow-left" :label="t('app.library.back')" :to="{ name: 'library-' + kind }" />
 
         <AppLoading v-if="group === null && !isReady && !hasLoadFailed" />
-        <p v-if="group === null && isReady && !hasLoadFailed" class="message">{{ t('crud.group.notFound') }}</p>
+        <StateMessage v-if="group === null && hasLoadFailed" can-retry @retry="loadGroup" />
+        <StateMessage v-else-if="group === null && isReady" :text="t('crud.group.notFound')" />
 
         <header v-if="group !== null" class="panel">
             <span v-if="group.image && !hasPictureFailed" class="photo">
@@ -28,24 +26,15 @@
                 <p class="line">{{ lineText }}</p>
                 <ExternalLinks class="links" :external-ids="group.external_ids" />
                 <div v-if="canManage" class="group-manage">
-                    <button type="button" class="btn btn-secondary" @click="isEditing = true">
-                        <i class="fa-solid fa-pen" aria-hidden="true"></i>
-                        {{ t('groups.edit') }}
-                    </button>
-                    <button type="button" class="btn btn-secondary" @click="isMerging = true">
-                        <i class="fa-solid fa-object-group" aria-hidden="true"></i>
-                        {{ t('groups.mergeWith') }}
-                    </button>
-                    <button
+                    <IconButton icon="pen" :label="t('groups.edit')" @click="isEditing = true" />
+                    <IconButton icon="object-group" :label="t('groups.mergeWith')" @click="isMerging = true" />
+                    <IconButton
                         v-if="hasGhosts"
-                        type="button"
-                        class="btn btn-secondary"
-                        :aria-pressed="isShowingGhosts"
+                        icon="ghost"
+                        :label="ghostsButtonText"
+                        :aria-pressed="String(isShowingGhosts)"
                         @click="isShowingGhosts = !isShowingGhosts"
-                    >
-                        <i class="fa-solid fa-ghost" aria-hidden="true"></i>
-                        {{ ghostsButtonText }}
-                    </button>
+                    />
                 </div>
             </div>
         </header>
@@ -78,11 +67,7 @@
                     />
                 </router-link>
             </div>
-            <InfiniteScroll
-                :disabled="!listings.hasMore(albumsKey) || albumsListing.error !== null"
-                :loading="albumsListing.isLoading"
-                @load-more="listings.loadMore(albumsKey)"
-            />
+            <ListingScroll :listing-key="albumsKey" />
             <h2 class="heading">{{ t('app.nav.songs') }}</h2>
         </template>
 
@@ -90,19 +75,15 @@
             <SongCard v-for="song in songRows" :key="song.id" :song="song" :listing="songsListing" />
         </div>
 
-        <p v-if="group !== null && songsListing.total === 0" class="message">{{ t('app.library.empty') }}</p>
-        <InfiniteScroll
-            :disabled="!listings.hasMore(songsKey) || songsListing.error !== null"
-            :loading="songsListing.isLoading"
-            @load-more="listings.loadMore(songsKey)"
-        />
+        <StateMessage v-if="group !== null && songsListing.total === 0" :text="t('app.library.empty')" />
+        <ListingScroll :listing-key="songsKey" />
         <GroupEditor v-if="group !== null" v-model="isEditing" :kind="kind" :group="group" />
         <GroupMerger v-if="group !== null" v-model="isMerging" :kind="kind" :group="group" />
     </section>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLoading from '../components/AppLoading.vue';
 import ExternalLinks from '../components/ExternalLinks.vue';
@@ -111,11 +92,13 @@ import GhostSongsPanel from '../components/GhostSongsPanel.vue';
 import GroupCard from '../components/GroupCard.vue';
 import GroupEditor from '../components/GroupEditor.vue';
 import GroupMerger from '../components/GroupMerger.vue';
-import InfiniteScroll from '../components/InfiniteScroll.vue';
+import IconButton from '../components/IconButton.vue';
+import ListingScroll from '../components/ListingScroll.vue';
 import SongCard from '../components/SongCard.vue';
+import StateMessage from '../components/StateMessage.vue';
+import { useListing } from '../composables/useListing.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useArtistsStore, useEntityStore } from '../stores/library.js';
-import { useListingsStore } from '../stores/listings.js';
 import { useToastStore } from '../stores/toasts.js';
 
 //One artist, album or genre of the library with its songs
@@ -136,7 +119,6 @@ const NOT_FOUND_STATUS = 404;
 
 const { t } = useI18n();
 const artistsStore = useArtistsStore();
-const listings = useListingsStore();
 const toasts = useToastStore();
 //Its picture did not load: the panel goes without it
 const hasPictureFailed = ref(false);
@@ -150,11 +132,9 @@ const isShowingGhosts = ref(false);
 //The group asked for on open, and whether asking for it failed (the toast said what)
 const isReady = ref(false);
 const hasLoadFailed = ref(false);
-//The lists this page holds open
-let openedKeys = [];
 
 const canManage = computed(function () {
-    return auth.can('library.edit');
+    return auth.canEditLibrary;
 });
 
 const store = computed(function () {
@@ -184,24 +164,29 @@ const albumsKey = computed(function () {
     return 'albums-of:' + props.groupId;
 });
 
-const songsListing = computed(function () {
-    return listings.of(songsKey.value);
+//The songs of the group
+const { listing: songsListing, rows: songRows } = useListing(songsKey, 'songs', function () {
+    const filters = {};
+    filters[SONG_FILTERS[props.kind]] = [props.groupId];
+    return {
+        filters: filters,
+        sort: props.kind === 'albums' ? 'track' : 'title'
+    };
 });
 
-const albumsListing = computed(function () {
-    return listings.of(albumsKey.value);
+//The albums of an artist, the newest first; the other groups have none
+const { listing: albumsListing, rows: albumRows } = useListing(albumsKey, 'albums', function () {
+    return {
+        filters: { artist_id: props.groupId },
+        sort: 'year',
+        direction: 'desc'
+    };
+}, function () {
+    return props.kind === 'artists';
 });
 
-const songRows = computed(function () {
-    return listings.rowsOf(songsKey.value);
-});
-
-//The albums of an artist, the newest first
 const artistAlbums = computed(function () {
-    if (props.kind !== 'artists') {
-        return [];
-    }
-    return listings.rowsOf(albumsKey.value);
+    return props.kind === 'artists' ? albumRows.value : [];
 });
 
 //The artists of an album in their order; none is various artists
@@ -234,40 +219,8 @@ watch(function () {
 }, function () {
     hasPictureFailed.value = false;
     isShowingGhosts.value = false;
-    openListings();
     loadGroup();
 }, { immediate: true });
-
-onBeforeUnmount(closeListings);
-
-//The lists of the old group are closed, and the ones of this group opened: its songs, and the albums of an artist
-function openListings() {
-    closeListings();
-    const filters = {};
-    filters[SONG_FILTERS[props.kind]] = [props.groupId];
-    const songsQuery = {
-        filters: filters,
-        sort: props.kind === 'albums' ? 'track' : 'title'
-    };
-    listings.open(songsKey.value, 'songs', songsQuery);
-    openedKeys.push(songsKey.value);
-    if (props.kind === 'artists') {
-        const albumsQuery = {
-            filters: { artist_id: props.groupId },
-            sort: 'year',
-            direction: 'desc'
-        };
-        listings.open(albumsKey.value, 'albums', albumsQuery);
-        openedKeys.push(albumsKey.value);
-    }
-}
-
-function closeListings() {
-    for (const openedKey of openedKeys) {
-        listings.close(openedKey);
-    }
-    openedKeys = [];
-}
 
 //The group is always asked for, its row may be old; a 404 shows the not found text
 async function loadGroup() {

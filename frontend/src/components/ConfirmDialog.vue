@@ -1,11 +1,11 @@
 <template>
-    <AppDialog :model-value="modelValue" :title="title" @update:model-value="setOpen">
+    <AppDialog v-model="isOpen" :title="title">
         <!-- The text, or what the slot puts instead: what is about to happen -->
         <slot>
             <p v-if="text !== null">{{ text }}</p>
         </slot>
         <template #actions>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ cancelText ?? t('app.confirm.cancel') }}
             </button>
             <button
@@ -29,11 +29,6 @@ import AppDialog from './AppDialog.vue';
 //The dialog that asks before doing something: its text, a cancel and the key that does it. It does not close by
 //itself on confirm: the parent closes it when the work is done, and keeps it busy meanwhile
 defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     title: {
         type: String,
         required: true
@@ -71,11 +66,10 @@ defineProps({
         default: false
     }
 });
-const emit = defineEmits(['update:modelValue', 'confirm']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
+const emit = defineEmits(['confirm']);
 
 const { t } = useI18n();
 
-function setOpen(value) {
-    emit('update:modelValue', value);
-}
 </script>

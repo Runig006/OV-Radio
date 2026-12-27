@@ -1,14 +1,13 @@
 <template>
     <section class="page party-view">
         <AppLoading v-if="state === STATE.LOADING" />
-        <div v-else-if="state === STATE.DEAD" class="notice-block">
-            <i class="fa-solid fa-link-slash" aria-hidden="true"></i>
-            <p class="message">{{ t('party.dead') }}</p>
-        </div>
-        <div v-else-if="state === STATE.FAILED" class="notice-block">
-            <p class="message">{{ t('party.loadFailed') }}</p>
-            <button type="button" class="btn btn-secondary" @click="load">{{ t('party.retry') }}</button>
-        </div>
+        <StateMessage v-else-if="state === STATE.DEAD" icon="link-slash" :text="t('party.dead')" />
+        <StateMessage
+            v-else-if="state === STATE.FAILED"
+            :text="t('party.loadFailed')"
+            can-retry
+            @retry="load"
+        />
         <template v-else>
             <header class="party-head">
                 <h1 class="party-name">{{ name }}</h1>
@@ -86,7 +85,7 @@
 
             <div class="queue">
                 <h2 class="queue-title">{{ t('party.queue') }}</h2>
-                <p v-if="songs.length === 0" class="message">{{ t('party.empty') }}</p>
+                <StateMessage v-if="songs.length === 0" :text="t('party.empty')" is-inline />
                 <ol v-else class="queue-list">
                     <li v-for="(song, index) in songs" :key="song.id">
                         <button
@@ -142,6 +141,7 @@ import { connectSongGain } from '../songGain.js';
 import { formatDuration } from '../songDisplay.js';
 import AppLoading from '../components/AppLoading.vue';
 import DialSlider from '../components/form/DialSlider.vue';
+import StateMessage from '../components/StateMessage.vue';
 
 const props = defineProps({
     token: { type: String, required: true }

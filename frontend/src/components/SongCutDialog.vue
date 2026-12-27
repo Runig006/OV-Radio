@@ -1,9 +1,8 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         class="song-cut-dialog"
         :title="t('app.cut.title', { title: song.title })"
-        @update:model-value="setOpen"
     >
         <p>{{ t('app.cut.text') }}</p>
         <div ref="waveform" class="song-cut-waveform"></div>
@@ -47,7 +46,7 @@
         <p v-if="sendError !== null" class="problem">{{ getApiErrorText(sendError) }}</p>
 
         <template #actions>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('app.cut.cancel') }}
             </button>
             <button
@@ -78,18 +77,14 @@ import DialSlider from './form/DialSlider.vue';
 const PACKET_SECONDS = 0.02;
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     //The song whose file is cut
     song: {
         type: Object,
         required: true
     }
 });
-const emit = defineEmits(['update:modelValue']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
 
 const { t } = useI18n();
 const waveform = ref(null);
@@ -116,10 +111,8 @@ const canCut = computed(function () {
 });
 
 //The waveform is read each time it opens, and goes when it closes
-watch(function () {
-    return props.modelValue;
-}, async function (isOpen) {
-    if (!isOpen) {
+watch(isOpen, async function (isShown) {
+    if (!isShown) {
         destroyWaveform();
         return;
     }
@@ -128,10 +121,6 @@ watch(function () {
 });
 
 onBeforeUnmount(destroyWaveform);
-
-function setOpen(value) {
-    emit('update:modelValue', value);
-}
 
 //The browser reads the file through the backend and draws it; the colours are the ones of the theme
 function createWaveform() {
@@ -242,7 +231,7 @@ async function sendCut() {
     } finally {
         isSending.value = false;
     }
-    setOpen(false);
+    isOpen.value = false;
 }
 
 //Minutes, seconds and tenths: 1:05.3

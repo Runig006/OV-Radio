@@ -1,8 +1,6 @@
 <template>
     <section class="works-view">
-        <div v-if="hasLoadFailed" class="message">
-            <button type="button" class="btn btn-primary" @click="load">{{ t('app.retry') }}</button>
-        </div>
+        <StateMessage v-if="hasLoadFailed" can-retry @retry="load" />
         <AppLoading v-else-if="workers === null" />
         <AppSheet
             v-for="worker in workers"
@@ -39,7 +37,7 @@
                 </div>
                 <span v-if="worker.is_paused" class="lcd-tag">{{ t('radio.works.paused') }}</span>
                 <h3 class="group">{{ t('radio.works.running') }}</h3>
-                <p v-if="worker.running.length === 0" class="empty">{{ t('radio.works.idle') }}</p>
+                <StateMessage v-if="worker.running.length === 0" :text="t('radio.works.idle')" is-inline />
                 <ul v-else class="works">
                     <li v-for="work in worker.running" :key="work.id" class="work running">
                         <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
@@ -56,7 +54,7 @@
 
                 <template v-for="group in listGroups(worker)" :key="group.name">
                     <h3 class="group">{{ t('radio.works.' + group.name, { total: group.total }) }}</h3>
-                    <p v-if="group.works.length === 0" class="empty">{{ t('radio.works.' + group.empty) }}</p>
+                    <StateMessage v-if="group.works.length === 0" :text="t('radio.works.' + group.empty)" is-inline />
                     <ul v-else class="works">
                         <li v-for="work in group.works" :key="work.id" class="work">
                             <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
@@ -97,6 +95,7 @@ import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
 import { useWsStore } from '../stores/ws.js';
 import { formatApiTime, parseApiDate, refText } from '../utils.js';
+import StateMessage from '../components/StateMessage.vue';
 
 //What the workers of the backend do: the works each one runs and the ones that wait. Read again on every "works" message
 //of the WS, which comes when a work is saved, deleted, starts or ends

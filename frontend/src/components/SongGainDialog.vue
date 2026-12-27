@@ -1,12 +1,11 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         class="song-gain-dialog"
         :title="t('app.gain.title', { title: song.title })"
-        @update:model-value="setOpen"
     >
         <!-- The players live only while it is open: closing it stops the sound -->
-        <template v-if="modelValue">
+        <template v-if="isOpen">
             <p>{{ t('app.gain.text') }}</p>
             <SongGainPlayer ref="songPlayer" :key="song.id" :song="song" :gain="gain" @play="onSongPlay" />
             <div class="song-gain-field">
@@ -51,7 +50,7 @@
         </template>
 
         <template #actions>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('app.gain.cancel') }}
             </button>
             <button
@@ -88,18 +87,14 @@ const GAIN_STEP_DB = 0.1;
 const MAX_EXAMPLES = 20;
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     //The song whose gain is set
     song: {
         type: Object,
         required: true
     }
 });
-const emit = defineEmits(['update:modelValue']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
 
 const { t } = useI18n();
 const songs = useSongsStore();
@@ -138,10 +133,8 @@ const isClipping = computed(function () {
 });
 
 //The dial starts at the gain of the song each time it opens
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (!isOpen) {
+watch(isOpen, function (isShown) {
+    if (!isShown) {
         return;
     }
     gain.value = savedGain.value ?? 0;
@@ -151,10 +144,6 @@ watch(function () {
         example.value = null;
     }
 });
-
-function setOpen(value) {
-    emit('update:modelValue', value);
-}
 
 //The songs of the library that have a file and match the text, without the one of the dialog
 async function searchExamples(query) {
@@ -218,6 +207,6 @@ async function saveGain() {
     } finally {
         isSending.value = false;
     }
-    setOpen(false);
+    isOpen.value = false;
 }
 </script>

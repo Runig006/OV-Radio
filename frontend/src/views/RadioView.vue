@@ -1,97 +1,62 @@
 <template>
     <section class="page radio-view container-xxl">
         <AppLoading v-if="!isReady && radio === undefined && !hasLoadFailed" />
-        <p v-if="isReady && radio === undefined && !hasLoadFailed" class="message">{{ t('radios.notFound') }}</p>
+        <StateMessage v-if="hasLoadFailed && radio === undefined" can-retry @retry="load" />
+        <StateMessage v-else-if="isReady && radio === undefined" :text="t('radios.notFound')" />
         <template v-else-if="radio !== undefined">
-            <div class="header">
-                <RouterLink
-                    :to="{ name: 'radios' }"
-                    class="btn btn-secondary btn-icon"
-                    :title="t('radios.back')"
-                    :aria-label="t('radios.back')"
-                >
-                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-                </RouterLink>
-                <h1 class="title" :title="radio.name">{{ radio.name }}</h1>
-                <!-- Who has the key of the discover reads it there -->
-                <span v-if="radio.is_discovering && !canDiscover" class="total" :title="t('radios.discovering')">
-                    <span class="ov-ring" aria-hidden="true"></span> {{ t('radios.discovering') }}
-                </span>
-                <span v-if="radio.is_loading_source" class="total" :title="t('radios.loadingSource')">
-                    <span class="ov-ring" aria-hidden="true"></span> {{ t('radios.loadingSource') }}
-                </span>
-                <span class="lcd-tag">{{ t('radios.modes.' + radio.mode + '.name') }}</span>
-                <div v-if="radio.can_edit || canMakePlaylist" class="actions">
+            <PageHeader :title="radio.name">
+                <template #before>
+                    <IconButton icon="arrow-left" :label="t('radios.back')" is-icon-only :to="{ name: 'radios' }" />
+                </template>
+                <template #note>
+                    <!-- Who has the key of the discover reads it there -->
+                    <span v-if="radio.is_discovering && !canDiscover" class="total" :title="t('radios.discovering')">
+                        <span class="ov-ring" aria-hidden="true"></span> {{ t('radios.discovering') }}
+                    </span>
+                    <span v-if="radio.is_loading_source" class="total" :title="t('radios.loadingSource')">
+                        <span class="ov-ring" aria-hidden="true"></span> {{ t('radios.loadingSource') }}
+                    </span>
+                    <span class="lcd-tag">{{ t('radios.modes.' + radio.mode + '.name') }}</span>
+                </template>
+                <template v-if="radio.can_edit || canMakePlaylist" #actions>
                     <!-- Whoever sees the radio and makes playlists saves its queue as one of its own -->
-                    <button
+                    <IconButton
                         v-if="canMakePlaylist"
-                        type="button"
-                        class="btn btn-secondary"
-                        :title="t('radios.makePlaylist')"
-                        :aria-label="t('radios.makePlaylist')"
+                        icon="list"
+                        :label="t('radios.makePlaylist')"
                         @click="isMakePlaylistOpen = true"
-                    >
-                        <i class="fa-solid fa-list" aria-hidden="true"></i>
-                        <span class="label">{{ t('radios.makePlaylist') }}</span>
-                    </button>
+                    />
                     <!-- Only its editors change it -->
                     <template v-if="radio.can_edit">
-                        <button
+                        <IconButton
                             v-if="canDiscover"
-                            type="button"
-                            class="btn btn-secondary"
-                            :title="discoverText"
-                            :aria-label="discoverText"
+                            icon="wand-magic-sparkles"
+                            :label="discoverText"
+                            :is-running="radio.is_discovering"
                             @click="isDiscoverOpen = true"
-                        >
-                            <span v-if="radio.is_discovering" class="ov-ring" aria-hidden="true"></span>
-                            <i v-else class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-                            <span class="label">{{ discoverText }}</span>
-                        </button>
-                        <button
+                        />
+                        <IconButton
                             v-if="auth.can('library.add')"
-                            type="button"
-                            class="btn btn-secondary"
-                            :title="t('radios.addSource')"
-                            :aria-label="t('radios.addSource')"
+                            icon="plus"
+                            :label="t('radios.addSource')"
                             @click="openSource"
-                        >
-                            <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                            <span class="label">{{ t('radios.addSource') }}</span>
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-secondary"
-                            :title="t('radios.share')"
-                            :aria-label="t('radios.share')"
-                            @click="toggleSharing"
-                        >
-                            <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                            <span class="label">{{ t('radios.share') }}</span>
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-primary"
-                            :title="t('radios.rename')"
-                            :aria-label="t('radios.rename')"
+                        />
+                        <IconButton icon="share-nodes" :label="t('radios.share')" @click="toggleSharing" />
+                        <IconButton
+                            icon="pen"
+                            variant="primary"
+                            :label="t('radios.rename')"
                             @click="isRenameOpen = true"
-                        >
-                            <i class="fa-solid fa-pen" aria-hidden="true"></i>
-                            <span class="label">{{ t('radios.rename') }}</span>
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-danger"
-                            :title="t('radios.delete')"
-                            :aria-label="t('radios.delete')"
+                        />
+                        <IconButton
+                            icon="trash"
+                            variant="danger"
+                            :label="t('radios.delete')"
                             @click="isDeleteOpen = true"
-                        >
-                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                            <span class="label">{{ t('radios.delete') }}</span>
-                        </button>
+                        />
                     </template>
-                </div>
-            </div>
+                </template>
+            </PageHeader>
 
             <div class="inside">
                 <!-- The player and the sharing, over the queue; on a narrow screen the player comes first -->
@@ -124,9 +89,11 @@
                     :shell-class="shellClass"
                     :note="t('app.library.total', { total: listing.total ?? 0 }, listing.total ?? 0)"
                 >
-                    <p v-if="listing.total === 0 && !radio.is_discovering && !radio.is_loading_source" class="queue-empty">
-                        {{ t('radios.emptyQueue') }}
-                    </p>
+                    <StateMessage
+                        v-if="listing.total === 0 && !radio.is_discovering && !radio.is_loading_source"
+                        class="queue-empty"
+                        :text="t('radios.emptyQueue')"
+                    />
                     <ol class="queue-rows">
                         <template v-for="(songId, index) in listing.ids" :key="songId">
                             <RadioSongRow
@@ -163,11 +130,7 @@
                             <span v-if="radio.can_edit" class="btn-icon" aria-hidden="true"></span>
                         </li>
                     </ol>
-                    <InfiniteScroll
-                        :disabled="!listings.hasMore(listingKey) || listing.error !== null"
-                        :loading="listing.isLoading"
-                        @load-more="listings.loadMore(listingKey)"
-                    />
+                    <ListingScroll :listing-key="listingKey" is-inline />
                 </AppSheet>
             </div>
         </template>
@@ -197,7 +160,7 @@
             :title="t('radios.addSourceTitle', { name: radio === undefined ? '' : radio.name })"
         >
             <AppLoading v-if="types === null" />
-            <p v-else-if="types.length === 0" class="message">{{ t('radio.add.noTypes') }}</p>
+            <StateMessage v-else-if="types.length === 0" :text="t('radio.add.noTypes')" is-inline />
             <form v-else @submit.prevent="sendSource">
                 <SourceFields
                     v-model:type="type"
@@ -236,13 +199,15 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { RouterLink, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
 import AppDialog from '../components/AppDialog.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
-import InfiniteScroll from '../components/InfiniteScroll.vue';
+import IconButton from '../components/IconButton.vue';
+import ListingScroll from '../components/ListingScroll.vue';
+import PageHeader from '../components/PageHeader.vue';
 import RadioDiscoverDialog from '../components/RadioDiscoverDialog.vue';
 import RadioModeSheet from '../components/RadioModeSheet.vue';
 import RadioPlayer from '../components/RadioPlayer.vue';
@@ -250,6 +215,8 @@ import RadioNameDialog from '../components/RadioNameDialog.vue';
 import SharedUsers from '../components/SharedUsers.vue';
 import RadioSongRow from '../components/RadioSongRow.vue';
 import SourceFields from '../components/SourceFields.vue';
+import StateMessage from '../components/StateMessage.vue';
+import { useListing } from '../composables/useListing.js';
 import { makePlaylistFromRadio } from '../api/playlists.js';
 import { addRadioSource } from '../api/radios.js';
 import { useSourceForm } from '../sourceForm.js';
@@ -302,8 +269,6 @@ const isDiscoverOpen = ref(false);
 //The dialog that names the playlist made from the queue, and its request
 const isMakePlaylistOpen = ref(false);
 const isMakingPlaylist = ref(false);
-//The list of the songs this page holds open
-let openedKey = null;
 
 const radio = computed(function () {
     return radios.byId[props.id];
@@ -332,8 +297,8 @@ const listingKey = computed(function () {
     return 'radio:' + props.id;
 });
 
-const listing = computed(function () {
-    return listings.of(listingKey.value);
+const { listing } = useListing(listingKey, 'radio-songs', function () {
+    return { id: props.id };
 });
 
 //The ghosts of what the discover looks for go after the last song of the queue, so only once its last page is there
@@ -370,11 +335,6 @@ const isSounding = computed(function () {
 watch(function () {
     return props.id;
 }, function () {
-    if (openedKey !== null) {
-        listings.close(openedKey);
-    }
-    openedKey = listingKey.value;
-    listings.open(listingKey.value, 'radio-songs', { id: props.id });
     //Its playback is read, and the WS says when it changes
     player.show(PLAYER_KEY, [props.id]).catch(toasts.showError);
     load();
@@ -382,7 +342,6 @@ watch(function () {
 
 //Leaving the page ends the sound of this browser (the audio is in the player, which goes with the page); the radio goes on
 onBeforeUnmount(function () {
-    listings.close(listingKey.value);
     player.hide(PLAYER_KEY);
 });
 

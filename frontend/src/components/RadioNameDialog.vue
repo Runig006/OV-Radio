@@ -1,5 +1,5 @@
 <template>
-    <AppDialog :model-value="modelValue" :title="title" @update:model-value="setOpen">
+    <AppDialog v-model="isOpen" :title="title">
         <form @submit.prevent="confirmName">
             <div class="dms-input-wrapper">
                 <input
@@ -13,7 +13,7 @@
             </div>
         </form>
         <template #actions>
-            <button type="button" class="btn btn-secondary" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" @click="isOpen = false">
                 {{ t('radios.cancel') }}
             </button>
             <button
@@ -37,11 +37,6 @@ import AppDialog from './AppDialog.vue';
 //The dialog that asks only the name of a radio, to make one or to rename one. It sends nothing: the parent saves the
 //radio when it hears confirm, and closes the dialog
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: {
-        type: Boolean,
-        default: false
-    },
     //The heading and the text of the button that confirms, already translated by the parent
     title: {
         type: String,
@@ -62,23 +57,19 @@ const props = defineProps({
         default: false
     }
 });
-const emit = defineEmits(['update:modelValue', 'confirm']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
+const emit = defineEmits(['confirm']);
 
 const { t } = useI18n();
 const text = ref(props.name);
 
 //The field starts again each time the dialog opens
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         text.value = props.name;
     }
 });
-
-function setOpen(value) {
-    emit('update:modelValue', value);
-}
 
 function confirmName() {
     if (props.isSending || text.value.trim() === '') {

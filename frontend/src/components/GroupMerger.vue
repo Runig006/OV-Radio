@@ -1,11 +1,10 @@
 <template>
     <AppDialog
-        :model-value="modelValue"
+        v-model="isOpen"
         :title="t('groups.mergeTitle', { name: group.name })"
         class="group-dialog group-merger-dialog"
-        @update:model-value="setOpen"
     >
-        <div v-if="modelValue" class="group-merger">
+        <div v-if="isOpen" class="group-merger">
             <FieldRow label="groups.merge.search" name="search" wide>
                 <GeneralInput
                     v-model="search"
@@ -43,7 +42,7 @@
             <p v-if="errorMessage !== null" class="problem">{{ errorMessage }}</p>
         </div>
         <template #actions>
-            <button type="button" class="btn btn-secondary" :disabled="isMerging" @click="setOpen(false)">
+            <button type="button" class="btn btn-secondary" :disabled="isMerging" @click="isOpen = false">
                 {{ t('groups.cancel') }}
             </button>
             <button
@@ -84,14 +83,13 @@ const ROUTE_NAMES = {
 };
 
 const props = defineProps({
-    //Whether it is open: v-model
-    modelValue: { type: Boolean, default: false },
     //artists, albums or genres
     kind: { type: String, required: true },
     //The group this one is merged with, as the store has it
     group: { type: Object, required: true }
 });
-const emit = defineEmits(['update:modelValue']);
+//Whether it is open: v-model
+const isOpen = defineModel({ type: Boolean, default: false });
 
 const { t } = useI18n();
 const router = useRouter();
@@ -134,10 +132,8 @@ const goneRow = computed(function () {
 });
 
 //Starts again each time it opens
-watch(function () {
-    return props.modelValue;
-}, function (isOpen) {
-    if (isOpen) {
+watch(isOpen, function (isShown) {
+    if (isShown) {
         search.value = '';
         found.value = [];
         picked.value = null;
@@ -209,13 +205,10 @@ async function merge() {
     } finally {
         isMerging.value = false;
     }
-    setOpen(false);
+    isOpen.value = false;
     if (kept.id !== props.group.id) {
         router.replace({ name: ROUTE_NAMES[props.kind], params: { id: kept.id } });
     }
 }
 
-function setOpen(isOpen) {
-    emit('update:modelValue', isOpen);
-}
 </script>
