@@ -164,6 +164,7 @@ import { syncPlaylist } from '../api/playlists.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
+import { formatApiDateTime } from '../utils.js';
 
 //Hours between automatic syncs; 0 stands for null, only by hand, because the select cannot hold null
 const MANUAL_SYNC = 0;
@@ -391,13 +392,11 @@ function getIntervalLabel(hours) {
     return t('app.playlists.syncIntervals.hours', hours);
 }
 
-//The API sends UTC without a zone mark: without it the browser would read it as local time
 function dateText(value) {
     if (value === null || value === undefined) {
         return t('crud.playlistEdit.never');
     }
-    const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
-    return new Date(zoned).toLocaleString(locale.value);
+    return formatApiDateTime(value, locale.value);
 }
 
 //What the form holds now, to compare it with what was loaded

@@ -1,4 +1,7 @@
 {
+    "confirm": {
+        "cancel": "Cancel"
+    },
     "title": "OV-Radio",
     "logout": "Log out",
     "error": "Error {status}: {detail}",
@@ -172,7 +175,6 @@
         "keep": "Keep",
         "expiresAt": "Expires",
         "deletedAt": "In the trash since",
-        "cancel": "Cancel",
         "deleteErrors": {
             "in_playlist": "A playlist source still lists it: take it out of that source first",
             "busy": "The song is busy: try again in a moment",
@@ -437,7 +439,8 @@
         "total": "{total} user | {total} users",
         "edit": "Edit",
         "delete": "Delete",
-        "deleteConfirm": "Delete the user {name}?",
+        "deleteTitle": "Delete the user {name}",
+        "deleteText": "Their account is deleted and they can no longer log in. It cannot be undone.",
         "name": "Name",
         "password": "Password",
         "passwordHint": "Leave it empty to keep the current one.",
@@ -468,7 +471,8 @@
             "copy": "Copy",
             "copied": "Copied",
             "delete": "Delete key",
-            "deleteConfirm": "Delete the key for {name}? It will no longer be able to log in."
+            "deleteTitle": "Delete the key for {name}",
+            "deleteText": "Whatever uses it will no longer be able to log in."
         }
     },
     "permissions": {

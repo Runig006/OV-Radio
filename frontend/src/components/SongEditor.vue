@@ -162,7 +162,16 @@ import ExternalIdsEditor from './ExternalIdsEditor.vue';
 import PictureInput from './form/PictureInput.vue';
 import { applyPictureChange } from '../api/images.js';
 import { getAlbumCover, useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
-import { sameArray, sameJSON, formRows, makeSearch, externalIdsPayload } from '../utils.js';
+import {
+    externalIdsPayload,
+    formRows,
+    idsOf,
+    makeSearch,
+    numberToText,
+    sameArray,
+    sameJSON,
+    textToNumber
+} from '../utils.js';
 import { INFO_STATUS } from '../infoStatus.js';
 import { useToastStore } from '../stores/toasts.js';
 
@@ -405,26 +414,5 @@ async function save() {
 
 function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
-}
-
-function idsOf(rows) {
-    const ids = [];
-    for (const row of rows) {
-        ids.push(row.id);
-    }
-    return ids;
-}
-
-function numberToText(value) {
-    return value === null || value === undefined ? '' : String(value);
-}
-
-//An empty field is null; a text that is not a number goes as it is, so the API answers it
-function textToNumber(text) {
-    if (text === '' || text === null) {
-        return null;
-    }
-    const number = Number(text);
-    return Number.isNaN(number) ? text : number;
 }
 </script>

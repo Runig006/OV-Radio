@@ -21,12 +21,12 @@ export const PIXEL_ICONS = {
 //The path of an icon for a viewBox of 0 0 8 8: one unit square per lit pixel
 export function toPixelPath(rows) {
     let path = '';
-    rows.forEach((row, y) => {
-        [...row].forEach((cell, x) => {
-            if (cell === '1') {
+    for (let y = 0; y < rows.length; y++) {
+        for (let x = 0; x < rows[y].length; x++) {
+            if (rows[y][x] === '1') {
                 path += 'M' + x + ' ' + y + 'h1v1h-1z';
             }
-        });
-    });
+        }
+    }
     return path;
 }

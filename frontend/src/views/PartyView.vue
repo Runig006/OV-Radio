@@ -35,8 +35,8 @@
                     :max="duration"
                     :disabled="current === null"
                     :aria-label="t('party.progress')"
-                    :start-text="formatTime(position)"
-                    :end-text="formatTime(duration)"
+                    :start-text="formatDuration(position)"
+                    :end-text="formatDuration(duration)"
                     @update:model-value="seek"
                 />
 
@@ -111,7 +111,7 @@
                                     {{ song.is_playable ? getArtistsText(song) : t('party.unplayable') }}
                                 </span>
                             </span>
-                            <span class="queue-time">{{ formatTime(song.duration ?? 0) }}</span>
+                            <span class="queue-time">{{ formatDuration(song.duration ?? 0) }}</span>
                         </button>
                     </li>
                 </ol>
@@ -139,6 +139,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { buildPartyCoverUrl, buildPartyFileUrl, getParty, PARTY_PAGE_SIZE, scrollPartySongs } from '../api/party.js';
 import { connectSongGain } from '../songGain.js';
+import { formatDuration } from '../songDisplay.js';
 import AppLoading from '../components/AppLoading.vue';
 import DialSlider from '../components/form/DialSlider.vue';
 
@@ -161,7 +162,6 @@ const SONGS_LEFT_TO_READ = 3;
 const READ_GAP_MS = 15000;
 //Before this many seconds into a song, previous goes to the song before; after, it starts this one again
 const RESTART_SECONDS = 3;
-const SECONDS_IN_MINUTE = 60;
 
 const { t } = useI18n();
 const audio = ref(null);
@@ -418,12 +418,6 @@ function getArtistsText(song) {
         return t('party.unknownArtist');
     }
     return song.artists.join(', ');
-}
-
-function formatTime(seconds) {
-    const whole = Math.floor(seconds);
-    const rest = String(whole % SECONDS_IN_MINUTE).padStart(2, '0');
-    return Math.floor(whole / SECONDS_IN_MINUTE) + ':' + rest;
 }
 
 //The lock screen and the headphones: the song that plays, and the keys that drive it

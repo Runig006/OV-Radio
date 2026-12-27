@@ -26,10 +26,6 @@
         align-items: center;
         gap: 8px;
         margin: 0;
-
-        &.is-expired {
-            color: var(--bs-danger, #c0392b);
-        }
     }
 
     .account-actions {

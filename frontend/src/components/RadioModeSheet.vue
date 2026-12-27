@@ -43,30 +43,21 @@
         </div>
 
         <!-- The old link stops working at once, so it is asked first -->
-        <AppDialog v-model="isRenewOpen" :title="t('radios.newLinkTitle', { name: radio.name })">
-            <p>{{ t('radios.newLinkText') }}</p>
-            <template #actions>
-                <button type="button" class="btn btn-secondary" @click="isRenewOpen = false">
-                    {{ t('radios.cancel') }}
-                </button>
-                <button
-                    type="button"
-                    class="btn btn-danger"
-                    :class="{ loading: isSaving }"
-                    :disabled="isSaving"
-                    @click="renewLink"
-                >
-                    {{ t('radios.newLink') }}
-                </button>
-            </template>
-        </AppDialog>
+        <ConfirmDialog
+            v-model="isRenewOpen"
+            :title="t('radios.newLinkTitle', { name: radio.name })"
+            :text="t('radios.newLinkText')"
+            :confirm-text="t('radios.newLink')"
+            :is-busy="isSaving"
+            @confirm="renewLink"
+        />
     </AppSheet>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AppDialog from './AppDialog.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import AppSheet from './AppSheet.vue';
 import { changeRadioMode, RADIO_MODE, renewPartyLink } from '../api/radios.js';
 import { useRadiosStore } from '../stores/library.js';

@@ -22,11 +22,3 @@ export function translateErrorCode(code, section) {
     return i18n.global.te(key) ? i18n.global.t(key) : code;
 }
 
-//{'sources.0.reference': 'mix'} into {'sources.0.reference': the text of the code}
-export function translateErrors(errors, section) {
-    const texts = {};
-    for (const [field, code] of Object.entries(errors)) {
-        texts[field] = translateErrorCode(code, section);
-    }
-    return texts;
-}

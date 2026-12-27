@@ -1,4 +1,7 @@
 {
+    "confirm": {
+        "cancel": "Cancelar"
+    },
     "title": "OV-Radio",
     "logout": "Salir",
     "error": "Error {status}: {detail}",
@@ -172,7 +175,6 @@
         "keep": "Conservar",
         "expiresAt": "Caduca",
         "deletedAt": "En la papelera desde",
-        "cancel": "Cancelar",
         "deleteErrors": {
             "in_playlist": "Una fuente de playlist la sigue listando: quítala de esa fuente antes",
             "busy": "La canción está ocupada: prueba de nuevo en un momento",
@@ -437,7 +439,8 @@
         "total": "{total} usuario | {total} usuarios",
         "edit": "Editar",
         "delete": "Borrar",
-        "deleteConfirm": "¿Borrar al usuario {name}?",
+        "deleteTitle": "Borrar al usuario {name}",
+        "deleteText": "Se borra su cuenta y deja de poder entrar. No se puede deshacer.",
         "name": "Nombre",
         "password": "Contraseña",
         "passwordHint": "Déjala vacía para mantener la actual.",
@@ -468,7 +471,8 @@
             "copy": "Copiar",
             "copied": "Copiada",
             "delete": "Borrar clave",
-            "deleteConfirm": "¿Borrar la clave de {name}? Dejará de poder entrar."
+            "deleteTitle": "Borrar la clave de {name}",
+            "deleteText": "Lo que la use dejará de poder entrar."
         }
     },
     "permissions": {

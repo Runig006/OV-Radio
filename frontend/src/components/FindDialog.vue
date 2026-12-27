@@ -155,7 +155,8 @@ import { moduleLabel } from '../i18n.js';
 import { useAlbumsStore, useArtistsStore } from '../stores/library.js';
 import { useExternalKeysStore } from '../stores/externalKeys.js';
 import { useToastStore } from '../stores/toasts.js';
-import { makeSearch, formRows } from '../utils.js';
+import { makeSearch, formRows, idsOf } from '../utils.js';
+import { formatDuration } from '../songDisplay.js';
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -271,11 +272,6 @@ function factsText(candidate) {
     return facts.join(' · ');
 }
 
-function formatDuration(seconds) {
-    const minutes = Math.floor(seconds / 60);
-    return minutes + ':' + String(seconds % 60).padStart(2, '0');
-}
-
 //Empties what the last search showed
 function clearResults() {
     results.value = [];
@@ -332,14 +328,6 @@ async function pickCandidate() {
     }
     toasts.showSuccess(t('app.find.queued'));
     setOpen(false);
-}
-
-function idsOf(rows) {
-    const ids = [];
-    for (const row of rows) {
-        ids.push(row.id);
-    }
-    return ids;
 }
 
 //An empty text is null

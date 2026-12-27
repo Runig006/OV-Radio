@@ -44,7 +44,9 @@
                     <li v-for="work in worker.running" :key="work.id" class="work running">
                         <span class="lcd-tag">{{ t('radio.works.types.' + work.type) }}</span>
                         <span class="what">{{ describeWork(work) }}</span>
-                        <span class="when">{{ t('radio.works.since', { time: formatTime(work.started_at) }) }}</span>
+                        <span class="when">
+                            {{ t('radio.works.since', { time: formatApiTime(work.started_at, locale) }) }}
+                        </span>
                         <span v-if="work.attempts > 0" class="attempts">{{ t('radio.works.attempt', { attempt: work.attempts + 1 }) }}</span>
                         <span v-if="work.last_line !== null" class="log-line" :class="work.last_line.level">
                             {{ work.last_line.text }}
@@ -94,7 +96,7 @@ import { getWorkerStatus, pauseWorker, unblockModule } from '../api/works.js';
 import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
 import { useWsStore } from '../stores/ws.js';
-import { refText } from '../utils.js';
+import { formatApiTime, parseApiDate, refText } from '../utils.js';
 
 //What the workers of the backend do: the works each one runs and the ones that wait. Read again on every "works" message
 //of the WS, which comes when a work is saved, deleted, starts or ends
@@ -200,7 +202,7 @@ function describeBlock(block) {
     if (block.is_probing) {
         return t('radio.works.blockProbing', { module: label });
     }
-    const left = toDate(block.blocked_until).getTime() - now.value;
+    const left = parseApiDate(block.blocked_until).getTime() - now.value;
     if (left <= 0) {
         return t('radio.works.blockExpired', { module: label });
     }
@@ -215,16 +217,6 @@ function isWaitingForBlock(work, worker) {
         }
     }
     return false;
-}
-
-//The backend sends UTC without a zone
-function toDate(value) {
-    const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
-    return new Date(zoned);
-}
-
-function formatTime(value) {
-    return toDate(value).toLocaleTimeString(locale.value);
 }
 
 function tick() {
@@ -272,7 +264,7 @@ function listGroups(worker) {
 //A work that is due waits only for a free slot, or for the resume of a paused worker; a failed one counts down to its
 //retry; any other later one says when
 function formatRunAt(work, isPaused) {
-    const date = toDate(work.run_at);
+    const date = parseApiDate(work.run_at);
     if (date.getUTCFullYear() >= PARKED_YEAR) {
         return t('radio.works.parked');
     }

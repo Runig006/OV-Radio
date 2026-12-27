@@ -71,11 +71,6 @@ html {
         }
     }
 
-    //The hole of the disc keeps the LCD colour
-    .disc-hub {
-        stroke: var(--ov-lcd);
-    }
-
     .state {
         white-space: nowrap;
     }

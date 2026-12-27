@@ -73,7 +73,6 @@
             "genres": "La que se queda se lleva las canciones y los ids externos de la otra, y su nombre como alias. La otra se borra."
         },
         "merge": "Fusionar",
-        "cancel": "Cancelar",
         "previous": "Anterior",
         "next": "Siguiente",
         "range": "{from}-{to} de {total}"

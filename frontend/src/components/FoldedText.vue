@@ -45,7 +45,9 @@ async function toggle() {
     measure();
 }
 
-watch(() => props.text, async function () {
+watch(function () {
+    return props.text;
+}, async function () {
     await nextTick();
     measure();
 });

@@ -41,23 +41,14 @@
             </section>
         </div>
 
-        <AppDialog v-model="isDisconnectOpen" :title="t('accounts.disconnectTitle', { name: pendingName })">
-            <p>{{ t('accounts.disconnectText') }}</p>
-            <template #actions>
-                <button type="button" class="btn btn-secondary" @click="isDisconnectOpen = false">
-                    {{ t('accounts.cancel') }}
-                </button>
-                <button
-                    type="button"
-                    class="btn btn-danger"
-                    :class="{ loading: busyName !== null }"
-                    :disabled="busyName !== null"
-                    @click="confirmDisconnect"
-                >
-                    {{ t('accounts.disconnect') }}
-                </button>
-            </template>
-        </AppDialog>
+        <ConfirmDialog
+            v-model="isDisconnectOpen"
+            :title="t('accounts.disconnectTitle', { name: pendingName })"
+            :text="t('accounts.disconnectText')"
+            :confirm-text="t('accounts.disconnect')"
+            :is-busy="busyName !== null"
+            @confirm="confirmDisconnect"
+        />
     </AppSheet>
 </template>
 
@@ -65,7 +56,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Form } from 'vee-validate';
-import AppDialog from './AppDialog.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import AppSheet from './AppSheet.vue';
 import FoldedText from './FoldedText.vue';
 import ModuleSettingsForm from './ModuleSettingsForm.vue';

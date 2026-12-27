@@ -35,7 +35,9 @@
                 >
                     <span class="label">
                         <span class="title">{{ apiKey.name }}</span>
-                        <span class="sub">{{ t('app.profile.keys.createdAt', { date: formatDate(apiKey.created_at) }) }}</span>
+                        <span class="sub">
+                            {{ t('app.profile.keys.createdAt', { date: formatApiDate(apiKey.created_at, locale) }) }}
+                        </span>
                         <span v-if="keyModules.length > 0" class="key-modules">
                             <span
                                 v-for="module in keyModules"
@@ -64,7 +66,7 @@
                         class="btn btn-danger btn-icon"
                         :title="t('app.profile.keys.delete')"
                         :aria-label="t('app.profile.keys.delete')"
-                        @click="deleteKey(apiKey)"
+                        @click="askDeleteKey(apiKey)"
                     >
                         <i class="fa-solid fa-trash" aria-hidden="true"></i>
                     </button>
@@ -98,6 +100,15 @@
                 </button>
             </form>
         </template>
+        <ConfirmDialog
+            v-model="isDeleteOpen"
+            :title="t('app.profile.keys.deleteTitle', { name: pendingKey === null ? '' : pendingKey.name })"
+            :text="t('app.profile.keys.deleteText')"
+            :confirm-text="t('app.profile.keys.delete')"
+            icon="trash"
+            :is-busy="isDeleting"
+            @confirm="deleteKey"
+        />
     </AppSheet>
 </template>
 
@@ -105,6 +116,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from './AppSheet.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import InfiniteScroll from './InfiniteScroll.vue';
 import { useAuthStore } from '../stores/auth.js';
 import { useApiKeysStore } from '../stores/library.js';
@@ -113,6 +125,7 @@ import { createApiKey } from '../api/apiKeys.js';
 import { getModules } from '../api/modules.js';
 import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
+import { formatApiDate } from '../utils.js';
 //The listing of the keys of the logged in user
 const OWN_API_KEYS_KEY = 'own-api-keys';
 
@@ -130,6 +143,10 @@ const keyInput = ref(null);
 const keyModules = ref([]);
 //The key whose modules are being saved
 const savingKeyId = ref(null);
+//The key the delete dialog asks about
+const pendingKey = ref(null);
+const isDeleteOpen = ref(false);
+const isDeleting = ref(false);
 
 const listing = computed(function () {
     return listings.of(OWN_API_KEYS_KEY);
@@ -177,17 +194,24 @@ async function createKey() {
     }
 }
 
-async function deleteKey(apiKey) {
-    if (!window.confirm(t('app.profile.keys.deleteConfirm', { name: apiKey.name }))) {
-        return;
-    }
+function askDeleteKey(apiKey) {
+    pendingKey.value = apiKey;
+    isDeleteOpen.value = true;
+}
+
+async function deleteKey() {
+    const apiKey = pendingKey.value;
+    isDeleting.value = true;
     try {
         await keysStore.remove([apiKey.id]);
         await listings.refresh(OWN_API_KEYS_KEY);
     } catch (error) {
         toasts.showError(error);
         return;
+    } finally {
+        isDeleting.value = false;
     }
+    isDeleteOpen.value = false;
     if (created.value !== null && created.value.api_key.id === apiKey.id) {
         created.value = null;
     }
@@ -231,12 +255,6 @@ async function switchKeyModule(apiKey, moduleName, isOn) {
     } finally {
         savingKeyId.value = null;
     }
-}
-
-//The API sends UTC without a zone mark: without it the browser would read it as local time
-function formatDate(value) {
-    const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
-    return new Date(zoned).toLocaleDateString(locale.value);
 }
 
 function selectKey() {

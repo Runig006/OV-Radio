@@ -73,7 +73,6 @@
             "genres": "The one that stays takes the songs and external ids of the other, and its name as an alias. The other is deleted."
         },
         "merge": "Merge",
-        "cancel": "Cancel",
         "previous": "Previous",
         "next": "Next",
         "range": "{from}-{to} of {total}"

@@ -13,7 +13,6 @@
     "connect": "Conectar",
     "replace": "Reemplazar",
     "disconnect": "Desconectar",
-    "cancel": "Cancelar",
     "disconnectTitle": "¿Desconectar {name}?",
     "disconnectText": "La cuenta guardada se borra. Las descargas que la usaban siguen sin ella, o con la del servidor."
 }

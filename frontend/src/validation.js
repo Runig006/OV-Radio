@@ -4,13 +4,13 @@ import * as rules from '@vee-validate/rules';
 import { i18n } from './i18n'
 
 
-Object.keys(rules).forEach(rule => {
-    if (rule == "default" || rule == "all") {
-        //..yeah...kinda funky...
-        return;
+for (const rule of Object.keys(rules)) {
+    //The module also exports itself as default and all: they are not rules
+    if (rule === 'default' || rule === 'all') {
+        continue;
     }
     defineRule(rule, rules[rule]);
-});
+}
 
 configure({
     generateMessage: function (context) {

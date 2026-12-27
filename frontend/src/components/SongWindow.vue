@@ -128,7 +128,7 @@
                 </div>
                 <div class="fact">
                     <dt>{{ t('app.songWindow.added') }}</dt>
-                    <dd>{{ formatDate(song.created_at) }}</dd>
+                    <dd>{{ formatApiDate(song.created_at, locale) }}</dd>
                 </div>
                 <div v-if="isTemporary" class="fact">
                     <dt>{{ t('app.songWindow.expiresAt') }}</dt>
@@ -136,7 +136,7 @@
                 </div>
                 <div v-if="isInTrash" class="fact">
                     <dt>{{ t('app.songWindow.deletedAt') }}</dt>
-                    <dd>{{ formatDate(song.deleted_at) }}</dd>
+                    <dd>{{ formatApiDate(song.deleted_at, locale) }}</dd>
                 </div>
                 <div class="fact">
                     <dt>{{ t('app.songWindow.fileStatus') }}</dt>
@@ -226,48 +226,26 @@
     <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
     <SongCutDialog v-if="song !== null" v-model="isCutOpen" :song="song" />
     <SongGainDialog v-if="song !== null" v-model="isGainOpen" :song="song" />
-    <AppDialog
+    <ConfirmDialog
         v-if="song !== null"
         v-model="isDeleteOpen"
         :title="t('app.songWindow.deleteTitle', { title: song.title })"
-    >
-        <p>{{ t('app.songWindow.deleteText') }}</p>
-        <template #actions>
-            <button type="button" class="btn btn-secondary" @click="isDeleteOpen = false">
-                {{ t('app.songWindow.cancel') }}
-            </button>
-            <button
-                type="button"
-                class="btn btn-danger"
-                :class="{ loading: isDeleting }"
-                :disabled="isDeleting"
-                @click="confirmDelete"
-            >
-                <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.confirmDelete') }}
-            </button>
-        </template>
-    </AppDialog>
-    <AppDialog
+        :text="t('app.songWindow.deleteText')"
+        :confirm-text="t('app.songWindow.confirmDelete')"
+        icon="trash"
+        :is-busy="isDeleting"
+        @confirm="confirmDelete"
+    />
+    <ConfirmDialog
         v-if="song !== null"
         v-model="isDeleteForGoodOpen"
         :title="t('app.songWindow.deleteForGoodTitle', { title: song.title })"
-    >
-        <p>{{ t('app.songWindow.deleteForGoodText') }}</p>
-        <template #actions>
-            <button type="button" class="btn btn-secondary" @click="isDeleteForGoodOpen = false">
-                {{ t('app.songWindow.cancel') }}
-            </button>
-            <button
-                type="button"
-                class="btn btn-danger"
-                :class="{ loading: isDeletingForGood }"
-                :disabled="isDeletingForGood"
-                @click="confirmDeleteForGood"
-            >
-                <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.songWindow.confirmDeleteForGood') }}
-            </button>
-        </template>
-    </AppDialog>
+        :text="t('app.songWindow.deleteForGoodText')"
+        :confirm-text="t('app.songWindow.confirmDeleteForGood')"
+        icon="trash"
+        :is-busy="isDeletingForGood"
+        @confirm="confirmDeleteForGood"
+    />
 </template>
 
 <script setup>
@@ -279,10 +257,11 @@ import { SONG_STATUS } from '../songStatus.js';
 import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
 import { deleteSongsForGood, restoreSongs, songsDownloadUrl } from '../api/songs.js';
 import { moduleLabel } from '../i18n.js';
-import { formatApiDateTime } from '../utils.js';
+import { formatApiDate, formatApiDateTime } from '../utils.js';
+import { formatDuration } from '../songDisplay.js';
 import AppLoading from './AppLoading.vue';
 import ExternalLinks from './ExternalLinks.vue';
-import AppDialog from './AppDialog.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import SongEditor from './SongEditor.vue';
 import ScrapeDialog from './ScrapeDialog.vue';
 import RedownloadDialog from './RedownloadDialog.vue';
@@ -782,11 +761,6 @@ function rowsOf(byId, ids) {
     return rows;
 }
 
-function formatDuration(seconds) {
-    const minutes = Math.floor(seconds / 60);
-    return minutes + ':' + String(seconds % 60).padStart(2, '0');
-}
-
 //One decimal in the way of the language; sign says when the + goes in front
 function formatDecibels(value, sign) {
     return value.toLocaleString(locale.value, {
@@ -800,10 +774,5 @@ function formatSize(bytes) {
     return (bytes / 1048576).toFixed(1) + ' MB';
 }
 
-//The API sends UTC without a zone mark: without it the browser would read it as local time
-function formatDate(value) {
-    const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
-    return new Date(zoned).toLocaleDateString(locale.value);
-}
 
 </script>

@@ -24,7 +24,9 @@ const emit = defineEmits(['update:modelValue']);
 const dialog = ref(null);
 
 onMounted(syncOpen);
-watch(() => props.modelValue, syncOpen);
+watch(function () {
+    return props.modelValue;
+}, syncOpen);
 
 function syncOpen() {
     if (props.modelValue && !dialog.value.open) {

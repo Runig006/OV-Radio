@@ -82,17 +82,16 @@
                 </div>
             </div>
         </AppSheet>
-        <AppDialog v-model="isMergeOpen" :title="t('groups.duplicates.mergeTitle')">
+        <ConfirmDialog
+            v-model="isMergeOpen"
+            :title="t('groups.duplicates.mergeTitle')"
+            :confirm-text="t('groups.duplicates.merge')"
+            :is-danger="false"
+            :disabled="busyKey !== null"
+            @confirm="confirmMerge"
+        >
             <MergeSides v-if="mergeAsk" :kind="kind" :rows="[mergeAsk.kept, mergeAsk.gone]" :kept-id="mergeAsk.kept.id" />
-            <template #actions>
-                <button type="button" class="btn btn-secondary" @click="isMergeOpen = false">
-                    {{ t('groups.duplicates.cancel') }}
-                </button>
-                <button type="button" class="btn btn-primary" :disabled="busyKey !== null" @click="confirmMerge">
-                    {{ t('groups.duplicates.merge') }}
-                </button>
-            </template>
-        </AppDialog>
+        </ConfirmDialog>
     </section>
 </template>
 
@@ -100,7 +99,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import AppDialog from '../components/AppDialog.vue';
+import ConfirmDialog from '../components/ConfirmDialog.vue';
 import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
 import MergeSides from '../components/MergeSides.vue';

@@ -222,23 +222,14 @@
             </template>
         </AppDialog>
 
-        <AppDialog v-model="isDeleteOpen" :title="t('radios.deleteTitle', { name: radio === undefined ? '' : radio.name })">
-            <p>{{ t('radios.deleteText') }}</p>
-            <template #actions>
-                <button type="button" class="btn btn-secondary" @click="isDeleteOpen = false">
-                    {{ t('radios.cancel') }}
-                </button>
-                <button
-                    type="button"
-                    class="btn btn-danger"
-                    :class="{ loading: isDeleting }"
-                    :disabled="isDeleting"
-                    @click="confirmDelete"
-                >
-                    {{ t('radios.delete') }}
-                </button>
-            </template>
-        </AppDialog>
+        <ConfirmDialog
+            v-model="isDeleteOpen"
+            :title="t('radios.deleteTitle', { name: radio === undefined ? '' : radio.name })"
+            :text="t('radios.deleteText')"
+            :confirm-text="t('radios.delete')"
+            :is-busy="isDeleting"
+            @confirm="confirmDelete"
+        />
     </section>
 </template>
 
@@ -248,6 +239,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
 import AppDialog from '../components/AppDialog.vue';
+import ConfirmDialog from '../components/ConfirmDialog.vue';
 import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';

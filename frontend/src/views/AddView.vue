@@ -62,7 +62,7 @@
                                     <li v-for="song in findLibrary" :key="song.id" class="found-song">
                                         <span class="found-song-text">
                                             <span class="found-song-title">{{ song.title }}</span>
-                                            <span class="found-song-facts">{{ factsText(song) }}</span>
+                                            <span class="found-song-facts">{{ hintFactsText(song) }}</span>
                                         </span>
                                         <span class="found-badge">{{ t('radio.add.findInLibrary') }}</span>
                                     </li>
@@ -76,7 +76,7 @@
                                     <li v-for="(song, index) in result.songs" :key="index" class="found-song">
                                         <span class="found-song-text">
                                             <span class="found-song-title">{{ song.title }}</span>
-                                            <span class="found-song-facts">{{ factsText(song) }}</span>
+                                            <span class="found-song-facts">{{ hintFactsText(song) }}</span>
                                         </span>
                                         <span v-if="song.deleted" class="found-badge">{{ t('radio.add.findInTrash') }}</span>
                                         <span v-else-if="song.song_id !== null" class="found-badge">{{ t('radio.add.findInLibrary') }}</span>
@@ -123,6 +123,7 @@ import { moduleLabel } from '../i18n.js';
 import { useSourceForm } from '../sourceForm.js';
 import { useToastStore } from '../stores/toasts.js';
 import { refText } from '../utils.js';
+import { hintFactsText } from '../songDisplay.js';
 
 //Adds one download: the type of the source and its ref, drawn from the fields its module asks for. The backend answers
 //202 {queued: true}, or {queued: false} when the same download is already in the queue; its errors (422 when the module
@@ -193,26 +194,6 @@ async function addFound(moduleName, index, song) {
     } finally {
         addingKey.value = null;
     }
-}
-
-//Artists, album and length, the ones it has
-function factsText(song) {
-    const facts = [];
-    if (song.artists.length > 0) {
-        facts.push(song.artists.join(', '));
-    }
-    if (song.album !== null) {
-        facts.push(song.album);
-    }
-    if (song.duration !== null) {
-        facts.push(formatDuration(song.duration));
-    }
-    return facts.join(' · ');
-}
-
-function formatDuration(seconds) {
-    const minutes = Math.floor(seconds / 60);
-    return minutes + ':' + String(seconds % 60).padStart(2, '0');
 }
 
 async function send() {

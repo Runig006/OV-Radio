@@ -27,7 +27,12 @@ defineOptions({ inheritAttrs: false });
 
 const emit = defineEmits(['update:modelValue']);
 const props = defineProps({
-    modelValue: { type: Array, default: () => [] },
+    modelValue: {
+        type: Array,
+        default: function () {
+            return [];
+        }
+    },
     name: { type: String, required: true },
     //The i18n keys of the label and of its hint
     label: { type: String, required: true },

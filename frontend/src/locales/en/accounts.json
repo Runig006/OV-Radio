@@ -13,7 +13,6 @@
     "connect": "Connect",
     "replace": "Replace",
     "disconnect": "Disconnect",
-    "cancel": "Cancel",
     "disconnectTitle": "Disconnect {name}?",
     "disconnectText": "The saved account is deleted. The downloads that used it go on without it, or with the one of the server."
 }

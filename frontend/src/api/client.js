@@ -1,8 +1,6 @@
 //No answer at all from the API: no network, or the server is down
 export const NO_CONNECTION_STATUS = 0;
 export const UNAUTHORIZED_STATUS = 401;
-export const FORBIDDEN_STATUS = 403;
-export const INVALID_DATA_STATUS = 422;
 
 export class ApiError extends Error {
     constructor(statusCode, detail, errors) {

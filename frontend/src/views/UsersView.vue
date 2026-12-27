@@ -35,7 +35,7 @@
                             class="btn btn-danger btn-icon"
                             :title="t('app.users.delete')"
                             :aria-label="t('app.users.delete')"
-                            @click="remove(user)"
+                            @click="askRemove(user)"
                         >
                             <i class="fa-solid fa-trash" aria-hidden="true"></i>
                         </button>
@@ -53,13 +53,23 @@
                 </RouterLink>
             </template>
         </AppSheet>
+        <ConfirmDialog
+            v-model="isDeleteOpen"
+            :title="t('app.users.deleteTitle', { name: pendingUser === null ? '' : pendingUser.name })"
+            :text="t('app.users.deleteText')"
+            :confirm-text="t('app.users.delete')"
+            icon="trash"
+            :is-busy="isDeleting"
+            @confirm="remove"
+        />
     </section>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from '../components/AppSheet.vue';
+import ConfirmDialog from '../components/ConfirmDialog.vue';
 import InfiniteScroll from '../components/InfiniteScroll.vue';
 import { useAuthStore } from '../stores/auth.js';
 import { useListingsStore } from '../stores/listings.js';
@@ -74,6 +84,10 @@ const auth = useAuthStore();
 const listings = useListingsStore();
 const usersStore = useUsersStore();
 const toasts = useToastStore();
+//The user the delete dialog asks about
+const pendingUser = ref(null);
+const isDeleteOpen = ref(false);
+const isDeleting = ref(false);
 
 const listing = computed(function () {
     return listings.of(USERS_KEY);
@@ -96,16 +110,23 @@ onBeforeUnmount(function () {
 });
 
 //What blocks the delete (a user with playlists, for one) comes as the backend says it
-async function remove(user) {
-    if (!window.confirm(t('app.users.deleteConfirm', { name: user.name }))) {
-        return;
-    }
+function askRemove(user) {
+    pendingUser.value = user;
+    isDeleteOpen.value = true;
+}
+
+async function remove() {
+    isDeleting.value = true;
     try {
-        await usersStore.remove([user.id]);
+        await usersStore.remove([pendingUser.value.id]);
         await listings.refresh(USERS_KEY);
     } catch (deleteFailure) {
         toasts.showError(deleteFailure);
+        return;
+    } finally {
+        isDeleting.value = false;
     }
+    isDeleteOpen.value = false;
 }
 
 function getPermissionLabels(user) {

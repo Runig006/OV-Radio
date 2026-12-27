@@ -99,11 +99,17 @@ import ExternalIdsEditor from './ExternalIdsEditor.vue';
 import PictureInput from './form/PictureInput.vue';
 import { applyPictureChange } from '../api/images.js';
 import { useArtistsStore, useEntityStore } from '../stores/library.js';
-import { sameArray, sameJSON, formRows, externalIdsPayload } from '../utils.js';
+import {
+    externalIdsPayload,
+    formRows,
+    idsOf,
+    makeSearch,
+    numberToText,
+    sameArray,
+    sameJSON,
+    textToNumber
+} from '../utils.js';
 import { useToastStore } from '../stores/toasts.js';
-
-//Suggestions of the artist select at most
-const MAX_SUGGESTIONS = 20;
 
 const props = defineProps({
     //Whether it is open: v-model
@@ -117,6 +123,7 @@ const emit = defineEmits(['update:modelValue', 'saved']);
 
 const { t } = useI18n();
 const artistsStore = useArtistsStore();
+const searchArtists = makeSearch(artistsStore);
 const toasts = useToastStore();
 const name = ref('');
 const year = ref('');
@@ -280,25 +287,6 @@ function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
 }
 
-//The artists of the library that match the text typed
-async function searchArtists(query) {
-    const rows = await artistsStore.search(query ?? '', MAX_SUGGESTIONS);
-    const options = [];
-    for (const row of rows) {
-        options.push({ id: row.id, name: row.name });
-    }
-    return options;
-}
-
-
-function idsOf(rows) {
-    const ids = [];
-    for (const row of rows) {
-        ids.push(row.id);
-    }
-    return ids;
-}
-
 //The aliases as the select shows them: the value is the text itself
 function aliasOptionsOf(list) {
     const options = [];
@@ -309,18 +297,5 @@ function aliasOptionsOf(list) {
         });
     }
     return options;
-}
-
-function numberToText(value) {
-    return value === null || value === undefined ? '' : String(value);
-}
-
-//An empty field is null; a text that is not a number goes as it is, so the API answers it
-function textToNumber(text) {
-    if (text === '' || text === null) {
-        return null;
-    }
-    const number = Number(text);
-    return Number.isNaN(number) ? text : number;
 }
 </script>

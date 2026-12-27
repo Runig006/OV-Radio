@@ -136,8 +136,46 @@ export function formRows(byId, ids) {
     return rows;
 }
 
-//A date and time of the API as the person reads them: it sends UTC without a zone mark, which the browser would take as local time
-export function formatApiDateTime(value, locale) {
+//A date of the API: it sends UTC without a zone mark, which the browser would take as local time
+export function parseApiDate(value) {
     const zoned = /(Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z';
-    return new Date(zoned).toLocaleString(locale);
+    return new Date(zoned);
+}
+
+//A date and time of the API as the person reads them
+export function formatApiDateTime(value, locale) {
+    return parseApiDate(value).toLocaleString(locale);
+}
+
+//Only the day of a date of the API
+export function formatApiDate(value, locale) {
+    return parseApiDate(value).toLocaleDateString(locale);
+}
+
+//Only the time of a date of the API
+export function formatApiTime(value, locale) {
+    return parseApiDate(value).toLocaleTimeString(locale);
+}
+
+//The ids of some rows, in their order
+export function idsOf(rows) {
+    const ids = [];
+    for (const row of rows) {
+        ids.push(row.id);
+    }
+    return ids;
+}
+
+//A number of a form as the text field shows it; nothing is an empty field
+export function numberToText(value) {
+    return value === null || value === undefined ? '' : String(value);
+}
+
+//An empty field is null; a text that is not a number goes as it is, so the API answers it
+export function textToNumber(text) {
+    if (text === '' || text === null) {
+        return null;
+    }
+    const number = Number(text);
+    return Number.isNaN(number) ? text : number;
 }

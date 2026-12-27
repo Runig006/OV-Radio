@@ -192,7 +192,7 @@ import CheckBoxInput from '@doubledot/dmsc/components/form/inputs/checkBoxInput.
 import KeysInput from './form/KeysInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import { useAlbumsStore, useArtistsStore, useGenresStore, useSongsStore } from '../stores/library.js';
-import { sameArray, formRows, makeSearch } from '../utils.js';
+import { sameArray, formRows, makeSearch, idsOf } from '../utils.js';
 import { useToastStore } from '../stores/toasts.js';
 import { INFO_STATUS } from '../infoStatus.js';
 
@@ -587,13 +587,4 @@ async function save() {
 function setOpen(isOpen) {
     emit('update:modelValue', isOpen);
 }
-
-function idsOf(rows) {
-    const ids = [];
-    for (const row of rows) {
-        ids.push(row.id);
-    }
-    return ids;
-}
-
 </script>

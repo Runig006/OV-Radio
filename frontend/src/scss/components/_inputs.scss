@@ -39,13 +39,6 @@
     gap: 4px;
 }
 
-.ordered-input {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: 100%;
-}
-
 //A secret: saved, with its key to overwrite it, or the field with the key to keep the saved one under it
 .secret-input {
     display: flex;

@@ -186,93 +186,49 @@
     <AddToRadioDialog v-model="isRadioOpen" :song-ids="selection.ids" @added="selection.clear()" />
     <ScrapeDialog v-model="isScrapeOpen" :song-ids="selection.ids" @sent="selection.clear()" />
     <RedownloadDialog v-model="isRedownloadOpen" :song-ids="selection.ids" />
-    <AppDialog
+    <ConfirmDialog
         v-model="isRemoveOpen"
         :title="t('playlistsongs.removeTitle', { count: selection.count, name: currentPlaylistName }, selection.count)"
-    >
-        <p>{{ t('playlistsongs.removeText') }}</p>
-        <template #actions>
-            <button type="button" class="btn btn-secondary" @click="isRemoveOpen = false">
-                {{ t('playlistsongs.cancel') }}
-            </button>
-            <button
-                type="button"
-                class="btn btn-danger"
-                :class="{ loading: isRemoving }"
-                :disabled="isRemoving"
-                @click="confirmRemove"
-            >
-                <i class="fa-solid fa-minus" aria-hidden="true"></i> {{ t('playlistsongs.confirmRemove') }}
-            </button>
-        </template>
-    </AppDialog>
-    <AppDialog
+        :text="t('playlistsongs.removeText')"
+        :confirm-text="t('playlistsongs.confirmRemove')"
+        icon="minus"
+        :is-busy="isRemoving"
+        @confirm="confirmRemove"
+    />
+    <ConfirmDialog
         v-model="isRemoveRadioOpen"
         :title="t('radios.removeTitle', { count: selection.count, name: currentRadioName }, selection.count)"
-    >
-        <p>{{ t('radios.removeText') }}</p>
-        <template #actions>
-            <button type="button" class="btn btn-secondary" @click="isRemoveRadioOpen = false">
-                {{ t('radios.cancel') }}
-            </button>
-            <button
-                type="button"
-                class="btn btn-danger"
-                :class="{ loading: isRemovingRadio }"
-                :disabled="isRemovingRadio"
-                @click="confirmRemoveRadio"
-            >
-                <i class="fa-solid fa-minus" aria-hidden="true"></i> {{ t('radios.confirmRemove') }}
-            </button>
-        </template>
-    </AppDialog>
-    <AppDialog
+        :text="t('radios.removeText')"
+        :confirm-text="t('radios.confirmRemove')"
+        icon="minus"
+        :is-busy="isRemovingRadio"
+        @confirm="confirmRemoveRadio"
+    />
+    <ConfirmDialog
         v-model="isDeleteOpen"
         :title="t('app.selection.deleteTitle', { count: deleteIds.length }, deleteIds.length)"
-    >
-        <p>{{ t('app.selection.deleteText') }}</p>
-        <template #actions>
-            <button type="button" class="btn btn-secondary" @click="isDeleteOpen = false">
-                {{ t('app.selection.cancel') }}
-            </button>
-            <button
-                type="button"
-                class="btn btn-danger"
-                :class="{ loading: isDeleting }"
-                :disabled="isDeleting"
-                @click="confirmDelete"
-            >
-                <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.selection.confirmDelete') }}
-            </button>
-        </template>
-    </AppDialog>
-    <AppDialog
+        :text="t('app.selection.deleteText')"
+        :confirm-text="t('app.selection.confirmDelete')"
+        icon="trash"
+        :is-busy="isDeleting"
+        @confirm="confirmDelete"
+    />
+    <ConfirmDialog
         v-model="isDeleteForGoodOpen"
         :title="t('app.selection.deleteForGoodTitle', { count: trashIds.length }, trashIds.length)"
-    >
-        <p>{{ t('app.selection.deleteForGoodText') }}</p>
-        <template #actions>
-            <button type="button" class="btn btn-secondary" @click="isDeleteForGoodOpen = false">
-                {{ t('app.selection.cancel') }}
-            </button>
-            <button
-                type="button"
-                class="btn btn-danger"
-                :class="{ loading: isDeletingForGood }"
-                :disabled="isDeletingForGood"
-                @click="confirmDeleteForGood"
-            >
-                <i class="fa-solid fa-trash" aria-hidden="true"></i> {{ t('app.selection.confirmDeleteForGood') }}
-            </button>
-        </template>
-    </AppDialog>
+        :text="t('app.selection.deleteForGoodText')"
+        :confirm-text="t('app.selection.confirmDeleteForGood')"
+        icon="trash"
+        :is-busy="isDeletingForGood"
+        @confirm="confirmDeleteForGood"
+    />
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
-import AppDialog from './AppDialog.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import SongBatchEditor from './SongBatchEditor.vue';
 import AddToPlaylistDialog from './AddToPlaylistDialog.vue';
 import AddToRadioDialog from './AddToRadioDialog.vue';

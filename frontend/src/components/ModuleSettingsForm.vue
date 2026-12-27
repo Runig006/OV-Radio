@@ -23,7 +23,12 @@ import CheckboxesInput from './form/CheckboxesInput.vue';
 //  namePrefix:  goes before the names of the fields, so two forms inside one vee-validate form do not share them
 const props = defineProps({
     definitions: { type: Array, required: true },
-    modelValue: { type: Object, default: () => ({}) },
+    modelValue: {
+        type: Object,
+        default: function () {
+            return {};
+        }
+    },
     moduleName: { type: String, default: '' },
     group: { type: String, default: 'settings' },
     namePrefix: { type: String, default: '' },

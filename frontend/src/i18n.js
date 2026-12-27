@@ -70,7 +70,7 @@ export function loadLocaleMessages() {
   const cuFlocales = import.meta.glob('@/locales/*/*.json', { eager: true, import: 'default' });
   const locales = { ...deFlocales, ...cuFlocales };
   const messages = {};
-  Object.keys(locales).forEach(key => {
+  for (const key of Object.keys(locales)) {
     const matched = key.match(/\/([a-z]+)\/([a-z]+).json/i);
     if (matched && matched.length > 2) {
       const locale = matched[1];
@@ -83,7 +83,7 @@ export function loadLocaleMessages() {
       }
       messages[locale][type] = { ...messages[locale][type], ...locales[key] };
     }
-  });
+  }
   return messages
 }
 

@@ -18,14 +18,6 @@
         min-width: 0;
     }
 
-    //The picture of the group on the left, the button that changes it on the right
-    .picture-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 16px;
-    }
-
     .picture {
         flex: none;
         width: 120px;
@@ -55,14 +47,6 @@
             font-size: 14px;
             color: var(--ov-muted);
         }
-    }
-
-    .picture-side {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 8px;
-        min-width: 0;
     }
 
     //The file picker is the input of the button, hidden
