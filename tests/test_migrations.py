@@ -717,6 +717,49 @@ class TestMigrations(unittest.TestCase):
             works.append(tuple(values))
         return works
 
+    def test_the_devices_table_is_made_and_a_deleted_radio_leaves_its_speakers_in_none(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0049"])
+        self.assertEqual(self.list_columns("devices"), [])
+
+        self.assert_alembic(["upgrade", "0050"])
+        expected_columns = [
+            "id",
+            "module",
+            "device_key",
+            "name",
+            "radio_id",
+            "volume",
+            "output_delay_ms",
+            "created_at",
+            "updated_at",
+        ]
+        self.assertEqual(self.list_columns("devices"), expected_columns)
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            connection.execute("PRAGMA foreign_keys=ON")
+            insert_row(connection, "radios", {"id": 1})
+            device = {
+                "id": 1,
+                "module": "fake",
+                "device_key": "k1",
+                "name": "Kitchen",
+                "radio_id": 1,
+            }
+            insert_row(connection, "devices", device)
+            twin = dict(device)
+            twin["id"] = 2
+            with self.assertRaises(sqlite3.IntegrityError):
+                insert_row(connection, "devices", twin)
+            connection.execute("DELETE FROM radios WHERE id = 1")
+            connection.commit()
+        finally:
+            connection.close()
+        self.assertEqual(self.read_rows("devices", "id, radio_id, volume, output_delay_ms"), [(1, None, None, None)])
+
+        self.assert_alembic(["downgrade", "0049"])
+        self.assertEqual(self.list_columns("devices"), [])
+
     def test_there_is_one_head(self) -> None:
         heads = self.assert_alembic(["heads"]).strip().splitlines()
         self.assertEqual(len(heads), 1, msg=heads)

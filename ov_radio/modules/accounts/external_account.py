@@ -19,9 +19,9 @@ class ExternalAccount:
         self.values = values
         self.work_dir = work_dir
 
-    # What the screen asks for, the same shape as Module.list_ref_fields: [{key, type, default, required, choices,
-    # minimum, maximum}], with the type secret too (its value is never shown again) and multiline for a text of many lines.
-    # Their texts are in the locales of the module at accounts.<name>.fields.<key>
+    # What the screen asks for, the same shape as the fields of a form of Module.list_resources_forms: [{key, type,
+    # default, required, choices, minimum, maximum}], with the type secret too (its value is never shown again) and
+    # multiline for a text of many lines. Their texts are in the locales of the module at accounts.<name>.fields.<key>
     @classmethod
     def list_fields(cls) -> list[dict[str, Any]]:
         raise NotImplementedError

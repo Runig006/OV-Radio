@@ -25,6 +25,7 @@ from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.logs.log_writer import LogWriter
 from ov_radio.services.logs.party_token_mask import PartyTokenMask
 from ov_radio.services.logs.work_log_tracker import get_work_log_tracker
+from ov_radio.services.radios.device_hub import get_device_hub
 from ov_radio.services.radios.radio_player import get_radio_player
 from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
@@ -95,6 +96,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         find_worker = get_find_worker()
         cleaner_worker = get_cleaner_worker()
         account_worker = get_account_worker()
+        # The speakers are synced with the state the player gives; the modules report them from their start on
+        player = get_radio_player()
+        get_device_hub().set_state_reader(player.find_states, player.clock_offset)
         for loaded in registry.list_loaded_modules():
             log_writer.add_module_log(loaded.name)
         async with session_factory() as session:
@@ -136,6 +140,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             for task in tasks:
                 task.cancel()
             get_radio_player().cancel_timers()
+            get_device_hub().cancel_sync()
             # A worker that had ended already was logged then
             await asyncio.gather(*tasks, return_exceptions=True)
             await registry.stop_modules()

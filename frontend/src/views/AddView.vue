@@ -1,17 +1,17 @@
 <template>
     <section class="page add-view container-xxl">
         <PageHeader :title="t('radio.add.title')" />
-        <StateMessage v-if="types !== null && types.length === 0" :text="t('radio.add.noTypes')" />
+        <StateMessage v-if="forms !== null && forms.length === 0" :text="t('radio.add.noTypes')" />
 
         <div class="panels">
             <form class="panel" @submit.prevent="send">
                 <AppSheet :title="t('radio.add.sheet')" icon="plus">
                     <div class="body">
                         <SourceFields
-                            v-model:type="type"
+                            v-model:form-index="formIndex"
                             v-model:reference="reference"
-                            :type-options="typeOptions"
-                            :selected-type="selectedType"
+                            :form-options="formOptions"
+                            :selected-form="selectedForm"
                         />
                     </div>
                     <template #foot>
@@ -19,7 +19,7 @@
                             type="submit"
                             class="btn btn-primary"
                             :class="{ loading: isSending }"
-                            :disabled="isSending || selectedType === null || !isComplete"
+                            :disabled="isSending || selectedForm === null || !isComplete"
                         >
                             {{ t('radio.add.send') }}
                         </button>
@@ -110,14 +110,14 @@ import IconButton from '../components/IconButton.vue';
 import PageHeader from '../components/PageHeader.vue';
 import StateMessage from '../components/StateMessage.vue';
 
-//Adds one download: the type of the source and its ref, drawn from the fields its module asks for. The backend answers
-//202 {queued: true}, or {queued: false} when the same download is already in the queue; its errors (422 when the module
-//cannot read the ref) go to a toast with the text it sends. The Finder sheet searches the songs the user wants in the
+//Adds one download: the form of the source and its ref, drawn from the fields the form asks for. The backend answers
+//202 {queued: true}, or {queued: false} when the same download is already in the queue; its errors (422 when no module
+//can read the ref) go to a toast with the text it sends. The Finder sheet searches the songs the user wants in the
 //library and in every module that finds songs: a song found is added as any download, with its source and its hint; one
 //the library has has no button, and one in the trash has a Restore one that brings it back
 const { t } = useI18n();
 const toasts = useToastStore();
-const { types, type, reference, selectedType, isComplete, typeOptions, loadTypes } = useSourceForm();
+const { forms, formIndex, reference, selectedForm, isComplete, formOptions, loadForms } = useSourceForm();
 const isSending = ref(false);
 
 //Add by Finder: what the user writes, the songs of the library and the answer of every module that finds songs (null
@@ -129,7 +129,7 @@ const findResults = ref(null);
 const isFinding = ref(false);
 const addingKey = ref(null);
 
-onMounted(loadTypes);
+onMounted(loadForms);
 
 //Asks every module for the songs of the title and the artist; a module that fails says so in its own block
 async function findFromFields() {
@@ -183,7 +183,7 @@ async function addFound(moduleName, index, song) {
 
 async function send() {
     isSending.value = true;
-    const body = { type: type.value, ref: reference.value };
+    const body = { type: selectedForm.value.type, ref: reference.value };
     try {
         const result = await addDownload(body);
         const key = result.queued ? 'radio.add.queued' : 'radio.add.alreadyQueued';

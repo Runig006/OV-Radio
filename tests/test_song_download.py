@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ov_radio.controllers.http.library.song_controller import SongController
@@ -559,6 +559,99 @@ class TestSongDownload(DatabaseTestCase):
         self.assertEqual(self.module.downloaded, [self.song_id, second_id, third_id])
         self.assertEqual((await self.read_result(work_id)).downloaded_ids, [self.song_id, second_id, third_id])
         self.assertEqual(await self.find_meta_packs(), [[self.song_id, second_id, third_id]])
+
+    # endregion
+
+    # region The next module
+
+    async def add_twin_module(self, is_running: bool) -> FakeSongModule:
+        # Another module with the key of the first one: it can download the same songs
+        twin = FakeSongModule(FAKE_KEY)
+        loaded = self.add_module(SECOND_NAME, twin, priority=20)
+        if is_running:
+            await get_module_registry().start_module(loaded)
+        return twin
+
+    async def test_a_song_a_module_fails_is_downloaded_by_the_next_one(self) -> None:
+        twin = await self.add_twin_module(True)
+        second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
+        self.module.modes["abc"] = FAILS_QUIETLY
+
+        work_id = await self.queue_and_run([self.song_id, second_id])
+
+        self.assertEqual(self.module.downloaded, [second_id])
+        self.assertEqual(twin.offered, [[self.song_id]])
+        result = await self.read_result(work_id)
+        self.assertEqual(result.downloaded_ids, [second_id, self.song_id])
+        self.assertEqual(result.failed, {})
+        self.assertEqual(await self.find_status(self.song_id), FileStatus.PENDING)
+
+    async def test_a_song_every_module_fails_says_why_of_each_one(self) -> None:
+        twin = await self.add_twin_module(True)
+        self.module.modes["abc"] = FAILS_QUIETLY
+        twin.modes["abc"] = FAILS_QUIETLY
+
+        work_id = await self.run_one_song()
+
+        failed = {
+            self.song_id: f"{FAKE_NAME}: {FAILURE_TEXT}; {SECOND_NAME}: {FAILURE_TEXT}",
+        }
+        self.assertEqual((await self.read_result(work_id)).failed, failed)
+        self.assertEqual(await self.find_status(self.song_id), FileStatus.ALTERED)
+        self.assertEqual((await find_song(self.song_id)).file, PLACED_REF)
+
+    async def test_the_songs_of_a_module_that_breaks_go_to_the_next_one(self) -> None:
+        twin = await self.add_twin_module(True)
+        second_id = await self.create_placed_song("Second", FAKE_KEY, "second")
+        third_id = await self.create_placed_song("Third", FAKE_KEY, "third")
+        for mode in (RAISES, REFUSES):
+            self.module.modes["second"] = mode
+            twin.offered.clear()
+
+            work_id = await self.queue_and_run([self.song_id, second_id, third_id])
+
+            self.assertEqual(twin.offered, [[second_id, third_id]])
+            downloaded_ids = [self.song_id, second_id, third_id]
+            self.assertEqual((await self.read_result(work_id)).downloaded_ids, downloaded_ids)
+            async with session_factory() as session:
+                await session.execute(delete(Work))
+                await session.commit()
+
+    async def test_a_refused_module_does_not_hold_the_songs_of_another_one(self) -> None:
+        second = await self.add_second_module(True)
+        second_id = await self.create_placed_song("Second", SECOND_KEY, "second")
+        self.module.modes["abc"] = REFUSES
+
+        work_id = await self.queue_and_run([self.song_id, second_id])
+
+        self.assertEqual(second.downloaded, [second_id])
+        work = await self.find_work(work_id)
+        self.assertEqual(work.payload["song_ids"], [self.song_id])
+        self.assertEqual(work.payload["result"]["downloaded_ids"], [second_id])
+        self.assertEqual(work.last_error, BLOCK_TEXT)
+        self.assertEqual(work.attempts, 0)
+
+    async def test_a_song_waits_for_a_blocked_module_that_can_download_it_after_another_one_failed_it(self) -> None:
+        await self.add_twin_module(True)
+        self.module.modes["abc"] = FAILS_QUIETLY
+        get_module_registry().blocks.register_refusal(SECOND_NAME, None, 0, BLOCK_TEXT)
+        status = await self.find_status(self.song_id)
+
+        work_id = await self.run_one_song()
+
+        work = await self.find_work(work_id)
+        self.assertEqual(work.payload["song_ids"], [self.song_id])
+        self.assertEqual(work.last_error, BLOCK_TEXT)
+        self.assertIsNone(work.ended_at)
+        self.assertIn(await self.find_status(self.song_id), (status, FileStatus.ALTERED))
+
+    async def test_a_song_a_running_module_failed_does_not_wait_for_a_switched_off_one(self) -> None:
+        await self.add_twin_module(False)
+        self.module.modes["abc"] = FAILS_QUIETLY
+
+        work_id = await self.run_one_song()
+
+        self.assertEqual((await self.read_result(work_id)).failed, {self.song_id: FAILURE_TEXT})
 
     # endregion
 

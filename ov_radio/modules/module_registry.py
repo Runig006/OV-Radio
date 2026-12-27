@@ -15,6 +15,9 @@ from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.accounts.external_account import ExternalAccount
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
+from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
+from ov_radio.modules.errors.module_off_error import ModuleOffError
+from ov_radio.modules.errors.permanent_error import PermanentError
 from ov_radio.modules.loaded_module import DEFAULT_MODULE_TYPE, MODULE_TYPES, LoadedModule
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_blocks import ModuleBlocks
@@ -449,37 +452,91 @@ class ModuleRegistry:
             return suggest_modules[0].name
         return None
 
-    def list_download_types(self) -> list[dict[str, Any]]:
-        # Every source type with the module that downloads it and the fields of its ref
-        download_types = []
-        for module in self.get_modules_with(ModuleCapability.DOWNLOAD_SOURCE):
-            for source_type in module.SOURCE_TYPES:
-                download_type = {
-                    "type": source_type,
-                    "module": module.name,
-                    "is_single": source_type in module.SINGLE_SOURCE_TYPES,
-                    "fields": module.list_ref_fields(source_type),
-                }
-                download_types.append(download_type)
-        return download_types
+    # region Sources
 
-    def find_source_module(self, source_type: str) -> Module:
-        # The first download module that lists the type
+    def list_download_forms(self) -> list[dict[str, Any]]:
+        # Every form of the download modules: its type, the names of the modules that have it, by priority, and its
+        # fields. The same form of two modules is there once, and a type with different forms once for each form
+        download_forms = []
         for module in self.get_modules_with(ModuleCapability.DOWNLOAD_SOURCE):
-            if source_type in module.SOURCE_TYPES:
-                return module
-        raise InvalidRefError(f"No module downloads sources of type {source_type}")
+            for form in module.list_resources_forms():
+                download_form = self.find_same_form(download_forms, form)
+                if download_form is None:
+                    download_form = {
+                        "type": form["type"],
+                        "modules": [],
+                        "fields": form["fields"],
+                    }
+                    download_forms.append(download_form)
+                download_form["modules"].append(module.name)
+        return download_forms
 
-    def has_source_module(self, source_type: str) -> bool:
-        # Whether a download module lists the type, running or not, as for a source the user adds
+    def find_same_form(self, download_forms: list[dict[str, Any]], form: dict[str, Any]) -> dict[str, Any] | None:
+        for download_form in download_forms:
+            if download_form["type"] == form["type"] and download_form["fields"] == form["fields"]:
+                return download_form
+        return None
+
+    def list_source_modules(self, source_type: str) -> list[Module]:
+        # The download modules with a form of the type, by priority, running or not
+        modules = []
         for module in self.get_modules_with(ModuleCapability.DOWNLOAD_SOURCE):
-            if source_type in module.SOURCE_TYPES:
+            if source_type in module.list_source_types():
+                modules.append(module)
+        return modules
+
+    def is_ref_taken(self, module: Module, source_type: str, ref: dict[str, Any]) -> bool:
+        try:
+            module.check_ref(source_type, ref)
+        except InvalidRefError:
+            return False
+        return True
+
+    def has_source_module(self, source_type: str, ref: dict[str, Any]) -> bool:
+        # Whether a download module takes the source, running or not, as for a source the user adds
+        for module in self.list_source_modules(source_type):
+            if self.is_ref_taken(module, source_type, ref):
                 return True
         return False
 
     def check_source_ref(self, source_type: str, ref: dict[str, Any]) -> None:
-        module = self.find_source_module(source_type)
-        module.check_ref(source_type, ref)
+        # One module of the type that takes the ref is enough; when none does the error says why of each
+        text_by_module_name = {}
+        for module in self.list_source_modules(source_type):
+            try:
+                module.check_ref(source_type, ref)
+                return
+            except InvalidRefError as error:
+                text_by_module_name[module.name] = str(error)
+        if not text_by_module_name:
+            raise InvalidRefError(f"No module downloads sources of type {source_type}")
+        raise InvalidRefError(self.join_module_errors(text_by_module_name))
+
+    def join_module_errors(self, text_by_module_name: dict[str, str]) -> str:
+        # The error of one module as it is; the ones of several, each with its module
+        if len(text_by_module_name) == 1:
+            return list(text_by_module_name.values())[0]
+        lines = []
+        for name, error_text in text_by_module_name.items():
+            lines.append(f"{name}: {error_text}")
+        return "; ".join(lines)
+
+    def choose_stop_error(self, errors: list[Exception]) -> Exception:
+        # The error of a download no module finished, of the ones of the modules that could: the first of the best rank
+        return min(errors, key=self.rank_stop_error)
+
+    def rank_stop_error(self, error: Exception) -> int:
+        # A block first, because it ends by itself; then a failure with retries, then one without them. A module that is
+        # switched off comes last: a work does not wait for it when a running one failed
+        if isinstance(error, ModuleBlockedError):
+            return 0
+        if isinstance(error, ModuleOffError):
+            return 3
+        if isinstance(error, (InvalidRefError, PermanentError)):
+            return 2
+        return 1
+
+    # endregion
 
     def find_declared_song_ids(self, songs: list[Song], modules: list[Module]) -> list[int]:
         # The ids of the songs that have an external id of a key one of the modules declares, in the order the songs come

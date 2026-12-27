@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ov_radio.database.sessions import session_factory
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.services.crud.radio_service import RadioService
+from ov_radio.services.radios.device_hub import get_device_hub
 from ov_radio.services.radios.playback_type import PlaybackType
 from ov_radio.services.radios.radio_auto_discover import get_radio_auto_discover
 from ov_radio.services.ws.ws_hub import get_ws_hub
@@ -175,8 +176,10 @@ class RadioPlayer:
         return answers[0]
 
     def publish_playback(self, radio_id: int) -> None:
-        # Only the id: the front reads the state again through a route that checks who may see it
+        # Only the id: the front reads the state again through a route that checks who may see it. The speakers of the radio
+        # are woken too, to sound what it sounds now
         get_ws_hub().publish_change("playback", [radio_id], [])
+        get_device_hub().wake_radio(radio_id)
 
     async def load_radios(self, session: AsyncSession, radio_ids: list[int]) -> None:
         # A radio is loaded on first use from its marker, or its first entry, paused at the start. One on an empty queue
@@ -384,11 +387,12 @@ class RadioPlayer:
             await get_radio_auto_discover().check_radio(session, radio_id)
 
     def drop_radios(self, radio_ids: list[int]) -> None:
-        # The radios were deleted
+        # The radios were deleted; their speakers are woken to stop
         for radio_id in radio_ids:
             self.cancel_timer(radio_id)
             self.states.pop(radio_id, None)
             self.locks.pop(radio_id, None)
+            get_device_hub().wake_radio(radio_id)
 
     # endregion
 

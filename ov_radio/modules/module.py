@@ -29,12 +29,6 @@ class Module:
     # choices.<choice>) and externalKeys.<provider> (name, and key_types.<key_type> with label and fields.<field>)
     locales: dict[str, dict[str, Any]] = {}
 
-    # Source types this module downloads, listed by /downloads/types; named by domain, e.g. ("youtube.com",)
-    SOURCE_TYPES: tuple[str, ...] = ()
-
-    # The ones that are only single downloads: there is nothing to sync in them, so playlists do not offer them
-    SINGLE_SOURCE_TYPES: tuple[str, ...] = ()
-
     # The external ids the module declares, by provider name: each entry is {key_types: {<type>: {entities, fields, url}}, icon}.
     # Two modules declaring one provider must declare it the same way, or both are switched off.
     # Modules that declare EXTERNAL_KEYS must override both build_external_id and read_external_id.
@@ -61,7 +55,7 @@ class Module:
 
     # The methods a module must override to have each capability: the capability is there only when all of them are
     CAPABILITY_METHODS: dict[ModuleCapability, list[str]] = {
-        ModuleCapability.DOWNLOAD_SOURCE: ["download_source"],
+        ModuleCapability.DOWNLOAD_SOURCE: ["list_resources_forms", "download_source"],
         ModuleCapability.DOWNLOAD_SONG: ["download_songs"],
         ModuleCapability.ADD_META: ["process_songs"],
         ModuleCapability.IDENTIFY_SONG: ["find_song_candidates", "pick_song_candidate"],
@@ -69,6 +63,7 @@ class Module:
         ModuleCapability.SUGGEST: ["suggest_songs"],
         ModuleCapability.LIST_DISCOGRAPHY: ["list_artist_albums", "list_album_songs"],
         ModuleCapability.ROUTES: ["build_routers"],
+        ModuleCapability.OUTPUT: ["sync_radio"],
     }
 
     @property
@@ -99,14 +94,24 @@ class Module:
     async def stop_module(self) -> None:
         pass
 
-    # The fields of the ref of a source type, drawn by the front like the settings: [{key, type, default, required,
-    # choices, minimum, maximum}], type being string, int, float, bool, list or files (a list of {id, name} of finished
-    # uploads, see /uploads). Their texts are in the locales of the
-    # module at refs.<key>
-    def list_ref_fields(self, source_type: str) -> list[dict[str, Any]]:
+    # The sources the module downloads, one form for each: [{type, fields}]. The type is the domain when there is one,
+    # e.g. "youtube.com", and other modules can have it too. The fields are the ones of the ref, drawn by the front like the
+    # settings: [{key, type, default, required, choices, minimum, maximum}], type being string, int, float, bool, list or
+    # files (a list of {id, name} of finished uploads, see /uploads). Their texts are in the locales of the module at
+    # refs.<key>
+    def list_resources_forms(self) -> list[dict[str, Any]]:
         return []
 
-    # Raises InvalidRefError when the ref of a source of its type cannot be downloaded, before anything is saved
+    # The types of the forms, each once
+    def list_source_types(self) -> list[str]:
+        source_types = []
+        for form in self.list_resources_forms():
+            if form["type"] not in source_types:
+                source_types.append(form["type"])
+        return source_types
+
+    # Raises InvalidRefError, with why, when the ref of a source of one of its types is not for this module. It is asked
+    # before anything is saved, and the ref can be the one of the form of another module with the same type
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         pass
 
@@ -116,17 +121,19 @@ class Module:
     # SongService, so it never works on an old copy; a song that is not in the database, or what is searched, comes as a
     # SongHint. No lock of the database is held while waiting for the internet
 
-    # The source has type, ref and options: the ref holds the fields of list_ref_fields, already checked. The hint is
-    # what the core believes the song of a source of one song is, from the finder that found it, None when the user gave
-    # the source; a downloader that saves that song new may name it by the hint instead of what its service says. An
-    # unsure downloader leaves what it believes (artists, album...) in info_hint; a trusted one saves them with their
-    # services. It answers False when the source is not its own, or its songs, saved and in source order, each with
-    # whether it was downloaded just now. All the songs go to the playlist; only the ones downloaded just now go to
-    # meta. The file_status is the module's: DOWNLOADING while it works on a song, PENDING once the file is staged
-    # (downloaded), FAILED when it could not, also before it raises. A song of its own it finds FAILED or REQUESTED it
-    # downloads again; one with deleted_at the user removed, so it neither downloads nor yields it. Saving a new song
-    # always creates a row: the module looks for its own songs by external id before it saves a new one. An
-    # InvalidRefError ends the work at once, without the retries of other errors
+    # The source has type, ref and options, the type being one of its forms. The modules with that type are asked by
+    # priority until one brings every song: one that answers False, fails or is refused by its service leaves the source
+    # to the next one, and so does one that leaves songs FAILED. The hint is what the core believes the song of a source
+    # of one song is, from the finder that found it, None when the user gave the source; a downloader that saves that song
+    # new may name it by the hint instead of what its service says. An unsure downloader leaves what it believes
+    # (artists, album...) in info_hint; a trusted one saves them with their services. It answers False when it does not
+    # take the ref, or its songs, saved and in source order, each with whether it was downloaded just now. All the songs
+    # go to the playlist; only the ones downloaded just now go to meta. The file_status is the module's: DOWNLOADING
+    # while it works on a song, PENDING once the file is staged (downloaded), FAILED when it could not, also before it
+    # raises. A song of its own it finds FAILED or REQUESTED it downloads again; one with deleted_at the user removed, so
+    # it neither downloads nor yields it. Saving a new song always creates a row: the module looks for its own songs by
+    # external id before it saves a new one. When no other module takes the source, an InvalidRefError ends the work at
+    # once, without the retries of other errors
     async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
                               hint: SongHint | None) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         raise NotImplementedError
@@ -135,7 +142,8 @@ class Module:
     # file_status, because it was asked to, and yields each one it downloaded, with whether it was downloaded just now
     # (False: it failed). The file_status rules are the ones of download_source; a song deleted meanwhile is not yielded.
     # One song that fails does not stop the others: it is saved FAILED with why in its module comment and yielded with
-    # False. Only a refusal of the whole service raises (ModuleBlockedError). It is an async generator
+    # False, and the next module that declares one of its keys is asked for it, as it is for the songs not yielded. Only
+    # a refusal of the whole service raises (ModuleBlockedError). It is an async generator
     def download_songs(self, song_ids: list[int], context: ModuleContext) -> AsyncIterator[tuple[Song, bool]]:
         raise NotImplementedError
 
@@ -199,6 +207,20 @@ class Module:
     # album: as hints with the title, the artists, the album, the duration and the external ids it knows. An album it does
     # not know answers none. The core leaves out the songs the library has. It saves nothing
     async def list_album_songs(self, album: AlbumHint, context: ModuleContext) -> list[SongHint]:
+        raise NotImplementedError
+
+    # The speakers of the module that sound one radio, the whole wanted state and not a change: the same call twice does
+    # nothing new. devices are all the speakers of the module in that radio, because they must sound together, each as
+    # {device_key, volume, output_delay_ms}, the volume and the output delay being None while they are not known (the
+    # speaker keeps its own); an empty list is stop. A speaker sounds one radio at most: one that comes in the call of a
+    # radio leaves any other it was in, whose own call may come later. playback is what RadioPlayer answers for the radio
+    # (type, song_id, position, is_paused, duration, started_at, server_time, next), None when the radio is gone. It must
+    # return quickly: the module sends the audio in tasks of its own. It finds its speakers by itself, in start_module and
+    # stop_module, and tells the DeviceHub of each one it finds, loses or hears a volume from, saved
+    # or not. It connects only to the ones that come here: the user saved those. The DeviceHub also answers what a radio
+    # sounds now, and its clock
+    async def sync_radio(self, radio_id: int, devices: list[dict[str, Any]], playback: dict[str, Any] | None,
+                         context: ModuleContext) -> None:
         raise NotImplementedError
 
     # The id of the account its downloads use in the call, None when it has none: the key of its blocks

@@ -24,7 +24,7 @@ from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.ws.ws_hub import get_ws_hub
-from ov_radio.testing.catalog_samples import create_song
+from ov_radio.testing.catalog_samples import create_song, make_source_form
 from ov_radio.testing.http_test_case import HttpTestCase
 from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 
@@ -60,7 +60,8 @@ class FakeAccountSuggestModule(FakeSuggestModule):
 
 
 class FakeDownloadModule(Module):
-    SOURCE_TYPES = ("fakesource.test",)
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form("fakesource.test")]
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
                               hint: Any) -> bool:

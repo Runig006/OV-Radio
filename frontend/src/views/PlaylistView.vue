@@ -105,6 +105,7 @@ import { makeRadioFromPlaylist } from '../api/radios.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore, useRadiosStore, useSongsStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
+import { refText } from '../utils.js';
 
 const props = defineProps({
     id: { type: Number, required: true }
@@ -156,7 +157,7 @@ const syncErrors = computed(function () {
     const list = [];
     for (const source of playlist.value.sources) {
         if (source.last_error) {
-            list.push({ source: Object.values(source.ref).join(' '), error: source.last_error });
+            list.push({ source: refText(source.ref), error: source.last_error });
         }
     }
     return list;

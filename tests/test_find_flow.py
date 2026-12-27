@@ -19,7 +19,13 @@ from ov_radio.modules.songs.found_source import FoundSource
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.testing.catalog_samples import create_artist, create_song, make_external_id, save_song_values
+from ov_radio.testing.catalog_samples import (
+    create_artist,
+    create_song,
+    make_external_id,
+    make_source_form,
+    save_song_values,
+)
 from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.workers.pipelines.find_worker import get_find_worker
 from tests.test_suggest_flow import FINDER_NAME, FINDER_PROVIDER
@@ -71,15 +77,14 @@ class FindingModule(Module):
 
 class SourceModule(Module):
     # Downloads the source of one song: the song of its key, saved new and named by the hint when the library has none
-    SOURCE_TYPES = (SOURCE_TYPE,)
-
     def __init__(self) -> None:
         self.hints: list[SongHint | None] = []
 
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(SOURCE_TYPE)]
+
     async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
                               hint: SongHint | None) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
-        if source["type"] not in self.SOURCE_TYPES:
-            return False
         self.hints.append(hint)
         return self.iterate_song(source["ref"]["key"], origin, hint, context.session)
 

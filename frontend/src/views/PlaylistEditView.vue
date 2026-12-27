@@ -54,15 +54,15 @@
                         >
                             <span class="lcd-tag">{{ index + 1 }}</span>
                             <ModuleSettingsForm
-                                v-if="findType(source) !== null"
+                                v-if="source.formIndex !== NO_FORM"
                                 v-model="source.ref"
                                 class="source-ref"
-                                :definitions="findType(source).fields"
-                                :module-name="findType(source).module"
+                                :definitions="forms[source.formIndex].fields"
+                                :module-name="forms[source.formIndex].modules[0]"
                                 group="refs"
                                 :name-prefix="'source_' + source.key + '_'"
                             />
-                            <span v-else class="lcd-tag dim source-ref">{{ Object.values(source.ref).join(' ') }}</span>
+                            <span v-else class="lcd-tag dim source-ref">{{ refText(source.ref) }}</span>
                             <button
                                 type="button"
                                 class="btn btn-danger btn-icon"
@@ -74,10 +74,10 @@
                             </button>
                             <div class="options">
                                 <SelectInput
-                                    v-model="source.type"
+                                    v-model="source.formIndex"
                                     :name="'sources.' + index + '.type'"
                                     label="crud.playlistEdit.type"
-                                    :options="typeOptionsFor(source)"
+                                    :options="formOptionsFor(source)"
                                 />
                                 <SelectInput
                                     v-model="source.interval"
@@ -156,13 +156,14 @@ import FieldRow from '../components/form/FieldRow.vue';
 import PictureInput from '../components/form/PictureInput.vue';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
-import { getDownloadTypes } from '../api/downloads.js';
+import { getDownloadForms } from '../api/downloads.js';
 import { applyPictureChange } from '../api/images.js';
 import { syncPlaylist } from '../api/playlists.js';
+import { buildFormOptions, findFormIndex, getSourceTypeLabel } from '../sourceForm.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
-import { formatApiDateTime } from '../utils.js';
+import { formatApiDateTime, refText } from '../utils.js';
 import PageHeader from '../components/PageHeader.vue';
 
 //Hours between automatic syncs; 0 stands for null, only by hand, because the select cannot hold null
@@ -170,12 +171,15 @@ const MANUAL_SYNC = 0;
 const WEEK_HOURS = 168;
 const SYNC_INTERVALS = [MANUAL_SYNC, 1, 6, 12, 24, WEEK_HOURS];
 
+//The form of a saved source that no form of the loaded modules draws, as findFormIndex answers it
+const NO_FORM = -1;
+
 const props = defineProps({
     //null creates a playlist
     id: { type: Number, default: null }
 });
 
-const { t, te, locale } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
 const playlists = usePlaylistsStore();
@@ -183,15 +187,16 @@ const toasts = useToastStore();
 const form = ref(null);
 const name = ref('');
 const isPublic = ref(false);
-//{key, id, type, ref, sync_deletes, interval, options, synced_at, attempted_at, last_error}: key keeps each
-//row its inputs when one above is removed; id null for a new source
+//{key, id, type, module, formIndex, ref, sync_deletes, interval, options, synced_at, attempted_at, last_error}: key
+//keeps each row its inputs when one above is removed; id null for a new source; type and module are the ones it was
+//saved with, and formIndex the place in forms of the one that draws it
 const sources = ref([]);
 //Who it is shared with, {user_id, user_name, can_edit}, in the order they were added
 const users = ref([]);
 //The change of the cover, sent once the playlist is saved: null leaves it as it is
 const cover = ref(null);
-//The types of source the enabled downloaders handle with the fields of their ref, from QUERY /downloads/types
-const types = ref([]);
+//The forms of the sources the downloaders take with the fields of their ref, from QUERY /downloads/forms
+const forms = ref([]);
 const isReady = ref(false);
 const isSubmitting = ref(false);
 const syncingSourceId = ref(null);
@@ -254,7 +259,7 @@ async function load() {
     users.value = [];
     cover.value = null;
     try {
-        types.value = canAddSongs.value ? await loadSourceTypes() : [];
+        forms.value = canAddSongs.value ? await getDownloadForms() : [];
         if (props.id === null) {
             //Who makes it edits it
             users.value = [{ user_id: auth.user.id, user_name: auth.user.name, can_edit: true }];
@@ -278,18 +283,6 @@ async function load() {
     isReady.value = true;
 }
 
-//The types of source the enabled downloaders handle; a single download has nothing to sync
-async function loadSourceTypes() {
-    const loaded = await getDownloadTypes();
-    const sourceTypes = [];
-    for (const item of loaded) {
-        if (item.is_single !== true) {
-            sourceTypes.push(item);
-        }
-    }
-    return sourceTypes;
-}
-
 //The form from the playlist as the store has it
 function fill(playlist) {
     name.value = playlist.name;
@@ -304,6 +297,8 @@ function fill(playlist) {
             key: nextKey++,
             id: source.id,
             type: source.type,
+            module: source.module ?? null,
+            formIndex: findFormIndex(forms.value, source),
             ref: source.ref,
             sync_deletes: source.sync_deletes,
             interval: source.sync_interval_hours ?? MANUAL_SYNC,
@@ -316,12 +311,14 @@ function fill(playlist) {
     loadedData.value = JSON.stringify(getFormData());
 }
 
-//A new source starts with the first type there is
+//A new source starts with the first form there is
 function addSource() {
     sources.value.push({
         key: nextKey++,
         id: null,
-        type: types.value.length > 0 ? types.value[0].type : null,
+        type: null,
+        module: null,
+        formIndex: forms.value.length > 0 ? 0 : NO_FORM,
         ref: {},
         sync_deletes: false,
         interval: MANUAL_SYNC,
@@ -336,30 +333,32 @@ function removeSource(index) {
     sources.value.splice(index, 1);
 }
 
-//The type of a source with its module and the fields of its ref; null when no loaded module downloads it
-function findType(source) {
-    for (const item of types.value) {
-        if (item.type === source.type) {
-            return item;
-        }
-    }
-    return null;
-}
-
-//The types of the downloaders; the type of a saved source stays on the list even when its module is off
-function typeOptionsFor(source) {
-    const options = [];
-    let hasOwn = false;
-    for (const item of types.value) {
-        options.push({ value: item.type, label: getTypeLabel(item.type) });
-        if (item.type === source.type) {
-            hasOwn = true;
-        }
-    }
-    if (!hasOwn && source.type !== null) {
-        options.push({ value: source.type, label: getTypeLabel(source.type) });
+//The forms of the downloaders; a saved source that none of them draws keeps its type on the list
+function formOptionsFor(source) {
+    const options = buildFormOptions(forms.value);
+    if (source.formIndex === NO_FORM && source.type !== null) {
+        options.push({
+            value: NO_FORM,
+            label: getSourceTypeLabel(source.type)
+        });
     }
     return options;
+}
+
+//The type of a source and the module whose form wrote its ref. A form of several modules keeps the one it was saved
+//with
+function readSourceForm(source) {
+    if (source.formIndex === NO_FORM) {
+        return {
+            type: source.type,
+            module: source.module
+        };
+    }
+    const form = forms.value[source.formIndex];
+    return {
+        type: form.type,
+        module: form.modules.includes(source.module) ? source.module : form.modules[0]
+    };
 }
 
 //The intervals of the list, and the one of the source when it is some other
@@ -373,12 +372,6 @@ function intervalOptionsFor(source) {
         options.push({ value, label: getIntervalLabel(value) });
     }
     return options;
-}
-
-function getTypeLabel(type) {
-    //The type is a domain, so it goes in brackets
-    const key = "app.sourceTypes['" + type + "'].label";
-    return te(key) ? t(key) : type;
 }
 
 function getIntervalLabel(hours) {
@@ -409,7 +402,7 @@ function getFormData() {
     for (const source of sources.value) {
         data.sources.push({
             id: source.id,
-            type: source.type,
+            form: readSourceForm(source),
             ref: source.ref,
             sync_deletes: source.sync_deletes,
             interval: source.interval
@@ -427,12 +420,14 @@ function buildUsers() {
     return built;
 }
 
-//The sources in the shape of POST /playlists/save; the backend has the module check each new or changed ref
+//The sources in the shape of POST /playlists/save; the backend has the modules check each new or changed ref
 function buildSources() {
     const built = [];
     for (const source of sources.value) {
+        const form = readSourceForm(source);
         const item = {
-            type: source.type,
+            type: form.type,
+            module: form.module,
             ref: source.ref,
             options: source.options,
             sync_deletes: source.sync_deletes,

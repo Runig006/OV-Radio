@@ -31,6 +31,7 @@ const SOURCES = {
     radios: sourceOf('radios'),
     users: sourceOf('users'),
     'api-keys': sourceOf('api-keys'),
+    devices: sourceOf('devices'),
     //A song can come twice in a playlist
     'playlist-songs': {
         kind: 'songs',

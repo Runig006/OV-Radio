@@ -20,6 +20,7 @@ from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.work_service import WorkService
+from ov_radio.testing.catalog_samples import make_source_form
 from ov_radio.workers.pipelines.download_worker import DownloadWorker
 
 FAKE_NAME = "fakesync"
@@ -32,13 +33,14 @@ TIMEOUT_SECONDS = 5
 class FakeSyncModule(Module):
     # Takes every source of its type: it answers no songs, as a source that has nothing new, or raises the failure a
     # test sets
-    SOURCE_TYPES = (FAKE_SOURCE_TYPE,)
-
     def __init__(self, name: str) -> None:
         self.name = name
         self.version = "1"
         self.calls: list[str] = []
         self.failure: str | None = None
+
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(FAKE_SOURCE_TYPE)]
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
                               hint: Any) -> AsyncIterator[tuple[Song, bool]]:

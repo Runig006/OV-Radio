@@ -107,6 +107,24 @@
         "blocked": "The browser does not let the sound start by itself: press to hear it here.",
         "loadFailed": "The file of the song could not be loaded."
     },
+    "devices": {
+        "title": "Speakers",
+        "count": "No speakers | 1 speaker | {count} speakers",
+        "none": "This radio has no speakers",
+        "move": "Move",
+        "bring": "Bring a speaker",
+        "volume": "Volume of {name}",
+        "volumeUnknown": "The volume is not known yet: move the dial to set it",
+        "moveTitle": "Move «{name}»",
+        "bringTitle": "Bring a speaker to «{name}»",
+        "noRadio": "No radio",
+        "noRadioHint": "It stops sounding",
+        "free": "Free",
+        "inRadio": "Now in «{name}»: it will leave it",
+        "noBring": "No other speaker is saved.",
+        "moved": "«{name}» moves to «{radio}»",
+        "freed": "«{name}» is free"
+    },
     "row": {
         "play": "Play «{title}»",
         "details": "See «{title}»",

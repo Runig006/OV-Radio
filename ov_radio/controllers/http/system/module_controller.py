@@ -11,6 +11,7 @@ from ov_radio.modules.loaded_module import LoadedModule
 from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.module_state_service import ModuleStateService
+from ov_radio.services.radios.device_hub import get_device_hub
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.find_worker import get_find_worker
 from ov_radio.workers.pipelines.suggest_worker import get_suggest_worker
@@ -31,9 +32,12 @@ class ModuleController(HttpController):
         is_enabled: bool = Body(),
         session: AsyncSession = Depends(get_session),
     ) -> dict[str, Any]:
-        # The module starts or stops at once, which removes its block; one that starts wakes the works that waited for it
+        # The module starts or stops at once, which removes its block; one that starts wakes the works that waited for it,
+        # and one that stops has no speaker connected any more
         registry = get_module_registry()
         has_started = await registry.switch_module(name, is_enabled, ModuleStateService(session))
+        if not is_enabled:
+            get_device_hub().forget_module(name)
         await get_download_worker().release_blocked_works()
         get_account_worker().wake_worker()
         if has_started:
@@ -59,7 +63,7 @@ class ModuleController(HttpController):
                 if loaded.instance.has_capability(capability):
                     capabilities.append(capability.value)
             if loaded.instance.has_capability(ModuleCapability.DOWNLOAD_SOURCE):
-                source_types = list(loaded.instance.SOURCE_TYPES)
+                source_types = loaded.instance.list_source_types()
         # A module that loaded fine but is switched off says so
         state = loaded.state
         if state == "loaded" and not loaded.is_enabled:

@@ -27,8 +27,6 @@ from .helpers.texts import LABEL
 
 
 class FakeDownloader(Module):
-    SOURCE_TYPES = ("fake.example", "shared.example")
-    SINGLE_SOURCE_TYPES = ("fake.example",)
     events = []
 
     async def register_module_settings(self, setting_service):
@@ -40,8 +38,9 @@ class FakeDownloader(Module):
     async def stop_module(self):
         self.events.append("stop " + self.name)
 
-    def list_ref_fields(self, source_type):
-        return [{"key": "url", "type": "string"}]
+    def list_resources_forms(self):
+        fields = [{"key": "url", "type": "string"}]
+        return [{"type": "fake.example", "fields": fields}, {"type": "shared.example", "fields": fields}]
 
     def check_ref(self, source_type, ref):
         if "url" not in ref:
@@ -55,8 +54,6 @@ META_CODE = """from ov_radio.modules.module import Module
 
 
 class FakeMeta(Module):
-    SOURCE_TYPES = ()
-
     async def register_module_settings(self, setting_service):
         raise RuntimeError("Settings are broken")
 
@@ -67,11 +64,17 @@ class FakeMeta(Module):
         return {}
 """
 
-SHARED_CODE = """from ov_radio.modules.module import Module
+SHARED_CODE = """from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
+from ov_radio.modules.module import Module
 
 
 class FakeShared(Module):
-    SOURCE_TYPES = ("shared.example",)
+    def list_resources_forms(self):
+        return [{"type": "shared.example", "fields": [{"key": "link", "type": "string"}]}]
+
+    def check_ref(self, source_type, ref):
+        if "link" not in ref:
+            raise InvalidRefError("No link")
 
     async def download_source(self, source, origin, context, hint):
         return False
@@ -200,25 +203,61 @@ class TestModuleRegistry(DatabaseTestCase):
         self.assertEqual(downloads, ["regdownloader", "regshared"])
         self.assertEqual(metas, ["regmeta"])
 
-    def test_download_types_list_each_type_with_its_module(self) -> None:
-        types = self.registry.list_download_types()
-        self.assertEqual(types[0], {
-            "type": "fake.example",
-            "module": "regdownloader",
-            "is_single": True,
-            "fields": [{"key": "url", "type": "string"}],
-        })
-        self.assertEqual(len(types), 3)
+    def test_a_type_with_different_forms_is_listed_once_for_each_form(self) -> None:
+        url_fields = [{"key": "url", "type": "string"}]
+        forms = [
+            {
+                "type": "fake.example",
+                "modules": ["regdownloader"],
+                "fields": url_fields,
+            },
+            {
+                "type": "shared.example",
+                "modules": ["regdownloader"],
+                "fields": url_fields,
+            },
+            {
+                "type": "shared.example",
+                "modules": ["regshared"],
+                "fields": [{"key": "link", "type": "string"}],
+            },
+        ]
+        self.assertEqual(self.registry.list_download_forms(), forms)
 
-    def test_a_type_goes_to_the_first_module_that_lists_it(self) -> None:
-        self.assertEqual(self.registry.find_source_module("shared.example").name, "regdownloader")
-        with self.assertRaisesRegex(InvalidRefError, "No module downloads sources of type nope.example"):
-            self.registry.find_source_module("nope.example")
+    def test_the_same_form_of_two_modules_is_listed_once_with_both(self) -> None:
+        self.add_module("regtwin", type(self.downloader)(), priority=5)
 
-    def test_a_ref_is_checked_by_its_module(self) -> None:
-        self.registry.check_source_ref("fake.example", {"url": "x"})
-        with self.assertRaisesRegex(InvalidRefError, "No url"):
+        listed = []
+        for form in self.registry.list_download_forms():
+            listed.append((form["type"], form["modules"]))
+
+        self.assertEqual(listed, [
+            ("fake.example", ["regtwin", "regdownloader"]),
+            ("shared.example", ["regtwin", "regdownloader"]),
+            ("shared.example", ["regshared"]),
+        ])
+
+    def test_the_modules_of_a_type_are_every_one_with_a_form_of_it(self) -> None:
+        names = []
+        for module in self.registry.list_source_modules("shared.example"):
+            names.append(module.name)
+        self.assertEqual(names, ["regdownloader", "regshared"])
+        self.assertEqual(self.registry.list_source_modules("nope.example"), [])
+
+    def test_a_ref_is_good_when_any_module_of_its_type_takes_it(self) -> None:
+        self.registry.check_source_ref("shared.example", {"url": "x"})
+        self.registry.check_source_ref("shared.example", {"link": "x"})
+        self.assertTrue(self.registry.has_source_module("shared.example", {"link": "x"}))
+        self.assertFalse(self.registry.has_source_module("fake.example", {"link": "x"}))
+        self.assertFalse(self.registry.has_source_module("nope.example", {"link": "x"}))
+
+    def test_a_ref_nobody_takes_says_why_of_each_module(self) -> None:
+        with self.assertRaisesRegex(InvalidRefError, "^No url$"):
             self.registry.check_source_ref("fake.example", {})
+        with self.assertRaisesRegex(InvalidRefError, "^regdownloader: No url; regshared: No link$"):
+            self.registry.check_source_ref("shared.example", {})
+        with self.assertRaisesRegex(InvalidRefError, "^No module downloads sources of type nope.example$"):
+            self.registry.check_source_ref("nope.example", {})
 
     async def test_a_module_whose_settings_fail_is_marked_and_the_rest_register(self) -> None:
         with self.assertLogs("ov_radio.modules", level="ERROR"):

@@ -255,6 +255,33 @@
         }
     }
 
+    //The speakers of the radio: after its key, the dial takes the rest of the line, or a line of its own on a narrow one
+    .radio-devices .spine .volume {
+        flex: 1 1 260px;
+        width: auto;
+    }
+
+    //Where a speaker can go, or which one comes: one spine each, as a key that fills its line
+    .radio-devices-dialog {
+        .targets {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .target {
+            width: 100%;
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+
+            &:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+        }
+    }
+
     //The queue: its rows, one song each
     .queue-empty {
         display: grid;

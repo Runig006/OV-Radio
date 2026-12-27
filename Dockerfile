@@ -19,9 +19,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY requirements.txt requirements-s3.txt ./
 COPY modules/local/requirements.txt modules/local/requirements.txt
 COPY modules/mcp/requirements.txt modules/mcp/requirements.txt
+COPY modules/sendspin/requirements.txt modules/sendspin/requirements.txt
 COPY modules/youtube/requirements.txt modules/youtube/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-s3.txt -r modules/local/requirements.txt \
-    -r modules/mcp/requirements.txt -r modules/youtube/requirements.txt
+    -r modules/mcp/requirements.txt -r modules/sendspin/requirements.txt -r modules/youtube/requirements.txt
 
 COPY alembic.ini ./
 COPY migrations migrations

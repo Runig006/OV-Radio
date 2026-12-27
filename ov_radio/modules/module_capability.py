@@ -18,3 +18,5 @@ class ModuleCapability(StrEnum):
     LIST_DISCOGRAPHY = "list_discography"
     # The module answers routes of its own at the root of the app, e.g. /rest or /mcp
     ROUTES = "routes"
+    # The module finds speakers by itself and plays on them what the radios they are in sound
+    OUTPUT = "output"

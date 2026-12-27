@@ -23,8 +23,9 @@ class Playlist(SearchableName, Entity):
     # Cover image, a storage ref '<storage>://<key>'
     cover: Mapped[str | None] = mapped_column(CatalogPath())
 
-    # Sources, each {id, type, ref, options, sync_deletes, sync_interval_hours, synced_at, attempted_at, last_error};
-    # the type picks the downloader, sync_interval_hours None means manual: synced only when asked
+    # Sources, each {id, type, module, ref, options, sync_deletes, sync_interval_hours, synced_at, attempted_at,
+    # last_error}; the type says which downloaders are asked, the module only whose form drew the ref, and
+    # sync_interval_hours None means manual: synced only when asked
     sources: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
 
     # Songs it has, deleted ones out; only filled by the queries of its repository

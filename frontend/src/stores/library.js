@@ -319,6 +319,9 @@ export const useUsersStore = createKindStore('users', keep);
 
 export const useApiKeysStore = createKindStore('api-keys', keep);
 
+//The speakers of the modules that play: the lists of the settings of a module
+export const useDevicesStore = createKindStore('devices', keep);
+
 //The store of each kind of row the lists show
 export function useEntityStore(kind) {
     const stores = {
@@ -329,7 +332,8 @@ export function useEntityStore(kind) {
         playlists: usePlaylistsStore,
         radios: useRadiosStore,
         users: useUsersStore,
-        'api-keys': useApiKeysStore
+        'api-keys': useApiKeysStore,
+        devices: useDevicesStore
     };
     return stores[kind]();
 }
@@ -344,5 +348,6 @@ export function resetLibrary() {
     useRadiosStore().reset();
     useUsersStore().reset();
     useApiKeysStore().reset();
+    useDevicesStore().reset();
     useListingsStore().reset();
 }

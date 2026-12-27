@@ -184,22 +184,34 @@ def list_finders() -> list[Module]:
 
 
 async def find_wanted_source(session: AsyncSession, wanted: SongHint, user_id: int | None) -> FoundSource | None:
-    # The first song a finder found that is the wanted one, from a source a download module takes; None when none is. The
-    # context of each finder is read and its transaction ended before the internet is asked
+    # The first song a finder found that is the wanted one, from a source a download module takes. A finder that fails
+    # leaves the search to the next one. Nobody found it: None when every finder answered, else the error of one that
+    # failed, for the work to try again. The context of each finder is read and its transaction ended before the internet
+    # is asked
     registry = get_module_registry()
     context_builder = ModuleContextBuilder(session)
+    errors = []
     for module in list_finders():
-        context = await context_builder.build_context(module, CallPurpose.PERSONAL, user_id, None)
-        await session.commit()
-        for found in await module.find_song_sources([wanted], context):
+        try:
+            context = await context_builder.build_context(module, CallPurpose.PERSONAL, user_id, None)
+            await session.commit()
+            found_sources = await module.find_song_sources([wanted], context)
+        except Exception as error:
+            await session.rollback()
+            logger.warning("%s could not find %s: %r", module.name, wanted.title, error)
+            errors.append(error)
+            continue
+        for found in found_sources:
             if is_downloadable(registry, wanted, found) and wanted.is_same_song(found.hint):
                 return found
+    if errors:
+        raise registry.choose_stop_error(errors)
     return None
 
 
 def is_downloadable(registry: ModuleRegistry, wanted: SongHint, found: FoundSource) -> bool:
     # A found song of the wanted one whose source a download module takes
-    return found.wanted is wanted and registry.has_source_module(found.source["type"])
+    return found.wanted is wanted and registry.has_source_module(found.source["type"], found.source["ref"])
 
 
 async def list_found_songs(session: AsyncSession, wanted: SongHint, user_id: int) -> dict[str, Any]:

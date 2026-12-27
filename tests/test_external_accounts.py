@@ -39,7 +39,7 @@ from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.works.worker_status_service import WorkerStatusService
-from ov_radio.testing.catalog_samples import iterate_no_songs
+from ov_radio.testing.catalog_samples import iterate_no_songs, make_source_form
 from ov_radio.testing.http_test_case import HttpTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.system.account_worker import AccountWorker
@@ -143,7 +143,6 @@ class FakeWrongDownloadModule(Module):
 
 class FakeAccountModule(Module):
     # A module whose downloads use an account: a call whose account has the secret REFUSED is refused by its service
-    SOURCE_TYPES = (SOURCE_TYPE,)
     ACCOUNTS = (FakeAccount, FakeServerOnlyAccount)
     DOWNLOAD_ACCOUNT = ACCOUNT_NAME
 
@@ -153,10 +152,11 @@ class FakeAccountModule(Module):
         self.personal_calls: list[ModuleContext] = []
         self.meta_calls: list[ModuleContext] = []
 
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(SOURCE_TYPE)]
+
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
                               hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
-        if source["type"] not in self.SOURCE_TYPES:
-            return False
         account = call.accounts[ACCOUNT_NAME]
         if account is None:
             self.used_account_ids.append(None)

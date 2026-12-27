@@ -22,7 +22,7 @@ from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.testing.catalog_samples import iterate_no_songs
+from ov_radio.testing.catalog_samples import iterate_no_songs, make_source_form
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 
@@ -31,8 +31,6 @@ FAKE_TYPE = "fake-switch.example"
 
 
 class FakeSwitchModule(Module):
-    SOURCE_TYPES = (FAKE_TYPE,)
-
     def __init__(self) -> None:
         self.events = []
         self.start_errors = []
@@ -45,10 +43,11 @@ class FakeSwitchModule(Module):
     async def stop_module(self) -> None:
         self.events.append("stop")
 
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(FAKE_TYPE)]
+
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
                               hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
-        if source["type"] not in self.SOURCE_TYPES:
-            return False
         self.events.append("download")
         return iterate_no_songs()
 

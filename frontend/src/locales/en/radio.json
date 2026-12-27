@@ -14,7 +14,6 @@
         "stateLabel": "State",
         "version": "Version {version}",
         "priority": "Priority {priority}",
-        "priorityHelp": "Modules are used from the lowest priority to the highest, in the order of the menu; each module sets its own. In metadata, the module that gives the ids another one needs goes before it.",
         "viewLog": "See the log",
         "capability": {
             "download_source": "Download",
@@ -25,6 +24,7 @@
             "download_song": "Downloads songs of the library",
             "list_discography": "Knows discographies",
             "routes": "Own routes",
+            "output": "Plays on speakers",
             "accounts": "Uses accounts",
             "api_keys": "Takes API keys"
         },
@@ -33,7 +33,20 @@
             "meta": "Metadata",
             "discover": "Discovery",
             "api": "Server",
+            "output": "Output",
             "other": "Other"
+        },
+        "devices": {
+            "title": "Speakers",
+            "intro": "The speakers this module finds. Save the ones to use in your radios: nothing is sent to the others.",
+            "empty": "No speaker found yet.",
+            "connected": "Connected",
+            "disconnected": "Not connected",
+            "found": "Found, not saved",
+            "save": "Save",
+            "remove": "Remove",
+            "removeTitle": "Remove “{name}”",
+            "removeText": "It leaves its radio and its volume is forgotten. While it is in the network it shows up again as found."
         },
         "secretSet": "A value is saved.",
         "secretOverwrite": "Overwrite",

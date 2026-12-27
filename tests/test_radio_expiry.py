@@ -29,7 +29,13 @@ from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.ws.ws_hub import get_ws_hub
-from ov_radio.testing.catalog_samples import create_song, find_song, make_external_id, save_song_values
+from ov_radio.testing.catalog_samples import (
+    create_song,
+    find_song,
+    make_external_id,
+    make_source_form,
+    save_song_values,
+)
 from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 
@@ -52,10 +58,11 @@ def build_change(kind: str, saved: list[int]) -> dict[str, Any]:
 class FakeSourceModule(Module):
     # A source of its type lists the keys of its ref: each one is a song with that external id, saved the first time it
     # is seen. With fail_after the listing raises after that many songs
-    SOURCE_TYPES = (FAKE_TYPE,)
-
     def __init__(self) -> None:
         self.fail_after: int | None = None
+
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(FAKE_TYPE)]
 
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         if "keys" not in ref:
@@ -63,8 +70,6 @@ class FakeSourceModule(Module):
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
                               hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
-        if source["type"] not in self.SOURCE_TYPES:
-            return False
         return self.iterate_songs(source, origin, call.session)
 
     async def iterate_songs(self, source: dict[str, Any], origin: int,

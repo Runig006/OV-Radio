@@ -288,8 +288,8 @@ class RadioController(SharedCrudController):
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        # The source is loaded once into the queue, with the accounts of the user that adds it. The module of the type
-        # checks the ref first, as for any download, and the same source open for the radio is not queued twice
+        # The source is loaded once into the queue, with the accounts of the user that adds it. The modules of the type
+        # check the ref first, as for any download, and the same source open for the radio is not queued twice
         await RadioService(session).check_can_edit([radio_id], user.id)
         get_module_registry().check_source_ref(type, ref)
         source = {

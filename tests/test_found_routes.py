@@ -19,7 +19,7 @@ from ov_radio.modules.songs.hint_reader import read_song_hint
 from ov_radio.modules.songs.song_hint import SongHint
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.testing.catalog_samples import create_artist, create_song, make_external_id
+from ov_radio.testing.catalog_samples import create_artist, create_song, make_external_id, make_source_form
 from ov_radio.testing.http_test_case import HttpTestCase
 from tests.test_song_trash import FAKE_KEY, FakeDownloadModule
 
@@ -74,7 +74,8 @@ class FailingFinderModule(Module):
 
 class FakeSourceModule(Module):
     # Takes the sources of its type; its downloads never run in these tests
-    SOURCE_TYPES = (SOURCE_TYPE,)
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(SOURCE_TYPE)]
 
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         pass

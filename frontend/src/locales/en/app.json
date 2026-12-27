@@ -486,6 +486,7 @@
         "service_unavailable": "The identification service is not answering",
         "error": "Could not identify"
     },
+    "sourceTypeOfModules": "{type} (plugin: {modules})",
     "sourceTypes": {
         "youtube.com": {
             "label": "YouTube"

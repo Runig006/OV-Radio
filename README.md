@@ -28,7 +28,6 @@ Everything outside the core is a module in `modules/`, switched on and off from 
 | --- | --- |
 | `youtube` | Downloads from YouTube and YouTube Music through yt-dlp, which it fetches and keeps up to date in its `bin/` |
 | `local` | Imports songs from a local folder or an archive |
-| `deezer` | Suggests songs for the autodiscover of the radios, from the radio of an artist on Deezer |
 | `musicbrainz` | Identifies each song with its MusicBrainz recording and merges duplicates |
 | `coverartarchive` | Album covers from the Cover Art Archive |
 | `wikidata` | Links (Wikipedia, Spotify, website) for artists and albums, genres for songs without one, and artist photos |
@@ -75,7 +74,7 @@ A playlist is what you keep. A radio is what plays: a queue on the server, the s
 - **Filling it.** Songs are added by hand, a source is loaded once into the queue, and a radio made from a playlist
   starts with a copy of its songs: a sync later does not change what plays.
 - **Autodiscover.** When few songs are left ahead of the one that is on, a module suggests more and they are found and
-  downloaded by themselves: `deezer` suggests new ones, `local` songs of the library.
+  downloaded by themselves: `youtube` suggests new ones, `local` songs of the library.
 - **Sharing.** Private, for the users it is shared with; public, for every user; or party, for anybody with its link,
   without login. A guest only listens.
 - **Saving it.** Saving a radio creates a playlist with the songs its queue has now.

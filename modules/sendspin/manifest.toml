@@ -1,0 +1,4 @@
+name = "sendspin"
+version = "1.0.0"
+entry = "sendspin_module:SendspinModule"
+type = "output"

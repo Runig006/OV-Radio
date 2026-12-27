@@ -1,11 +1,11 @@
 <template>
     <div class="source-fields">
-        <SelectInput v-model="type" name="type" label="radio.add.type" :options="typeOptions" />
+        <SelectInput v-model="formIndex" name="type" label="radio.add.type" :options="formOptions" />
         <ModuleSettingsForm
-            v-if="selectedType !== null"
+            v-if="selectedForm !== null"
             v-model="reference"
-            :definitions="selectedType.fields"
-            :module-name="selectedType.module"
+            :definitions="selectedForm.fields"
+            :module-name="selectedForm.modules[0]"
             group="refs"
         />
     </div>
@@ -15,13 +15,13 @@
 import SelectInput from '@doubledot/dmsc/components/form/inputs/selectInput.vue';
 import ModuleSettingsForm from './ModuleSettingsForm.vue';
 
-//The type of a source and the fields of its ref, drawn from what useSourceForm (sourceForm.js) holds: the page keeps
-//the type and the reference in it, and sends them
+//The form of a source and the fields of its ref, drawn from what useSourceForm (sourceForm.js) holds: the page keeps
+//the form chosen and the reference in it, and sends them
 defineProps({
-    typeOptions: { type: Array, required: true },
-    //The type chosen as the API sends it, with its module and fields; null while there is none
-    selectedType: { type: Object, default: null }
+    formOptions: { type: Array, required: true },
+    //The form chosen as the API sends it, with its type, modules and fields; null while there is none
+    selectedForm: { type: Object, default: null }
 });
-const type = defineModel('type');
+const formIndex = defineModel('formIndex');
 const reference = defineModel('reference');
 </script>

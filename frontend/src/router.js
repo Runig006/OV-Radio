@@ -25,6 +25,7 @@ const LIBRARY_VIEWS = ['songs', 'artists', 'albums', 'genres'];
 //meta.permission: only for a user who has it, the others go to the library
 //meta.section: the section of the LCD header the page belongs to, so its subviews light the same one
 //meta.leftSide: the page has a left side (App draws the column, the page teleports its component into #left-side)
+//meta.rightSide: false for a page that never opens a song: it takes the width of the right side too
 const ROUTES = [
     {
         path: '/login',
@@ -188,7 +189,8 @@ const ROUTES = [
         component: AddView,
         meta: {
             section: 'add',
-            permission: 'library.add'
+            permission: 'library.add',
+            rightSide: false
         }
     },
     {

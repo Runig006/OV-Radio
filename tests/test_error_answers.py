@@ -28,6 +28,12 @@ class TestErrorAnswers(HttpTestCase):
         self.assertEqual(response.status_code, 422, response.text)
         self.assertEqual(response.json()["detail"], "A new Album needs a name")
 
+    async def test_a_source_no_module_takes_is_422_with_why(self) -> None:
+        await self.log_in_with("adder", [Permission.LIBRARY_VIEW, Permission.LIBRARY_ADD])
+        response = await self.client.post("/downloads/add", json={"type": "nobody.test", "ref": {}})
+        self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(response.json()["detail"], "No module downloads sources of type nobody.test")
+
     async def test_a_bug_is_500_and_its_text_stays_inside(self) -> None:
         # A KeyError is a LookupError: it used to be a 404 that showed it
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)

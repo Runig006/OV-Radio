@@ -20,6 +20,20 @@ async def iterate_no_songs() -> AsyncIterator[tuple[Song, bool]]:
         yield song, False
 
 
+def make_source_form(source_type: str) -> dict[str, Any]:
+    # A form of a fake download module, for Module.list_resources_forms
+    field = {
+        "key": "key",
+        "type": "string",
+        "default": None,
+        "required": True,
+    }
+    return {
+        "type": source_type,
+        "fields": [field],
+    }
+
+
 def make_external_id(provider: str, key_type: str, external_id: str) -> dict[str, Any]:
     return {
         "provider": provider,

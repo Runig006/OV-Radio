@@ -14,7 +14,6 @@
         "stateLabel": "Estado",
         "version": "Versión {version}",
         "priority": "Prioridad {priority}",
-        "priorityHelp": "Los módulos se usan de menor a mayor prioridad, en el orden del menú; la pone cada módulo. En los metadatos, el módulo que da los ids que otro necesita va antes que él.",
         "viewLog": "Ver el log",
         "capability": {
             "download_source": "Descarga",
@@ -25,6 +24,7 @@
             "download_song": "Descarga canciones de la biblioteca",
             "list_discography": "Conoce discografías",
             "routes": "Rutas propias",
+            "output": "Suena en altavoces",
             "accounts": "Usa cuentas",
             "api_keys": "Acepta API keys"
         },
@@ -33,7 +33,20 @@
             "meta": "Metadatos",
             "discover": "Descubrimiento",
             "api": "Servidor",
+            "output": "Salida",
             "other": "Otro"
+        },
+        "devices": {
+            "title": "Altavoces",
+            "intro": "Los altavoces que encuentra este módulo. Guarda los que quieras usar en tus radios: a los demás no se les envía nada.",
+            "empty": "Todavía no se ha encontrado ningún altavoz.",
+            "connected": "Conectado",
+            "disconnected": "Sin conexión",
+            "found": "Encontrado, sin guardar",
+            "save": "Guardar",
+            "remove": "Quitar",
+            "removeTitle": "Quitar «{name}»",
+            "removeText": "Sale de su radio y se olvida su volumen. Si sigue en la red, volverá a aparecer como encontrado."
         },
         "secretSet": "Valor asignado.",
         "secretOverwrite": "Sobrescribir",

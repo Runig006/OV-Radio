@@ -1,7 +1,7 @@
 from ov_radio.modules.module import Module
 
 # The kinds of module a manifest names in its type, shown by the front; one that names none is of the last
-MODULE_TYPES = ("source", "meta", "discover", "api", "other")
+MODULE_TYPES = ("source", "meta", "discover", "api", "output", "other")
 DEFAULT_MODULE_TYPE = "other"
 
 

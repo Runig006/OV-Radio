@@ -825,6 +825,16 @@ class TestYoutubeDownloads(ModuleTestCase):
             works = await WorkService(session).save([item])
         return works[0].id
 
+    async def test_a_ref_that_is_not_of_youtube_is_left_to_the_other_modules(self) -> None:
+        source = {
+            "type": "youtube.com",
+            "ref": {
+                "link": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            },
+            "options": {},
+        }
+        self.assertIs(await self.module.download_source(source, SongOrigin.SINGLE_DOWNLOAD, CALL, None), False)
+
     async def test_other_site_drops_the_work_at_once(self) -> None:
         # A ref the module cannot read is not tried again
         with self.assertLogs("ov_radio.workers", level="ERROR") as logs:

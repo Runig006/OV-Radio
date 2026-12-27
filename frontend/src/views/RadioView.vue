@@ -63,6 +63,9 @@
                 <div class="side">
                     <RadioPlayer :radio="radio" :listing="listing" />
 
+                    <!-- The speakers of the radio: only who manages them sees them -->
+                    <RadioDevices v-if="auth.can('users.manage')" :radio="radio" />
+
                     <!-- Who it is shared with and its mode -->
                     <RadioSharing v-if="radio.can_edit && isSharingOpen" :radio="radio" />
                 </div>
@@ -134,14 +137,14 @@
             v-model="isSourceOpen"
             :title="t('radios.addSourceTitle', { name: radio === undefined ? '' : radio.name })"
         >
-            <AppLoading v-if="types === null" />
-            <StateMessage v-else-if="types.length === 0" :text="t('radio.add.noTypes')" is-inline />
+            <AppLoading v-if="forms === null" />
+            <StateMessage v-else-if="forms.length === 0" :text="t('radio.add.noTypes')" is-inline />
             <form v-else @submit.prevent="sendSource">
                 <SourceFields
-                    v-model:type="type"
+                    v-model:form-index="formIndex"
                     v-model:reference="reference"
-                    :type-options="typeOptions"
-                    :selected-type="selectedType"
+                    :form-options="formOptions"
+                    :selected-form="selectedForm"
                 />
             </form>
             <template #actions>
@@ -152,7 +155,7 @@
                     type="button"
                     class="btn btn-primary"
                     :class="{ loading: isSendingSource }"
-                    :disabled="isSendingSource || selectedType === null || !isComplete"
+                    :disabled="isSendingSource || selectedForm === null || !isComplete"
                     @click="sendSource"
                 >
                     {{ t('radios.addSourceSend') }}
@@ -182,6 +185,7 @@ import AppSheet from '../components/AppSheet.vue';
 import IconButton from '../components/IconButton.vue';
 import ListingScroll from '../components/ListingScroll.vue';
 import PageHeader from '../components/PageHeader.vue';
+import RadioDevices from '../components/RadioDevices.vue';
 import RadioDiscoverDialog from '../components/RadioDiscoverDialog.vue';
 import RadioGhostRow from '../components/RadioGhostRow.vue';
 import RadioPlayer from '../components/RadioPlayer.vue';
@@ -222,7 +226,7 @@ const songs = useSongsStore();
 const listings = useListingsStore();
 const player = usePlayerStore();
 const toasts = useToastStore();
-const { types, type, reference, selectedType, isComplete, typeOptions, loadTypes } = useSourceForm();
+const { forms, formIndex, reference, selectedForm, isComplete, formOptions, loadForms } = useSourceForm();
 //Asking for the radio failed: the not found text does not show, the toast said what failed
 const hasLoadFailed = ref(false);
 const isReady = ref(false);
@@ -335,23 +339,23 @@ function getExpiryText(songId) {
     return '';
 }
 
-//The types of source are asked for the first time the dialog opens
+//The forms of the sources are asked for the first time the dialog opens
 function openSource() {
     isSourceOpen.value = true;
-    if (types.value === null) {
-        loadTypes();
+    if (forms.value === null) {
+        loadForms();
     }
 }
 
 //The source is queued once for the radio, as a download of the Add page is
 async function sendSource() {
-    if (isSendingSource.value || selectedType.value === null || !isComplete.value) {
+    if (isSendingSource.value || selectedForm.value === null || !isComplete.value) {
         return;
     }
     isSendingSource.value = true;
     const referenceText = refText(reference.value);
     try {
-        const answer = await addRadioSource(props.id, type.value, reference.value);
+        const answer = await addRadioSource(props.id, selectedForm.value.type, reference.value);
         const key = answer.queued ? 'radios.sourceQueued' : 'radios.sourceAlreadyQueued';
         toasts.showSuccess(t(key, { text: referenceText }));
         reference.value = {};

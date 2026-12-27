@@ -6,13 +6,17 @@ import unittest
 import zipfile
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import func, select
 
 from ov_radio.database.sessions import session_factory
+from ov_radio.models.playlist import Playlist
 from ov_radio.models.song import FileStatus, InfoStatus, Song
+from ov_radio.models.user import User
 from ov_radio.models.work import Work, WorkType
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
+from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.uploads.upload_store import get_upload_store
@@ -101,6 +105,44 @@ class TestLocalModule(ModuleTestCase):
         text_id = await upload_file("notes.txt", b"just some words")
         with self.assertRaisesRegex(InvalidRefError, "notes.txt has no audio"):
             self.module.check_ref("local", {"files": [{"id": text_id}]})
+
+    async def test_the_files_of_a_playlist_are_imported_once_and_a_second_sync_keeps_the_songs(self) -> None:
+        # The uploads go away once imported: the source says so and the playlist stays as it was, even with sync_deletes
+        upload_id = await upload_file("song.mp3", self.make_tagged_audio("song.mp3", "Uno", "Ada", "Primero"))
+        source = {
+            "type": "local",
+            "module": "local",
+            "ref": {
+                "files": [{"id": upload_id}],
+            },
+            "options": {},
+            "sync_deletes": True,
+            "sync_interval_hours": None,
+        }
+        playlist = await self.save_playlist(source)
+        for error_text in (None, "does not exist"):
+            await get_download_worker().queue_source_syncs(playlist.id, playlist.sources)
+            await self.run_due_works()
+
+            async with session_factory() as session:
+                stored = (await PlaylistService(session).find_by_ids([playlist.id]))[0]
+            self.assertEqual(len(stored.playlist_songs), 1)
+            if error_text is None:
+                self.assertIsNone(stored.sources[0]["last_error"])
+            else:
+                self.assertIn(error_text, stored.sources[0]["last_error"])
+
+    async def save_playlist(self, source: dict[str, Any]) -> Playlist:
+        async with session_factory() as session:
+            user = User(name="owner", password="test")
+            session.add(user)
+            await session.commit()
+            item = {
+                "name": "Playlist",
+                "sources": [source],
+                "users": [{"user_id": user.id, "can_edit": True}],
+            }
+            return (await PlaylistService(session).save([item]))[0]
 
     async def test_a_tagged_file_becomes_a_staged_song_with_its_catalog(self) -> None:
         content = self.make_tagged_audio("song.mp3", "Entre dos tierras", "Héroes del Silencio", "Senderos de traición")

@@ -20,7 +20,14 @@ from ov_radio.modules.songs.song_finder import (
     list_library_songs,
 )
 from ov_radio.modules.songs.song_hint import SongHint
-from ov_radio.testing.catalog_samples import SAMPLE_DURATION, create_artist, create_song, make_external_id, save_song_values
+from ov_radio.testing.catalog_samples import (
+    SAMPLE_DURATION,
+    create_artist,
+    create_song,
+    make_external_id,
+    make_source_form,
+    save_song_values,
+)
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
 FIRST_NAME = "fakefirst"
@@ -78,7 +85,8 @@ class FailingFinderModule(Module):
 
 class FakeDownloadModule(Module):
     # Takes the sources of its type; never asked in these tests
-    SOURCE_TYPES = (SOURCE_TYPE,)
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(SOURCE_TYPE)]
 
     async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
                               hint: SongHint | None) -> bool | AsyncIterator[tuple[Song, bool]]:
@@ -308,6 +316,20 @@ class TestSongFinder(DatabaseTestCase):
         found = await self.find_source(build_hint("Wanted", [FIRST_ID], None))
 
         self.assertEqual(found.source, build_source(SOURCE_TYPE, "by-id"))
+
+    async def test_a_finder_that_fails_leaves_the_search_to_the_next_one(self) -> None:
+        source = build_source(SOURCE_TYPE, "good")
+        await self.start_modules([FailingFinderModule(), FakeFinderModule([(build_hint("Wanted", []), source)])])
+
+        found = await self.find_source(build_hint("Wanted", []))
+
+        self.assertEqual(found.source, source)
+
+    async def test_nobody_finding_the_song_with_a_finder_that_failed_raises_its_error(self) -> None:
+        await self.start_modules([FailingFinderModule(), FakeFinderModule([])])
+
+        with self.assertRaisesRegex(RuntimeError, "The service is down"):
+            await self.find_source(build_hint("Wanted", []))
 
     async def test_nobody_finding_the_song_answers_none(self) -> None:
         first = FakeFinderModule([])

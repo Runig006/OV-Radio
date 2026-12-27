@@ -26,7 +26,7 @@ from ov_radio.modules.songs.processed_songs import ProcessedSongs
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
-from ov_radio.testing.catalog_samples import create_song, make_external_id
+from ov_radio.testing.catalog_samples import create_song, make_external_id, make_source_form
 from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
@@ -41,11 +41,12 @@ TIMEOUT_SECONDS = 5
 class FakeListingModule(Module):
     # A source of its type lists the keys of its ref: each one is a song with that external id, downloaded the first
     # time it is seen
-    SOURCE_TYPES = (FAKE_TYPE,)
-
     def __init__(self) -> None:
         self.downloaded: set[str] = set()
         self.failure: str | None = None
+
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(FAKE_TYPE)]
 
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         if "keys" not in ref:
@@ -53,8 +54,6 @@ class FakeListingModule(Module):
 
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
                               hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
-        if source["type"] not in self.SOURCE_TYPES:
-            return False
         if self.failure is not None:
             raise RuntimeError(self.failure)
         return self.iterate_songs(source, origin, call.session)
@@ -442,6 +441,18 @@ class TestDownloadFlow(DatabaseTestCase):
         self.assertEqual(retry.last_error, "Meta is down")
         self.assertEqual(retry.payload["modules"], [FAKE_META_NAME])
         self.assertEqual(len(retry.payload["song_ids"]), 1)
+
+    async def test_a_source_keeps_the_module_whose_form_wrote_it_and_the_download_does_not_get_it(self) -> None:
+        source = make_source(["a"], False)
+        source["module"] = "another"
+        playlist_id = await self.save_playlist([source], [])
+
+        await self.sync_source(playlist_id, source)
+
+        self.assertEqual(await self.list_entries(playlist_id), [("Song a", source["id"])])
+        self.assertEqual((await self.read_source(playlist_id, source["id"]))["module"], "another")
+        download = (await self.find_works(WorkType.DOWNLOAD))[0]
+        self.assertEqual(set(download.payload["source"]), {"type", "ref", "options"})
 
     # endregion
 

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ov_radio.models.song import CATALOG_FILE_STATUSES, FileStatus, Song
 from ov_radio.models.work import Work
 from ov_radio.modules.call_purpose import CallPurpose
+from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.errors.module_off_error import ModuleOffError
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_capability import ModuleCapability
@@ -25,12 +26,13 @@ NOT_DOWNLOADED_STATUSES = (FileStatus.REQUESTED, FileStatus.DOWNLOADING, FileSta
 
 
 class SongDownloadFlow:
-    # Downloads the songs of a work, a pack of them: the modules are asked by priority with the songs nobody took yet,
-    # and each takes the ones it can download. A song that ends (downloaded, here already, failed or dropped) leaves the
-    # payload at once and goes into the result kept there, so a pause, a block or a retry never does it twice. The pack
-    # is not set REQUESTED: a placed song stays playable until its own download starts. However the flow ends, the songs
-    # not done get back the status they had, and a song of the catalog that failed comes back ALTERED with its old file.
-    # payload: SongDownloadPayload
+    # Downloads the songs of a work, a pack of them: the modules are asked by priority with the songs nobody downloaded
+    # yet, and each takes the ones it can download. A song a module fails goes to the next one, and so do the ones of a
+    # module that fails whole or is refused by its service. A song that ends (downloaded, here already, failed in every
+    # module or dropped) leaves the payload and goes into the result kept there, so a pause, a block or a retry never
+    # does it twice. The pack is not set REQUESTED: a placed song stays playable until its own download starts. However
+    # the flow ends, the songs not done get back the status they had, and a song of the catalog that failed comes back
+    # ALTERED with its old file. payload: SongDownloadPayload
 
     def __init__(self, session_factory: async_sessionmaker, registry: ModuleRegistry, cache_root: Path) -> None:
         self.session_factory = session_factory
@@ -42,21 +44,23 @@ class SongDownloadFlow:
         self.status_by_id: dict[int, int] = {}
 
         # The payload: the songs not done yet and the user whose accounts the modules use. The untaken are the ones no
-        # module took so far
+        # module downloaded so far
         self.remaining_ids: list[int] = []
         self.account_user_id: int | None = None
         self.untaken_ids: list[int] = []
 
-        # What the work gives back, the songs of earlier attempts too, and the songs that failed in this one; the
-        # modules that are switched off and the first one that waits for songs nobody took
+        # What the work gives back, the songs of earlier attempts too, and the songs that failed in this one
         self.result = SongDownloadResult(downloaded_ids=[], here_ids=[], failed={}, dropped_ids=[])
         self.failed_ids: list[int] = []
-        self.off_modules: list[Module] = []
-        self.off_name: str | None = None
+
+        # Why each module failed a song, by song id and module name, and the modules that could not be asked to the end,
+        # by name, with their error: switched off, blocked or failed whole
+        self.failures_by_song_id: dict[int, dict[str, str]] = {}
+        self.stop_error_by_module_name: dict[str, Exception] = {}
 
     async def download_songs(self, work: Work) -> SongDownloadResult:
-        # The cache dir of the flow goes away whatever happens; the songs that wait for a switched off module park the
-        # work
+        # The cache dir of the flow goes away whatever happens; the songs that wait for a module leave the work with the
+        # error of that module, to wait or to try again
         await self.load_songs(work)
         cache_dir = self.cache_root / str(work.id)
         cache_dir.mkdir(parents=True, exist_ok=True)
@@ -66,12 +70,12 @@ class SongDownloadFlow:
             except BaseException:
                 await self.restore_file_statuses()
                 raise
-            await self.settle_untaken_songs(work)
+            stop_errors = await self.settle_untaken_songs(work)
             await self.restore_file_statuses()
         finally:
             shutil.rmtree(cache_dir)
-        if self.off_name is not None:
-            raise ModuleOffError(f"Module {self.off_name} is switched off")
+        if stop_errors:
+            raise self.registry.choose_stop_error(stop_errors)
         return self.result
 
     async def load_songs(self, work: Work) -> None:
@@ -121,35 +125,42 @@ class SongDownloadFlow:
     # region Modules
 
     async def offer_songs_to_modules(self, work: Work, cache_dir: Path) -> None:
-        # A module that is not running (switched off or failed to start) is not asked; the work waits for it when it
-        # declares the external key of a song nobody else takes
+        # A module that is not running (switched off or failed to start) is not asked. One that fails whole or is refused
+        # by its service leaves the songs it did not do to the next ones
         async with self.session_factory() as session:
-            try:
-                for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD_SONG):
-                    if not self.untaken_ids:
-                        break
-                    if not self.registry.is_module_running(module.name):
-                        self.off_modules.append(module)
-                        continue
+            for module in self.registry.get_modules_with(ModuleCapability.DOWNLOAD_SONG):
+                if not self.untaken_ids:
+                    break
+                if not self.registry.is_module_running(module.name):
+                    self.stop_error_by_module_name[module.name] = ModuleOffError(f"Module {module.name} is switched off")
+                    continue
+                try:
                     await self.offer_songs_to_module(session, module, work, cache_dir)
-            except Exception:
-                await session.rollback()
-                raise
+                except ModuleBlockedError as error:
+                    # The block has its own log
+                    await session.rollback()
+                    self.stop_error_by_module_name[module.name] = error
+                except Exception as error:
+                    await session.rollback()
+                    logger.warning(f"Work {work.id}: module {module.name} failed with its songs: {error!r}")
+                    self.stop_error_by_module_name[module.name] = error
 
     async def offer_songs_to_module(self, session: AsyncSession, module: Module, work: Work, cache_dir: Path) -> None:
         # The module is offered only the songs that carry an external id of a key it declares; none, and the next module
-        # is asked. The refusal of the whole service blocks the account of the call and the work waits for the block to
-        # end
+        # is asked. The refusal of the whole service blocks the account of the call. Each module has its own cache dir,
+        # so none finds the files another one left halfway
         declared_ids = self.registry.find_declared_song_ids(self.list_songs(self.untaken_ids), [module])
         if not declared_ids:
             return
+        module_cache_dir = cache_dir / module.name
+        module_cache_dir.mkdir(exist_ok=True)
         context = await ModuleContextBuilder(session).build_context(module, CallPurpose.DOWNLOAD,
-                                                                   self.account_user_id, cache_dir)
+                                                                   self.account_user_id, module_cache_dir)
         # No transaction stays open while the service of the module answers
         await session.commit()
         account_id = module.find_download_account_id(context)
         blocks = self.registry.blocks
-        with blocks.guard_module_call(module.name, account_id, work.id, True) as is_probe:
+        with blocks.guard_module_call(module.name, account_id, work.id) as is_probe:
             songs = module.download_songs(declared_ids, context)
             taken_count = await self.consume_songs(module, account_id, work, songs)
             if is_probe and taken_count > 0:
@@ -157,19 +168,21 @@ class SongDownloadFlow:
 
     async def consume_songs(self, module: Module, account_id: int | None, work: Work,
                             songs: AsyncIterator[tuple[Song, bool]]) -> int:
-        # The songs the module takes leave the offer for the next module and the payload. A song left REQUESTED,
-        # DOWNLOADING or FAILED failed, with the comment of the module as why. Answers how many songs it took
+        # The songs the module has or downloads leave the offer for the next module and the payload. A song left
+        # REQUESTED, DOWNLOADING or FAILED failed, with the comment of the module as why, and stays for the next one.
+        # Answers how many songs it took
         taken_count = 0
         async for song, is_downloaded in songs:
             if song.id not in self.untaken_ids:
                 raise ValueError(f"Module {module.name} yielded song {song.id}, which it was not asked for")
-            self.untaken_ids.remove(song.id)
-            self.remaining_ids.remove(song.id)
             taken_count += 1
             if song.file_status in NOT_DOWNLOADED_STATUSES:
-                self.result.failed[song.id] = self.read_failure(song, module)
-                self.failed_ids.append(song.id)
-            elif is_downloaded:
+                failures = self.failures_by_song_id.setdefault(song.id, {})
+                failures[module.name] = self.read_failure(song, module)
+                continue
+            self.untaken_ids.remove(song.id)
+            self.remaining_ids.remove(song.id)
+            if is_downloaded:
                 self.result.downloaded_ids.append(song.id)
                 # The first song downloaded proves the service answers: a long pack does not hold the other works
                 self.registry.blocks.end_probe_well(module.name, account_id, work.id)
@@ -187,26 +200,39 @@ class SongDownloadFlow:
 
     # region End
 
-    async def settle_untaken_songs(self, work: Work) -> None:
-        # The songs nobody took stay in the payload when a module that is switched off declares an external key of them:
-        # the work is parked for it. The others are dropped
-        if not self.untaken_ids:
-            return
-        untaken_songs = self.list_songs(self.untaken_ids)
-        waiting_ids = self.registry.find_declared_song_ids(untaken_songs, self.off_modules)
-        for module in self.off_modules:
-            if self.registry.find_declared_song_ids(untaken_songs, [module]):
-                self.off_name = module.name
-                break
+    async def settle_untaken_songs(self, work: Work) -> list[Exception]:
+        # A song nobody downloaded stays in the payload when a module that declares an external key of it was blocked or
+        # failed whole, or is switched off and no other one failed the song. Else it failed, with why in each module, or
+        # is dropped when no module took it. Answers the errors the songs that stay wait for
+        stop_errors = []
         dropped_ids = []
-        for song_id in self.untaken_ids:
-            if song_id not in waiting_ids:
-                dropped_ids.append(song_id)
-                self.remaining_ids.remove(song_id)
+        for song in self.list_songs(self.untaken_ids):
+            song_errors = self.list_song_stop_errors(song)
+            if song_errors:
+                stop_errors.extend(song_errors)
+                continue
+            self.remaining_ids.remove(song.id)
+            if song.id in self.failures_by_song_id:
+                self.result.failed[song.id] = self.registry.join_module_errors(self.failures_by_song_id[song.id])
+                self.failed_ids.append(song.id)
+            else:
+                dropped_ids.append(song.id)
         if dropped_ids:
             logger.error(f"Work {work.id} drops the songs {dropped_ids}: no module took them")
             self.result.dropped_ids.extend(dropped_ids)
+        if self.untaken_ids:
             await self.save_payload(work)
+        return stop_errors
+
+    def list_song_stop_errors(self, song: Song) -> list[Exception]:
+        # A module that is switched off does not hold a song another one failed
+        errors = []
+        for name, error in self.stop_error_by_module_name.items():
+            if isinstance(error, ModuleOffError) and song.id in self.failures_by_song_id:
+                continue
+            if self.registry.is_song_declared(song, [self.registry.find_module(name)]):
+                errors.append(error)
+        return errors
 
     async def restore_file_statuses(self) -> None:
         # A song not done gets back the status it had and a failed one stays FAILED, but one that was in the catalog

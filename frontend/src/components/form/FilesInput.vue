@@ -110,6 +110,7 @@ const refusedNames = ref([]);
 const uploads = new Map();
 const pickedFiles = new Map();
 let nextKey = 0;
+addSavedRows();
 
 //A form sent and started over: its rows go
 watch(
@@ -137,6 +138,21 @@ onBeforeUnmount(function () {
         }
     }
 });
+
+//The files of a value saved before, a source of a playlist, are there already
+function addSavedRows() {
+    for (const file of props.modelValue ?? []) {
+        rows.value.push({
+            key: nextKey++,
+            name: file.name,
+            size: 1,
+            sent: 1,
+            state: DONE,
+            errorText: '',
+            id: file.id,
+        });
+    }
+}
 
 function takeFiles(files) {
     for (const file of files) {

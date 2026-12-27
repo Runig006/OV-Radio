@@ -5,6 +5,7 @@ from typing import Any, Literal
 from ytmusicapi import YTMusic
 
 from ov_radio.models.song import Song
+from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
 from ov_radio.modules.module_registry import get_module_registry
@@ -28,7 +29,6 @@ SPONSORBLOCK_CATEGORIES = ["sponsor", "intro", "outro", "selfpromo", "preview", 
 
 class YoutubeModule(Module):
     # YouTube and YouTube Music through yt-dlp, which the module keeps up to date in its bin/
-    SOURCE_TYPES = ("youtube.com",)
 
     # The session of YouTube the downloads use: the one of the user of the work, or the one of the server
     ACCOUNTS = (YoutubeAccount,)
@@ -78,23 +78,28 @@ class YoutubeModule(Module):
         # The local PO token server is the only thing the module leaves running
         await self.pot_server.stop()
 
-    def list_ref_fields(self, source_type: str) -> list[dict[str, Any]]:
+    def list_resources_forms(self) -> list[dict[str, Any]]:
         url_field = {
             "key": "url",
             "type": "string",
             "default": None,
             "required": True,
         }
-        return [url_field]
+        form = {
+            "type": "youtube.com",
+            "fields": [url_field],
+        }
+        return [form]
 
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
         self.reference.build_url(ref)
 
     async def download_source(self, source: dict[str, Any], origin: int, context: ModuleContext,
                               hint: SongHint | None) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
-        if source["type"] not in self.SOURCE_TYPES:
+        try:
+            url = self.reference.build_url(source["ref"])
+        except InvalidRefError:
             return False
-        url = self.reference.build_url(source["ref"])
         songs = YoutubeSongs(self.client, context, self.name, self.module_comments)
         return songs.iterate_songs(url, origin, hint)
 

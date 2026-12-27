@@ -108,7 +108,6 @@
                                     {{ t('radio.settings.priority', { priority: activeSection.module.priority }) }}
                                 </span>
                             </p>
-                            <p class="default">{{ t('radio.settings.priorityHelp') }}</p>
                             <p v-if="activeSection.module.error !== null" class="default bad">
                                 {{ activeSection.module.error }}
                             </p>
@@ -172,6 +171,11 @@
                         scope="server"
                         :module-name="activeSection.name"
                     />
+                    <ModuleDevices
+                        v-if="hasDevices(activeSection)"
+                        :key="'devices-' + activeSection.name"
+                        :module-name="activeSection.name"
+                    />
                 </template>
                 <StateMessage v-else :text="t('radio.settings.noModules')" />
             </div>
@@ -187,6 +191,7 @@ import { Form } from 'vee-validate';
 import AppLoading from '../components/AppLoading.vue';
 import AppSheet from '../components/AppSheet.vue';
 import ExternalAccounts from '../components/ExternalAccounts.vue';
+import ModuleDevices from '../components/ModuleDevices.vue';
 import ModuleSettingsForm from '../components/ModuleSettingsForm.vue';
 import SaveBar from '../components/SaveBar.vue';
 import { retagSongs } from '../api/songs.js';
@@ -376,6 +381,14 @@ function capabilityTags(module) {
         tags.push(t('radio.settings.capability.api_keys'));
     }
     return tags;
+}
+
+//The speakers are for who manages the users, and only a module that plays on speakers has them
+function hasDevices(section) {
+    if (section.module === null || !auth.can('users.manage')) {
+        return false;
+    }
+    return section.module.capabilities.includes('output');
 }
 
 function openSection(name) {

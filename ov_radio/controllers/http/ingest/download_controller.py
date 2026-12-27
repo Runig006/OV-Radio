@@ -13,8 +13,8 @@ from ov_radio.workers.pipelines.download_worker import get_download_worker
 class DownloadController(HttpController):
     PREFIX: str = "downloads"
 
-    async def list_download_types(self) -> list[dict[str, Any]]:
-        return get_module_registry().list_download_types()
+    async def list_download_forms(self) -> list[dict[str, Any]]:
+        return get_module_registry().list_download_forms()
 
     async def queue_download(
         self,
@@ -23,9 +23,9 @@ class DownloadController(HttpController):
         hint: dict[str, Any] | None = Body(default=None, embed=True),
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
-        # The module of the type checks the ref first: a wrong one is a 422 now, not a failed work later. The hint comes
-        # with a source the Finder found: what its finder believes the song is. The download uses the accounts of the
-        # user that asks for it, and the same one open already is not queued twice
+        # The modules of the type check the ref first: one that none of them takes is a 422 now, not a failed work later.
+        # The hint comes with a source the Finder found: what its finder believes the song is. The download uses the
+        # accounts of the user that asks for it, and the same one open already is not queued twice
         get_module_registry().check_source_ref(type, ref)
         source = {
             "type": type,
@@ -43,6 +43,6 @@ class DownloadController(HttpController):
             tags=[self.PREFIX],
             dependencies=[Depends(require_permission(Permission.LIBRARY_ADD))],
         )
-        router.add_api_route("/types", self.list_download_types, methods=["QUERY"], name="types")
+        router.add_api_route("/forms", self.list_download_forms, methods=["QUERY"], name="forms")
         router.add_api_route("/add", self.queue_download, methods=["POST"], status_code=202, name="add")
         return router

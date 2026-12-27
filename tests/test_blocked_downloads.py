@@ -30,7 +30,7 @@ from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.works.worker_status_service import WorkerStatusService
-from ov_radio.testing.catalog_samples import iterate_no_songs
+from ov_radio.testing.catalog_samples import iterate_no_songs, make_source_form
 from ov_radio.testing.database_test_case import DatabaseTestCase
 from ov_radio.testing.http_test_case import HttpTestCase
 from ov_radio.workers.pipelines.download_worker import get_download_worker
@@ -66,8 +66,6 @@ class FakeClock:
 
 class FakeServiceModule(Module):
     # A module whose outside service the test makes refuse, fail or answer; a call may wait for the test
-    SOURCE_TYPES = (SERVICE_TYPE,)
-
     def __init__(self) -> None:
         self.calls: list[str] = []
         self.mode = MODE_OK
@@ -77,10 +75,11 @@ class FakeServiceModule(Module):
     async def register_module_settings(self, setting_service: Any) -> None:
         await setting_service.register(self.name + ".cookies", "string", None, {})
 
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(SERVICE_TYPE)]
+
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
                               hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
-        if source["type"] not in self.SOURCE_TYPES:
-            return False
         key = source["ref"]["key"]
         self.calls.append(key)
         if self.mode == MODE_SONGS:
@@ -114,15 +113,14 @@ class FakeServiceModule(Module):
 
 class FakeOtherModule(Module):
     # A module of another service: it goes on while the first one is blocked
-    SOURCE_TYPES = (OTHER_TYPE,)
-
     def __init__(self) -> None:
         self.calls: list[str] = []
 
+    def list_resources_forms(self) -> list[dict[str, Any]]:
+        return [make_source_form(OTHER_TYPE)]
+
     async def download_source(self, source: dict[str, Any], origin: int, call: ModuleContext,
                               hint: Any) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
-        if source["type"] not in self.SOURCE_TYPES:
-            return False
         self.calls.append(source["ref"]["key"])
         return iterate_no_songs()
 

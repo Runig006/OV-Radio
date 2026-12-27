@@ -83,14 +83,12 @@ class ModuleBlocks:
         return True
 
     @contextmanager
-    def guard_module_call(self, module_name: str, account_id: int | None, work_id: int, is_guarded: bool) -> Iterator[bool]:
-        # The probe handling of a module call, for the flows that download. A call that is guarded begins as begin_module_call
-        # says, and gives True when it is the probe: the caller ends it well with end_probe_well when the call went well. The
+    def guard_module_call(self, module_name: str, account_id: int | None, work_id: int) -> Iterator[bool]:
+        # The probe handling of a module call, for the flows that download. The call begins as begin_module_call says,
+        # and gives True when it is the probe: the caller ends it well with end_probe_well when the call went well. The
         # refusal of the whole service blocks that account, with the module and the account set on the error for the work to
         # wait for the block to end. Whatever way the call ends, a probe that is still the probe is released
-        is_probe = False
-        if is_guarded:
-            is_probe = self.begin_module_call(module_name, account_id, work_id)
+        is_probe = self.begin_module_call(module_name, account_id, work_id)
         try:
             yield is_probe
         except ModuleBlockedError as error:
