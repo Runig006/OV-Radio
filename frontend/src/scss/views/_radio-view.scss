@@ -9,6 +9,125 @@
     }
 }
 
+//A place of the list that takes the speakers dropped on it: the free ones, and each radio
+.speaker-zone {
+    //It is taller than a radio: the radios fill its side
+    &.free {
+        grid-row: span 2;
+    }
+
+    &.can {
+        outline: 2px dashed var(--ov-lcd);
+        outline-offset: 3px;
+    }
+
+    &.over {
+        outline: 4px solid var(--ov-lcd-hi);
+        outline-offset: 2px;
+        background: color-mix(in srgb, var(--ov-lcd) 18%, var(--ov-panel));
+    }
+
+    .spines {
+        gap: 8px;
+        padding: 14px;
+    }
+
+    .now + * {
+        border-top: 1px solid var(--ov-line);
+    }
+
+    .now + .speaker-empty {
+        border-top: 2px dashed var(--ov-chrome);
+    }
+}
+
+.speaker-empty {
+    display: grid;
+    place-items: center;
+    min-height: 112px;
+    margin: 14px;
+    padding: 12px;
+    border: 2px dashed var(--ov-chrome);
+    border-radius: 8px;
+    text-align: center;
+    color: var(--ov-text-soft);
+}
+
+//A speaker: its name and its keys on a line, its volume on the next one
+.speaker-spine {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    &.has-grip {
+        grid-template-columns: 44px minmax(0, 1fr) auto;
+    }
+
+    &.held {
+        opacity: 0.35;
+    }
+
+    .btn {
+        min-height: 48px;
+    }
+
+    //A finger on it drags, it does not scroll
+    .grip {
+        width: 44px;
+        padding: 0;
+        cursor: grab;
+        touch-action: none;
+
+        &:disabled {
+            cursor: default;
+        }
+
+        svg {
+            width: 16px;
+            height: 24px;
+        }
+    }
+
+    .volume {
+        grid-column: 1 / -1;
+    }
+}
+
+//The speaker that follows the pointer, held by its grip
+.speaker-ghost {
+    position: fixed;
+    z-index: 60;
+    width: 220px;
+    border-color: #ffffff;
+    box-shadow: 0 14px 30px #000;
+    pointer-events: none;
+    transform: translate(-22px, -30px) rotate(-3deg);
+}
+
+//Where a speaker can go, or which one comes: one spine each, as a key that fills its line
+.speaker-dialog {
+    .targets {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .target {
+        width: 100%;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+
+        &:hover:not(:disabled) .label {
+            background: var(--ov-lcd-hi);
+        }
+
+        &:disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
+    }
+}
+
 //The sheet of a radio in the list: the song that is on, and the key that opens its queue
 .radio-sheet {
     overflow: hidden;
@@ -251,33 +370,6 @@
 
             .play {
                 width: 96px;
-            }
-        }
-    }
-
-    //The speakers of the radio: after its key, the dial takes the rest of the line, or a line of its own on a narrow one
-    .radio-devices .spine .volume {
-        flex: 1 1 260px;
-        width: auto;
-    }
-
-    //Where a speaker can go, or which one comes: one spine each, as a key that fills its line
-    .radio-devices-dialog {
-        .targets {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
-        .target {
-            width: 100%;
-            font: inherit;
-            text-align: left;
-            cursor: pointer;
-
-            &:disabled {
-                opacity: 0.5;
-                cursor: default;
             }
         }
     }

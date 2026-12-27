@@ -4,7 +4,7 @@
         :title="radio.name"
         icon="radio"
         :shell-class="shellClass"
-        :note="t('radios.modes.' + radio.mode + '.name')"
+        :note="note ?? t('radios.modes.' + radio.mode + '.name')"
     >
         <!-- The song that is on, and the whole radio behind the row -->
         <RouterLink
@@ -21,6 +21,7 @@
             </span>
             <span class="queue-key">{{ t('radios.queueKey', { count: radio.song_count }) }}</span>
         </RouterLink>
+        <slot></slot>
     </AppSheet>
 </template>
 
@@ -33,10 +34,12 @@ import { getRadioShellClass, joinArtistNames } from '../songDisplay.js';
 import { useArtistsStore, useSongsStore } from '../stores/library.js';
 import { usePlayerStore } from '../stores/player.js';
 
-//The sheet of a radio in the list of the radios: its colour, its name and the song that is on it
+//The sheet of a radio in the list of the radios: its colour, its name and the song that is on it; the slot goes under
 const props = defineProps({
     //A radio of stores/library.js
-    radio: { type: Object, required: true }
+    radio: { type: Object, required: true },
+    //What the head says at the right, already translated; null says its mode
+    note: { type: String, default: null }
 });
 
 const { t } = useI18n();

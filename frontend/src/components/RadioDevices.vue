@@ -1,6 +1,5 @@
 <template>
     <AppSheet
-        v-if="hasSavedSpeakers"
         class="radio-devices"
         :title="t('radios.devices.title')"
         icon="speaker"
@@ -8,37 +7,17 @@
         :note="countText"
     >
         <div class="body">
-            <StateMessage
-                v-if="hereListing.total === 0"
-                :text="t('radios.devices.none')"
-                is-inline
-            />
+            <p v-if="hereListing.total === 0" class="speaker-empty">{{ t('radios.devices.none') }}</p>
             <ul v-else class="spines">
-                <li v-for="speaker in speakers" :key="speaker.id" class="spine" :class="shellClass">
-                    <span class="label">
-                        <span class="title">{{ speaker.name }}</span>
-                        <span class="sub" :class="{ bad: !speaker.is_connected }">
-                            {{ getConnectionText(speaker) }}
-                        </span>
-                    </span>
-                    <IconButton
-                        icon="right-left"
-                        :label="t('radios.devices.move')"
-                        :disabled="isSavingRadio"
-                        @click="openMove(speaker)"
-                    />
-                    <DialSlider
-                        class="volume"
-                        :model-value="getShownVolume(speaker)"
-                        :max="MAXIMUM_VOLUME"
-                        :disabled="isSavingVolume(speaker.id)"
-                        :aria-label="t('radios.devices.volume', { name: speaker.name })"
-                        :title="isVolumeKnown(speaker) ? null : t('radios.devices.volumeUnknown')"
-                        :end-text="getVolumeText(speaker)"
-                        @update:model-value="onVolumeInput(speaker, $event)"
-                        @change="onVolumeRelease(speaker, $event)"
-                    />
-                </li>
+                <SpeakerSpine
+                    v-for="speaker in speakers"
+                    :key="speaker.id"
+                    :speaker="speaker"
+                    :shell-class="shellClass"
+                    :refresh="refreshAll"
+                    :is-busy="isSavingRadio"
+                    @move="openMove(speaker)"
+                />
             </ul>
             <ListingScroll :listing-key="hereKey" is-inline />
         </div>
@@ -53,43 +32,15 @@
         </template>
     </AppSheet>
 
-    <AppDialog v-model="isMoveOpen" :title="moveTitle" class="radio-devices-dialog">
-        <div class="targets">
-            <button
-                type="button"
-                class="spine target"
-                :class="FREE_SHELL_CLASS"
-                :disabled="isSavingRadio"
-                @click="pickNoRadio"
-            >
-                <span class="label">
-                    <span class="title">{{ t('radios.devices.noRadio') }}</span>
-                    <span class="sub">{{ t('radios.devices.noRadioHint') }}</span>
-                </span>
-            </button>
-            <button
-                v-for="other in otherRadios"
-                :key="other.id"
-                type="button"
-                class="spine target"
-                :class="getRadioShellClass(other)"
-                :disabled="isSavingRadio"
-                @click="pickRadio(other)"
-            >
-                <span class="label">
-                    <span class="title">{{ other.name }}</span>
-                </span>
-            </button>
-        </div>
-        <ListingScroll :listing-key="MOVE_RADIOS_KEY" is-inline />
-        <template #actions>
-            <button type="button" class="btn btn-secondary" @click="isMoveOpen = false">
-                {{ t('radios.cancel') }}
-            </button>
-        </template>
-    </AppDialog>
+    <SpeakerMoveDialog
+        v-model="isMoveOpen"
+        :speaker="movingSpeaker"
+        :speakers="savedSpeakers"
+        :is-busy="isSavingRadio"
+        @pick="pickRadio"
+    />
 
-    <AppDialog v-model="isBringOpen" :title="bringTitle" class="radio-devices-dialog">
+    <AppDialog v-model="isBringOpen" :title="bringTitle" class="speaker-dialog">
         <AppLoading v-if="freeListing.total === null && freeListing.error === null" />
         <StateMessage v-else-if="isBringEmpty" :text="t('radios.devices.noBring')" is-inline />
         <div v-else class="targets">
@@ -99,7 +50,7 @@
                 type="button"
                 class="spine target"
                 :class="option.shellClass"
-                :disabled="isSavingRadio"
+                :disabled="isSavingRadio || !option.speaker.is_connected"
                 @click="pickBringSpeaker(option.speaker)"
             >
                 <span class="label">
@@ -126,10 +77,11 @@ import AppLoading from './AppLoading.vue';
 import AppSheet from './AppSheet.vue';
 import IconButton from './IconButton.vue';
 import ListingScroll from './ListingScroll.vue';
+import SpeakerMoveDialog from './SpeakerMoveDialog.vue';
+import SpeakerSpine from './SpeakerSpine.vue';
 import StateMessage from './StateMessage.vue';
-import DialSlider from './form/DialSlider.vue';
-import { saveDeviceRadio, saveDeviceVolume } from '../api/devices.js';
-import { useBusyKeys, useBusyRequest } from '../composables/useBusyRequest.js';
+import { saveDeviceRadio } from '../api/devices.js';
+import { useBusyRequest } from '../composables/useBusyRequest.js';
 import { useListing } from '../composables/useListing.js';
 import { getRadioShellClass } from '../songDisplay.js';
 import { useRadiosStore } from '../stores/library.js';
@@ -138,16 +90,11 @@ import { useWsStore } from '../stores/ws.js';
 
 //The WS kind that says a speaker changed
 const WS_KIND = 'devices';
-const MAXIMUM_VOLUME = 100;
-//What the number of a volume that is not known yet shows
-const NO_VOLUME_TEXT = '--';
 //The shell of what sounds in no radio: the grey one of a song that failed
 const FREE_SHELL_CLASS = 'ov-shell-failed';
 //Every saved speaker, and the ones of them in no radio
 const SAVED_KEY = 'devices-saved';
 const FREE_KEY = 'devices-free';
-//The radios a speaker can move to
-const MOVE_RADIOS_KEY = 'devices-move-radios';
 const SAVED_QUERY = {
     sort: 'name'
 };
@@ -176,10 +123,7 @@ const isMoveOpen = ref(false);
 const isBringOpen = ref(false);
 //The speaker the move dialog is for
 const movingSpeaker = ref(null);
-//The volume of each speaker whose dial is being dragged or is being saved: {[id]: volume}
-const draggedVolumes = ref({});
 const { isBusy: isSavingRadio, run: runSaveRadio } = useBusyRequest();
-const { isBusy: isSavingVolume, run: runSaveVolume } = useBusyKeys();
 
 const hereKey = computed(function () {
     return 'radio-devices:' + props.radio.id;
@@ -206,12 +150,6 @@ const { listing: freeListing, rows: freeSpeakers, refresh: refreshFree } = useLi
     FREE_QUERY,
     isBringOpen
 );
-const { rows: allRadios } = useListing(MOVE_RADIOS_KEY, 'radios', {}, isMoveOpen);
-
-//The sheet shows only when some speaker is saved
-const hasSavedSpeakers = computed(function () {
-    return savedListing.value.total !== null && savedListing.value.total > 0;
-});
 
 const shellClass = computed(function () {
     return getRadioShellClass(props.radio);
@@ -220,24 +158,6 @@ const shellClass = computed(function () {
 const countText = computed(function () {
     const total = hereListing.value.total ?? 0;
     return t('radios.devices.count', { count: total }, total);
-});
-
-//The other radios, in the order of the server
-const otherRadios = computed(function () {
-    const others = [];
-    for (const other of allRadios.value) {
-        if (other.id !== props.radio.id) {
-            others.push(other);
-        }
-    }
-    return others;
-});
-
-const moveTitle = computed(function () {
-    if (movingSpeaker.value === null) {
-        return '';
-    }
-    return t('radios.devices.moveTitle', { name: movingSpeaker.value.name });
 });
 
 const bringTitle = computed(function () {
@@ -316,65 +236,20 @@ async function readMissingRadios(ids) {
     }
 }
 
-function getConnectionText(speaker) {
-    if (speaker.is_connected) {
-        return t('radio.settings.devices.connected');
-    }
-    return t('radio.settings.devices.disconnected');
-}
-
+//Where it is now; one that is not connected cannot be brought, and says only that
 function buildBringOption(speaker, holder, optionShellClass) {
-    const parts = [];
-    if (!speaker.is_connected) {
-        parts.push(t('radio.settings.devices.disconnected'));
+    let sub = t('radios.devices.free');
+    if (holder !== null) {
+        sub = t('radios.devices.inRadio', { name: holder.name });
     }
-    if (holder === null) {
-        parts.push(t('radios.devices.free'));
-    } else {
-        parts.push(t('radios.devices.inRadio', { name: holder.name }));
+    if (!speaker.is_connected) {
+        sub = t('radio.settings.devices.disconnected');
     }
     return {
         speaker: speaker,
         shellClass: optionShellClass,
-        sub: parts.join(' · ')
+        sub: sub
     };
-}
-
-//The dial shows the volume the speaker has; one that is not known yet rests at 0 and can be set
-function getShownVolume(speaker) {
-    const dragged = draggedVolumes.value[speaker.id];
-    if (dragged !== undefined) {
-        return dragged;
-    }
-    if (speaker.volume === null) {
-        return 0;
-    }
-    return speaker.volume;
-}
-
-function isVolumeKnown(speaker) {
-    return speaker.volume !== null || draggedVolumes.value[speaker.id] !== undefined;
-}
-
-function getVolumeText(speaker) {
-    if (!isVolumeKnown(speaker)) {
-        return NO_VOLUME_TEXT;
-    }
-    return String(getShownVolume(speaker));
-}
-
-function onVolumeInput(speaker, volume) {
-    draggedVolumes.value[speaker.id] = volume;
-}
-
-//Released: the volume is saved once; the dial then shows what the server has, which is the old volume if it failed
-async function onVolumeRelease(speaker, volume) {
-    draggedVolumes.value[speaker.id] = volume;
-    await runSaveVolume(speaker.id, async function () {
-        await saveDeviceVolume(speaker.id, volume);
-        await refreshAll();
-    });
-    delete draggedVolumes.value[speaker.id];
 }
 
 function openMove(speaker) {
@@ -386,14 +261,14 @@ function openBring() {
     isBringOpen.value = true;
 }
 
+//null is no radio
 function pickRadio(other) {
-    const text = t('radios.devices.moved', { name: movingSpeaker.value.name, radio: other.name });
-    sendRadio(movingSpeaker.value, other.id, text);
-}
-
-function pickNoRadio() {
-    const text = t('radios.devices.freed', { name: movingSpeaker.value.name });
-    sendRadio(movingSpeaker.value, null, text);
+    const name = movingSpeaker.value.name;
+    if (other === null) {
+        sendRadio(movingSpeaker.value, null, t('radios.devices.freed', { name: name }));
+        return;
+    }
+    sendRadio(movingSpeaker.value, other.id, t('radios.devices.moved', { name: name, radio: other.name }));
 }
 
 function pickBringSpeaker(speaker) {

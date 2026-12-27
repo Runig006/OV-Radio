@@ -1,4 +1,4 @@
 {
     "module_name": "Sendspin",
-    "intro": "Finds the Sendspin speakers of the network and plays on them what the radios they are in sound, in sync with each other. The radio is the clock: the speakers of a radio sound together, and a speaker can be switched on and put in a radio from the settings."
+    "intro": "Finds the Sendspin speakers of the network and plays on them what the radios they are in sound, in sync with each other. The radio is the clock: the speakers of a radio sound together, and a speaker is saved in the settings and dragged to a radio."
 }
