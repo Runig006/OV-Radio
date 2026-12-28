@@ -175,6 +175,7 @@
                         v-if="hasDevices(activeSection)"
                         :key="'devices-' + activeSection.name"
                         :module-name="activeSection.name"
+                        :device-fields="activeSection.module.device_fields"
                     />
                 </template>
                 <StateMessage v-else :text="t('radio.settings.noModules')" />

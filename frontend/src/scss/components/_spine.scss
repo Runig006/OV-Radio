@@ -19,7 +19,8 @@
     background: var(--ov-card-shell);
     box-shadow: 0 2px 4px var(--ov-shadow);
 
-    .label {
+    //Only the label that is a child of the spine: the text of an IconButton is a .label too
+    > .label {
         flex: 1 1 220px;
         min-width: 0;
         min-height: 48px;

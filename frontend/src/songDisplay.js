@@ -6,6 +6,7 @@ import { useArtistsStore } from './stores/library.js';
 //The shells of the palette
 const SHELLS = 8;
 const SECONDS_IN_MINUTE = 60;
+const MS_IN_SECOND = 1000;
 //What the LCD tag on the cover window says while the song is not ready; the tone sets its colour and the disc's motion
 const TAGS = {
     [SONG_STATUS.DOWNLOADING]: { text: 'app.songCard.tags.downloading', tone: 'busy', blink: true },
@@ -44,6 +45,23 @@ export function getRadioShellClass(radio) {
     return getShellClass(radio.id);
 }
 
+//What a saved speaker is called: its label, or the name the speaker says when it has none
+export function getSpeakerName(speaker) {
+    if (speaker.label === null) {
+        return speaker.name;
+    }
+    return speaker.label;
+}
+
+//What goes in small under the shown name of a saved speaker: the text, after the name the speaker says when its label
+//hides it
+export function buildSpeakerSubText(speaker, text) {
+    if (speaker.label === null) {
+        return text;
+    }
+    return speaker.name + ' · ' + text;
+}
+
 //The class of a shell of the palette for a number: the id of a song or a radio, the place of a ghost
 export function getShellClass(number) {
     return 'ov-shell-' + (number % SHELLS);
@@ -68,6 +86,16 @@ export function formatDuration(seconds) {
     const whole = Math.floor(seconds);
     const minutes = Math.floor(whole / SECONDS_IN_MINUTE);
     return minutes + ':' + String(whole % SECONDS_IN_MINUTE).padStart(2, '0');
+}
+
+//Where the song of a playback state is for the server at a moment, a performance.now(): its position, plus what passed
+//since it was read while it plays
+export function getPlaybackPosition(state, at) {
+    let position = state.position;
+    if (!state.is_paused) {
+        position += (at - state.receivedAt) / MS_IN_SECOND;
+    }
+    return position;
 }
 
 //What a hint or a found song says besides its title: its artists, its album and its length, the ones it has

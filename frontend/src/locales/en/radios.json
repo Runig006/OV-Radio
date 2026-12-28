@@ -130,7 +130,16 @@
         "inRadio": "Now in «{name}»: it will leave it",
         "noBring": "No other speaker is saved.",
         "moved": "«{name}» moves to «{radio}»",
-        "freed": "«{name}» is free"
+        "freed": "«{name}» is free",
+        "states": {
+            "playing": "Playing",
+            "ready": "Ready",
+            "connecting": "Connecting…",
+            "busy": "In use by something else",
+            "muted": "Muted",
+            "network": "On the network",
+            "disconnected": "Not connected"
+        }
     },
     "row": {
         "play": "Play «{title}»",

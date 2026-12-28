@@ -21,7 +21,7 @@ from aiosendspin.server import (
 from aiosendspin.server.roles.player.v1 import PlayerV1Role
 
 from ov_radio.modules.module_log import LogSeverity, log
-from ov_radio.services.radios.device_hub import DeviceHub
+from ov_radio.services.radios.device_hub import DeviceHub, DeviceState
 
 from .radio_clock import RadioClock
 from .speaker import Speaker
@@ -113,6 +113,7 @@ class Speakers:
             self.drop_connection(speaker, old_url)
         if speaker.is_wanted:
             self.start_connecting(speaker, 0)
+        self.spawn_task(self.report_speaker_state(speaker))
 
     def clear_speaker_url(self, device_key: str) -> None:
         # The finder lost the speaker
@@ -123,6 +124,7 @@ class Speakers:
         speaker.url = None
         if old_url is not None:
             self.drop_connection(speaker, old_url)
+        self.spawn_task(self.report_speaker_state(speaker))
 
     def want_speaker(self, device_key: str, volume: int | None, output_delay_ms: int | None) -> None:
         # A radio has the speaker, with what the core wants of it
@@ -134,6 +136,7 @@ class Speakers:
             self.spawn_task(self.apply_wanted_settings(speaker))
         elif speaker.url is not None:
             self.start_connecting(speaker, 0)
+        self.spawn_task(self.report_speaker_state(speaker))
 
     async def release_speaker(self, device_key: str) -> None:
         # No radio has the speaker any more
@@ -144,6 +147,7 @@ class Speakers:
             await asyncio.gather(speaker.connect_task, return_exceptions=True)
         if speaker.url is not None:
             self.drop_connection(speaker, speaker.url)
+        await self.report_speaker_state(speaker)
 
     # endregion
 
@@ -203,6 +207,7 @@ class Speakers:
         speaker.client = self.server.get_client(client_id)
         speaker.is_settled = False
         speaker.remove_listener = speaker.client.add_event_listener(partial(self.handle_client_event, speaker))
+        await self.report_speaker_state(speaker)
         await self.apply_wanted_settings(speaker)
 
     # endregion
@@ -217,12 +222,14 @@ class Speakers:
             speaker = self.find_speaker_by_client_id(event.client_id)
             if speaker is not None:
                 self.spawn_task(self.apply_wanted_settings(speaker))
+                self.spawn_task(self.report_speaker_state(speaker))
         elif isinstance(event, ClientDisconnectedEvent):
             # The library redials by itself a connection that dropped; one that ended with a goodbye is dialed again here
             speaker = self.find_speaker_by_client_id(event.client_id)
             if speaker is None:
                 return
             self.spawn_task(self.handle_speaker_changed(speaker.device_key))
+            self.spawn_task(self.report_speaker_state(speaker))
             if speaker.is_wanted and event.goodbye_reason is not None:
                 self.start_connecting(speaker, self.RETRY_SECONDS)
 
@@ -246,6 +253,10 @@ class Speakers:
             self.spawn_task(self.handle_speaker_changed(speaker.device_key))
         elif isinstance(event, OutputDelayChangedEvent | ClientAvailabilityChangedEvent):
             self.spawn_task(self.apply_wanted_settings(speaker))
+        if isinstance(event, VolumeChangedEvent | ClientAvailabilityChangedEvent):
+            # In a task, so it is worked out when the library is done with the state that came: the hold of the role is
+            # released after the events of the availability, and the mute can come with a volume that is the same
+            self.spawn_task(self.report_speaker_state(speaker))
 
     def handle_volume_report(self, speaker: Speaker, volume: int) -> None:
         # The state a connection opens with is not a change: it is compared with what the core wants
@@ -263,6 +274,42 @@ class Speakers:
             return
         speaker.volume = volume
         self.spawn_task(self.device_hub.report_volume(self.module_name, speaker.device_key, volume))
+
+    # endregion
+
+    # region The state of a speaker
+
+    def find_speaker_state(self, speaker: Speaker) -> DeviceState | None:
+        # The one place that works it out; report_speaker_state is called wherever something it reads can change
+        if not speaker.is_wanted or speaker.url is None:
+            return None
+        client = speaker.client
+        if client is None or not client.is_connected or client.awaits_role_state("player"):
+            # The library keeps the availability and the mute of the last connection, which say nothing about this one
+            # until its state arrives and releases the hold of the role
+            return DeviceState.CONNECTING
+        role = self.find_player_role(client)
+        if role is None:
+            return DeviceState.CONNECTING
+        if not client.available:
+            return DeviceState.BUSY
+        if role.muted:
+            return DeviceState.MUTED
+        if speaker.is_fed:
+            return DeviceState.PLAYING
+        return DeviceState.READY
+
+    async def report_speaker_state(self, speaker: Speaker) -> None:
+        state = self.find_speaker_state(speaker)
+        await self.device_hub.report_device_state(self.module_name, speaker.device_key, state)
+
+    def update_speaker_feeding(self, device_key: str, is_fed: bool) -> None:
+        # RadioOutput says whether it is sending audio to the speaker
+        speaker = self.speakers_by_key[device_key]
+        if speaker.is_fed == is_fed:
+            return
+        speaker.is_fed = is_fed
+        self.spawn_task(self.report_speaker_state(speaker))
 
     # endregion
 

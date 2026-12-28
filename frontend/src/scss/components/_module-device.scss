@@ -1,0 +1,44 @@
+//A saved speaker of a module as an accordion: its spine is the head and the form opens under it
+.module-device {
+    //The head is the spine of the list and the whole line opens it; the arrow of the browser gives way to ours
+    > details > summary {
+        cursor: pointer;
+        list-style: none;
+
+        &::-webkit-details-marker {
+            display: none;
+        }
+    }
+
+    //The arrow turns when it is open
+    .arrow i {
+        transition: transform 0.15s;
+    }
+
+    > details[open] .arrow i {
+        transform: rotate(180deg);
+    }
+
+    .module-device-form {
+        padding-top: 8px;
+    }
+
+    //The rows touch each other: the body of the sheet already has the padding of the sides
+    .field-row {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .module-settings-form {
+        --dms-grid-gutter-y: 0;
+        border-top: 1px solid var(--ov-line);
+    }
+
+    //Apart from the rest of the form
+    .module-device-remove {
+        display: flex;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--ov-line);
+    }
+}

@@ -110,6 +110,13 @@ class Module:
                 source_types.append(form["type"])
         return source_types
 
+    # The options of a speaker of the module that its user sets, one field each: [{key, type, default, required, choices,
+    # minimum, maximum}], as the fields of list_resources_forms but the type is only int, float, bool or string (a string
+    # with choices is a select). They are saved with the speaker, in its options. Their texts are in the locales of the
+    # module at devices.<key> (label, help and choices.<choice>)
+    def list_device_fields(self) -> list[dict[str, Any]]:
+        return []
+
     # Raises InvalidRefError, with why, when the ref of a source of one of its types is not for this module. It is asked
     # before anything is saved, and the ref can be the one of the form of another module with the same type
     def check_ref(self, source_type: str, ref: dict[str, Any]) -> None:
@@ -211,9 +218,10 @@ class Module:
 
     # The speakers of the module that sound one radio, the whole wanted state and not a change: the same call twice does
     # nothing new. devices are all the speakers of the module in that radio, because they must sound together, each as
-    # {device_key, volume, output_delay_ms}, the volume and the output delay being None while they are not known (the
-    # speaker keeps its own); an empty list is stop. A speaker sounds one radio at most: one that comes in the call of a
-    # radio leaves any other it was in, whose own call may come later. playback is what RadioPlayer answers for the radio
+    # {device_key, volume, options}, the volume being None while it is not known (the speaker keeps its own), and options
+    # having every key of list_device_fields, with the value the user saved or the default of the field; an empty list is
+    # stop. A speaker sounds one radio at most: one that comes in the call of a radio leaves any other it was in, whose own
+    # call may come later. playback is what RadioPlayer answers for the radio
     # (type, song_id, position, is_paused, duration, started_at, server_time, next), None when the radio is gone. It must
     # return quickly: the module sends the audio in tasks of its own. It finds its speakers by itself, in start_module and
     # stop_module, and tells the DeviceHub of each one it finds, loses or hears a volume from, saved

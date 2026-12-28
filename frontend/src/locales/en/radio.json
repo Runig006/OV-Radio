@@ -46,7 +46,9 @@
             "save": "Save",
             "remove": "Remove",
             "removeTitle": "Remove “{name}”",
-            "removeText": "It leaves its radio and its volume is forgotten. While it is in the network it shows up again as found."
+            "removeText": "It leaves its radio, and its volume, label and options are forgotten. While it is in the network it shows up again as found.",
+            "label": "Label",
+            "labelHint": "Leave it empty to use the name the speaker says."
         },
         "secretSet": "A value is saved.",
         "secretOverwrite": "Overwrite",

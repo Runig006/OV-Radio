@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from enum import StrEnum
 from functools import lru_cache
 from operator import itemgetter
 from typing import Any
@@ -24,6 +25,15 @@ logger = logging.getLogger(__name__)
 FindStates = Callable[[AsyncSession, list[int]], Awaitable[list[dict[str, Any]]]]
 
 
+class DeviceState(StrEnum):
+    # What a module says of one of its speakers; no state at all is None, when the module says nothing of it
+    CONNECTING = "connecting"
+    READY = "ready"
+    PLAYING = "playing"
+    BUSY = "busy"
+    MUTED = "muted"
+
+
 class DeviceHub:
     # The link between the radios and the modules with the output capability. A module finds its speakers by itself and
     # reports them here, where they are only in memory while they are connected. A user saves the ones to use, which gives
@@ -37,6 +47,10 @@ class DeviceHub:
     def __init__(self) -> None:
         # The speakers connected now, saved or not: their name by (module name, device key)
         self.found_names: dict[tuple[str, str], str] = {}
+
+        # The last state each module said of its speakers, by (module name, device key): it can come before the speaker is
+        # found, and it is never stored
+        self.device_states: dict[tuple[str, str], DeviceState] = {}
 
         # The radios that wait for their sync, in the order they were woken, and the task that syncs them one by one
         self.waiting_radio_ids: list[int] = []
@@ -84,6 +98,8 @@ class DeviceHub:
     async def report_device_lost(self, module_name: str, device_key: str) -> None:
         # A saved speaker keeps its row and its radio, and sounds again when it is back; one that is not saved is forgotten
         key = (module_name, device_key)
+        if key in self.device_states:
+            del self.device_states[key]
         if key not in self.found_names:
             return
         del self.found_names[key]
@@ -92,6 +108,21 @@ class DeviceHub:
         self.publish_device(device)
         if device is not None and device.radio_id is not None:
             self.wake_radio(device.radio_id)
+
+    async def report_device_state(self, module_name: str, device_key: str, state: DeviceState | None) -> None:
+        # The state a speaker has, or None when the module says nothing of it any more. It is kept before the first await,
+        # so the reports stay in the order they were made, and it never wakes a radio
+        key = (module_name, device_key)
+        old_state = self.device_states.get(key)
+        if old_state == state:
+            return
+        if state is None:
+            del self.device_states[key]
+        else:
+            self.device_states[key] = state
+        async with session_factory() as session:
+            device = await DeviceService(session).find_device(module_name, device_key)
+        self.publish_device(device)
 
     async def report_volume(self, module_name: str, device_key: str, volume: int) -> None:
         # The speaker said its volume: it is saved when it is another one, and nothing is sent back to the module. One
@@ -146,6 +177,9 @@ class DeviceHub:
                 found.append(entry)
         return found
 
+    def read_device_state(self, module_name: str, device_key: str) -> DeviceState | None:
+        return self.device_states.get((module_name, device_key))
+
     def read_found_name(self, module_name: str, device_key: str) -> str:
         key = (module_name, device_key)
         if key not in self.found_names:
@@ -160,7 +194,13 @@ class DeviceHub:
                 lost_keys.append(key)
         for key in lost_keys:
             del self.found_names[key]
-        if lost_keys:
+        stale_state_keys = []
+        for key in self.device_states:
+            if key[0] == module_name:
+                stale_state_keys.append(key)
+        for key in stale_state_keys:
+            del self.device_states[key]
+        if lost_keys or stale_state_keys:
             get_ws_hub().publish_change("devices", [], [])
         for radio_id, module_names in list(self.synced_module_names.items()):
             if module_name in module_names:
@@ -229,17 +269,31 @@ class DeviceHub:
     def group_connected_devices(self, devices: list[Device]) -> dict[str, list[dict[str, Any]]]:
         # The speakers of a radio that are connected now, by module, as the modules get them
         devices_by_module: dict[str, list[dict[str, Any]]] = {}
+        fields_by_module: dict[str, list[dict[str, Any]]] = {}
         for device in devices:
             if self.is_device_connected(device.module, device.device_key):
                 if device.module not in devices_by_module:
                     devices_by_module[device.module] = []
+                    fields_by_module[device.module] = get_module_registry().find_module(device.module).list_device_fields()
                 entry = {
                     "device_key": device.device_key,
                     "volume": device.volume,
-                    "output_delay_ms": device.output_delay_ms,
+                    "options": self.build_device_options(device, fields_by_module[device.module]),
                 }
                 devices_by_module[device.module].append(entry)
         return devices_by_module
+
+    def build_device_options(self, device: Device, fields: list[dict[str, Any]]) -> dict[str, Any]:
+        # Every declared key, with what the user saved or else the default of the field; a saved key that is not declared
+        # any more is left out
+        options = {}
+        for field in fields:
+            key = field["key"]
+            if device.options.get(key) is None:
+                options[key] = field["default"]
+            else:
+                options[key] = device.options[key]
+        return options
 
     async def read_playback(self, session: AsyncSession, radio_id: int, has_devices: bool) -> dict[str, Any] | None:
         # None when the radio is gone: a radio with speakers cannot be gone, so only a stop has to look for it

@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -26,7 +26,8 @@ class DeviceRepository(BasicRepository):
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
         if name == "name":
-            return Device.name
+            # The name that is shown: the label of the speaker, or its own name while it has none. Never null, like name
+            return func.coalesce(Device.label, Device.name)
         return super().build_sort(name, filters)
 
     async def find_by_module_and_key(self, module_name: str, device_key: str) -> Device | None:

@@ -15,7 +15,7 @@ from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.services.crud.device_service import DeviceService
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.user_service import UserService
-from ov_radio.services.radios.device_hub import get_device_hub
+from ov_radio.services.radios.device_hub import DeviceState, get_device_hub
 from ov_radio.services.radios.radio_player import get_radio_player
 from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.testing.catalog_samples import create_song, save_song_values
@@ -91,6 +91,12 @@ class SendspinTestCase(ModuleTestCase):
         self.module.speakers.handle_volume_report = self.note_volume_report
         self.tell_hub_volume = self.hub.report_volume
         self.hub.report_volume = self.note_hub_volume
+
+        # The changes of state the module told the hub, in order, as the test hears of them
+        self.hub_states: list[tuple[str, DeviceState | None]] = []
+        self.state_event = asyncio.Event()
+        self.tell_hub_state = self.hub.report_device_state
+        self.hub.report_device_state = self.note_hub_state
         async with session_factory() as session:
             user = {
                 "name": "owner",
@@ -123,6 +129,30 @@ class SendspinTestCase(ModuleTestCase):
         await self.tell_hub_volume(module_name, device_key, volume)
         self.hub_volumes.append((device_key, volume))
         self.report_event.set()
+
+    async def note_hub_state(self, module_name: str, device_key: str, state: DeviceState | None) -> None:
+        # Only a change is kept: the hub drops the same state again
+        if self.hub.read_device_state(module_name, device_key) != state:
+            self.hub_states.append((device_key, state))
+            self.state_event.set()
+        await self.tell_hub_state(module_name, device_key, state)
+
+    def list_states(self, player: SpeakerPlayer) -> list[DeviceState | None]:
+        # What the hub was told of the speaker, from the start of the test
+        states = []
+        for device_key, state in self.hub_states:
+            if device_key == player.name:
+                states.append(state)
+        return states
+
+    def read_state(self, player: SpeakerPlayer) -> DeviceState | None:
+        return self.hub.read_device_state(self.module.name, player.name)
+
+    async def wait_for_state(self, player: SpeakerPlayer, state: DeviceState | None) -> None:
+        # The hub has that state of the speaker now
+        while self.read_state(player) != state:
+            self.state_event.clear()
+            await asyncio.wait_for(self.state_event.wait(), WAIT_SECONDS)
 
     async def wait_for_heard_volume(self, volume: int) -> None:
         # The module heard a speaker say that volume, which is the answer to an order of it
@@ -284,7 +314,9 @@ class SendspinTestCase(ModuleTestCase):
         return {
             "device_key": player.name,
             "volume": volume,
-            "output_delay_ms": output_delay_ms,
+            "options": {
+                "output_delay_ms": output_delay_ms,
+            },
         }
 
     async def sync_radio(self, radio_id: int, devices: list[dict[str, Any]]) -> dict[str, Any]:

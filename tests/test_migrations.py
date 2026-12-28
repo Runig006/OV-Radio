@@ -760,6 +760,100 @@ class TestMigrations(unittest.TestCase):
         self.assert_alembic(["downgrade", "0049"])
         self.assertEqual(self.list_columns("devices"), [])
 
+    def fill_devices(self, delays: list[int | None]) -> None:
+        # The speakers of 0050: the id of each is its position, from 1
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            for position, output_delay_ms in enumerate(delays, start=1):
+                device = {
+                    "id": position,
+                    "module": "fake",
+                    "device_key": f"k{position}",
+                    "name": f"Speaker {position}",
+                    "output_delay_ms": output_delay_ms,
+                }
+                insert_row(connection, "devices", device)
+            connection.commit()
+        finally:
+            connection.close()
+
+    def read_device_options(self) -> list[tuple[int, Any]]:
+        # The id and the options of each speaker, with the JSON read
+        options = []
+        for device_id, text in self.read_rows("devices", "id, options"):
+            options.append((device_id, json.loads(text)))
+        return options
+
+    def test_the_devices_get_a_label_and_options_and_the_delay_goes_into_the_options_and_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0050"])
+
+        # With a delay, without one and with a delay of 0
+        self.fill_devices([120, None, 0])
+        self.assert_alembic(["upgrade", "0051"])
+        columns = self.list_columns("devices")
+        self.assertIn("label", columns)
+        self.assertIn("options", columns)
+        self.assertNotIn("output_delay_ms", columns)
+        self.assertEqual(self.read_rows("devices", "id, label"), [(1, None), (2, None), (3, None)])
+        self.assertEqual(self.read_device_options(), [
+            (1, {"output_delay_ms": 120}),
+            (2, {}),
+            (3, {"output_delay_ms": 0}),
+        ])
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            for column in connection.execute("PRAGMA table_info(devices)").fetchall():
+                if column[1] == "options":
+                    self.assertEqual(column[3], 1)
+                if column[1] == "label":
+                    self.assertEqual(column[3], 0)
+            connection.execute("UPDATE devices SET label = 'Kitchen', options = '{\"mode\": \"mono\"}' WHERE id = 1")
+            connection.execute("UPDATE devices SET options = '{\"output_delay_ms\": 300, \"mode\": \"mono\"}' WHERE id = 2")
+            connection.commit()
+        finally:
+            connection.close()
+
+        # The way back keeps the delay of the ones that have one; the label and the other options are lost
+        self.assert_alembic(["downgrade", "0050"])
+        columns = self.list_columns("devices")
+        self.assertNotIn("label", columns)
+        self.assertNotIn("options", columns)
+        self.assertEqual(self.read_rows("devices", "id, output_delay_ms"), [(1, None), (2, 300), (3, 0)])
+
+        self.assert_alembic(["upgrade", "0051"])
+        self.assertEqual(self.read_device_options(), [
+            (1, {}),
+            (2, {"output_delay_ms": 300}),
+            (3, {"output_delay_ms": 0}),
+        ])
+
+    def test_the_devices_move_their_delays_in_batches_whatever_their_number(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0050"])
+        delays = []
+        for position in range(1, 1202):
+            if position % 2 == 0:
+                delays.append(position)
+            else:
+                delays.append(None)
+        self.fill_devices(delays)
+
+        self.assert_alembic(["upgrade", "0051"])
+        expected_options = []
+        for position, output_delay_ms in enumerate(delays, start=1):
+            if output_delay_ms is None:
+                expected_options.append((position, {}))
+            else:
+                expected_options.append((position, {"output_delay_ms": output_delay_ms}))
+        self.assertEqual(self.read_device_options(), expected_options)
+
+        self.assert_alembic(["downgrade", "0050"])
+        expected_delays = []
+        for position, output_delay_ms in enumerate(delays, start=1):
+            expected_delays.append((position, output_delay_ms))
+        self.assertEqual(self.read_rows("devices", "id, output_delay_ms"), expected_delays)
+
     def test_there_is_one_head(self) -> None:
         heads = self.assert_alembic(["heads"]).strip().splitlines()
         self.assertEqual(len(heads), 1, msg=heads)

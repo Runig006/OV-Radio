@@ -48,7 +48,7 @@ import { useI18n } from 'vue-i18n';
 import AppDialog from './AppDialog.vue';
 import ListingScroll from './ListingScroll.vue';
 import { useListing } from '../composables/useListing.js';
-import { getRadioShellClass } from '../songDisplay.js';
+import { getRadioShellClass, getSpeakerName } from '../songDisplay.js';
 
 //The radios a speaker can move to
 const RADIOS_KEY = 'speaker-move-radios';
@@ -87,7 +87,7 @@ const title = computed(function () {
     if (props.speaker === null) {
         return '';
     }
-    return t('radios.devices.moveTitle', { name: props.speaker.name });
+    return t('radios.devices.moveTitle', { name: getSpeakerName(props.speaker) });
 });
 
 const targetRadios = computed(function () {

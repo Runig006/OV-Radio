@@ -166,6 +166,10 @@ class SpeakerPlayer:
         # Something else uses the speaker, or it is free again
         await self.client.send_player_state(available=is_available, volume=self.volume, muted=False)
 
+    async def say_muted(self, is_muted: bool) -> None:
+        # Somebody mutes the speaker, or gives it its sound back
+        await self.client.send_player_state(available=True, volume=self.volume, muted=is_muted)
+
     async def say_goodbye(self) -> None:
         # The speaker restarts: it says goodbye, and answers the next dial
         await self.client.disconnect()

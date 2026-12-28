@@ -54,7 +54,7 @@
                 @click="pickBringSpeaker(option.speaker)"
             >
                 <span class="label">
-                    <span class="title">{{ option.speaker.name }}</span>
+                    <span class="title">{{ getSpeakerName(option.speaker) }}</span>
                     <span class="sub" :class="{ bad: !option.speaker.is_connected }">{{ option.sub }}</span>
                 </span>
             </button>
@@ -83,7 +83,7 @@ import StateMessage from './StateMessage.vue';
 import { saveDeviceRadio } from '../api/devices.js';
 import { useBusyRequest } from '../composables/useBusyRequest.js';
 import { useListing } from '../composables/useListing.js';
-import { getRadioShellClass } from '../songDisplay.js';
+import { buildSpeakerSubText, getRadioShellClass, getSpeakerName } from '../songDisplay.js';
 import { useRadiosStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
 import { useWsStore } from '../stores/ws.js';
@@ -248,7 +248,7 @@ function buildBringOption(speaker, holder, optionShellClass) {
     return {
         speaker: speaker,
         shellClass: optionShellClass,
-        sub: sub
+        sub: buildSpeakerSubText(speaker, sub)
     };
 }
 
@@ -263,7 +263,7 @@ function openBring() {
 
 //null is no radio
 function pickRadio(other) {
-    const name = movingSpeaker.value.name;
+    const name = getSpeakerName(movingSpeaker.value);
     if (other === null) {
         sendRadio(movingSpeaker.value, null, t('radios.devices.freed', { name: name }));
         return;
@@ -272,7 +272,7 @@ function pickRadio(other) {
 }
 
 function pickBringSpeaker(speaker) {
-    const text = t('radios.devices.moved', { name: speaker.name, radio: props.radio.name });
+    const text = t('radios.devices.moved', { name: getSpeakerName(speaker), radio: props.radio.name });
     sendRadio(speaker, props.radio.id, text);
 }
 

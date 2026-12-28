@@ -11,23 +11,14 @@
                 <span>{{ t('radio.settings.devices.empty') }}</span>
             </p>
             <ul v-else-if="isLoaded" class="spines">
-                <li
+                <ModuleDevice
                     v-for="device in devices"
                     :key="device.id"
-                    class="spine"
-                    :class="'ov-shell-' + (device.id % 8)"
-                >
-                    <span class="label">
-                        <span class="title">{{ device.name }}</span>
-                        <span class="sub">{{ connectionText(device) }}</span>
-                    </span>
-                    <IconButton
-                        icon="trash"
-                        variant="danger"
-                        :label="t('radio.settings.devices.remove')"
-                        @click="askRemove(device)"
-                    />
-                </li>
+                    :device="device"
+                    :device-fields="deviceFields"
+                    :refresh="refreshAll"
+                    @remove="askRemove(device)"
+                />
                 <li
                     v-for="found in foundDevices"
                     :key="'found:' + found.device_key"
@@ -68,9 +59,11 @@ import AppSheet from './AppSheet.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import IconButton from './IconButton.vue';
 import ListingScroll from './ListingScroll.vue';
+import ModuleDevice from './ModuleDevice.vue';
 import { deleteDevice, findFoundDevices, saveFoundDevice } from '../api/devices.js';
 import { useBusyKeys, useBusyRequest } from '../composables/useBusyRequest.js';
 import { useListing } from '../composables/useListing.js';
+import { getSpeakerName } from '../songDisplay.js';
 import { useToastStore } from '../stores/toasts.js';
 import { useWsStore } from '../stores/ws.js';
 
@@ -82,7 +75,9 @@ const FOUND_SHELL_CLASS = 'ov-shell-failed';
 //The speakers of a module: the saved ones, from a list the server cuts, and then the ones it finds now and nobody
 //saved. The WS says when to read them again
 const props = defineProps({
-    moduleName: { type: String, required: true }
+    moduleName: { type: String, required: true },
+    //What the module declares for its speakers: device_fields of QUERY /modules/list
+    deviceFields: { type: Array, required: true }
 });
 
 const { t } = useI18n();
@@ -124,7 +119,7 @@ const removeTitle = computed(function () {
     if (pendingDevice.value === null) {
         return '';
     }
-    return t('radio.settings.devices.removeTitle', { name: pendingDevice.value.name });
+    return t('radio.settings.devices.removeTitle', { name: getSpeakerName(pendingDevice.value) });
 });
 
 onMounted(function () {
@@ -151,13 +146,6 @@ async function readFound() {
     } catch (error) {
         toasts.showError(error);
     }
-}
-
-function connectionText(device) {
-    if (device.is_connected) {
-        return t('radio.settings.devices.connected');
-    }
-    return t('radio.settings.devices.disconnected');
 }
 
 function saveFound(found) {

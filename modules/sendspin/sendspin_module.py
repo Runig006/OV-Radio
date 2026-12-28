@@ -47,6 +47,20 @@ class SendspinModule(Module):
         self.speakers = None
         self.clock = None
 
+    def list_device_fields(self) -> list[dict[str, Any]]:
+        # The output delay is sent to the speaker; None leaves it the one it has
+        return [
+            {
+                "key": "output_delay_ms",
+                "type": "int",
+                "default": None,
+                "required": False,
+                "choices": None,
+                "minimum": 0,
+                "maximum": 5000,
+            },
+        ]
+
     async def sync_radio(self, radio_id: int, devices: list[dict[str, Any]], playback: dict[str, Any] | None,
                          context: ModuleContext) -> None:
         if not devices:
@@ -61,7 +75,7 @@ class SendspinModule(Module):
             if other_id != radio_id:
                 await self.take_speakers_out(other_id, device_keys)
         for device in devices:
-            self.speakers.want_speaker(device["device_key"], device["volume"], device["output_delay_ms"])
+            self.speakers.want_speaker(device["device_key"], device["volume"], device["options"]["output_delay_ms"])
         if radio_id not in self.outputs_by_radio_id:
             self.outputs_by_radio_id[radio_id] = RadioOutput(
                 radio_id, get_device_hub(), self.speakers, self.clock, self.spawn_task

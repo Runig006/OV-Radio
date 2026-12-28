@@ -32,11 +32,11 @@
         padding: 14px;
     }
 
-    .now + * {
+    .radio-controls + * {
         border-top: 1px solid var(--ov-line);
     }
 
-    .now + .speaker-empty {
+    .radio-controls + .speaker-empty {
         border-top: 2px dashed var(--ov-chrome);
     }
 }
@@ -128,9 +128,34 @@
     }
 }
 
-//The sheet of a radio in the list: the song that is on, and the key that opens its queue
+//The dial and the keys of a radio, in its sheet of the list and in its player; each says its own margins and keys
+.radio-controls {
+    .seek {
+        width: auto;
+        padding: 0 16px;
+    }
+
+    .transport {
+        padding: 14px 16px 16px;
+    }
+}
+
+//The sheet of a radio in the list: the song that is on and the key that opens its queue, with its dial and keys
 .radio-sheet {
     overflow: hidden;
+
+    //Compact: the row of the song and the slot around it set the rest
+    .radio-controls {
+        border-top: 1px solid var(--ov-line);
+
+        .seek {
+            padding: 8px 12px 0;
+        }
+
+        .transport {
+            padding: 8px 12px 12px;
+        }
+    }
 
     .now {
         display: flex;
@@ -359,18 +384,8 @@
             overflow-wrap: anywhere;
         }
 
-        //The seek dial is the DialSlider; here it only gets the margins of the player
-        .seek {
-            width: auto;
-            padding: 0 16px;
-        }
-
-        .transport {
-            padding: 14px 16px 16px;
-
-            .play {
-                width: 96px;
-            }
+        .transport .play {
+            width: 96px;
         }
     }
 

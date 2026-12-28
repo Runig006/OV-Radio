@@ -1,4 +1,6 @@
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from typing import Any
+
+from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ov_radio.database.base import Entity
@@ -20,6 +22,9 @@ class Device(Entity):
     # Volume from 0 to 100; null while it is not known, and the speaker keeps its own
     volume: Mapped[int | None] = mapped_column(nullable=True)
 
-    # Milliseconds the speaker holds the sound back so that the speakers of a radio sound together; null while it is not
-    # set, and the speaker keeps its own
-    output_delay_ms: Mapped[int | None] = mapped_column(nullable=True)
+    # The name the user gives the speaker; null while it has none, and then the name it gives itself is the one shown
+    label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # The options the module of the speaker declares in list_device_fields, by key, saved whole; a key that is not saved
+    # takes the default of its field
+    options: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

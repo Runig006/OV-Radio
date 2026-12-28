@@ -31,3 +31,6 @@ class Speaker:
 
         # True once the first state of the connection was compared with what the core wants
         self.is_settled = False
+
+        # True while the output of its radio sends it audio, as RadioOutput tells
+        self.is_fed = False

@@ -1,4 +1,10 @@
 {
     "module_name": "Sendspin",
-    "intro": "Finds the Sendspin speakers of the network and plays on them what the radios they are in sound, in sync with each other. The radio is the clock: the speakers of a radio sound together, and a speaker is saved in the settings and dragged to a radio."
+    "intro": "Finds the Sendspin speakers of the network and plays on them what the radios they are in sound, in sync with each other. The radio is the clock: the speakers of a radio sound together, and a speaker is saved in the settings and dragged to a radio.",
+    "devices": {
+        "output_delay_ms": {
+            "label": "Delay (ms)",
+            "help": "Milliseconds the speaker plays the sound earlier to make up for the time it takes to put it out, so it lines up with the others. Empty, it uses its own."
+        }
+    }
 }

@@ -54,6 +54,9 @@ class RadioOutput:
         self.feed_task: asyncio.Task | None = None
         self.sounding_songs: list[dict[str, Any]] = []
 
+        # The speakers Speakers was last told that this output sends audio to
+        self.fed_keys: list[str] = []
+
     # region What the module says
 
     def has_speaker(self, device_key: str) -> bool:
@@ -69,6 +72,7 @@ class RadioOutput:
             self.playback_changed.set()
             await self.update_members()
             await self.update_feeding()
+            self.update_fed_speakers()
 
     async def remove_speaker(self, device_key: str) -> None:
         # The speaker goes to another radio
@@ -76,6 +80,7 @@ class RadioOutput:
             self.device_keys.remove(device_key)
             await self.update_members()
             await self.update_feeding()
+            self.update_fed_speakers()
 
     async def update_speaker(self, device_key: str) -> None:
         # A speaker of the radio can take audio now, or cannot any more
@@ -84,6 +89,7 @@ class RadioOutput:
                 return
             await self.update_members()
             await self.update_feeding()
+            self.update_fed_speakers()
 
     # endregion
 
@@ -120,6 +126,22 @@ class RadioOutput:
     # endregion
 
     # region Feeding
+
+    def update_fed_speakers(self) -> None:
+        # Once at the end of a change, so a task that is replaced does not turn the speakers off and on in the middle of it
+        fed_keys = []
+        if self.feed_task is not None and not self.feed_task.done():
+            fed_keys = list(self.clients_by_key.keys())
+        self.tell_fed_speakers(fed_keys)
+
+    def tell_fed_speakers(self, fed_keys: list[str]) -> None:
+        for device_key in self.fed_keys:
+            if device_key not in fed_keys:
+                self.speakers.update_speaker_feeding(device_key, False)
+        for device_key in fed_keys:
+            if device_key not in self.fed_keys:
+                self.speakers.update_speaker_feeding(device_key, True)
+        self.fed_keys = list(fed_keys)
 
     def is_sounding_playback(self, playback: dict[str, Any] | None) -> bool:
         if playback is None:
@@ -173,6 +195,9 @@ class RadioOutput:
         except Exception:
             self.sounding_songs = []
             log_exception(f"The radio {self.radio_id} could not be played on its speakers")
+        # A task that was replaced is cancelled and never gets here, so it cannot turn off the speakers of the new one
+        if self.feed_task is asyncio.current_task():
+            self.tell_fed_speakers([])
 
     async def run_stream(self, state: dict[str, Any]) -> dict[str, Any] | None:
         # One stream, started where the radio is and going on with the songs that follow. It answers the state to start

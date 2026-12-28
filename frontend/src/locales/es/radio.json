@@ -46,7 +46,9 @@
             "save": "Guardar",
             "remove": "Quitar",
             "removeTitle": "Quitar «{name}»",
-            "removeText": "Sale de su radio y se olvida su volumen. Si sigue en la red, volverá a aparecer como encontrado."
+            "removeText": "Sale de su radio y se olvidan su volumen, su etiqueta y sus opciones. Si sigue en la red, volverá a aparecer como encontrado.",
+            "label": "Etiqueta",
+            "labelHint": "Si la dejas vacía se usa el nombre que dice el altavoz."
         },
         "secretSet": "Valor asignado.",
         "secretOverwrite": "Sobrescribir",

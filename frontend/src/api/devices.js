@@ -29,6 +29,17 @@ export function saveDeviceVolume(id, volume) {
     return saveRows('devices', [item]);
 }
 
+//Sets the label of a speaker (null or a blank text is none) and its options, the whole object with every key the module
+//declares; the options sent replace the saved ones, and one in null is not set
+export function saveDeviceSettings(id, label, options) {
+    const item = {
+        id: id,
+        label: label,
+        options: options
+    };
+    return saveRows('devices', [item]);
+}
+
 //Puts a speaker in a radio, or in none with null; the server takes it out of the one it was in
 export function saveDeviceRadio(id, radioId) {
     const item = {

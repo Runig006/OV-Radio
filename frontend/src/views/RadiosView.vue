@@ -91,7 +91,7 @@
                 aria-hidden="true"
             >
                 <span class="label">
-                    <span class="title">{{ heldSpeaker.name }}</span>
+                    <span class="title">{{ getSpeakerName(heldSpeaker) }}</span>
                 </span>
             </div>
         </Teleport>
@@ -130,7 +130,7 @@ import StateMessage from '../components/StateMessage.vue';
 import { saveDeviceRadio } from '../api/devices.js';
 import { useBusyKeys } from '../composables/useBusyRequest.js';
 import { useListing } from '../composables/useListing.js';
-import { getRadioShellClass } from '../songDisplay.js';
+import { getRadioShellClass, getSpeakerName } from '../songDisplay.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useRadiosStore, useSongsStore } from '../stores/library.js';
 import { usePlayerStore } from '../stores/player.js';
@@ -365,9 +365,9 @@ async function moveSpeaker(speaker, radio) {
         return false;
     }
     if (radio === null) {
-        toasts.showSuccess(t('radios.devices.freed', { name: speaker.name }));
+        toasts.showSuccess(t('radios.devices.freed', { name: getSpeakerName(speaker) }));
     } else {
-        toasts.showSuccess(t('radios.devices.moved', { name: speaker.name, radio: radio.name }));
+        toasts.showSuccess(t('radios.devices.moved', { name: getSpeakerName(speaker), radio: radio.name }));
     }
     return true;
 }

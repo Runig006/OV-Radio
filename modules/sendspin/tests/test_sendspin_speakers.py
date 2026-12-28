@@ -5,15 +5,19 @@ import unittest
 from functools import partial
 from unittest.mock import patch
 
+from ov_radio.services.radios.device_hub import DeviceState
+
 from ..song_decoder import SAMPLE_RATE, SongDecoder
 from .sendspin_test_case import FILES_DIR, WAIT_SECONDS, SendspinTestCase
 from .speaker_player import SpeakerPlayer
 from .test_sendspin_playing import (
+    LONG_SECONDS,
     SHORT_SECONDS,
     SONG_SECONDS,
     build_chunk_table,
     has_reached_frame,
     has_restarted,
+    has_song,
 )
 
 SPEAKERS_LOGGER = "ov_radio_loaded_modules.sendspin.speakers"
@@ -30,6 +34,10 @@ def has_volume_command(player: SpeakerPlayer, volume: int) -> bool:
 
 def has_output_delay(player: SpeakerPlayer, output_delay_ms: int) -> bool:
     return player.client.output_delay_ms == output_delay_ms
+
+
+def has_more_chunks(player: SpeakerPlayer, chunk_count: int) -> bool:
+    return len(player.chunks) > chunk_count
 
 
 class TestSendspinSpeakers(SendspinTestCase):
@@ -138,7 +146,7 @@ class TestSendspinSpeakers(SendspinTestCase):
         set_speaker = await self.make_found_player("kitchen")
         free_speaker = await self.make_found_player("garden")
 
-        await self.put_in_radio(set_speaker, radio_id, output_delay_ms=120)
+        await self.put_in_radio(set_speaker, radio_id, options={"output_delay_ms": 120})
         await self.put_in_radio(free_speaker, radio_id)
         await set_speaker.wait_until(partial(has_output_delay, set_speaker, 120), WAIT_SECONDS)
         await self.wait_for_speaker(free_speaker)
@@ -146,6 +154,208 @@ class TestSendspinSpeakers(SendspinTestCase):
         self.assertEqual(set_speaker.output_delay_commands, [120])
         self.assertEqual(free_speaker.output_delay_commands, [])
         self.assertEqual(free_speaker.client.output_delay_ms, 0)
+
+    async def test_the_module_declares_the_output_delay_as_the_only_option_of_its_speakers(self) -> None:
+        expected = {
+            "key": "output_delay_ms",
+            "type": "int",
+            "default": None,
+            "required": False,
+            "choices": None,
+            "minimum": 0,
+            "maximum": 5000,
+        }
+        self.assertEqual(self.module.list_device_fields(), [expected])
+
+    # endregion
+
+    # region The state of the speakers
+
+    async def wait_for_audio(self, player: SpeakerPlayer, song_number: int) -> None:
+        # The audio of the song reaches the speaker, so its file is open: a test that ends before that leaves it open
+        await player.wait_until(partial(has_reached_frame, player, song_number, SAMPLE_RATE // 2), WAIT_SECONDS)
+
+    async def test_a_speaker_in_no_radio_has_no_state_and_it_has_one_in_a_radio_and_none_again_out_of_it(self) -> None:
+        radio_id = await self.create_radio("Mix", [await self.create_ramp_song("Alpha", SHORT_SECONDS)])
+        speaker = await self.make_found_player("kitchen")
+        self.assertIsNone(self.read_state(speaker))
+        self.assertEqual(self.list_states(speaker), [])
+
+        # The library says a player is unavailable until its clock is synced, so a busy may come between the two
+        await self.put_in_radio(speaker, radio_id)
+        await self.wait_for_state(speaker, DeviceState.READY)
+        self.assertEqual(self.list_states(speaker)[0], DeviceState.CONNECTING)
+
+        await self.put_in_radio(speaker, None)
+        await self.wait_for_state(speaker, None)
+        self.assertEqual(self.list_states(speaker)[-2:], [DeviceState.READY, None])
+
+    async def test_a_speaker_that_does_not_answer_is_connecting_until_it_does(self) -> None:
+        radio_id = await self.create_radio("Mix", [await self.create_ramp_song("Alpha", SHORT_SECONDS)])
+        speaker = await self.make_found_player("kitchen")
+        speaker.is_refusing = True
+
+        with self.assertLogs(SPEAKERS_LOGGER, level="WARNING"):
+            await self.put_in_radio(speaker, radio_id)
+            await speaker.wait_for_dials(3)
+            self.assertEqual(self.read_state(speaker), DeviceState.CONNECTING)
+            speaker.is_refusing = False
+            await self.wait_for_state(speaker, DeviceState.READY)
+
+        self.assertEqual(self.list_states(speaker)[0], DeviceState.CONNECTING)
+
+    async def test_a_speaker_is_playing_while_its_radio_sounds_and_ready_again_when_it_is_paused(self) -> None:
+        radio_id = await self.create_radio("Mix", [await self.create_ramp_song("Alpha", SONG_SECONDS)])
+        speaker = await self.make_speaker_in_radio("kitchen", radio_id)
+        await self.wait_for_state(speaker, DeviceState.READY)
+
+        await self.play_radio(radio_id)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await self.wait_for_audio(speaker, 0)
+        await self.pause_radio(radio_id)
+        await self.wait_for_state(speaker, DeviceState.READY)
+
+        self.assertEqual(self.list_states(speaker)[0], DeviceState.CONNECTING)
+        expected = [DeviceState.READY, DeviceState.PLAYING, DeviceState.READY]
+        self.assertEqual(self.list_states(speaker)[-3:], expected)
+
+    async def test_a_speaker_that_something_else_uses_is_busy_and_ready_when_it_is_free(self) -> None:
+        radio_id = await self.create_radio("Mix", [await self.create_ramp_song("Alpha", SONG_SECONDS)])
+        speaker = await self.make_speaker_in_radio("kitchen", radio_id)
+        await self.wait_for_state(speaker, DeviceState.READY)
+
+        await speaker.say_available(False)
+        await self.wait_for_state(speaker, DeviceState.BUSY)
+        await speaker.say_available(True)
+        await self.wait_for_state(speaker, DeviceState.READY)
+
+        # While the radio sounds it is busy too, and it plays again when it is free
+        await self.play_radio(radio_id)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await self.wait_for_audio(speaker, 0)
+        await speaker.say_available(False)
+        await self.wait_for_state(speaker, DeviceState.BUSY)
+        chunk_count = len(speaker.chunks)
+        await speaker.say_available(True)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await speaker.wait_until(partial(has_more_chunks, speaker, chunk_count), WAIT_SECONDS)
+
+    async def test_a_speaker_that_said_goodbye_while_busy_is_connecting_and_then_ready_not_busy_with_the_old_availability(
+            self) -> None:
+        radio_id = await self.create_radio("Mix", [await self.create_ramp_song("Alpha", SHORT_SECONDS)])
+        speaker = await self.make_speaker_in_radio("kitchen", radio_id)
+        await speaker.say_available(False)
+        await self.wait_for_state(speaker, DeviceState.BUSY)
+        change_count = len(self.list_states(speaker))
+
+        await speaker.say_goodbye()
+        await self.wait_for_state(speaker, DeviceState.READY)
+
+        later_states = self.list_states(speaker)[change_count:]
+        self.assertEqual(later_states[0], DeviceState.CONNECTING)
+        self.assertEqual(later_states[-1], DeviceState.READY)
+        self.assertNotIn(DeviceState.PLAYING, later_states)
+
+    async def test_a_speaker_that_is_muted_is_muted_over_ready_and_playing_and_comes_back(self) -> None:
+        radio_id = await self.create_radio("Mix", [await self.create_ramp_song("Alpha", SONG_SECONDS)])
+        speaker = await self.make_speaker_in_radio("kitchen", radio_id)
+        await self.wait_for_state(speaker, DeviceState.READY)
+
+        await speaker.say_muted(True)
+        await self.wait_for_state(speaker, DeviceState.MUTED)
+        await speaker.say_muted(False)
+        await self.wait_for_state(speaker, DeviceState.READY)
+
+        await self.play_radio(radio_id)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await self.wait_for_audio(speaker, 0)
+        await speaker.say_muted(True)
+        await self.wait_for_state(speaker, DeviceState.MUTED)
+        await speaker.say_muted(False)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+
+    async def test_a_speaker_lost_has_no_state_and_found_again_it_has_it_again(self) -> None:
+        radio_id = await self.create_radio("Mix", [await self.create_ramp_song("Alpha", SHORT_SECONDS)])
+        speaker = await self.make_speaker_in_radio("kitchen", radio_id)
+        await self.wait_for_state(speaker, DeviceState.READY)
+
+        await self.module.finder.report_lost_speaker(speaker.name)
+        await self.wait_for_sync()
+        await self.wait_for_state(speaker, None)
+        self.assertFalse(self.hub.is_device_connected(self.module.name, speaker.name))
+
+        await self.find_player(speaker)
+        await self.wait_for_sync()
+        await self.wait_for_state(speaker, DeviceState.READY)
+        self.assertTrue(self.hub.is_device_connected(self.module.name, speaker.name))
+
+    async def test_a_skip_and_a_seek_do_not_take_the_speaker_out_of_playing_in_the_middle(self) -> None:
+        first_id = await self.create_ramp_song("Alpha", SONG_SECONDS)
+        second_id = await self.create_ramp_song("Beta", SONG_SECONDS)
+        radio_id = await self.create_radio("Mix", [first_id, second_id])
+        speaker = await self.make_speaker_in_radio("kitchen", radio_id)
+        await self.play_radio(radio_id)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await self.wait_for_audio(speaker, 0)
+        change_count = len(self.list_states(speaker))
+
+        await self.skip_radio(radio_id)
+        await speaker.wait_until(partial(has_song, speaker, 1, 0), WAIT_SECONDS)
+        restart_count = len(speaker.restart_indexes)
+        await self.seek_radio(radio_id, 1)
+        await speaker.wait_until(partial(has_restarted, speaker, restart_count), WAIT_SECONDS)
+        first_index = speaker.restart_indexes[-1]
+        await speaker.wait_until(partial(has_reached_frame, speaker, 1, 2 * SAMPLE_RATE, first_index), WAIT_SECONDS)
+
+        self.assertEqual(len(self.list_states(speaker)), change_count)
+        self.assertEqual(self.read_state(speaker), DeviceState.PLAYING)
+
+    async def test_a_song_that_cannot_be_read_leaves_the_speaker_ready_and_the_next_one_plays(self) -> None:
+        (FILES_DIR / "broken.wav").write_bytes(b"this is not audio at all")
+        broken_id = await self.save_song_file("Broken", "broken.wav", SHORT_SECONDS)
+        good_id = await self.create_ramp_song("Good", SONG_SECONDS)
+        radio_id = await self.create_radio("Mix", [broken_id, good_id])
+        speaker = await self.make_speaker_in_radio("kitchen", radio_id)
+
+        with self.assertLogs(OUTPUT_LOGGER, level="ERROR"):
+            await self.play_radio(radio_id, broken_id)
+            output = self.module.outputs_by_radio_id[radio_id]
+            await asyncio.gather(output.feed_task, return_exceptions=True)
+        await self.wait_for_state(speaker, DeviceState.READY)
+        self.assertFalse(self.module.speakers.speakers_by_key["kitchen"].is_fed)
+
+        await self.play_radio(radio_id, good_id)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await self.wait_for_audio(speaker, 0)
+
+    async def test_a_speaker_that_moves_from_a_radio_to_another_follows_the_one_it_is_in(self) -> None:
+        first_song_id = await self.create_ramp_song("Alpha", LONG_SECONDS)
+        second_song_id = await self.create_ramp_song("Beta", LONG_SECONDS)
+        first_id = await self.create_radio("First", [first_song_id])
+        second_id = await self.create_radio("Second", [second_song_id])
+        speaker = await self.make_speaker_in_radio("kitchen", first_id)
+        fed_speaker = self.module.speakers.speakers_by_key["kitchen"]
+        await self.play_radio(first_id)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await self.wait_for_audio(speaker, 0)
+
+        # The second radio is paused: the speaker is ready there, not playing
+        await self.put_in_radio(speaker, second_id)
+        await self.wait_for_state(speaker, DeviceState.READY)
+        self.assertFalse(fed_speaker.is_fed)
+        self.assertEqual(self.module.outputs_by_radio_id[second_id].fed_keys, [])
+
+        # And back to a radio that sounds: the one that was left does not turn it off
+        await self.play_radio(second_id)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await self.wait_for_audio(speaker, 1)
+        chunk_count = len(speaker.chunks)
+        await self.put_in_radio(speaker, first_id)
+        await self.wait_for_state(speaker, DeviceState.PLAYING)
+        await speaker.wait_until(partial(has_more_chunks, speaker, chunk_count), WAIT_SECONDS)
+        self.assertTrue(fed_speaker.is_fed)
+        self.assertEqual(self.module.outputs_by_radio_id[first_id].fed_keys, ["kitchen"])
+        self.assertNotIn(second_id, self.module.outputs_by_radio_id)
 
     # endregion
 

@@ -21,6 +21,7 @@
             </span>
             <span class="queue-key">{{ t('radios.queueKey', { count: radio.song_count }) }}</span>
         </RouterLink>
+        <RadioControls :radio="radio" :is-queue-empty="radio.song_count === 0" />
         <slot></slot>
     </AppSheet>
 </template>
@@ -30,11 +31,13 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import AppSheet from './AppSheet.vue';
+import RadioControls from './RadioControls.vue';
 import { getRadioShellClass, joinArtistNames } from '../songDisplay.js';
 import { useArtistsStore, useSongsStore } from '../stores/library.js';
 import { usePlayerStore } from '../stores/player.js';
 
-//The sheet of a radio in the list of the radios: its colour, its name and the song that is on it; the slot goes under
+//The sheet of a radio in the list of the radios: its colour, its name and the song that is on it, with its dial
+//and keys under the row; the slot goes under them. Nothing sounds in the browser from here
 const props = defineProps({
     //A radio of stores/library.js
     radio: { type: Object, required: true },

@@ -130,7 +130,16 @@
         "inRadio": "Ahora en «{name}»: saldrá de allí",
         "noBring": "No hay más altavoces guardados.",
         "moved": "«{name}» pasa a «{radio}»",
-        "freed": "«{name}» queda libre"
+        "freed": "«{name}» queda libre",
+        "states": {
+            "playing": "Sonando",
+            "ready": "Listo",
+            "connecting": "Conectando…",
+            "busy": "Ocupado con otra cosa",
+            "muted": "Silenciado",
+            "network": "En la red",
+            "disconnected": "Sin conexión"
+        }
     },
     "row": {
         "play": "Reproducir «{title}»",

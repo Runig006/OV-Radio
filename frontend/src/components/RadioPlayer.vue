@@ -16,31 +16,12 @@
                 <span class="player-artist">{{ artistText }}</span>
             </div>
         </div>
-        <!-- The dial sends the position only when it is released -->
-        <DialSlider
-            class="seek"
-            :model-value="shownPosition"
-            :max="duration"
-            :disabled="!radio.can_edit || !hasSong"
-            :aria-label="t('radios.player.seek')"
-            :start-text="formatDuration(shownPosition)"
-            :end-text="formatDuration(duration)"
-            @update:model-value="onSeekInput"
-            @change="onSeekRelease"
-        />
-        <PlayerKeys
-            class="transport"
-            :is-playing="showsPause"
-            :play-text="isBlocked ? t('radios.player.blocked') : t('radios.player.play')"
-            :pause-text="t('radios.player.pause')"
-            :previous-text="t('radios.player.previous')"
-            :next-text="t('radios.player.next')"
-            :is-move-disabled="!radio.can_edit || !hasSong"
-            :is-play-disabled="!canPress"
+        <RadioControls
+            :radio="radio"
+            :is-queue-empty="listing.total === 0"
             :is-blocked="isBlocked"
-            @previous="player.previous(radio.id)"
-            @toggle="togglePlay"
-            @next="player.next(radio.id)"
+            :audio-time="isAudioPlaying ? audioTime : null"
+            @press="onPress"
         />
         <!-- The only sound of the app: it goes with this page, and the radio goes on for the others -->
         <audio
@@ -59,19 +40,17 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from './AppSheet.vue';
 import MiniDisc from './MiniDisc.vue';
-import DialSlider from './form/DialSlider.vue';
-import PlayerKeys from './PlayerKeys.vue';
+import RadioControls from './RadioControls.vue';
 import { useSongAudio } from '../composables/useSongAudio.js';
 import { songFileUrl } from '../api/songs.js';
-import { formatDuration, getRadioShellClass, joinArtistNames } from '../songDisplay.js';
+import { getPlaybackPosition, getRadioShellClass, joinArtistNames } from '../songDisplay.js';
 import { useArtistsStore, useSongsStore } from '../stores/library.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
 
 //The time of the file may be this far from the one of the server before it is corrected
 const MAX_DRIFT_SECONDS = 1.5;
-const MS_IN_SECOND = 1000;
-//The dial and the time are moved by a timer, not by the events of the audio
+//The time of the file is read by a timer, not by the events of the audio
 const TICK_MS = 250;
 //The browser refused to start the sound by itself
 const BLOCKED_ERROR = 'NotAllowedError';
@@ -93,10 +72,7 @@ const songs = useSongsStore();
 const artists = useArtistsStore();
 const toasts = useToastStore();
 const audio = ref(null);
-//The second the dial is at while it is being dragged; null the rest of the time
-const draggedPosition = ref(null);
-//The clock of the timer, and the time of the file while it sounds here
-const now = ref(performance.now());
+//The time of the file while it sounds here
 const audioTime = ref(0);
 const isAudioPlaying = ref(false);
 //The browser refused to play: the server plays but this page is mute until one click
@@ -131,36 +107,6 @@ const isPaused = computed(function () {
 
 const isSounding = computed(function () {
     return hasSong.value && !state.value.is_paused;
-});
-
-const duration = computed(function () {
-    if (!hasSong.value || state.value.duration === null) {
-        return 0;
-    }
-    return state.value.duration;
-});
-
-//While the audio plays here its own time; else the position of the server plus what passed since it was read
-const shownPosition = computed(function () {
-    if (draggedPosition.value !== null) {
-        return draggedPosition.value;
-    }
-    if (!hasSong.value) {
-        return 0;
-    }
-    if (isAudioPlaying.value) {
-        return Math.min(audioTime.value, duration.value);
-    }
-    return Math.min(getServerPosition(now.value), duration.value);
-});
-
-//The play key is for the editors; a blocked sound is unlocked by anyone, as it asks the server nothing
-const canPress = computed(function () {
-    return isBlocked.value || (props.radio.can_edit && props.listing.total !== 0);
-});
-
-const showsPause = computed(function () {
-    return isSounding.value && !isBlocked.value;
 });
 
 const titleText = computed(function () {
@@ -222,29 +168,26 @@ watch(state, syncAudio);
 const { play, resumeSound, isSoundRunning, onSoundStateChange } = useSongAudio(audio, songGain);
 onSoundStateChange(checkSoundBlocked);
 
+//The timer lives only while the audio plays here
+watch(isAudioPlaying, function (isPlaying) {
+    clearInterval(timer);
+    timer = null;
+    if (isPlaying) {
+        tick();
+        timer = setInterval(tick, TICK_MS);
+    }
+});
+
 onMounted(function () {
     syncAudio();
-    timer = setInterval(tick, TICK_MS);
 });
 
 onBeforeUnmount(function () {
     clearInterval(timer);
 });
 
-//Where the song is for the server now: its position, plus what passed since it was read while it plays
-function getServerPosition(at) {
-    let position = state.value.position;
-    if (!state.value.is_paused) {
-        position += (at - state.value.receivedAt) / MS_IN_SECOND;
-    }
-    return position;
-}
-
 function tick() {
-    now.value = performance.now();
-    if (isAudioPlaying.value) {
-        audioTime.value = audio.value.currentTime;
-    }
+    audioTime.value = audio.value.currentTime;
 }
 
 //The audio takes the song and the place of the state, and plays or pauses as it says
@@ -253,7 +196,7 @@ function syncAudio() {
         silence();
         return;
     }
-    const target = getServerPosition(performance.now());
+    const target = getPlaybackPosition(state.value, performance.now());
     if (loadedSongId !== state.value.song_id) {
         loadedSongId = state.value.song_id;
         audio.value.src = songFileUrl(state.value.song_id);
@@ -313,28 +256,12 @@ function reportError() {
     toasts.showError(new Error(t('radios.player.loadFailed')));
 }
 
-//A blocked sound is unlocked by this click, without asking the server; otherwise it pauses what sounds, or plays
-function togglePlay() {
+//The play key was pressed: the sound is resumed in the click itself, and a blocked one starts again; the controls
+//then ask the server, unless the sound was blocked
+function onPress() {
     resumeSound();
     if (isBlocked.value) {
         syncAudio();
-        return;
     }
-    if (isSounding.value) {
-        player.pause(props.radio.id);
-        return;
-    }
-    player.play(props.radio.id);
-}
-
-function onSeekInput(position) {
-    draggedPosition.value = position;
-}
-
-//Released: the position goes to the server, and the dial follows the answer
-async function onSeekRelease(position) {
-    draggedPosition.value = position;
-    await player.seek(props.radio.id, position);
-    draggedPosition.value = null;
 }
 </script>

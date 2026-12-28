@@ -27,7 +27,8 @@ class DeviceController(BasicCrudController):
     SAVE_FIELDS: frozenset[str] = frozenset({
         "radio_id",
         "volume",
-        "output_delay_ms",
+        "label",
+        "options",
     })
 
     async def list_found_devices(
@@ -109,6 +110,7 @@ class DeviceController(BasicCrudController):
     def serialize_model(self, model: Entity) -> dict[str, Any]:
         values = super().serialize_model(model)
         values["is_connected"] = get_device_hub().is_device_connected(model.module, model.device_key)
+        values["state"] = get_device_hub().read_device_state(model.module, model.device_key)
         return values
 
     def build_router(self) -> APIRouter:

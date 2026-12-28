@@ -56,6 +56,7 @@ class ModuleController(HttpController):
         source_types = []
         accepts_api_keys = False
         has_accounts = False
+        device_fields = []
         if loaded.instance is not None:
             accepts_api_keys = loaded.instance.ACCEPTS_API_KEYS
             has_accounts = len(loaded.instance.ACCOUNTS) > 0
@@ -64,6 +65,7 @@ class ModuleController(HttpController):
                     capabilities.append(capability.value)
             if loaded.instance.has_capability(ModuleCapability.DOWNLOAD_SOURCE):
                 source_types = loaded.instance.list_source_types()
+            device_fields = loaded.instance.list_device_fields()
         # A module that loaded fine but is switched off says so
         state = loaded.state
         if state == "loaded" and not loaded.is_enabled:
@@ -80,6 +82,7 @@ class ModuleController(HttpController):
             "source_types": source_types,
             "accepts_api_keys": accepts_api_keys,
             "has_accounts": has_accounts,
+            "device_fields": device_fields,
         }
         return module
 

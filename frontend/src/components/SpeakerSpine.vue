@@ -4,7 +4,7 @@
             v-if="hasGrip"
             type="button"
             class="btn btn-secondary grip"
-            :aria-label="t('radios.devices.grab', { name: speaker.name })"
+            :aria-label="t('radios.devices.grab', { name: speakerName })"
             :disabled="isLocked"
             @pointerdown="emit('grab', $event)"
             @pointermove="emit('drag', $event)"
@@ -16,13 +16,13 @@
             </svg>
         </button>
         <span class="label">
-            <span class="title">{{ speaker.name }}</span>
-            <span class="sub" :class="{ bad: !speaker.is_connected }">{{ subText }}</span>
+            <span class="title">{{ speakerName }}</span>
+            <span class="sub" :class="{ bad: isBad }">{{ subText }}</span>
         </span>
         <button
             type="button"
             class="btn btn-secondary"
-            :aria-label="t('radios.devices.moveOf', { name: speaker.name })"
+            :aria-label="t('radios.devices.moveOf', { name: speakerName })"
             :disabled="isLocked"
             @click="emit('move')"
         >
@@ -34,7 +34,7 @@
             :model-value="shownVolume"
             :max="MAXIMUM_VOLUME"
             :disabled="isSavingVolume"
-            :aria-label="t('radios.devices.volume', { name: speaker.name })"
+            :aria-label="t('radios.devices.volume', { name: speakerName })"
             :title="isVolumeKnown ? null : t('radios.devices.volumeUnknown')"
             :end-text="volumeText"
             @update:model-value="onVolumeInput"
@@ -49,7 +49,7 @@ import { useI18n } from 'vue-i18n';
 import DialSlider from './form/DialSlider.vue';
 import { saveDeviceVolume } from '../api/devices.js';
 import { useBusyRequest } from '../composables/useBusyRequest.js';
-import { moduleLabel } from '../i18n.js';
+import { buildSpeakerSubText, getSpeakerName } from '../songDisplay.js';
 
 const MAXIMUM_VOLUME = 100;
 //What the number of a volume that is not known yet shows
@@ -97,15 +97,33 @@ const { t } = useI18n();
 const draggedVolume = ref(null);
 const { isBusy: isSavingVolume, run: runSaveVolume } = useBusyRequest();
 
+const speakerName = computed(function () {
+    return getSpeakerName(props.speaker);
+});
+
 const isLocked = computed(function () {
     return props.isBusy || !props.speaker.is_connected;
 });
 
-const subText = computed(function () {
+//What the speaker is doing; one that is not connected says so whatever its state is, and one that says nothing of it
+//is only in the network
+const stateText = computed(function () {
     if (!props.speaker.is_connected) {
-        return t('radio.settings.devices.disconnected');
+        return t('radios.devices.states.disconnected');
     }
-    return moduleLabel(props.speaker.module);
+    if (props.speaker.state === null) {
+        return t('radios.devices.states.network');
+    }
+    return t('radios.devices.states.' + props.speaker.state);
+});
+
+const subText = computed(function () {
+    return buildSpeakerSubText(props.speaker, stateText.value);
+});
+
+//Not connected, or used by something else: it cannot sound
+const isBad = computed(function () {
+    return !props.speaker.is_connected || props.speaker.state === 'busy';
 });
 
 const isVolumeKnown = computed(function () {
