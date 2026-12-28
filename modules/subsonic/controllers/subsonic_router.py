@@ -11,12 +11,22 @@ from ..protocol.subsonic_auth import authenticate_subsonic_call
 from ..protocol.subsonic_call import DEFAULT_RESPONSE_FORMAT, SubsonicCall, pick_response_format, read_request_params
 from ..protocol.subsonic_error import ERROR_GENERIC, SubsonicError
 from ..protocol.subsonic_response import render_failed_response, render_ok_response
-from .browsing_controller import handle_get_album, handle_get_artist, handle_get_artists, handle_get_song
+from .browsing_controller import (
+    handle_get_album,
+    handle_get_album_info2,
+    handle_get_artist,
+    handle_get_artist_info2,
+    handle_get_artists,
+    handle_get_lyrics,
+    handle_get_song,
+)
 from .list_controller import (
     handle_get_album_list2,
     handle_get_genres,
     handle_get_random_songs,
+    handle_get_similar_songs,
     handle_get_songs_by_genre,
+    handle_get_top_songs,
     handle_search2,
     handle_search3,
 )
@@ -43,6 +53,11 @@ SUBSONIC_HANDLERS: dict[str, SubsonicHandler] = {
     "getArtist": handle_get_artist,
     "getAlbum": handle_get_album,
     "getSong": handle_get_song,
+    "getArtistInfo2": handle_get_artist_info2,
+    "getAlbumInfo2": handle_get_album_info2,
+    "getLyrics": handle_get_lyrics,
+    "getTopSongs": handle_get_top_songs,
+    "getSimilarSongs": handle_get_similar_songs,
     "getAlbumList2": handle_get_album_list2,
     "getRandomSongs": handle_get_random_songs,
     "getSongsByGenre": handle_get_songs_by_genre,

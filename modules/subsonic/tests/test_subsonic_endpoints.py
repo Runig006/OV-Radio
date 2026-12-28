@@ -237,6 +237,29 @@ class TestSubsonicEndpoints(ModuleTestCase):
     async def test_a_missing_album_is_error_70(self) -> None:
         self.assert_error(await self.call("getAlbum", {"id": "al-999"}), ERROR_NOT_FOUND)
 
+    async def test_artist_info2_of_a_known_artist_is_empty(self) -> None:
+        answer = await self.call("getArtistInfo2", {"id": f"ar-{self.vetusta_id}"})
+        self.assert_ok(answer)
+        self.assertEqual(answer["artistInfo2"], {})
+
+    async def test_artist_info2_of_a_missing_artist_is_error_70(self) -> None:
+        self.assert_error(await self.call("getArtistInfo2", {"id": "ar-999"}), ERROR_NOT_FOUND)
+
+    async def test_album_info2_of_a_known_album_is_an_empty_album_info(self) -> None:
+        answer = await self.call("getAlbumInfo2", {"id": f"al-{self.mapas_id}"})
+        self.assert_ok(answer)
+        self.assertEqual(answer["albumInfo"], {})
+
+    async def test_album_info2_of_a_missing_album_is_error_70(self) -> None:
+        self.assert_error(await self.call("getAlbumInfo2", {"id": "al-999"}), ERROR_NOT_FOUND)
+
+    async def test_lyrics_are_error_70_because_none_are_kept(self) -> None:
+        params = {
+            "artist": "Vetusta Morla",
+            "title": "Golpe maestro",
+        }
+        self.assert_error(await self.call("getLyrics", params), ERROR_NOT_FOUND)
+
     # endregion
 
     # region Lists
@@ -274,6 +297,22 @@ class TestSubsonicEndpoints(ModuleTestCase):
     async def test_album_list_of_plays_is_empty(self) -> None:
         answer = await self.call("getAlbumList2", {"type": "frequent"})
         self.assertEqual(answer["albumList2"]["album"], [])
+
+    async def test_top_songs_are_empty_because_no_plays_are_kept(self) -> None:
+        answer = await self.call("getTopSongs", {"artist": "Vetusta Morla"})
+        self.assert_ok(answer)
+        self.assertEqual(answer["topSongs"], {})
+
+    async def test_top_songs_without_artist_is_error_10(self) -> None:
+        self.assert_error(await self.call("getTopSongs", {}), ERROR_MISSING_PARAMETER)
+
+    async def test_similar_songs_are_empty_because_no_similarity_is_kept(self) -> None:
+        answer = await self.call("getSimilarSongs", {"id": f"so-{self.golpe_id}"})
+        self.assert_ok(answer)
+        self.assertEqual(answer["similarSongs"], {})
+
+    async def test_similar_songs_without_id_is_error_10(self) -> None:
+        self.assert_error(await self.call("getSimilarSongs", {}), ERROR_MISSING_PARAMETER)
 
     async def test_random_songs_are_playable_and_as_many_as_asked(self) -> None:
         answer = await self.call("getRandomSongs", {"size": 2})

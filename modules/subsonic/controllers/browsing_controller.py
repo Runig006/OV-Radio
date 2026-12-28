@@ -9,6 +9,7 @@ from ov_radio.services.crud.artist_service import ArtistService
 from ov_radio.services.crud.song_service import SongService
 
 from ..protocol.subsonic_call import SubsonicCall
+from ..protocol.subsonic_error import ERROR_NOT_FOUND, SubsonicError
 from ..protocol.subsonic_id import ALBUM_KIND, ARTIST_KIND, parse_id_of_kind
 from ..resources.subsonic_lists import list_all_models
 from ..resources.subsonic_resource import (
@@ -66,6 +67,16 @@ async def handle_get_artist(call: SubsonicCall) -> dict[str, Any]:
     return {"artist": values}
 
 
+async def handle_get_artist_info2(call: SubsonicCall) -> dict[str, Any]:
+    # Only what the core has: no biography, and the MBID and links are external ids of the modules, so they are not
+    # given; the image already goes as the coverArt of getArtist
+    artist_id = parse_id_of_kind(call.get_required_param("id"), ARTIST_KIND)
+    await load_artist(call.session, artist_id)
+    return {
+        "artistInfo2": {},
+    }
+
+
 async def handle_get_album(call: SubsonicCall) -> dict[str, Any]:
     album_id = parse_id_of_kind(call.get_required_param("id"), ALBUM_KIND)
     album = await load_album(call.session, album_id)
@@ -78,9 +89,23 @@ async def handle_get_album(call: SubsonicCall) -> dict[str, Any]:
     return {"album": values}
 
 
+async def handle_get_album_info2(call: SubsonicCall) -> dict[str, Any]:
+    # The spec names the element albumInfo, not albumInfo2; OV-Radio keeps no notes for the album
+    album_id = parse_id_of_kind(call.get_required_param("id"), ALBUM_KIND)
+    await load_album(call.session, album_id)
+    return {
+        "albumInfo": {},
+    }
+
+
 async def handle_get_song(call: SubsonicCall) -> dict[str, Any]:
     song = await load_visible_song_by_text(call.session, call.get_required_param("id"))
     return {"song": get_song_resource(song)}
+
+
+async def handle_get_lyrics(call: SubsonicCall) -> dict[str, Any]:
+    # OV-Radio keeps no lyrics; the clients read the 70 as no lyrics for the song
+    raise SubsonicError(ERROR_NOT_FOUND, "No lyrics")
 
 
 def get_index_letter(folded_name: str) -> str:

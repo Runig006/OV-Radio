@@ -137,6 +137,22 @@ async def handle_get_songs_by_genre(call: SubsonicCall) -> dict[str, Any]:
     }
 
 
+async def handle_get_top_songs(call: SubsonicCall) -> dict[str, Any]:
+    # OV-Radio keeps no plays, so there is no ranking: it answers empty once the artist name is there
+    call.get_required_param("artist")
+    return {
+        "topSongs": {},
+    }
+
+
+async def handle_get_similar_songs(call: SubsonicCall) -> dict[str, Any]:
+    # OV-Radio keeps no similarity data: it answers empty once the id is there
+    call.get_required_param("id")
+    return {
+        "similarSongs": {},
+    }
+
+
 def get_song_resources(songs: list[Any]) -> list[dict[str, Any]]:
     resources = []
     for song in songs:

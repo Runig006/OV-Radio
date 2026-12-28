@@ -7,7 +7,7 @@ from ov_radio.database.sessions import session_factory
 from ov_radio.models.user import Permission
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.services.crud.api_key_service import ApiKeyService
+from ov_radio.services.crud.api_key_service import CORE_EXTERNAL_API_KEY, ApiKeyService
 from ov_radio.testing.http_test_case import HttpTestCase
 
 
@@ -21,6 +21,12 @@ class PlainModule(Module):
 
 def make_token(key: str, salt: str) -> str:
     return hashlib.md5((key + salt).encode("utf-8")).hexdigest()
+
+
+def make_bearer_headers(key: str) -> dict[str, str]:
+    return {
+        "Authorization": "Bearer " + key,
+    }
 
 
 class TestApiKeyModules(HttpTestCase):
@@ -121,6 +127,10 @@ class TestApiKeyModules(HttpTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         expected = [
             {
+                "name": CORE_EXTERNAL_API_KEY,
+                "is_running": True,
+            },
+            {
                 "name": "mcp",
                 "is_running": False,
             },
@@ -130,6 +140,69 @@ class TestApiKeyModules(HttpTestCase):
             },
         ]
         self.assertEqual(response.json(), expected)
+
+    async def test_a_key_of_the_core_api_opens_a_core_route_without_the_cookie(self) -> None:
+        key = await self.create_key([CORE_EXTERNAL_API_KEY])
+        self.client.cookies.clear()
+        response = await self.client.get("/auth/me", headers=make_bearer_headers(key))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["id"], self.admin_id)
+
+    async def test_the_bearer_scheme_is_read_in_any_case(self) -> None:
+        key = await self.create_key([CORE_EXTERNAL_API_KEY])
+        self.client.cookies.clear()
+        headers = {
+            "Authorization": "bearer " + key,
+        }
+        response = await self.client.get("/auth/me", headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+
+    async def test_a_key_without_the_core_api_is_401(self) -> None:
+        key = await self.create_key(["subsonic"])
+        self.client.cookies.clear()
+        response = await self.client.get("/auth/me", headers=make_bearer_headers(key))
+        self.assertEqual(response.status_code, 401, response.text)
+        self.assertEqual(response.json()["detail"], "Not logged in")
+
+    async def test_an_unknown_key_is_401(self) -> None:
+        self.client.cookies.clear()
+        response = await self.client.get("/auth/me", headers=make_bearer_headers("0" * 64))
+        self.assertEqual(response.status_code, 401, response.text)
+        self.assertEqual(response.json()["detail"], "Not logged in")
+
+    async def test_the_core_api_can_be_switched_on_in_a_saved_key(self) -> None:
+        key = await self.create_key([])
+        async with session_factory() as session:
+            api_key = await ApiKeyService(session).find_by_key(key)
+        item = {
+            "id": api_key.id,
+            "modules": [CORE_EXTERNAL_API_KEY],
+        }
+        saved = await self.client.post("/api-keys/save", json=[item])
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json()[0]["modules"], [CORE_EXTERNAL_API_KEY])
+        self.client.cookies.clear()
+        response = await self.client.get("/auth/me", headers=make_bearer_headers(key))
+        self.assertEqual(response.status_code, 200, response.text)
+
+    async def test_a_key_of_the_core_api_has_the_permissions_of_its_user(self) -> None:
+        admin_key = await self.create_key([CORE_EXTERNAL_API_KEY])
+        viewer_id = await self.log_in_with("viewer", [Permission.LIBRARY_VIEW])
+        body = {
+            "user_id": viewer_id,
+            "name": "Own front",
+            "modules": [CORE_EXTERNAL_API_KEY],
+        }
+        created = await self.client.post("/api-keys/create", json=body)
+        self.assertEqual(created.status_code, 201, created.text)
+        viewer_key = created.json()["key"]
+        self.client.cookies.clear()
+        viewer_headers = make_bearer_headers(viewer_key)
+        admin_headers = make_bearer_headers(admin_key)
+        denied = await self.client.request("QUERY", "/modules/list", json={}, headers=viewer_headers)
+        self.assertEqual(denied.status_code, 403, denied.text)
+        allowed = await self.client.request("QUERY", "/modules/list", json={}, headers=admin_headers)
+        self.assertEqual(allowed.status_code, 200, allowed.text)
 
 
 if __name__ == "__main__":

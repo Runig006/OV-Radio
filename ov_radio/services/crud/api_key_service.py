@@ -18,6 +18,9 @@ KEY_BYTES = 32
 # What only create_key writes: a saved key keeps them
 SECRET_COLUMNS = ("key_hash", "key_encrypted")
 
+# The one name in modules that is not a module: the core API itself
+CORE_EXTERNAL_API_KEY = "core_external_api_key"
+
 
 class ApiKeyService(BasicCrudService):
     def __init__(self, session: AsyncSession):

@@ -11,14 +11,16 @@ from ov_radio.errors.forbidden_error import ForbiddenError
 from ov_radio.errors.invalid_input_error import InvalidInputError
 from ov_radio.models.user import Permission, User
 from ov_radio.modules.module_registry import get_module_registry
-from ov_radio.services.crud.api_key_service import SECRET_COLUMNS, ApiKeyService
+from ov_radio.services.crud.api_key_service import CORE_EXTERNAL_API_KEY, SECRET_COLUMNS, ApiKeyService
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 
 
 def check_key_modules(modules: list[str]) -> None:
-    # A key can only open modules that are installed and take API keys
+    # A key can only open the core API and the modules that are installed and take API keys
     registry = get_module_registry()
     for name in modules:
+        if name == CORE_EXTERNAL_API_KEY:
+            continue
         loaded = registry.modules_by_name.get(name)
         if loaded is None or loaded.instance is None or not loaded.instance.ACCEPTS_API_KEYS:
             raise InvalidInputError(f"{name} is not a module that takes API keys")
@@ -117,9 +119,13 @@ class ApiKeyController(BasicCrudController):
             raise ForbiddenError(f"Missing permission {Permission.USERS_MANAGE.value}")
 
     async def list_key_modules(self) -> list[dict[str, Any]]:
-        # The modules a key can open, for every user to switch them on in their keys: the installed ones that take API
-        # keys, and whether each one runs now
-        modules = []
+        # What a key can open, for every user to switch it on in their keys: the core API first, then the installed
+        # modules that take API keys, and whether each one runs now
+        core = {
+            "name": CORE_EXTERNAL_API_KEY,
+            "is_running": True,
+        }
+        modules = [core]
         for loaded in get_module_registry().list_loaded_modules():
             if loaded.instance is None or not loaded.instance.ACCEPTS_API_KEYS:
                 continue

@@ -50,14 +50,14 @@
                                     type="checkbox"
                                     class="dms-input switch"
                                     role="switch"
-                                    :aria-label="t('apiKeys.opens', { module: moduleLabel(module.name) })"
+                                    :aria-label="t('apiKeys.opens', { module: keyModuleLabel(module.name) })"
                                     :checked="opensModule(apiKey, module.name)"
                                     :aria-checked="String(opensModule(apiKey, module.name))"
                                     :data-text="opensModule(apiKey, module.name) ? t('actions.yes') : t('actions.no')"
                                     :disabled="savingKeyId === apiKey.id"
                                     @change="switchKeyModule(apiKey, module.name, $event.target.checked)"
                                 >
-                                <span class="key-module-name">{{ moduleLabel(module.name) }}</span>
+                                <span class="key-module-name">{{ keyModuleLabel(module.name) }}</span>
                             </span>
                         </span>
                     </span>
@@ -122,6 +122,8 @@ import { useToastStore } from '../stores/toasts.js';
 import { formatApiDate } from '../utils.js';
 //The listing of the keys of the logged in user
 const OWN_API_KEYS_KEY = 'own-api-keys';
+//The name in the modules of a key that opens the API of the core, not a module
+const CORE_EXTERNAL_API_KEY = 'core_external_api_key';
 
 const { t, locale } = useI18n();
 const auth = useAuthStore();
@@ -203,6 +205,15 @@ async function loadKeyModules() {
         keyModules.value = await getKeyModules();
     } catch (error) {
         toasts.showError(error);
+    }
+}
+
+//The core API has no module texts: it shows the text of the app
+function keyModuleLabel(moduleName) {
+    if (moduleName === CORE_EXTERNAL_API_KEY) {
+        return t('apiKeys.coreExternalApi');
+    } else {
+        return moduleLabel(moduleName);
     }
 }
 

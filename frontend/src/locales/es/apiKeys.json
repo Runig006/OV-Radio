@@ -1,4 +1,5 @@
 {
+    "coreExternalApi": "API de OV-Radio",
     "opens": "Abre {module}",
     "moduleOff": "El módulo está apagado: la clave lo abrirá cuando se encienda"
 }

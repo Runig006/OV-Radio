@@ -1,4 +1,5 @@
 {
+    "coreExternalApi": "OV-Radio API",
     "opens": "Opens {module}",
     "moduleOff": "The module is off: the key will open it once it is switched on"
 }
