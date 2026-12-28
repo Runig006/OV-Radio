@@ -1,6 +1,8 @@
 //No answer at all from the API: no network, or the server is down
 export const NO_CONNECTION_STATUS = 0;
 export const UNAUTHORIZED_STATUS = 401;
+//The login of an address that failed too many times: it has to wait
+export const TOO_MANY_REQUESTS_STATUS = 429;
 
 export class ApiError extends Error {
     constructor(statusCode, detail, errors) {

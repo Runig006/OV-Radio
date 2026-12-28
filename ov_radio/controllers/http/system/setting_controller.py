@@ -18,8 +18,8 @@ class SettingController(BasicCrudController):
     PREFIX: str = "settings"
     SERVICE_CLASS: type[BasicCrudService] = SettingService
 
-    VIEW_PERMISSION: Permission = Permission.USERS_MANAGE
-    MANAGE_PERMISSION: Permission = Permission.USERS_MANAGE
+    VIEW_PERMISSION: Permission = Permission.SETTINGS_MANAGE
+    MANAGE_PERMISSION: Permission = Permission.SETTINGS_MANAGE
 
     SAVE_FIELDS: frozenset[str] = frozenset({
         "key",

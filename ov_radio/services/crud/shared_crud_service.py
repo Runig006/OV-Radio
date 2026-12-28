@@ -101,7 +101,11 @@ class SharedCrudService(BasicCrudService):
             user_ids.add(user["user_id"])
             if can_edit:
                 has_editor = True
-            rows.append({"user_id": user["user_id"], "can_edit": can_edit})
+            row = {
+                "user_id": user["user_id"],
+                "can_edit": can_edit,
+            }
+            rows.append(row)
         if not has_editor:
             raise InvalidInputError(f"A {self.NAME} needs one editor at least")
         return rows

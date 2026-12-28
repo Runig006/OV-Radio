@@ -64,16 +64,6 @@ class MusicbrainzModule(Module):
                     "fields": ["id"],
                     "url": "https://open.spotify.com/track/{id}",
                 },
-                "album": {
-                    "entities": ["albums"],
-                    "fields": ["id"],
-                    "url": "https://open.spotify.com/album/{id}",
-                },
-                "artist": {
-                    "entities": ["artists"],
-                    "fields": ["id"],
-                    "url": "https://open.spotify.com/artist/{id}",
-                },
             },
             "icon": "fa-brands fa-spotify",
         },

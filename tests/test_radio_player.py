@@ -1,6 +1,8 @@
 from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
 import asyncio
+import json
+import math
 import time
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -273,6 +275,23 @@ class TestRadioPlayer(HttpTestCase):
         for position in (-1, 100, 250):
             response = await self.control("seek", radio_id, position=position)
             self.assertEqual(response.status_code, 422, msg=response.text)
+
+    async def test_a_seek_to_what_is_not_a_finite_number_is_refused(self) -> None:
+        # The JSON of Python takes these three, and a NaN is neither below 0 nor past the end
+        radio_id = await self.make_radio(["Alpha"])
+        await self.play_song(radio_id, "Alpha")
+        headers = {
+            "Content-Type": "application/json",
+        }
+        for position in (math.nan, math.inf, -math.inf):
+            body = {
+                "id": radio_id,
+                "position": position,
+            }
+            # json.dumps writes them as NaN, Infinity and -Infinity
+            response = await self.client.post("/radios/playback/seek", content=json.dumps(body), headers=headers)
+            self.assertEqual(response.status_code, 422, msg=response.text)
+        self.assertEqual((await self.read_state(radio_id))["position"], 0)
 
     async def test_the_timer_is_set_at_what_the_song_has_left(self) -> None:
         radio_id = await self.make_radio(["Alpha"])

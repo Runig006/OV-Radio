@@ -35,4 +35,4 @@ def register_external_keys(folder: Path) -> None:
     instance = load_module_folder(folder).instance
     registry = get_module_registry()
     for name, definition in instance.EXTERNAL_KEYS.items():
-        registry.external_keys_by_name[name] = ExternalKey(name, definition)
+        registry.add_external_key(ExternalKey(name, definition))

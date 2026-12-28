@@ -135,7 +135,7 @@
             "playing": "Playing",
             "ready": "Ready",
             "connecting": "Connecting…",
-            "busy": "In use by something else",
+            "busy": "Not available",
             "muted": "Muted",
             "network": "On the network",
             "disconnected": "Not connected"

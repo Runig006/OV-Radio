@@ -42,22 +42,24 @@ export function providerLabel(keys, provider) {
     return textOr(key.module + ".externalKeys['" + provider + "'].name", provider);
 }
 
-//The label of a key type of a provider in the current locale, or the key type itself
+//The label of a key type of a provider in the current locale, from the texts of the module that declares the key type,
+//or the key type itself
 export function keyTypeLabel(keys, provider, keyType) {
     const key = findKey(keys, provider);
-    if (key === null) {
+    if (key === null || key.key_types[keyType] === undefined) {
         return keyType;
     }
-    return textOr(key.module + ".externalKeys['" + provider + "'].key_types['" + keyType + "'].label", keyType);
+    return textOr(key.key_types[keyType].module + ".externalKeys['" + provider + "'].key_types['" + keyType + "'].label", keyType);
 }
 
-//The label of a field of a key type of a provider in the current locale, or the field itself
+//The label of a field of a key type of a provider in the current locale, from the texts of the module that declares the
+//key type, or the field itself
 export function fieldLabel(keys, provider, keyType, field) {
     const key = findKey(keys, provider);
-    if (key === null) {
+    if (key === null || key.key_types[keyType] === undefined) {
         return field;
     }
-    const path = key.module + ".externalKeys['" + provider + "'].key_types['" + keyType + "'].fields['" + field + "']";
+    const path = key.key_types[keyType].module + ".externalKeys['" + provider + "'].key_types['" + keyType + "'].fields['" + field + "']";
     return textOr(path, field);
 }
 

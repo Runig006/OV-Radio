@@ -34,12 +34,6 @@
         "spotify.com": {
             "name": "Spotify",
             "key_types": {
-                "track": {
-                    "label": "Canción",
-                    "fields": {
-                        "id": "ID de la canción"
-                    }
-                },
                 "album": {
                     "label": "Álbum",
                     "fields": {

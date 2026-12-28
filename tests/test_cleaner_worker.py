@@ -10,6 +10,7 @@ from unittest import mock
 
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.orm import attributes
 
 import ov_radio.models  # noqa: F401  (imports every model so the metadata is complete)
 from ov_radio.database.base import Base, utc_now
@@ -17,17 +18,23 @@ from ov_radio.database.change_queue import ChangeQueue
 from ov_radio.database.change_tracker import ALBUM_PICTURE, TrackedSession
 from ov_radio.database.sessions import enable_sqlite_foreign_keys
 from ov_radio.models.album import Album
+from ov_radio.models.album_artist import AlbumArtist
+from ov_radio.models.album_song import AlbumSong
+from ov_radio.models.artist import Artist
+from ov_radio.models.artist_song import ArtistSong
+from ov_radio.models.playlist import Playlist
 from ov_radio.models.radio import Radio
 from ov_radio.models.radio_song import RadioSong, RadioSongOrigin
 from ov_radio.models.song import FileStatus, Song
 from ov_radio.models.song_external_id import SongExternalId
-from ov_radio.models.user import User
+from ov_radio.models.user import Permission, User
 from ov_radio.services.files.backends.local_backend import LocalBackend
 from ov_radio.services.files.backends.stored_file import StoredFile
 from ov_radio.services.files.file_service import FileService
 from ov_radio.services.files.path_builder import UNKNOWN_DIR, VARIOUS_DIR, PathBuilder
 from ov_radio.services.ws.ws_hub import get_ws_hub
-from ov_radio.workers.system.cleaner_worker import CleanerWorker
+from ov_radio.testing.http_test_case import HttpTestCase
+from ov_radio.workers.system.cleaner_worker import CleanerWorker, get_cleaner_worker
 from ov_radio.workers.system.file_placement_worker import FilePlacementWorker
 
 WORKER_LOGGER = "ov_radio.workers.system.cleaner_worker"
@@ -372,7 +379,99 @@ class TestCleanerWorker(unittest.IsolatedAsyncioTestCase):
         # Out of the layout: left alone
         self.assertTrue((self.catalog / "Not mine" / "file.opus").exists())
 
+    async def test_what_only_looks_like_the_layout_is_left_alone(self) -> None:
+        # Folders that end as the ones of the app, an album with its year say, and files under the folders of the app that
+        # it does not name that way
+        foreign_keys = [
+            "Nevermind (1991)/01 - Smells Like Teen Spirit.flac",
+            "Nevermind (1991)/music/files/cover.jpg",
+            "Holidays (2019)/images/IMG_0001.jpg",
+            f"{UNKNOWN_DIR}/notes.txt",
+            f"{UNKNOWN_DIR}/music/files/Untitled.opus",
+            f"{VARIOUS_DIR}/Now 40 (1998)/01 - Intro (7).opus",
+        ]
+        for key in foreign_keys:
+            self.write_file(key, AUDIO)
+
+        await self.worker.trash_orphans(await self.worker.find_checked_storages())
+        await self.worker.trash_orphans(await self.worker.find_checked_storages())
+
+        for key in foreign_keys:
+            self.assertTrue((self.catalog / key).exists(), msg=key)
+        self.assertFalse((self.catalog / ".trash").exists())
+
+    def make_layout_song(self, song_id: int, title: str, album: Album | None, artist: Artist | None) -> Song:
+        # A song in memory with what its path hangs from: its primary album, where it is on disc 2, or its primary artist
+        song = Song(id=song_id, title=title)
+        album_songs = []
+        if album is not None:
+            album_song = AlbumSong(disc=2, track=3, is_primary=True)
+            attributes.set_committed_value(album_song, "album", album)
+            album_songs.append(album_song)
+        artist_songs = []
+        if artist is not None:
+            artist_song = ArtistSong(is_primary=True)
+            attributes.set_committed_value(artist_song, "artist", artist)
+            artist_songs.append(artist_song)
+        attributes.set_committed_value(song, "album_songs", album_songs)
+        attributes.set_committed_value(song, "artist_songs", artist_songs)
+        return song
+
+    def test_every_key_path_builder_makes_is_of_the_layout(self) -> None:
+        # The file of a song under its album, under an album of various artists, under its artist and under nothing, and
+        # the picture of an artist, an album, a song and a playlist
+        artist = Artist(id=12, name="H\u00e9roes del Silencio")
+        album_artist = AlbumArtist(sort=0)
+        attributes.set_committed_value(album_artist, "artist", artist)
+        album = Album(id=34, name="Senderos de traici\u00f3n")
+        attributes.set_committed_value(album, "album_artists", [album_artist])
+        various_album = Album(id=35, name="Rock en tu idioma (1988)")
+        attributes.set_committed_value(various_album, "album_artists", [])
+        playlist = Playlist(id=9, name="Para el coche")
+
+        album_song = self.make_layout_song(56, "Entre dos tierras", album, None)
+        various_song = self.make_layout_song(57, "Maldito duende", various_album, None)
+        artist_song = self.make_layout_song(58, "Mar adentro", None, artist)
+        lone_song = self.make_layout_song(59, "...", None, None)
+        keys = [
+            PathBuilder.song_file(album_song),
+            PathBuilder.song_file(various_song, ".mp3"),
+            PathBuilder.song_file(artist_song),
+            PathBuilder.song_file(lone_song),
+            PathBuilder.image_file(PathBuilder.artist_images_dir(artist), PICTURE_SHA1),
+            PathBuilder.image_file(PathBuilder.album_images_dir(album), PICTURE_SHA1),
+            PathBuilder.image_file(PathBuilder.album_images_dir(various_album), PICTURE_SHA1),
+            PathBuilder.image_file(PathBuilder.song_images_dir(album_song), PICTURE_SHA1),
+            PathBuilder.image_file(PathBuilder.song_images_dir(artist_song), PICTURE_SHA1),
+            PathBuilder.image_file(PathBuilder.song_images_dir(lone_song), PICTURE_SHA1),
+            PathBuilder.image_file(PathBuilder.playlist_images_dir(playlist), PICTURE_SHA1, ".jpg"),
+        ]
+        for key in keys:
+            self.assertTrue(self.worker.is_layout_key(key), msg=key)
+
     # endregion
+
+
+class TestCleanerRoute(HttpTestCase):
+
+    async def test_a_pass_is_asked_for_by_a_user_who_manages_the_settings(self) -> None:
+        # The other routes of the works are for who manages the users, and that one does not ask for a pass
+        await self.log_in_with("manager", [Permission.USERS_MANAGE])
+        with mock.patch.object(get_cleaner_worker(), "request_pass", return_value=True) as request_pass:
+            denied = await self.client.post("/works/cleaner")
+            self.assertEqual(denied.status_code, 403, denied.text)
+            self.assertEqual(request_pass.call_count, 0)
+
+            await self.log_in_with("settings", [Permission.SETTINGS_MANAGE])
+            allowed = await self.client.post("/works/cleaner")
+            self.assertEqual(allowed.status_code, 202, allowed.text)
+            expected = {
+                "started": True,
+            }
+            self.assertEqual(allowed.json(), expected)
+            self.assertEqual(request_pass.call_count, 1)
+        status = await self.client.request("QUERY", "/works/status")
+        self.assertEqual(status.status_code, 403, status.text)
 
 
 if __name__ == "__main__":

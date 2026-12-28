@@ -49,18 +49,6 @@
                     "fields": {
                         "id": "ID de la canción"
                     }
-                },
-                "album": {
-                    "label": "Álbum",
-                    "fields": {
-                        "id": "ID del álbum"
-                    }
-                },
-                "artist": {
-                    "label": "Artista",
-                    "fields": {
-                        "id": "ID del artista"
-                    }
                 }
             }
         },

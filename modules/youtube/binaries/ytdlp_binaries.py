@@ -40,17 +40,22 @@ FFMPEG_ARCHIVES = {
     "linux_aarch64": FFMPEG_RELEASE_URL + "ffmpeg-master-latest-linuxarm64-gpl.tar.xz",
 }
 FFMPEG_MAC_URL = "https://ffmpeg.martin-riedl.de/redirect/latest/macos/{arch}/release/{name}.zip"
-FFMPEG_MAC_ARCHS = {"darwin_arm64": "arm64", "darwin_x86_64": "amd64"}
+FFMPEG_MAC_ARCHS = {
+    "darwin_arm64": "arm64",
+    "darwin_x86_64": "amd64",
+}
 FFMPEG_NAMES = ("ffmpeg", "ffprobe")
 FFMPEG_FOLDER = "ffmpeg"
 
 # The bgutil plugin of yt-dlp, a zip yt-dlp reads as it is from a plugin folder, and the PO token server of the same
-# project: the server/ folder of the release it was checked with
+# project, the server/ folder of its sources. Both of one release, the one they were checked with: the project asks for
+# a plugin and a server of the same version
+POT_VERSION = "2.0.2"
+POT_PROJECT_URL = "https://github.com/Brainicism/bgutil-ytdlp-pot-provider"
 POT_PLUGIN_FILE = "bgutil-ytdlp-pot-provider.zip"
-POT_PLUGIN_URL = "https://github.com/Brainicism/bgutil-ytdlp-pot-provider/releases/latest/download/" + POT_PLUGIN_FILE
+POT_PLUGIN_URL = f"{POT_PROJECT_URL}/releases/download/{POT_VERSION}/{POT_PLUGIN_FILE}"
 POT_PLUGIN_FOLDER = "yt-dlp-plugins"
-POT_SERVER_VERSION = "2.0.2"
-POT_SERVER_URL = f"https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/{POT_SERVER_VERSION}.tar.gz"
+POT_SERVER_URL = f"{POT_PROJECT_URL}/archive/refs/tags/{POT_VERSION}.tar.gz"
 POT_SERVER_FOLDER = "bgutil_pot_server"
 
 # The time of the last update check, next to yt-dlp

@@ -191,7 +191,8 @@ class TestExternalAccounts(HttpTestCase):
         self.enterContext(mock.patch.object(module_blocks.logger, "error"))
         self.first_id = await self.create_user("first", [Permission.LIBRARY_VIEW, Permission.LIBRARY_ADD])
         self.second_id = await self.create_user("second", [Permission.LIBRARY_VIEW, Permission.LIBRARY_ADD])
-        self.admin_id = await self.create_user("admin", [Permission.LIBRARY_VIEW, Permission.USERS_MANAGE])
+        admin_permissions = [Permission.LIBRARY_VIEW, Permission.USERS_MANAGE, Permission.SETTINGS_MANAGE]
+        self.admin_id = await self.create_user("admin", admin_permissions)
 
     # region Helpers
 
@@ -325,7 +326,7 @@ class TestExternalAccounts(HttpTestCase):
         answer = await self.client.post("/accounts/connect", json=body)
         self.assertEqual(answer.status_code, 422)
 
-    async def test_the_scope_server_needs_the_permission_to_manage_users(self) -> None:
+    async def test_the_scope_server_needs_the_permission_to_manage_the_settings(self) -> None:
         self.assertEqual((await self.connect("first", "server", "s")).status_code, 403)
         self.assertEqual((await self.list_accounts("first", "server")).status_code, 403)
         self.assertEqual((await self.connect("admin", "server", "s")).status_code, 200)

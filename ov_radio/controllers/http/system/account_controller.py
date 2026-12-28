@@ -20,8 +20,8 @@ from ov_radio.workers.system.account_worker import get_account_worker
 
 class AccountController(HttpController):
     # The external accounts of the modules: the ones of the user of the request, and the ones of the server for who manages
-    # the users. Nobody, the admin included, sees or touches the account of another user, and the values of an account never
-    # come out of the server
+    # the settings. Nobody, the admin included, sees or touches the account of another user, and the values of an account
+    # never come out of the server
     PREFIX: str = "accounts"
 
     async def list_types(self) -> list[dict[str, Any]]:
@@ -83,11 +83,11 @@ class AccountController(HttpController):
         await get_download_worker().release_blocked_works()
 
     def read_owner_id(self, scope: AccountScope, user: User) -> int | None:
-        # The user of the scope user is always the one of the request; the scope server needs who manages the users
+        # The user of the scope user is always the one of the request; the scope server needs who manages the settings
         if scope == AccountScope.USER:
             return user.id
-        if not user.can(Permission.USERS_MANAGE):
-            raise ForbiddenError(f"Missing permission {Permission.USERS_MANAGE.value}")
+        if not user.can(Permission.SETTINGS_MANAGE):
+            raise ForbiddenError(f"Missing permission {Permission.SETTINGS_MANAGE.value}")
         return None
 
     def serialize_account(self, account: Account) -> dict[str, Any]:

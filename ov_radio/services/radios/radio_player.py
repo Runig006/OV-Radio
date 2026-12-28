@@ -239,7 +239,7 @@ class RadioPlayer:
         self.schedule_state_end(radio_id)
         self.publish_playback(radio_id)
 
-    def pause_radio(self, radio_id: int) -> None:
+    def pause_song(self, radio_id: int) -> None:
         state = self.states[radio_id]
         if state["is_paused"]:
             return
@@ -259,7 +259,7 @@ class RadioPlayer:
 
     # region Operations of the routes
 
-    async def play(self, session: AsyncSession, radio_id: int, song_id: int | None) -> dict[str, Any]:
+    async def play_radio(self, session: AsyncSession, radio_id: int, song_id: int | None) -> dict[str, Any]:
         # Without a song it goes on from where it is; with one, that entry of the queue from the start
         async with self.find_lock(radio_id):
             await self.load_radios(session, [radio_id])
@@ -279,13 +279,13 @@ class RadioPlayer:
         if state["is_paused"]:
             self.resume_song(radio_id)
 
-    async def pause(self, session: AsyncSession, radio_id: int) -> dict[str, Any]:
+    async def pause_radio(self, session: AsyncSession, radio_id: int) -> dict[str, Any]:
         async with self.find_lock(radio_id):
             await self.load_radios(session, [radio_id])
-            self.pause_radio(radio_id)
+            self.pause_song(radio_id)
             return await self.build_single_answer(session, radio_id)
 
-    async def seek(self, session: AsyncSession, radio_id: int, position: float) -> dict[str, Any]:
+    async def seek_radio(self, session: AsyncSession, radio_id: int, position: float) -> dict[str, Any]:
         async with self.find_lock(radio_id):
             await self.load_radios(session, [radio_id])
             state = self.states[radio_id]
@@ -293,7 +293,8 @@ class RadioPlayer:
                 raise InvalidInputError(f"The radio {radio_id} has no song to seek in")
             if state["duration"] is None:
                 raise InvalidInputError(f"Song {state['song_id']} cannot be played yet")
-            if position < 0 or position >= state["duration"]:
+            # Written as what is allowed: a NaN is neither below 0 nor past the end, and it is refused too
+            if not 0 <= position < state["duration"]:
                 raise InvalidInputError(f"The position has to be from 0 up to the {state['duration']} seconds of the song")
             state["position"] = position
             if not state["is_paused"]:
@@ -343,7 +344,7 @@ class RadioPlayer:
                     await self.go_on_after_song(RadioService(session), radio_id, song_id)
             except Exception:
                 logger.exception("The radio %s could not go on after the song %s", radio_id, song_id)
-                self.pause_radio(radio_id)
+                self.pause_song(radio_id)
 
     async def go_on_after_song(self, service: RadioService, radio_id: int, song_id: int) -> None:
         # The next song starts at the moment this one ended, not at the moment its timer fired

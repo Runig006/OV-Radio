@@ -73,30 +73,51 @@ class MusicbrainzClient:
             limit = SEARCH_LIMIT
         if album is not None:
             query = query + ' AND release:"' + escape_phrase(album) + '"'
-        answer = await self.request_json("/recording", {"query": query, "fmt": "json", "limit": limit})
+        params = {
+            "query": query,
+            "fmt": "json",
+            "limit": limit,
+        }
+        answer = await self.request_json("/recording", params)
         return answer["recordings"]
 
     async def search_recordings_by_isrc(self, isrc: str) -> list[dict[str, Any]]:
         query = "isrc:" + clean_isrc(isrc)
-        answer = await self.request_json("/recording", {"query": query, "fmt": "json", "limit": SEARCH_LIMIT})
+        params = {
+            "query": query,
+            "fmt": "json",
+            "limit": SEARCH_LIMIT,
+        }
+        answer = await self.request_json("/recording", params)
         return answer["recordings"]
 
     async def read_recording(self, recording_id: str) -> dict[str, Any]:
-        return await self.request_json(
-            "/recording/" + recording_id,
-            {"fmt": "json", "inc": RECORDING_INCLUDES},
-        )
+        params = {
+            "fmt": "json",
+            "inc": RECORDING_INCLUDES,
+        }
+        return await self.request_json("/recording/" + recording_id, params)
 
     async def search_artists(self, name: str) -> list[dict[str, Any]]:
         query = 'artist:"' + escape_phrase(name) + '"'
-        answer = await self.request_json("/artist", {"query": query, "fmt": "json", "limit": NAME_SEARCH_LIMIT})
+        params = {
+            "query": query,
+            "fmt": "json",
+            "limit": NAME_SEARCH_LIMIT,
+        }
+        answer = await self.request_json("/artist", params)
         return answer["artists"]
 
     async def search_release_groups(self, title: str, artists: list[str]) -> list[dict[str, Any]]:
         query = 'releasegroup:"' + escape_phrase(title) + '"'
         if artists:
             query = query + " AND artist:(" + join_phrases(artists) + ")"
-        answer = await self.request_json("/release-group", {"query": query, "fmt": "json", "limit": NAME_SEARCH_LIMIT})
+        params = {
+            "query": query,
+            "fmt": "json",
+            "limit": NAME_SEARCH_LIMIT,
+        }
+        answer = await self.request_json("/release-group", params)
         return answer["release-groups"]
 
     async def browse_album_groups(self, artist_id: str, offset: int) -> dict[str, Any]:

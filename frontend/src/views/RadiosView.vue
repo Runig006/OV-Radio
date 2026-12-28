@@ -162,7 +162,7 @@ const FREE_SHELL_CLASS = 'ov-shell-failed';
 const { listing, rows } = useListing(key, 'radios', {});
 
 const canManageSpeakers = computed(function () {
-    return auth.can('users.manage');
+    return auth.can('settings.manage');
 });
 const { listing: speakersListing, rows: speakers, refresh: refreshSpeakers } = useListing(
     SPEAKERS_KEY,

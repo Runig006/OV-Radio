@@ -135,7 +135,7 @@
             "playing": "Sonando",
             "ready": "Listo",
             "connecting": "Conectando…",
-            "busy": "Ocupado con otra cosa",
+            "busy": "No disponible",
             "muted": "Silenciado",
             "network": "En la red",
             "disconnected": "Sin conexión"

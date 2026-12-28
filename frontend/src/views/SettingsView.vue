@@ -14,7 +14,7 @@
                     {{ section.menuTitle }}
                     <span v-if="countChanges(section) > 0" class="changes">*{{ countChanges(section) }}</span>
                 </button>
-                <hr />
+                <hr v-if="canManageSettings" />
                 <RouterLink v-if="auth.can('users.manage')" :to="{ name: 'users' }" :class="{ activated: isUsersPage }">
                     {{ t('app.users.title') }}
                 </RouterLink>
@@ -32,7 +32,11 @@
                 >
                     {{ t('radio.settings.works') }}
                 </RouterLink>
-                <RouterLink :to="{ name: 'logs' }" :class="{ activated: route.name === 'logs' }">
+                <RouterLink
+                    v-if="auth.can('users.manage')"
+                    :to="{ name: 'logs' }"
+                    :class="{ activated: route.name === 'logs' }"
+                >
                     {{ t('radio.settings.logs') }}
                 </RouterLink>
                 <template v-if="moduleSections.length > 0">
@@ -59,7 +63,8 @@
 
             <RouterView v-if="!isOverview" class="content" />
             <div v-else class="content">
-                <StateMessage v-if="hasLoadFailed" can-retry @retry="load" />
+                <StateMessage v-if="!canManageSettings" :text="t('radio.settings.noPermission')" />
+                <StateMessage v-else-if="hasLoadFailed" can-retry @retry="load" />
                 <AppLoading v-else-if="store.modules === null" />
                 <template v-else-if="activeSection !== null">
                     <AppSheet
@@ -111,7 +116,7 @@
                             <p v-if="activeSection.module.error !== null" class="default bad">
                                 {{ activeSection.module.error }}
                             </p>
-                            <p v-if="activeSection.logFile !== null" class="default">
+                            <p v-if="activeSection.logFile !== null && auth.can('users.manage')" class="default">
                                 <RouterLink :to="{ name: 'logs', query: { file: activeSection.logFile } }">
                                     {{ t('radio.settings.viewLog') }}
                                 </RouterLink>
@@ -151,7 +156,7 @@
                                 {{ t('radio.settings.retag.button') }}
                             </button>
                         </div>
-                        <div v-if="activeSection.module === null && auth.can('users.manage')" class="body retag">
+                        <div v-if="activeSection.module === null" class="body retag">
                             <p class="default">{{ t('radio.settings.cleaner.text') }}</p>
                             <button
                                 type="button"
@@ -166,7 +171,7 @@
                         </div>
                     </AppSheet>
                     <ExternalAccounts
-                        v-if="activeSection.module !== null && auth.can('users.manage')"
+                        v-if="activeSection.module !== null"
                         :key="'accounts-' + activeSection.name"
                         scope="server"
                         :module-name="activeSection.name"
@@ -246,6 +251,12 @@ const isUsersPage = computed(function () {
     return ['users', 'user-new', 'user-edit'].includes(route.name);
 });
 
+//The settings of the system and of the modules, with their accounts and speakers, are for who manages the settings; each
+//page of the menu asks for a permission of its own
+const canManageSettings = computed(function () {
+    return auth.can('settings.manage');
+});
+
 //What the form shows when the table has no value: the default, or the empty value of the type
 function emptyValue(definition) {
     if (definition.default !== null && definition.default !== undefined) {
@@ -271,7 +282,7 @@ function baselineOf(definitions) {
 
 const sections = computed(function () {
     const list = [];
-    if (store.modules === null) {
+    if (!canManageSettings.value || store.modules === null) {
         return list;
     }
     const coreDefinitions = store.listCoreDefinitions();
@@ -384,9 +395,9 @@ function capabilityTags(module) {
     return tags;
 }
 
-//The speakers are for who manages the users, and only a module that plays on speakers has them
+//Only a module that plays on speakers shows the speakers
 function hasDevices(section) {
-    if (section.module === null || !auth.can('users.manage')) {
+    if (section.module === null) {
         return false;
     }
     return section.module.capabilities.includes('output');
@@ -424,6 +435,9 @@ async function showContent() {
 }
 
 async function load() {
+    if (!canManageSettings.value) {
+        return;
+    }
     hasLoadFailed.value = false;
     try {
         await store.loadModules();

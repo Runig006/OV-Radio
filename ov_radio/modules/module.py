@@ -30,9 +30,11 @@ class Module:
     locales: dict[str, dict[str, Any]] = {}
 
     # The external ids the module declares, by provider name: each entry is {key_types: {<type>: {entities, fields, url}}, icon}.
-    # Two modules declaring one provider must declare it the same way, or both are switched off.
-    # Modules that declare EXTERNAL_KEYS must override both build_external_id and read_external_id.
-    # Their texts are in the locales of the module.
+    # A module declares only the key types it uses, and the provider has the key types of all its modules. Two modules that
+    # declare one provider give it the same icon and the key types both declare the same way; the one that comes later, by
+    # priority and then by name, fails to load otherwise. The first module that declares a key type builds and reads its
+    # ids, and the texts of the key type are in its locales; the name of the provider is in the ones of the first module
+    # that declares the provider. Modules that declare EXTERNAL_KEYS must override both build_external_id and read_external_id
     EXTERNAL_KEYS: dict[str, dict[str, Any]] = {}
 
     # The providers whose external ids its meta reads, e.g. ("musicbrainz.org",): it runs after the modules that declare
@@ -145,11 +147,11 @@ class Module:
                               hint: SongHint | None) -> Literal[False] | AsyncIterator[tuple[Song, bool]]:
         raise NotImplementedError
 
-    # The songs it is given all carry an external id of a key the module declares: it downloads them whatever their
+    # The songs it is given all carry an external id of a key type the module declares: it downloads them whatever their
     # file_status, because it was asked to, and yields each one it downloaded, with whether it was downloaded just now
     # (False: it failed). The file_status rules are the ones of download_source; a song deleted meanwhile is not yielded.
     # One song that fails does not stop the others: it is saved FAILED with why in its module comment and yielded with
-    # False, and the next module that declares one of its keys is asked for it, as it is for the songs not yielded. Only
+    # False, and the next module that declares one of its key types is asked for it, as it is for the songs not yielded. Only
     # a refusal of the whole service raises (ModuleBlockedError). It is an async generator
     def download_songs(self, song_ids: list[int], context: ModuleContext) -> AsyncIterator[tuple[Song, bool]]:
         raise NotImplementedError

@@ -60,6 +60,7 @@
         "changed": "{count} sin guardar",
         "invalid": "Hay campos con errores",
         "noModules": "No hay módulos.",
+        "noPermission": "No tienes permiso para gestionar los ajustes.",
         "works": "Workers",
         "duplicates": "Duplicados",
         "logs": "Logs",

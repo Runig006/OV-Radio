@@ -142,7 +142,11 @@ class PlaylistController(SharedCrudController):
         service = PlaylistService(session)
         await service.check_can_see([playlist_id], user.id)
         songs, next_cursor, total = await service.list_songs(playlist_id, cursor, limit)
-        return {"items": self.serialize_models(songs), "next_cursor": next_cursor, "total": total}
+        return {
+            "items": self.serialize_models(songs),
+            "next_cursor": next_cursor,
+            "total": total,
+        }
 
     async def add_songs(
         self,

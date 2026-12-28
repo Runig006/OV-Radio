@@ -35,6 +35,7 @@
                     v-for="permission in PERMISSIONS"
                     :key="permission"
                     :label="'app.permissions.' + permission"
+                    :hint="canSwitch(permission) ? null : 'app.users.cannotGive'"
                     :name="'permission.' + permission"
                 >
                     <CheckBoxInput
@@ -42,6 +43,7 @@
                         :name="'permission.' + permission"
                         :aria-label="t('app.permissions.' + permission)"
                         :custom-validation-texts="{ fieldLabel: 'app.permissions.' + permission }"
+                        :disabled="!canSwitch(permission)"
                         switch
                         @update:model-value="setPermission(permission, $event)"
                     />
@@ -76,7 +78,14 @@ import { useUsersStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
 
 //Every Permission value, in the order the rows show them
-const PERMISSIONS = ['library.view', 'library.edit', 'library.add', 'playlists.create', 'users.manage'];
+const PERMISSIONS = [
+    'library.view',
+    'library.edit',
+    'library.add',
+    'playlists.create',
+    'users.manage',
+    'settings.manage'
+];
 
 const props = defineProps({
     //null creates a user
@@ -93,6 +102,8 @@ const name = ref('');
 const password = ref('');
 //The permission values picked in the switches
 const permissions = ref([]);
+//The ones the user had when the form was loaded; a new user has none
+const loadedPermissions = ref([]);
 //What the form held when it was loaded, as getFormText() writes it
 const loadedText = ref('');
 const isReady = ref(false);
@@ -125,6 +136,7 @@ async function load() {
     name.value = '';
     password.value = '';
     permissions.value = [];
+    loadedPermissions.value = [];
     if (props.id === null) {
         isReady.value = true;
         return;
@@ -139,6 +151,7 @@ async function load() {
     const user = users.byId[props.id];
     name.value = user.name;
     permissions.value = user.permissions.slice();
+    loadedPermissions.value = user.permissions.slice();
     loadedText.value = getFormText();
     isReady.value = true;
 }
@@ -161,6 +174,12 @@ function getFormText() {
         password: password.value,
         permissions: getGrantedPermissions()
     });
+}
+
+//Nobody gives a permission they do not have: its switch only moves for who has it, or for a user that had it, to take
+//it away
+function canSwitch(permission) {
+    return auth.can(permission) || loadedPermissions.value.includes(permission);
 }
 
 //A new list each time: the permissions are never changed in place

@@ -12,7 +12,7 @@ class TestSettings(HttpTestCase):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
-        await self.log_in_with("admin", [Permission.USERS_MANAGE])
+        await self.log_in_with("admin", [Permission.SETTINGS_MANAGE])
 
     async def register(self, key: str, setting_type: str, default: object, options: dict) -> None:
         async with session_factory() as session:
@@ -68,8 +68,9 @@ class TestSettings(HttpTestCase):
         self.assertEqual((rows["mod.other_token"]["value"], rows["mod.other_token"]["is_set"]), (None, False))
         self.assertEqual((rows["mod.name"]["value"], rows["mod.name"]["is_set"]), ("", False))
 
-    async def test_only_a_user_that_manages_users_sees_the_settings(self) -> None:
-        await self.log_in_with("listener", [Permission.LIBRARY_VIEW])
+    async def test_only_a_user_that_manages_the_settings_sees_them(self) -> None:
+        # Managing the users does not open them
+        await self.log_in_with("manager", [Permission.LIBRARY_VIEW, Permission.USERS_MANAGE])
         self.assertEqual((await self.client.request("QUERY", "/settings/list")).status_code, 403)
 
 

@@ -854,6 +854,44 @@ class TestMigrations(unittest.TestCase):
             expected_delays.append((position, output_delay_ms))
         self.assertEqual(self.read_rows("devices", "id, output_delay_ms"), expected_delays)
 
+    def read_user_permissions(self) -> list[list[str]]:
+        permissions = []
+        for row in self.read_rows("users", "permissions"):
+            permissions.append(json.loads(row[0]))
+        return permissions
+
+    def test_who_manages_the_users_gets_the_settings_permission_and_it_goes_back(self) -> None:
+        DATABASE_PATH.unlink(missing_ok=True)
+        self.assert_alembic(["upgrade", "0051"])
+        # The admin 0004 makes manages the users, and so does the manager; the listener does not
+        listener = {
+            "id": 10,
+            "name": "listener",
+            "permissions": '["library.view"]',
+        }
+        manager = {
+            "id": 11,
+            "name": "manager",
+            "permissions": '["users.manage"]',
+        }
+        connection = sqlite3.connect(DATABASE_PATH)
+        try:
+            insert_row(connection, "users", listener)
+            insert_row(connection, "users", manager)
+            connection.commit()
+        finally:
+            connection.close()
+        old_permissions = self.read_user_permissions()
+
+        self.assert_alembic(["upgrade", "0052"])
+        admin_permissions = ["library.view", "library.edit", "library.add", "playlists.create", "users.manage",
+                             "settings.manage"]
+        new_permissions = [admin_permissions, ["library.view"], ["users.manage", "settings.manage"]]
+        self.assertEqual(self.read_user_permissions(), new_permissions)
+
+        self.assert_alembic(["downgrade", "0051"])
+        self.assertEqual(self.read_user_permissions(), old_permissions)
+
     def test_there_is_one_head(self) -> None:
         heads = self.assert_alembic(["heads"]).strip().splitlines()
         self.assertEqual(len(heads), 1, msg=heads)

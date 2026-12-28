@@ -33,7 +33,7 @@ class TestApiKeyModules(HttpTestCase):
         youtube = self.add_module("youtube", PlainModule())
         for loaded in (self.subsonic, self.mcp, youtube):
             await get_module_registry().start_module(loaded)
-        self.admin_id = await self.log_in_with("admin", [Permission.USERS_MANAGE, Permission.LIBRARY_VIEW])
+        self.admin_id = await self.log_in_with("admin", [Permission.SETTINGS_MANAGE, Permission.LIBRARY_VIEW])
 
     async def create_key(self, modules: list[str]) -> str:
         body = {
@@ -113,6 +113,23 @@ class TestApiKeyModules(HttpTestCase):
         self.assertEqual(texts.status_code, 200, texts.text)
         modules = await self.client.request("QUERY", "/modules/list", json={})
         self.assertEqual(modules.status_code, 403, modules.text)
+
+    async def test_every_user_reads_the_modules_that_take_keys_and_whether_they_run(self) -> None:
+        await get_module_registry().stop_module(self.mcp)
+        await self.log_in_with("viewer", [])
+        response = await self.client.request("QUERY", "/api-keys/modules", json={})
+        self.assertEqual(response.status_code, 200, response.text)
+        expected = [
+            {
+                "name": "mcp",
+                "is_running": False,
+            },
+            {
+                "name": "subsonic",
+                "is_running": True,
+            },
+        ]
+        self.assertEqual(response.json(), expected)
 
 
 if __name__ == "__main__":

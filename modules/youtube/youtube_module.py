@@ -63,7 +63,11 @@ class YoutubeModule(Module):
         await setting_service.register(self.name + ".pot_provider", "select", "none",
                                        {"choices": ["none", "local", "external"]})
         await setting_service.register(self.name + ".pot_provider_url", "string", None, {})
-        await setting_service.register(self.name + ".pot_local_port", "int", 4416, {"min": 1024, "max": 65535})
+        port_limits = {
+            "min": 1024,
+            "max": 65535,
+        }
+        await setting_service.register(self.name + ".pot_local_port", "int", 4416, port_limits)
         await setting_service.register(self.name + ".cut_silence", "bool", False, {})
         await setting_service.register(self.name + ".sponsorblock_categories", "multiselect", [],
                                        {"choices": SPONSORBLOCK_CATEGORIES})

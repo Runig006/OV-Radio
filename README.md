@@ -34,6 +34,7 @@ Everything outside the core is a module in `modules/`, switched on and off from 
 | `loudness` | Measures the loudness of every song (EBU R128) and gives it its ReplayGain, in its tags and in the Subsonic API |
 | `subsonic` | OpenSubsonic API at `/rest` |
 | `mcp` | MCP server at `/mcp`, with an API key as Bearer token |
+| `sendspin` | Plays the radios on the Sendspin speakers of the network, in sync with each other |
 
 ## Running it
 
@@ -41,7 +42,7 @@ The backend is Python (FastAPI, SQLAlchemy, Alembic); the web app is Vue.
 
 ```
 python -m venv .venv
-.venv/bin/pip install -r requirements.txt -r modules/mcp/requirements.txt -r modules/local/requirements.txt -r modules/youtube/requirements.txt
+.venv/bin/pip install -r requirements.txt -r modules/mcp/requirements.txt -r modules/local/requirements.txt -r modules/sendspin/requirements.txt -r modules/youtube/requirements.txt
 .venv/bin/alembic upgrade head
 .venv/bin/uvicorn ov_radio.main:app
 ```

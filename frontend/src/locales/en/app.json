@@ -277,6 +277,7 @@
         "password": "Password",
         "submit": "Log in",
         "wrong": "Wrong user name or password",
+        "blocked": "Too many failed logins. Try again in a few minutes.",
         "madeBy": "Made by"
     },
     "library": {
@@ -430,6 +431,7 @@
         "password": "Password",
         "passwordHint": "Leave it empty to keep the current one.",
         "permissions": "Permissions",
+        "cannotGive": "Only a user that has it can give it.",
         "none": "No permissions",
         "empty": "No users",
         "save": "Save",
@@ -471,6 +473,9 @@
         },
         "users": {
             "manage": "Manage users"
+        },
+        "settings": {
+            "manage": "Manage settings"
         }
     },
     "downloadFailures": {

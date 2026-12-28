@@ -4,3 +4,9 @@ import { callApi } from './client.js';
 export function createApiKey(userId, name) {
     return callApi('POST', '/api/api-keys/create', { user_id: userId, name: name });
 }
+
+//The modules a key can open, for any user: [{name, is_running}], the installed ones that take API keys and whether each
+//one runs now
+export function getKeyModules() {
+    return callApi('QUERY', '/api/api-keys/modules', {});
+}

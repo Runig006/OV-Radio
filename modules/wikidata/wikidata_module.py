@@ -32,11 +32,6 @@ class WikidataModule(Module):
         },
         "spotify.com": {
             "key_types": {
-                "track": {
-                    "entities": ["songs"],
-                    "fields": ["id"],
-                    "url": "https://open.spotify.com/track/{id}",
-                },
                 "album": {
                     "entities": ["albums"],
                     "fields": ["id"],

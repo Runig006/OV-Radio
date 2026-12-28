@@ -6,10 +6,11 @@ import unittest
 from unittest.mock import patch
 
 from ov_radio.errors.not_found_error import NotFoundError
+from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.models.user import Permission
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.module import Module
-from ov_radio.modules.module_registry import PARENT_PACKAGE, ModuleRegistry, get_module_registry
+from ov_radio.modules.module_registry import DEFAULT_PRIORITY, PARENT_PACKAGE, ModuleRegistry, get_module_registry
 from ov_radio.testing.http_test_case import HttpTestCase
 
 # Fake modules written as folders, loaded by a registry of their own
@@ -53,6 +54,32 @@ SPOTIFY_DEFINITION = {
     "icon": "fa-brands fa-spotify",
 }
 
+SPOTIFY_TRACK_DEFINITION = {
+    "key_types": {
+        "track": SPOTIFY_DEFINITION["key_types"]["track"],
+    },
+    "icon": "fa-brands fa-spotify",
+}
+
+SPOTIFY_ARTIST_DEFINITION = {
+    "key_types": {
+        "artist": SPOTIFY_DEFINITION["key_types"]["artist"],
+    },
+    "icon": "fa-brands fa-spotify",
+}
+
+# The track of Spotify with another url, as a module that links the Spanish page would declare it
+OTHER_SPOTIFY_TRACK_DEFINITION = {
+    "key_types": {
+        "track": {
+            "entities": ["songs"],
+            "fields": ["id"],
+            "url": "https://open.spotify.com/intl-es/track/{id}",
+        },
+    },
+    "icon": "fa-brands fa-spotify",
+}
+
 LOCAL_DEFINITION = {
     "key_types": {
         "id": {
@@ -79,11 +106,11 @@ METHODS_CODE = """
 """
 
 
-def write_module(name: str, keys: dict, with_methods: bool = True) -> None:
+def write_module(name: str, keys: dict, with_methods: bool = True, priority: int = DEFAULT_PRIORITY) -> None:
     folder = MODULES_DIR / name
     folder.mkdir(parents=True)
     (folder / "__init__.py").write_text("", encoding="utf-8")
-    manifest = f'name = "{name}"\nversion = "1.0.0"\nentry = "fake:Fake"\n'
+    manifest = f'name = "{name}"\nversion = "1.0.0"\nentry = "fake:Fake"\npriority = {priority}\n'
     (folder / "manifest.toml").write_text(manifest, encoding="utf-8")
     code = MODULE_CODE.format(keys=keys)
     if with_methods:
@@ -178,12 +205,19 @@ class TestExternalKey(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "url placeholder nope that is no field"):
             ExternalKey("example.com", definition)
 
-    def test_the_same_definition_is_recognised_and_serialized(self) -> None:
+    def test_the_key_types_of_another_declaration_are_added_and_its_own_kept(self) -> None:
+        key = ExternalKey("spotify.com", SPOTIFY_TRACK_DEFINITION)
+        key.add_key_types(ExternalKey("spotify.com", SPOTIFY_ARTIST_DEFINITION))
+        key.add_key_types(ExternalKey("spotify.com", OTHER_SPOTIFY_TRACK_DEFINITION))
+        self.assertEqual(list(key.key_types), ["track", "artist"])
+        self.assertEqual(key.key_types["track"]["url"], "https://open.spotify.com/track/{id}")
+
+    def test_a_key_type_declared_in_another_way_is_found_and_the_key_is_serialized(self) -> None:
         first = ExternalKey("spotify.com", SPOTIFY_DEFINITION)
-        second = ExternalKey("spotify.com", dict(SPOTIFY_DEFINITION))
-        other_icon = ExternalKey("spotify.com", dict(SPOTIFY_DEFINITION, icon="fa-solid fa-music"))
-        self.assertTrue(first.has_same_definition(second))
-        self.assertFalse(first.has_same_definition(other_icon))
+        same = ExternalKey("spotify.com", SPOTIFY_TRACK_DEFINITION)
+        other_track = ExternalKey("spotify.com", OTHER_SPOTIFY_TRACK_DEFINITION)
+        self.assertIsNone(first.find_different_key_type(same))
+        self.assertEqual(first.find_different_key_type(other_track), "track")
         self.assertEqual(first.serialize_external_key(), {
             "name": "spotify.com",
             "icon": "fa-brands fa-spotify",
@@ -237,33 +271,62 @@ class TestExternalKeyRegistry(unittest.TestCase):
         self.assertEqual(loaded.error, "Module keynomethods declares EXTERNAL_KEYS but does not override build_external_id")
         self.assertEqual(self.registry.list_external_keys(), [])
 
-    def test_the_same_key_declared_differently_switches_both_modules_off(self) -> None:
+    def test_a_module_after_one_that_declares_the_key_with_another_icon_fails_alone(self) -> None:
         write_module("keyone", {"spotify.com": SPOTIFY_DEFINITION})
         write_module("keytwo", {"spotify.com": dict(SPOTIFY_DEFINITION, icon="fa-solid fa-music")})
         with self.assertLogs("ov_radio.modules", level="ERROR"):
             self.load()
-        message = "External key spotify.com is declared differently by keyone and keytwo"
-        for name in ("keyone", "keytwo"):
-            loaded = self.registry.modules_by_name[name]
-            self.assertEqual(loaded.state, "error")
-            self.assertEqual(loaded.error, message)
-            self.assertIsNone(loaded.instance)
-        with self.assertRaisesRegex(LookupError, "No module declares the external key spotify.com"):
-            self.registry.find_external_key("spotify.com")
+        self.assertEqual(self.registry.modules_by_name["keyone"].state, "loaded")
+        loaded = self.registry.modules_by_name["keytwo"]
+        self.assertEqual(loaded.state, "error")
+        self.assertEqual(loaded.error, "External key spotify.com is declared with another icon by keyone")
+        self.assertIsNone(loaded.instance)
+        self.assertEqual(self.registry.find_external_key("spotify.com").icon, "fa-brands fa-spotify")
 
-    def test_a_key_declared_with_other_key_types_is_declared_differently(self) -> None:
-        other = {
-            "key_types": {
-                "track": SPOTIFY_DEFINITION["key_types"]["track"],
-            },
-            "icon": "fa-brands fa-spotify",
-        }
+    def test_a_module_after_one_that_declares_a_key_type_in_another_way_fails_with_all_its_keys(self) -> None:
         write_module("keyone", {"spotify.com": SPOTIFY_DEFINITION})
-        write_module("keytwo", {"spotify.com": other})
+        write_module("keytwo", {"youtube.com": YOUTUBE_DEFINITION, "spotify.com": OTHER_SPOTIFY_TRACK_DEFINITION})
         with self.assertLogs("ov_radio.modules", level="ERROR"):
             self.load()
-        self.assertEqual(self.registry.modules_by_name["keyone"].state, "error")
-        self.assertEqual(self.registry.modules_by_name["keytwo"].state, "error")
+        self.assertEqual(self.registry.modules_by_name["keyone"].state, "loaded")
+        loaded = self.registry.modules_by_name["keytwo"]
+        self.assertEqual(loaded.state, "error")
+        self.assertEqual(loaded.error, "External key spotify.com key type track is declared differently by keyone")
+        track = self.registry.find_external_key("spotify.com").key_types["track"]
+        self.assertEqual(track["url"], "https://open.spotify.com/track/{id}")
+        self.assertEqual([key.name for key in self.registry.list_external_keys()], ["spotify.com"])
+
+    def test_the_module_that_stays_is_the_first_by_priority_and_then_by_name(self) -> None:
+        write_module("keyone", {"spotify.com": OTHER_SPOTIFY_TRACK_DEFINITION}, priority=120)
+        write_module("keytwo", {"spotify.com": SPOTIFY_DEFINITION})
+        with self.assertLogs("ov_radio.modules", level="ERROR"):
+            self.load()
+        self.assertEqual(self.registry.modules_by_name["keytwo"].state, "loaded")
+        self.assertEqual(
+            self.registry.modules_by_name["keyone"].error,
+            "External key spotify.com key type track is declared differently by keytwo",
+        )
+
+    def test_each_module_declares_its_own_key_types_and_the_key_has_them_all(self) -> None:
+        write_module("keyone", {"spotify.com": SPOTIFY_TRACK_DEFINITION})
+        write_module("keytwo", {"spotify.com": SPOTIFY_ARTIST_DEFINITION})
+        self.load()
+        self.assertEqual(self.registry.modules_by_name["keyone"].state, "loaded")
+        self.assertEqual(self.registry.modules_by_name["keytwo"].state, "loaded")
+        self.assertEqual(list(self.registry.find_external_key("spotify.com").key_types), ["track", "artist"])
+        self.assertTrue(self.registry.has_external_key_for_entity("spotify.com", "artist", "artists"))
+        self.assertEqual(self.registry.find_external_key_module("spotify.com").name, "keyone")
+        self.assertEqual(self.registry.find_external_id_module("spotify.com", "track").name, "keyone")
+        self.assertEqual(self.registry.find_external_id_module("spotify.com", "artist").name, "keytwo")
+
+    def test_a_song_is_declared_by_a_module_only_with_a_key_type_the_module_declares(self) -> None:
+        write_module("keyone", {"youtube.com": YOUTUBE_DEFINITION})
+        self.load()
+        module = self.registry.find_module("keyone")
+        video = SongExternalId(provider="youtube.com", key_type="id", external_id="dQw4w9WgXcQ")
+        other_type = SongExternalId(provider="youtube.com", key_type="other", external_id="dQw4w9WgXcQ")
+        self.assertTrue(self.registry.has_declared_external_id([video], [module]))
+        self.assertFalse(self.registry.has_declared_external_id([other_type], [module]))
 
     def test_the_same_key_declared_the_same_way_is_shared(self) -> None:
         write_module("keyone", {"spotify.com": SPOTIFY_DEFINITION})
@@ -340,6 +403,7 @@ class TestExternalKeyController(HttpTestCase):
                         "entities": ["songs"],
                         "fields": ["id"],
                         "url": "https://www.youtube.com/watch?v={id}",
+                        "module": "youtube",
                     },
                 },
             },
@@ -352,6 +416,7 @@ class TestExternalKeyController(HttpTestCase):
                         "entities": ["songs"],
                         "fields": ["md5"],
                         "url": None,
+                        "module": "local",
                     },
                 },
             },

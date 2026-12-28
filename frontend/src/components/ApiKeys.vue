@@ -43,8 +43,8 @@
                                 v-for="module in keyModules"
                                 :key="module.name"
                                 class="key-module dms-input-wrapper-toggle inline"
-                                :class="{ 'is-off': module.state !== 'loaded' }"
-                                :title="module.state !== 'loaded' ? t('apiKeys.moduleOff') : null"
+                                :class="{ 'is-off': !module.is_running }"
+                                :title="module.is_running ? null : t('apiKeys.moduleOff')"
                             >
                                 <input
                                     type="checkbox"
@@ -116,8 +116,7 @@ import ListingScroll from './ListingScroll.vue';
 import { useListing } from '../composables/useListing.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useApiKeysStore } from '../stores/library.js';
-import { createApiKey } from '../api/apiKeys.js';
-import { getModules } from '../api/modules.js';
+import { createApiKey, getKeyModules } from '../api/apiKeys.js';
 import { moduleLabel } from '../i18n.js';
 import { useToastStore } from '../stores/toasts.js';
 import { formatApiDate } from '../utils.js';
@@ -201,14 +200,7 @@ async function deleteKey() {
 
 async function loadKeyModules() {
     try {
-        const modules = await getModules();
-        const found = [];
-        for (const module of modules) {
-            if (module.accepts_api_keys) {
-                found.push(module);
-            }
-        }
-        keyModules.value = found;
+        keyModules.value = await getKeyModules();
     } catch (error) {
         toasts.showError(error);
     }

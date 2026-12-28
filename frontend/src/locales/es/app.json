@@ -277,6 +277,7 @@
         "password": "Contraseña",
         "submit": "Entrar",
         "wrong": "Usuario o contraseña incorrectos",
+        "blocked": "Demasiados intentos fallidos. Prueba de nuevo dentro de unos minutos.",
         "madeBy": "Hecho por"
     },
     "library": {
@@ -430,6 +431,7 @@
         "password": "Contraseña",
         "passwordHint": "Déjala vacía para mantener la actual.",
         "permissions": "Permisos",
+        "cannotGive": "Solo puede darlo quien lo tiene.",
         "none": "Sin permisos",
         "empty": "No hay usuarios",
         "save": "Guardar",
@@ -471,6 +473,9 @@
         },
         "users": {
             "manage": "Gestionar usuarios"
+        },
+        "settings": {
+            "manage": "Gestionar ajustes"
         }
     },
     "downloadFailures": {

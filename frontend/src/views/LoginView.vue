@@ -27,7 +27,7 @@ import { useRouter } from 'vue-router';
 import { Form } from 'vee-validate';
 import GeneralInput from '@doubledot/dmsc/components/form/inputs/generalInput.vue';
 import PasswordInput from '@doubledot/dmsc/components/form/inputs/passwordInput.vue';
-import { UNAUTHORIZED_STATUS } from '../api/client.js';
+import { TOO_MANY_REQUESTS_STATUS, UNAUTHORIZED_STATUS } from '../api/client.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useToastStore } from '../stores/toasts.js';
 
@@ -38,7 +38,7 @@ const toasts = useToastStore();
 const name = ref('');
 const password = ref('');
 const isSubmitting = ref(false);
-//Wrong credentials say so under the fields, like a validation; any other failure goes to a toast
+//Wrong credentials, and too many of them, say so under the fields, like a validation; any other failure goes to a toast
 const errorMessage = ref(null);
 
 //Only called once the rules pass
@@ -51,6 +51,8 @@ async function submit() {
     } catch (error) {
         if (error.statusCode === UNAUTHORIZED_STATUS) {
             errorMessage.value = t('app.login.wrong');
+        } else if (error.statusCode === TOO_MANY_REQUESTS_STATUS) {
+            errorMessage.value = t('app.login.blocked');
         } else {
             toasts.showError(error);
         }

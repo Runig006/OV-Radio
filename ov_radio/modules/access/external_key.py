@@ -7,7 +7,8 @@ PLACEHOLDER_PATTERN = re.compile(r"\{(\w+)\}")
 
 class ExternalKey:
     # What a module declares about one provider: its icon and its key types, each with the entities that can carry it, the
-    # fields the module needs to build and read its ids, and the optional url of the link. The id text itself belongs to the module
+    # fields the module needs to build and read its ids, and the optional url of the link. The id text itself belongs to the module.
+    # The registry keeps one per provider, with the key types of every module that declares it
     def __init__(self, name: str, definition: dict[str, Any]) -> None:
         self.name = name
         self.icon = definition.get("icon")
@@ -54,8 +55,18 @@ class ExternalKey:
             "url": url,
         }
 
-    def has_same_definition(self, other: "ExternalKey") -> bool:
-        return self.icon == other.icon and self.key_types == other.key_types
+    def find_different_key_type(self, other: "ExternalKey") -> str | None:
+        # The first key type both declare in another way; None when every one they share is the same
+        for key_type, definition in other.key_types.items():
+            if key_type in self.key_types and self.key_types[key_type] != definition:
+                return key_type
+        return None
+
+    def add_key_types(self, other: "ExternalKey") -> None:
+        # The key types of another declaration of the provider that this one does not have yet
+        for key_type, definition in other.key_types.items():
+            if key_type not in self.key_types:
+                self.key_types[key_type] = definition
 
     def build_external_url(self, key_type: str, values: dict[str, str]) -> str | None:
         url = self.key_types[key_type]["url"]
@@ -67,8 +78,12 @@ class ExternalKey:
         return entity in self.key_types[key_type]["entities"]
 
     def serialize_external_key(self) -> dict[str, Any]:
+        # The key types are copies: what the caller adds to them does not reach the key
+        key_types = {}
+        for key_type, definition in self.key_types.items():
+            key_types[key_type] = dict(definition)
         return {
             "name": self.name,
             "icon": self.icon,
-            "key_types": self.key_types,
+            "key_types": key_types,
         }

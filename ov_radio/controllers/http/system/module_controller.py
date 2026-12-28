@@ -87,9 +87,9 @@ class ModuleController(HttpController):
         return module
 
     def build_router(self) -> APIRouter:
-        # The texts are for any logged in user; the list and the switches are for the users that manage
+        # The texts are for any logged in user; the list and the switches are for who manages the settings
         router = APIRouter(prefix=f"/{self.PREFIX}", tags=[self.PREFIX])
-        manage = [Depends(require_permission(Permission.USERS_MANAGE))]
+        manage = [Depends(require_permission(Permission.SETTINGS_MANAGE))]
         router.add_api_route("/list", self.list_modules, methods=["QUERY"], name="list", dependencies=manage)
         router.add_api_route("/switch", self.switch_module, methods=["POST"], name="switch", dependencies=manage)
         logged_in = [Depends(current_user)]

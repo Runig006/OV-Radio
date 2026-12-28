@@ -153,7 +153,7 @@ class TestDevices(HttpTestCase):
         self.module = FakeOutputModule()
         self.loaded = self.add_module(MODULE_NAME, self.module)
         self.loaded.is_running = True
-        admin_permissions = [Permission.LIBRARY_VIEW, Permission.LIBRARY_ADD, Permission.USERS_MANAGE]
+        admin_permissions = [Permission.LIBRARY_VIEW, Permission.LIBRARY_ADD, Permission.SETTINGS_MANAGE]
         self.admin_id = await self.create_user("admin", admin_permissions)
         self.listener_id = await self.create_user("listener", [Permission.LIBRARY_VIEW])
         self.song_id = await create_song("Alpha")
@@ -893,7 +893,7 @@ class TestDevices(HttpTestCase):
         self.assertTrue(row["is_connected"])
         await self.wait_for_sync()
 
-    async def test_the_routes_need_the_permission_to_manage_users(self) -> None:
+    async def test_the_routes_need_the_permission_to_manage_the_settings(self) -> None:
         device_id = await self.report("k1")
         requests = [
             ("QUERY", "/devices/list", {}, 200),

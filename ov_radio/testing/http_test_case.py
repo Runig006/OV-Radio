@@ -5,6 +5,7 @@ import httpx
 from ov_radio.database.sessions import session_factory
 from ov_radio.main import app
 from ov_radio.models.user import Permission
+from ov_radio.services.auth_service import failed_login_times
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.testing.database_test_case import DatabaseTestCase
 
@@ -13,10 +14,11 @@ PASSWORD = "test password"
 
 class HttpTestCase(DatabaseTestCase):
     # The app asked over HTTP without its lifespan: no module is loaded and no worker runs. self.client asks the core
-    # under /api and keeps the cookie of the last log_in
+    # under /api and keeps the cookie of the last log_in. Every test starts with no failed logins counted
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
+        failed_login_times.clear()
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test/api")
         self.addAsyncCleanup(self.client.aclose)
 

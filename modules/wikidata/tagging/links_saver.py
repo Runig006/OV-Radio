@@ -67,7 +67,11 @@ class LinksSaver:
                 continue
             genre_ids = self.build_genre_ids(cleaned_by_song_id[song.id], genre_id_by_name)
             if genre_ids:
-                items.append({"id": song.id, "genre_ids": genre_ids})
+                item = {
+                    "id": song.id,
+                    "genre_ids": genre_ids,
+                }
+                items.append(item)
         if items:
             await self.song_service.save(items)
             return

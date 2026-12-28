@@ -30,8 +30,15 @@ class MergeableCrudService(BasicCrudService):
         items = []
         for first_id, second_id in result["pairs"]:
             if first_id in row_by_id and second_id in row_by_id:
-                items.append({"first": row_by_id[first_id], "second": row_by_id[second_id]})
-        return {"items": items, "total": result["total"]}
+                pair = {
+                    "first": row_by_id[first_id],
+                    "second": row_by_id[second_id],
+                }
+                items.append(pair)
+        return {
+            "items": items,
+            "total": result["total"],
+        }
 
     # endregion
 

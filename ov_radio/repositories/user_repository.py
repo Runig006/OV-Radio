@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -27,6 +27,16 @@ class UserRepository(BasicRepository):
         statement = statement.limit(limit)
         result = await self.session.execute(statement)
         return list(result.tuples().all())
+
+    async def count_users_with_permission(self, permission: str, excluded_ids: list[int]) -> int:
+        # How many users have the permission, the excluded ones aside. Permissions is a JSON list of strings: a user has
+        # one when the text of the list has it between its quotes
+        permissions_text = cast(User.permissions, String)
+        statement = select(func.count())
+        statement = statement.select_from(User)
+        statement = statement.where(permissions_text.contains(f'"{permission}"', autoescape=True))
+        statement = statement.where(User.id.not_in(excluded_ids))
+        return await self.session.scalar(statement)
 
     def build_sort(self, name: str, filters: dict[str, Any]) -> ColumnElement[Any]:
         if name == "name":

@@ -3,11 +3,13 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ov_radio.controllers.auth import require_permission
+from ov_radio.controllers.auth import current_user, require_permission
 from ov_radio.controllers.http.base.basic_crud_controller import BasicCrudController
 from ov_radio.database.base import Entity
 from ov_radio.database.sessions import get_session
-from ov_radio.models.user import Permission
+from ov_radio.errors.forbidden_error import ForbiddenError
+from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.models.user import Permission, User
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.user_service import UserService
 
@@ -27,6 +29,39 @@ class UserController(BasicCrudController):
         "password",
         "permissions",
     })
+
+    async def save_models(
+        self,
+        items: list[dict[str, Any]] = Body(),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> list[dict[str, Any]]:
+        # Nobody gives a permission they do not have, to themselves or to anybody else: a saved user gets only
+        # permissions of the user that saves it, and keeps the ones it had. The users are read locked until the commit,
+        # so the permissions they are checked with are the ones the save changes
+        ids = []
+        for item in items:
+            self.check_save_fields(item)
+            if "id" in item:
+                ids.append(item["id"])
+        held_by_user_id = {}
+        for saved_user in await UserService(session).find_locked_by_ids(ids):
+            held_by_user_id[saved_user.id] = saved_user.permissions
+        for item in items:
+            if "permissions" in item:
+                held_permissions = held_by_user_id.get(item.get("id"), [])
+                self.check_given_permissions(item["permissions"], held_permissions, user)
+        return await super().save_models(items=items, session=session)
+
+    def check_save_fields(self, item: dict[str, Any]) -> None:
+        super().check_save_fields(item)
+        if "permissions" in item and not isinstance(item["permissions"], list):
+            raise InvalidInputError("The permissions of a user are a list")
+
+    def check_given_permissions(self, permissions: list[Any], held_permissions: list[str], user: User) -> None:
+        for permission in permissions:
+            if permission not in held_permissions and permission not in user.permissions:
+                raise ForbiddenError(f"Missing permission {permission}")
 
     async def search_names(
         self,

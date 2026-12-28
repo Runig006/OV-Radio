@@ -56,7 +56,10 @@ class CatalogSaver:
         wanted_by_row = {}
         for musicbrainz_id, row_id in named_ids.items():
             artist_ids[musicbrainz_id] = row_id
-            wanted_by_row[row_id] = {"key_type": ARTIST_KEY_TYPE, "musicbrainz_id": musicbrainz_id}
+            wanted_by_row[row_id] = {
+                "key_type": ARTIST_KEY_TYPE,
+                "musicbrainz_id": musicbrainz_id,
+            }
         await self.add_missing_musicbrainz_ids(self.artist_service, wanted_by_row)
         return artist_ids
 

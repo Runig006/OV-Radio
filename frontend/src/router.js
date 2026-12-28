@@ -231,11 +231,13 @@ const ROUTES = [
                     permission: 'users.manage'
                 }
             },
-            //The logs need no permission beyond the login, as they did at the top
             {
                 path: 'logs',
                 name: 'logs',
-                component: LogsView
+                component: LogsView,
+                meta: {
+                    permission: 'users.manage'
+                }
             },
             {
                 path: 'duplicates',

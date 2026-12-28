@@ -60,6 +60,7 @@
         "changed": "{count} unsaved",
         "invalid": "Some fields have errors",
         "noModules": "No modules.",
+        "noPermission": "You do not have the permission to manage the settings.",
         "works": "Workers",
         "duplicates": "Duplicates",
         "logs": "Logs",

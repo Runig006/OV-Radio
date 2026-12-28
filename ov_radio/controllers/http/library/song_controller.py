@@ -28,7 +28,6 @@ from ov_radio.services.files.song_stream import (
     build_download_response,
     build_stream_response,
 )
-from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
 from ov_radio.workers.system.file_placement_worker import get_file_placement_worker
@@ -357,7 +356,8 @@ class SongController(MergeableCrudController):
         # Only the audio from start_ms to end_ms stays in the file of the song; the song is locked while it is cut, so
         # nothing places or tags the file at the same time, and its checksum and its duration are taken again. The gain was
         # of the whole audio: it goes, and the loudness module measures the song again
-        songs = await SongService(session).find_locked_by_ids([id])
+        service = SongService(session)
+        songs = await service.find_locked_by_ids([id])
         if not songs:
             raise NotFoundError(f"Song {id} does not exist")
         song = songs[0]
@@ -366,12 +366,16 @@ class SongController(MergeableCrudController):
 
         file_service = get_file_service()
         await file_service.cut(song.file, start_ms, end_ms)
-        song.md5, song.size = await file_service.checksum(song.file)
-        song.duration = await file_service.measure_duration(song.file)
-        song.replaygain_track_gain = None
-        song.replaygain_track_peak = None
-        await session.commit()
-        get_ws_hub().publish_change("songs", [id], [])
+        md5, size = await file_service.checksum(song.file)
+        item = {
+            "id": id,
+            "md5": md5,
+            "size": size,
+            "duration": await file_service.measure_duration(song.file),
+            "replaygain_track_gain": None,
+            "replaygain_track_peak": None,
+        }
+        await service.save([item])
         await get_meta_worker().queue_songs([id], [LOUDNESS_MODULE])
 
     # Every placed song gets its file written again by the placement worker, which tells the front song by song
@@ -396,7 +400,7 @@ class SongController(MergeableCrudController):
         router.add_api_route("/found", self.list_found_songs, methods=["QUERY"], name="found", dependencies=manage)
         router.add_api_route("/cut", self.cut_song_file, methods=["POST"], status_code=204, name="cut", dependencies=manage)
         router.add_api_route("/retag", self.retag_songs, methods=["POST"], status_code=202, name="retag",
-                             dependencies=[Depends(require_permission(Permission.USERS_MANAGE))])
+                             dependencies=[Depends(require_permission(Permission.SETTINGS_MANAGE))])
         router.add_api_route("/{id}/file", self.stream_song_file, methods=["GET"], name="file", dependencies=view)
         router.add_api_route("/download", self.download_song_files, methods=["GET"], name="download", dependencies=view)
         return router

@@ -67,9 +67,21 @@ BATCH_SIZE = 200
 CATALOG_STATUSES = (FileStatus.PLACED, FileStatus.ALTERED)
 CHECKED_STATUSES = (FileStatus.PLACED, FileStatus.ALTERED, FileStatus.MISSING)
 
-# The folders the app makes at the root of a storage: the ones of the entities end in " (<id>)"
-ENTITY_FOLDER_PATTERN = re.compile(r".* \(\d+\)")
-LAYOUT_FOLDERS = (UNKNOWN_DIR, VARIOUS_DIR, PLAYLISTS_DIR)
+# What PathBuilder puts in a storage, and nothing else. The name of an entity ends in " (<id>)": its folder, and the file
+# of a song before its extension. A picture is named by its sha1. The music folder is the one of a song without album
+# nor artist, of an artist, or of an album under its first artist or under the various ones
+ENTITY_NAME = r"[^/]* \(\d+\)"
+EXTENSION = r"\.[^/.]+"
+PICTURE_FILE = rf"[0-9a-f]{{40}}{EXTENSION}"
+MUSIC_FOLDER = (
+    rf"(?:{re.escape(UNKNOWN_DIR)}|{ENTITY_NAME}|(?:{re.escape(VARIOUS_DIR)}|{ENTITY_NAME})/{ENTITY_NAME})/music"
+)
+LAYOUT_KEY_PATTERN = re.compile(
+    rf"{MUSIC_FOLDER}/files/{ENTITY_NAME}{EXTENSION}"
+    rf"|{MUSIC_FOLDER}/images/(?:{ENTITY_NAME}/)?{PICTURE_FILE}"
+    rf"|{ENTITY_NAME}/images/{PICTURE_FILE}"
+    rf"|{re.escape(PLAYLISTS_DIR)}/{ENTITY_NAME}/images/{PICTURE_FILE}"
+)
 
 # The kind a picture is queued with for the placement worker
 PICTURE_KINDS = {
@@ -433,7 +445,8 @@ class CleanerWorker:
     async def trash_orphans(self, storage_names: list[str]) -> None:
         # A file of the layout no row holds goes to the trash when the pass before found it too, and no row holds it right
         # before: the placement worker moves a file before its row takes the new ref. What is out of the layout is left
-        # alone, it may be someone's. The storage is read as it is listed, a batch of refs looked up at a time
+        # alone, it may be someone's: a folder that only looks like one of the app, an album with its year say, is not
+        # enough. The storage is read as it is listed, a batch of refs looked up at a time
         orphan_refs: set[str] = set()
         for storage_name in storage_names:
             refs: list[str] = []
@@ -460,13 +473,8 @@ class CleanerWorker:
         self.orphan_refs = orphan_refs - trashed_refs
 
     def is_layout_key(self, key: str) -> bool:
-        # Under a folder the app makes at the root: one of an entity, or the unknown, various and playlists ones
-        if "/" not in key:
-            return False
-        first_folder = key.split("/", 1)[0]
-        if first_folder in LAYOUT_FOLDERS:
-            return True
-        return ENTITY_FOLDER_PATTERN.fullmatch(first_folder) is not None
+        # A song file or a picture where the layout puts them, named as it names them
+        return LAYOUT_KEY_PATTERN.fullmatch(key) is not None
 
     async def find_unused_refs(self, refs: list[str]) -> set[str]:
         # The ones of the refs no file column of any row holds

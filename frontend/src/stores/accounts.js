@@ -5,7 +5,7 @@ import { listAccounts, listAccountTypes } from '../api/accounts.js';
 import { useAuthStore } from './auth.js';
 import { useWsStore } from './ws.js';
 
-//The account types of the running modules and the accounts of the user (and of the server, for who manages the users).
+//The account types of the running modules and the accounts of the user (and of the server, for who manages the settings).
 //The backend says only that they changed, and they are read again
 export const useAccountsStore = defineStore('accounts', function () {
     const auth = useAuthStore();
@@ -29,7 +29,7 @@ export const useAccountsStore = defineStore('accounts', function () {
     async function load() {
         types.value = await listAccountTypes();
         own.value = await listAccounts('user');
-        if (auth.can('users.manage')) {
+        if (auth.can('settings.manage')) {
             server.value = await listAccounts('server');
         }
         isLoaded.value = true;

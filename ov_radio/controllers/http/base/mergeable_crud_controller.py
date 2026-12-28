@@ -41,7 +41,10 @@ class MergeableCrudController(BasicCrudController):
                 "first": self.serialize_model(item["first"]),
                 "second": self.serialize_model(item["second"]),
             })
-        return {"items": items, "total": result["total"]}
+        return {
+            "items": items,
+            "total": result["total"],
+        }
 
     # endregion
 

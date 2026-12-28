@@ -16,7 +16,11 @@ class SharedCrudController(BasicCrudController):
 
     def add_maker(self, item: dict[str, Any], user_id: int) -> None:
         # Who makes a row edits it, first of its users, whatever the item said about it
-        users = [{"user_id": user_id, "can_edit": True}]
+        maker = {
+            "user_id": user_id,
+            "can_edit": True,
+        }
+        users = [maker]
         given = item.get("users") or []
         if not isinstance(given, list):
             raise InvalidInputError(f"The users of a {self.SERVICE_CLASS.NAME} are a list")

@@ -233,7 +233,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
         song_ids = await self.add_songs(4)
         await self.enable(below=3)
         async with session_factory() as session:
-            await self.player.play(session, self.radio_id, song_ids[0])
+            await self.player.play_radio(session, self.radio_id, song_ids[0])
         self.assertEqual(await self.list_works(), [])
 
         async with session_factory() as session:
@@ -246,7 +246,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
         song_ids = await self.add_songs(6)
         await self.enable(below=3)
         async with session_factory() as session:
-            await self.player.play(session, self.radio_id, song_ids[0])
+            await self.player.play_radio(session, self.radio_id, song_ids[0])
             await self.player.play_next(session, self.radio_id)
 
         self.assertEqual(await self.list_works(), [])
@@ -255,7 +255,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
         song_ids = await self.add_songs(3)
         await self.enable(below=3)
         async with session_factory() as session:
-            await self.player.play(session, self.radio_id, song_ids[0])
+            await self.player.play_radio(session, self.radio_id, song_ids[0])
         self.assertEqual(await self.list_works(), [])
         self.player.timers.pop(self.radio_id).cancel()
 
@@ -268,7 +268,7 @@ class TestRadioAutoDiscover(DatabaseTestCase):
         song_ids = await self.add_songs(3)
         await self.enable(below=3)
         async with session_factory() as session:
-            await self.player.play(session, self.radio_id, song_ids[0])
+            await self.player.play_radio(session, self.radio_id, song_ids[0])
 
         with patch.object(RadioAutoDiscover, "queue_when_short", AsyncMock(side_effect=RuntimeError("It broke"))):
             with self.assertLogs(AUTO_LOGGER, level="ERROR"):

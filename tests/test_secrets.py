@@ -121,11 +121,18 @@ class TestStoredSecrets(DatabaseTestCase):
 
     async def test_controller_makes_keys_only_through_create(self) -> None:
         controller = ApiKeyController()
+        item = {
+            "user_id": 1,
+            "name": "x",
+            "key_hash": "0" * 64,
+        }
         async with session_factory() as session:
+            user = await session.get(User, 1)
             with self.assertRaisesRegex(ValueError, "POST /api-keys/create"):
-                await controller.save_models([{"user_id": 1, "name": "x", "key_hash": "0" * 64}], session)
+                await controller.save_models([item], session, user)
         async with session_factory() as session:
-            answer = await controller.create_key(1, "x", [], session)
+            user = await session.get(User, 1)
+            answer = await controller.create_key(1, "x", [], session, user)
         self.assertEqual(set(answer), {"api_key", "key"})
         self.assertNotIn("key_hash", answer["api_key"])
         self.assertNotIn("key_encrypted", answer["api_key"])

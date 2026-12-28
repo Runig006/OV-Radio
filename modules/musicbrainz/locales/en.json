@@ -49,18 +49,6 @@
                     "fields": {
                         "id": "Track ID"
                     }
-                },
-                "album": {
-                    "label": "Album",
-                    "fields": {
-                        "id": "Album ID"
-                    }
-                },
-                "artist": {
-                    "label": "Artist",
-                    "fields": {
-                        "id": "Artist ID"
-                    }
                 }
             }
         },

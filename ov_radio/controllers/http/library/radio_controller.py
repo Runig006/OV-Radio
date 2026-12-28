@@ -241,7 +241,7 @@ class RadioController(SharedCrudController):
         # The playback is the same for everybody who has the radio open, so only the editors of the radio control it. Without
         # a song it goes on from where it is; with one, that entry of the queue from the start
         await RadioService(session).check_can_edit([radio_id], user.id)
-        return await get_radio_player().play(session, radio_id, song_id)
+        return await get_radio_player().play_radio(session, radio_id, song_id)
 
     async def pause_radio(
         self,
@@ -250,7 +250,7 @@ class RadioController(SharedCrudController):
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
         await RadioService(session).check_can_edit([radio_id], user.id)
-        return await get_radio_player().pause(session, radio_id)
+        return await get_radio_player().pause_radio(session, radio_id)
 
     async def seek_radio(
         self,
@@ -260,7 +260,7 @@ class RadioController(SharedCrudController):
         user: User = Depends(current_user),
     ) -> dict[str, Any]:
         await RadioService(session).check_can_edit([radio_id], user.id)
-        return await get_radio_player().seek(session, radio_id, position)
+        return await get_radio_player().seek_radio(session, radio_id, position)
 
     async def play_next_song(
         self,

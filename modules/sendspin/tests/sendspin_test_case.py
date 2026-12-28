@@ -332,19 +332,19 @@ class SendspinTestCase(ModuleTestCase):
 
     async def play_radio(self, radio_id: int, song_id: int | None = None) -> dict[str, Any]:
         async with session_factory() as session:
-            playback = await self.player.play(session, radio_id, song_id)
+            playback = await self.player.play_radio(session, radio_id, song_id)
         await self.wait_for_sync()
         return playback
 
     async def pause_radio(self, radio_id: int) -> dict[str, Any]:
         async with session_factory() as session:
-            playback = await self.player.pause(session, radio_id)
+            playback = await self.player.pause_radio(session, radio_id)
         await self.wait_for_sync()
         return playback
 
     async def seek_radio(self, radio_id: int, position: float) -> dict[str, Any]:
         async with session_factory() as session:
-            playback = await self.player.seek(session, radio_id, position)
+            playback = await self.player.seek_radio(session, radio_id, position)
         await self.wait_for_sync()
         return playback
 

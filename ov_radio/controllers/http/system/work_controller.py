@@ -61,7 +61,10 @@ class WorkController(HttpController):
             await found.pause_worker()
         else:
             await found.resume_worker()
-        return {"name": found.NAME, "is_paused": found.is_paused}
+        return {
+            "name": found.NAME,
+            "is_paused": found.is_paused,
+        }
 
     async def unblock_module(
         self,
@@ -81,14 +84,14 @@ class WorkController(HttpController):
         }
 
     def build_router(self) -> APIRouter:
-        router = APIRouter(
-            prefix=f"/{self.PREFIX}",
-            tags=[self.PREFIX],
-            dependencies=[Depends(require_permission(Permission.USERS_MANAGE))],
-        )
-        router.add_api_route("/status", self.get_status, methods=["QUERY"], name="status")
-        router.add_api_route("/clean", self.clean_works, methods=["POST"], name="clean")
-        router.add_api_route("/pause", self.switch_pause, methods=["POST"], name="pause")
-        router.add_api_route("/unblock", self.unblock_module, methods=["POST"], name="unblock")
-        router.add_api_route("/cleaner", self.run_cleaner, methods=["POST"], status_code=202, name="cleaner")
+        # The workers are for who manages the users; the pass of the cleaner is asked for from the settings page
+        router = APIRouter(prefix=f"/{self.PREFIX}", tags=[self.PREFIX])
+        manage = [Depends(require_permission(Permission.USERS_MANAGE))]
+        settings = [Depends(require_permission(Permission.SETTINGS_MANAGE))]
+        router.add_api_route("/status", self.get_status, methods=["QUERY"], name="status", dependencies=manage)
+        router.add_api_route("/clean", self.clean_works, methods=["POST"], name="clean", dependencies=manage)
+        router.add_api_route("/pause", self.switch_pause, methods=["POST"], name="pause", dependencies=manage)
+        router.add_api_route("/unblock", self.unblock_module, methods=["POST"], name="unblock", dependencies=manage)
+        router.add_api_route("/cleaner", self.run_cleaner, methods=["POST"], status_code=202, name="cleaner",
+                             dependencies=settings)
         return router

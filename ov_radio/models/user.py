@@ -15,7 +15,11 @@ class Permission(StrEnum):
     LIBRARY_ADD = "library.add"
     # Make new playlists; what a user may edit in one is decided by who it is shared with
     PLAYLISTS_CREATE = "playlists.create"
+    # The users with their permissions and their API keys, the workers and the logs
     USERS_MANAGE = "users.manage"
+    # The settings of the system and of the modules: their values, the switches of the modules, the accounts of the
+    # server and the speakers, with the passes over the whole library that the settings page starts
+    SETTINGS_MANAGE = "settings.manage"
 
 
 class User(Entity):

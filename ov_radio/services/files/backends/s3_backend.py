@@ -71,7 +71,7 @@ class S3Backend:
         self.cache_dir = work_dir / CACHE_FOLDER
         self.cache_max_bytes = cache_max_bytes
 
-    def _make_key(self, target: str) -> str:
+    def make_object_key(self, target: str) -> str:
         # Construct S3 key from prefix and target
         if self.prefix:
             return f"{self.prefix}/{target}"
@@ -79,7 +79,7 @@ class S3Backend:
 
     async def put(self, local: Path, target: str) -> None:
         # Upload local file to S3, consuming local: it becomes the cached copy of the object
-        key = self._make_key(target)
+        key = self.make_object_key(target)
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             try:
@@ -97,7 +97,7 @@ class S3Backend:
 
         await self.keep_in_cache(local, key, read_etag(response))
 
-    async def _delete_local(self, path: Path) -> None:
+    async def delete_local_file(self, path: Path) -> None:
         # Delete a local file if it is still there
         def delete_file() -> None:
             if path.exists():
@@ -115,14 +115,18 @@ class S3Backend:
         if target_exists:
             raise FileExistsError(f"Target already exists: {target}")
 
-        source_key = self._make_key(source)
-        target_key = self._make_key(target)
+        source_key = self.make_object_key(source)
+        target_key = self.make_object_key(target)
+        copy_source = {
+            "Bucket": self.bucket,
+            "Key": source_key,
+        }
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             # Copy object
             await client.copy_object(
                 Bucket=self.bucket,
-                CopySource={"Bucket": self.bucket, "Key": source_key},
+                CopySource=copy_source,
                 Key=target_key,
             )
 
@@ -131,7 +135,7 @@ class S3Backend:
 
     async def remove(self, target: str) -> None:
         # Remove target, missing is fine
-        key = self._make_key(target)
+        key = self.make_object_key(target)
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             await client.delete_object(Bucket=self.bucket, Key=key)
@@ -142,14 +146,18 @@ class S3Backend:
         if not target_exists:
             return
 
-        key = self._make_key(target)
-        trash_key = self._make_key(f".trash/{target}")
+        key = self.make_object_key(target)
+        trash_key = self.make_object_key(f".trash/{target}")
+        copy_source = {
+            "Bucket": self.bucket,
+            "Key": key,
+        }
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             # Copy to trash
             await client.copy_object(
                 Bucket=self.bucket,
-                CopySource={"Bucket": self.bucket, "Key": key},
+                CopySource=copy_source,
                 Key=trash_key,
             )
 
@@ -163,7 +171,7 @@ class S3Backend:
         removed = 0
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             paginator = client.get_paginator("list_objects_v2")
-            pages = paginator.paginate(Bucket=self.bucket, Prefix=self._make_key(".trash/"))
+            pages = paginator.paginate(Bucket=self.bucket, Prefix=self.make_object_key(".trash/"))
             async for page in pages:
                 expired = []
                 for listed_object in page.get("Contents", []):
@@ -182,7 +190,7 @@ class S3Backend:
 
     async def exists(self, target: str) -> bool:
         # Check if target exists
-        key = self._make_key(target)
+        key = self.make_object_key(target)
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             try:
@@ -200,7 +208,7 @@ class S3Backend:
 
     async def iter_stored_files(self, prefix: str) -> AsyncIterator[StoredFile]:
         # Files under prefix with their size, their time and the md5 of their ETag, skipping .trash and .tmp
-        prefix_key = self._make_key(prefix) if prefix else self.prefix
+        prefix_key = self.make_object_key(prefix) if prefix else self.prefix
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             paginator = client.get_paginator("list_objects_v2")
@@ -223,7 +231,9 @@ class S3Backend:
         # batch of keys close to each other costs a request per thousand objects between them, not one per key
         if not keys:
             return {}
-        keys_by_object_key = {self._make_key(key): key for key in keys}
+        keys_by_object_key = {}
+        for key in keys:
+            keys_by_object_key[self.make_object_key(key)] = key
 
         # S3 lists in UTF-8 byte order, which is the order of Python strings. StartAfter leaves its own key out, so the
         # listing starts after the first key without its last character, which goes right before it
@@ -262,7 +272,7 @@ class S3Backend:
 
     async def read_range(self, target: str, start: int, end: int | None) -> AsyncIterator[bytes]:
         # Read range from file
-        key = self._make_key(target)
+        key = self.make_object_key(target)
 
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             if end is None:
@@ -282,7 +292,7 @@ class S3Backend:
     @asynccontextmanager
     async def open_local(self, target: str) -> AsyncIterator[Path]:
         # Read-only: the cached copy of the object, downloaded first when the cache has none of its ETag
-        key = self._make_key(target)
+        key = self.make_object_key(target)
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             cache_path = self.build_cache_path(key, await self.read_object_etag(client, key, target))
             if await asyncio.to_thread(cache_path.exists):
@@ -296,7 +306,7 @@ class S3Backend:
     async def edit_local(self, target: str) -> AsyncIterator[Path]:
         # A work copy, taken from the cache when it has the object; on normal exit it is uploaded and becomes the cached
         # copy, on any error it is deleted
-        key = self._make_key(target)
+        key = self.make_object_key(target)
         async with self.session.client("s3", endpoint_url=self.endpoint_url) as client:
             cache_path = self.build_cache_path(key, await self.read_object_etag(client, key, target))
             if await asyncio.to_thread(cache_path.exists):
@@ -308,7 +318,7 @@ class S3Backend:
         try:
             yield local_path
         except BaseException:
-            await self._delete_local(local_path)
+            await self.delete_local_file(local_path)
             raise
 
         # Upload back on normal exit only

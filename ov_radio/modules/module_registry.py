@@ -159,32 +159,21 @@ class ModuleRegistry:
     # region External keys
 
     def check_external_keys(self) -> None:
-        # A module with a wrong key fails; so do all the modules that declare a key of the same name in another way
-        declarations = []
+        # In the order of list_loaded_modules: a module with a wrong key fails, and so does one that declares a provider of
+        # a module before it with another icon, or one of its key types in another way. The provider gets the key types of
+        # every module that did not fail
         for loaded in self.list_loaded_modules():
             if loaded.instance is None:
                 continue
             try:
                 self.check_external_id_methods(loaded.name, loaded.instance)
                 keys = self.build_external_keys(loaded.instance)
+                self.check_declared_external_keys(keys)
             except ValueError as error:
                 self.fail_module_at_load(loaded, error)
                 continue
             for key in keys:
-                declarations.append((loaded, key))
-
-        conflicts = self.find_conflicting_external_keys(declarations)
-        for loaded, key in declarations:
-            if key.name not in conflicts or loaded.instance is None:
-                continue
-            names = " and ".join(conflicts[key.name])
-            error = ValueError(f"External key {key.name} is declared differently by {names}")
-            self.fail_module_at_load(loaded, error)
-
-        for loaded, key in declarations:
-            if loaded.instance is None or key.name in self.external_keys_by_name:
-                continue
-            self.external_keys_by_name[key.name] = key
+                self.add_external_key(key)
 
     def check_external_id_methods(self, name: str, instance: Module) -> None:
         # A module that declares keys must say how its ids are built and read
@@ -200,23 +189,26 @@ class ModuleRegistry:
             keys.append(ExternalKey(name, definition))
         return keys
 
-    def find_conflicting_external_keys(
-            self, declarations: list[tuple[LoadedModule, ExternalKey]]) -> dict[str, list[str]]:
-        # The keys declared differently, with the names of the modules that declare them
-        first_by_name: dict[str, ExternalKey] = {}
-        names_by_name: dict[str, list[str]] = {}
-        conflicting_names = set()
-        for loaded, key in declarations:
-            if key.name not in first_by_name:
-                first_by_name[key.name] = key
-                names_by_name[key.name] = []
-            names_by_name[key.name].append(loaded.name)
-            if not first_by_name[key.name].has_same_definition(key):
-                conflicting_names.add(key.name)
-        conflicts = {}
-        for name in conflicting_names:
-            conflicts[name] = names_by_name[name]
-        return conflicts
+    def check_declared_external_keys(self, keys: list[ExternalKey]) -> None:
+        # The keys of a module against the ones the modules before it declared
+        for key in keys:
+            if key.name not in self.external_keys_by_name:
+                continue
+            declared = self.external_keys_by_name[key.name]
+            if declared.icon != key.icon:
+                module = self.find_external_key_module(key.name)
+                raise ValueError(f"External key {key.name} is declared with another icon by {module.name}")
+            key_type = declared.find_different_key_type(key)
+            if key_type is not None:
+                module = self.find_external_id_module(key.name, key_type)
+                raise ValueError(f"External key {key.name} key type {key_type} is declared differently by {module.name}")
+
+    def add_external_key(self, key: ExternalKey) -> None:
+        # A provider declared again gets the key types it did not have
+        if key.name in self.external_keys_by_name:
+            self.external_keys_by_name[key.name].add_key_types(key)
+        else:
+            self.external_keys_by_name[key.name] = key
 
     # region Requires
 
@@ -317,17 +309,25 @@ class ModuleRegistry:
         return key.is_for_entity(key_type, entity)
 
     def find_external_key_module(self, provider: str) -> Module:
-        # The first loaded module that declares the provider builds and reads its ids
+        # The first loaded module that declares the provider: the name of the provider is in its texts
         for loaded in self.list_loaded_modules():
             if loaded.instance is not None and provider in loaded.instance.EXTERNAL_KEYS:
                 return loaded.instance
         raise LookupError(f"No module declares the external key {provider}")
 
     def find_external_id_module(self, provider: str, key_type: str) -> Module:
-        module = self.find_external_key_module(provider)
+        # The first loaded module that declares the key type builds and reads its ids, and its texts label it
         if key_type not in self.find_external_key(provider).key_types:
             raise ValueError(f"The external key {provider} has no key type {key_type}")
-        return module
+        for loaded in self.list_loaded_modules():
+            if loaded.instance is not None and self.declares_key_type(loaded.instance, provider, key_type):
+                return loaded.instance
+        raise LookupError(f"No module declares the key type {key_type} of the external key {provider}")
+
+    def declares_key_type(self, module: Module, provider: str, key_type: str) -> bool:
+        if provider not in module.EXTERNAL_KEYS:
+            return False
+        return key_type in module.EXTERNAL_KEYS[provider]["key_types"]
 
     def build_external_id(self, provider: str, key_type: str, values: dict[str, str]) -> str:
         module = self.find_external_id_module(provider, key_type)
@@ -539,7 +539,7 @@ class ModuleRegistry:
     # endregion
 
     def find_declared_song_ids(self, songs: list[Song], modules: list[Module]) -> list[int]:
-        # The ids of the songs that have an external id of a key one of the modules declares, in the order the songs come
+        # The ids of the songs that have an external id of a key type one of the modules declares, in their order
         ids = []
         for song in songs:
             if self.is_song_declared(song, modules):
@@ -550,10 +550,10 @@ class ModuleRegistry:
         return self.has_declared_external_id(song.external_ids, modules)
 
     def has_declared_external_id(self, external_ids: list[SongExternalId], modules: list[Module]) -> bool:
-        # Whether one of the external ids, of a song or of a hint, is of a provider one of the modules declares
+        # Whether one of the external ids, of a song or of a hint, is of a key type one of the modules declares
         for external_id in external_ids:
             for module in modules:
-                if external_id.provider in module.EXTERNAL_KEYS:
+                if self.declares_key_type(module, external_id.provider, external_id.key_type):
                     return True
         return False
 

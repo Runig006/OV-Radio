@@ -181,8 +181,8 @@ class TestRetagSongs(HttpTestCase):
             await session.commit()
         return song_id
 
-    async def test_every_placed_song_with_a_file_is_queued_by_a_user_who_manages_users(self) -> None:
-        await self.log_in_with("retagger", [Permission.USERS_MANAGE])
+    async def test_every_placed_song_with_a_file_is_queued_by_a_user_who_manages_the_settings(self) -> None:
+        await self.log_in_with("retagger", [Permission.SETTINGS_MANAGE])
         await self.create_placed_song("First")
         await self.create_placed_song("Second")
         await create_song("Without file")
@@ -192,8 +192,9 @@ class TestRetagSongs(HttpTestCase):
         self.assertEqual(response.status_code, 202, response.text)
         self.assertEqual(response.json(), {"queued": 2})
 
-    async def test_retag_needs_the_manage_users_permission(self) -> None:
-        await self.log_in_with("editor", [Permission.LIBRARY_VIEW, Permission.LIBRARY_EDIT])
+    async def test_retag_needs_the_permission_to_manage_the_settings(self) -> None:
+        # Neither editing the library nor managing the users is enough
+        await self.log_in_with("editor", [Permission.LIBRARY_VIEW, Permission.LIBRARY_EDIT, Permission.USERS_MANAGE])
         response = await self.client.post("/songs/retag")
         self.assertEqual(response.status_code, 403, response.text)
 

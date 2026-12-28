@@ -64,7 +64,7 @@
                     <RadioPlayer :radio="radio" :listing="listing" />
 
                     <!-- The speakers of the radio: only who manages them sees them -->
-                    <RadioDevices v-if="auth.can('users.manage')" :radio="radio" />
+                    <RadioDevices v-if="auth.can('settings.manage')" :radio="radio" />
 
                     <!-- Who it is shared with and its mode -->
                     <RadioSharing v-if="radio.can_edit && isSharingOpen" :radio="radio" />

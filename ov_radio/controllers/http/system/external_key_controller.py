@@ -12,11 +12,15 @@ class ExternalKeyController(HttpController):
     PREFIX: str = "external-keys"
 
     async def list_external_keys(self) -> list[dict[str, Any]]:
+        # Each key with the module whose texts name its provider, and each key type with the module that declares it, whose
+        # texts label it and its fields
         registry = get_module_registry()
         keys = []
         for key in registry.list_external_keys():
             item = key.serialize_external_key()
             item["module"] = registry.find_external_key_module(key.name).name
+            for key_type, definition in item["key_types"].items():
+                definition["module"] = registry.find_external_id_module(key.name, key_type).name
             keys.append(item)
         return keys
 
