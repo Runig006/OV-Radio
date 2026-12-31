@@ -1,5 +1,5 @@
 <template>
-    <li class="spine speaker-spine" :class="[shellClass, { held: isHeld, 'has-grip': hasGrip }]">
+    <li class="spine speaker-spine" :class="[shellClass, { held: isHeld, 'has-grip': hasGrip, 'has-move': hasMove }]">
         <button
             v-if="hasGrip"
             type="button"
@@ -20,6 +20,7 @@
             <span class="sub" :class="{ bad: isBad }">{{ subText }}</span>
         </span>
         <button
+            v-if="hasMove"
             type="button"
             class="btn btn-secondary"
             :aria-label="t('radios.devices.moveOf', { name: speakerName })"
@@ -75,6 +76,11 @@ const props = defineProps({
         required: true
     },
     hasGrip: {
+        type: Boolean,
+        default: false
+    },
+    //The key that moves it with a dialog, for where it has no grip to drag it
+    hasMove: {
         type: Boolean,
         default: false
     },

@@ -90,7 +90,9 @@ class Module:
     async def register_module_settings(self, setting_service: SettingService) -> None:
         pass
 
-    async def start_module(self) -> None:
+    # Start of the module, the context holds the settings of the module and its session only lives while the start runs:
+    # a module copies what it needs and never keeps context.session
+    async def start_module(self, context: ModuleContext) -> None:
         pass
 
     async def stop_module(self) -> None:

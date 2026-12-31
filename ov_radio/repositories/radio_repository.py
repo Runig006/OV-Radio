@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload, with_expression
 from sqlalchemy.sql.elements import ColumnElement
@@ -83,6 +83,34 @@ class RadioRepository(SharedRepository):
         statement = statement.order_by(RadioSong.id)
         result = await self.session.scalars(statement)
         return list(result.all())
+
+    async def find_entry_ids_in_order(self, radio_id: int, first_id: int | None, song_sorts: list[ColumnElement[Any]]) -> list[int]:
+        # Every entry of the queue, the ones of deleted songs too: first_id first, the rest by the sorts of their songs,
+        # then in the order they came in
+        order = []
+        if first_id is not None:
+            order.append(RadioSong.id != first_id)
+        order.extend(song_sorts)
+        order.append(RadioSong.id)
+        statement = select(RadioSong.id)
+        statement = statement.join(Song, Song.id == RadioSong.song_id)
+        statement = statement.where(RadioSong.radio_id == radio_id)
+        statement = statement.order_by(*order)
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def save_entry_sorts(self, entry_ids: list[int], first_sort: int) -> None:
+        # The entries take the sorts from first_sort on, in the order given, in one UPDATE
+        values = []
+        sort = first_sort
+        for entry_id in entry_ids:
+            entry = {
+                "id": entry_id,
+                "sort": sort,
+            }
+            values.append(entry)
+            sort += 1
+        await self.session.execute(update(RadioSong), values)
 
     async def count_songs_by_origins(self, radio_id: int, origins: list[int]) -> int:
         # The songs of the queue, deleted ones out, that came in by any of the origins

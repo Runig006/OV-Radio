@@ -1,6 +1,12 @@
 {
     "module_name": "Sendspin",
-    "intro": "Encuentra los altavoces Sendspin de la red y reproduce en ellos lo que suena en las radios en las que están, sincronizados entre sí. La radio manda el reloj: los altavoces de una radio suenan a la vez, y un altavoz se guarda en los ajustes y se arrastra a una radio.",
+    "intro": "Encuentra los altavoces Sendspin de la red y reproduce en ellos lo que suena en las radios en las que están, sincronizados entre sí. La radio manda el reloj: los altavoces de una radio suenan a la vez, y un altavoz se guarda en los ajustes y se arrastra a una radio. También reproduce en dispositivos Google Cast.",
+    "settings": {
+        "cast_port": {
+            "label": "Puerto para Google Cast",
+            "help": "El puerto donde OV-Radio espera a que se conecten los dispositivos Google Cast. Un cambio se aplica al volver a activar el módulo."
+        }
+    },
     "devices": {
         "output_delay_ms": {
             "label": "Retardo (ms)",

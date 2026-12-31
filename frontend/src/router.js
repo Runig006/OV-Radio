@@ -49,7 +49,7 @@ const ROUTES = [
     },
     {
         path: '/',
-        redirect: redirectLibrary
+        redirect: redirectStartPage
     },
     {
         path: '/library/songs',
@@ -320,11 +320,15 @@ function redirectUserEdit(route) {
     };
 }
 
-//The front page used to be the library with ?view=: each old view goes to its own page, the songs without one
-function redirectLibrary(route) {
-    const view = LIBRARY_VIEWS.includes(route.query.view) ? route.query.view : 'songs';
+//The front page is the list of the radios; it used to be the library with ?view=, and each old view goes to its own page
+function redirectStartPage(route) {
+    if (LIBRARY_VIEWS.includes(route.query.view)) {
+        return {
+            name: 'library-' + route.query.view
+        };
+    }
     return {
-        name: 'library-' + view
+        name: 'radios'
     };
 }
 
@@ -340,7 +344,7 @@ async function checkSession(to) {
     if (to.meta.isPublic) {
         if (auth.user !== null && to.name === 'login') {
             return {
-                name: 'library-songs'
+                name: 'radios'
             };
         }
         return true;

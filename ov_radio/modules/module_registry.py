@@ -9,11 +9,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ov_radio.database.sessions import session_factory
 from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.song import Song
 from ov_radio.models.song_external_id import SongExternalId
 from ov_radio.modules.access.external_key import ExternalKey
 from ov_radio.modules.accounts.external_account import ExternalAccount
+from ov_radio.modules.call_purpose import CallPurpose
 from ov_radio.modules.errors.invalid_ref_error import InvalidRefError
 from ov_radio.modules.errors.module_blocked_error import ModuleBlockedError
 from ov_radio.modules.errors.module_off_error import ModuleOffError
@@ -22,6 +24,7 @@ from ov_radio.modules.loaded_module import DEFAULT_MODULE_TYPE, MODULE_TYPES, Lo
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_blocks import ModuleBlocks
 from ov_radio.modules.module_capability import ModuleCapability
+from ov_radio.modules.module_context_builder import ModuleContextBuilder
 from ov_radio.services.crud.module_state_service import ModuleStateService
 from ov_radio.services.crud.setting_service import SettingService
 
@@ -593,7 +596,9 @@ class ModuleRegistry:
         # Switching a module on or off, or restarting it, removes its block
         self.blocks.remove_block(loaded.name)
         try:
-            await loaded.instance.start_module()
+            async with session_factory() as session:
+                context = await ModuleContextBuilder(session).build_context(loaded.instance, CallPurpose.META, None, None)
+                await loaded.instance.start_module(context)
         except Exception as error:
             self.mark_module_failed(loaded, "start", error)
             return

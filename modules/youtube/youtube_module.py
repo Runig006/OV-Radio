@@ -72,7 +72,7 @@ class YoutubeModule(Module):
         await setting_service.register(self.name + ".sponsorblock_categories", "multiselect", [],
                                        {"choices": SPONSORBLOCK_CATEGORIES})
 
-    async def start_module(self) -> None:
+    async def start_module(self, context: ModuleContext) -> None:
         self.access = YtdlpAccess(self.binaries, self.pot_server)
         self.client = YtdlpClient(self.binaries, self.access, self.runner, get_module_registry().blocks, self.name)
         # YouTube Music without an account, for the search of songs

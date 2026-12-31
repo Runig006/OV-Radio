@@ -1,6 +1,6 @@
 <template>
     <div ref="sentinel" class="infinite-scroll">
-        <span v-if="loading" class="ov-ring" aria-hidden="true"></span>
+        <span v-if="loading && !isRefreshing" class="ov-ring" aria-hidden="true"></span>
     </div>
 </template>
 
@@ -12,6 +12,8 @@ const props = defineProps({
     //Nothing left to load, or an error to show first
     disabled: { type: Boolean, default: false },
     loading: { type: Boolean, default: false },
+    //The read under way reads again the rows already shown: nothing new comes at the end, so no ring
+    isRefreshing: { type: Boolean, default: false },
     //How far below the screen it starts asking
     rootMargin: { type: String, default: '600px' }
 });

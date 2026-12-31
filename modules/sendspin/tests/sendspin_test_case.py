@@ -21,6 +21,7 @@ from ov_radio.services.ws.ws_hub import get_ws_hub
 from ov_radio.testing.catalog_samples import create_song, save_song_values
 from ov_radio.testing.module_test_case import ModuleTestCase
 
+from ..cast_finder import CastFinder
 from ..finder import Finder, SERVICE_TYPE
 from ..song_decoder import SAMPLE_RATE
 from ..speaker import Speaker
@@ -42,7 +43,7 @@ TIME_TOLERANCE_US = 5000
 JOIN_TOLERANCE_US = 1000
 
 
-async def do_nothing(finder: Finder) -> None:
+async def do_nothing(finder: Finder | CastFinder) -> None:
     return None
 
 
@@ -52,10 +53,11 @@ class SendspinTestCase(ModuleTestCase):
     MODULE_DIR = MODULE_DIR
 
     async def asyncSetUp(self) -> None:
-        for method_name in ("start", "stop"):
-            patcher = patch.object(Finder, method_name, do_nothing)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        for finder_class in (Finder, CastFinder):
+            for method_name in ("start", "stop"):
+                patcher = patch.object(finder_class, method_name, do_nothing)
+                patcher.start()
+                self.addCleanup(patcher.stop)
         get_radio_player.cache_clear()
         get_device_hub.cache_clear()
         self.addCleanup(get_radio_player.cache_clear)

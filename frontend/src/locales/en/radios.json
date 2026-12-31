@@ -40,6 +40,16 @@
     "sourceQueued": "Queued: {text}",
     "sourceAlreadyQueued": "Already in the queue: {text}",
     "emptyQueue": "The queue is empty. Add songs from the library or from a source, then press Discover.",
+    "sort": "Sort",
+    "sortTitle": "Sort the queue of «{name}»",
+    "sortHint": "The song that is on stays first and every other one goes after it in the order you pick, the played ones too.",
+    "orders": {
+        "random": "Shuffle",
+        "artist": "By artist",
+        "album": "By album",
+        "title": "By title",
+        "arrival": "By arrival"
+    },
     "origin": {
         "1": "By hand",
         "2": "From a source",
@@ -104,7 +114,8 @@
         "play": "Play",
         "pause": "Pause",
         "next": "Next",
-        "blocked": "The browser does not let the sound start by itself: press to hear it here.",
+        "listen": "Listen here",
+        "stopListening": "Stop listening",
         "loadFailed": "The file of the song could not be loaded."
     },
     "devices": {

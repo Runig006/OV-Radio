@@ -14,17 +14,23 @@
         />
         <PlayerKeys
             class="transport"
-            :is-playing="showsPause"
-            :play-text="isBlocked ? t('radios.player.blocked') : t('radios.player.play')"
+            :is-playing="isSounding"
+            :play-text="t('radios.player.play')"
             :pause-text="t('radios.player.pause')"
             :previous-text="t('radios.player.previous')"
             :next-text="t('radios.player.next')"
             :is-move-disabled="!radio.can_edit || !hasSong"
             :is-play-disabled="!canPress"
-            :is-blocked="isBlocked"
             @previous="player.previous(radio.id)"
             @toggle="onToggle"
             @next="player.next(radio.id)"
+        />
+        <!-- Anyone who sees the radio can hear it here: one radio at a time -->
+        <IconButton
+            class="listen"
+            icon="headphones"
+            :label="isListening ? t('radios.player.stopListening') : t('radios.player.listen')"
+            @click="onListenToggle"
         />
     </div>
 </template>
@@ -33,6 +39,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import DialSlider from './form/DialSlider.vue';
+import IconButton from './IconButton.vue';
 import PlayerKeys from './PlayerKeys.vue';
 import { formatDuration, getPlaybackPosition } from '../songDisplay.js';
 import { usePlayerStore } from '../stores/player.js';
@@ -40,21 +47,15 @@ import { usePlayerStore } from '../stores/player.js';
 //The dial moves by a timer, not by the events of an audio
 const TICK_MS = 250;
 
-//The dial and the keys of a radio. It has no audio: the page that has one says the time of the file and whether the
-//browser blocked the sound, and hears the press of the play key before anything else happens. The keys are for the
-//editors of the radio; the rest only see where it goes
+//The dial and the keys of a radio. It has no audio: the one of the app (components/RadioListener.vue) plays the radio
+//this browser listens to, and the listen key says which. The keys of the song are for the editors of the radio; the
+//rest only see where it goes and can listen to it
 const props = defineProps({
     //A radio of stores/library.js
     radio: { type: Object, required: true },
     //Its queue has no songs
-    isQueueEmpty: { type: Boolean, required: true },
-    //The browser refused to start the sound of the page: the play key says so and any click unlocks it
-    isBlocked: { type: Boolean, default: false },
-    //The time of the file while it sounds in this page; null when no audio of this page plays
-    audioTime: { type: Number, default: null }
+    isQueueEmpty: { type: Boolean, required: true }
 });
-//press goes out in the click of the play key, before it asks the server anything
-const emit = defineEmits(['press']);
 
 const { t } = useI18n();
 const player = usePlayerStore();
@@ -84,12 +85,22 @@ const duration = computed(function () {
     return state.value.duration;
 });
 
-//Only a song that sounds without an audio of this page moves by itself, with the clock
-const isMoving = computed(function () {
-    return isSounding.value && props.audioTime === null;
+//This browser listens to this radio
+const isListening = computed(function () {
+    return player.listeningRadioId === props.radio.id;
 });
 
-//The time of the file while it sounds in this page; else the position of the server plus what passed since it was read
+//It listens to it and the radio sounds: the time of the file says where it is
+const isHeard = computed(function () {
+    return isListening.value && isSounding.value;
+});
+
+//Only a song that sounds and is not heard here moves by itself, with the clock
+const isMoving = computed(function () {
+    return isSounding.value && !isHeard.value;
+});
+
+//The time of the file while it is heard here; else the position of the server plus what passed since it was read
 const shownPosition = computed(function () {
     if (draggedPosition.value !== null) {
         return draggedPosition.value;
@@ -97,19 +108,15 @@ const shownPosition = computed(function () {
     if (!hasSong.value) {
         return 0;
     }
-    if (props.audioTime !== null) {
-        return Math.min(props.audioTime, duration.value);
+    if (isHeard.value) {
+        return Math.min(player.listeningTime, duration.value);
     }
     return Math.min(getPlaybackPosition(state.value, now.value), duration.value);
 });
 
-//The play key is for the editors; a blocked sound is unlocked by anyone, as it asks the server nothing
+//The play key is for the editors
 const canPress = computed(function () {
-    return props.isBlocked || (props.radio.can_edit && !props.isQueueEmpty);
-});
-
-const showsPause = computed(function () {
-    return isSounding.value && !props.isBlocked;
+    return props.radio.can_edit && !props.isQueueEmpty;
 });
 
 //A new state is read at its own moment, not at the one of the last tick
@@ -135,17 +142,22 @@ function tick() {
     now.value = performance.now();
 }
 
-//A blocked sound is unlocked by this click, without asking the server; otherwise it pauses what sounds, or plays
+//It pauses what sounds, or plays
 function onToggle() {
-    emit('press');
-    if (props.isBlocked) {
-        return;
-    }
     if (isSounding.value) {
         player.pause(props.radio.id);
         return;
     }
     player.play(props.radio.id);
+}
+
+//This radio is the one this browser listens to, or it stops listening to it
+function onListenToggle() {
+    if (isListening.value) {
+        player.stopListening();
+        return;
+    }
+    player.startListening(props.radio.id);
 }
 
 function onSeekInput(position) {

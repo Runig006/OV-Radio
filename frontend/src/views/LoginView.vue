@@ -47,7 +47,7 @@ async function submit() {
     errorMessage.value = null;
     try {
         await auth.login(name.value, password.value);
-        router.push({ name: 'library-songs' });
+        router.push({ name: 'radios' });
     } catch (error) {
         if (error.statusCode === UNAUTHORIZED_STATUS) {
             errorMessage.value = t('app.login.wrong');

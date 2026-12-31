@@ -25,16 +25,20 @@
                 </p>
                 <p class="line">{{ lineText }}</p>
                 <ExternalLinks class="links" :external-ids="group.external_ids" />
-                <div v-if="canManage" class="group-manage">
-                    <IconButton icon="pen" :label="t('groups.edit')" @click="isEditing = true" />
-                    <IconButton icon="object-group" :label="t('groups.mergeWith')" @click="isMerging = true" />
-                    <IconButton
-                        v-if="hasGhosts"
-                        icon="ghost"
-                        :label="ghostsButtonText"
-                        :aria-pressed="String(isShowingGhosts)"
-                        @click="isShowingGhosts = !isShowingGhosts"
-                    />
+                <div class="group-manage">
+                    <!-- Whoever sees the library makes a radio of its own with every song of the group -->
+                    <IconButton icon="tower-broadcast" :label="t('groups.makeRadio')" @click="isMakeRadioOpen = true" />
+                    <template v-if="canManage">
+                        <IconButton icon="pen" :label="t('groups.edit')" @click="isEditing = true" />
+                        <IconButton icon="object-group" :label="t('groups.mergeWith')" @click="isMerging = true" />
+                        <IconButton
+                            v-if="hasGhosts"
+                            icon="ghost"
+                            :label="ghostsButtonText"
+                            :aria-pressed="String(isShowingGhosts)"
+                            @click="isShowingGhosts = !isShowingGhosts"
+                        />
+                    </template>
                 </div>
             </div>
         </header>
@@ -79,12 +83,21 @@
         <ListingScroll :listing-key="songsKey" />
         <GroupEditor v-if="group !== null" v-model="isEditing" :kind="kind" :group="group" />
         <GroupMerger v-if="group !== null" v-model="isMerging" :kind="kind" :group="group" />
+        <RadioNameDialog
+            v-model="isMakeRadioOpen"
+            :title="t('groups.makeRadioTitle', { name: group === null ? '' : group.name })"
+            :confirm-text="t('radios.create')"
+            :name="group === null ? '' : group.name"
+            :is-sending="isMakingRadio"
+            @confirm="makeRadio"
+        />
     </section>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import AppLoading from '../components/AppLoading.vue';
 import ExternalLinks from '../components/ExternalLinks.vue';
 import GhostAlbums from '../components/GhostAlbums.vue';
@@ -94,11 +107,13 @@ import GroupEditor from '../components/GroupEditor.vue';
 import GroupMerger from '../components/GroupMerger.vue';
 import IconButton from '../components/IconButton.vue';
 import ListingScroll from '../components/ListingScroll.vue';
+import RadioNameDialog from '../components/RadioNameDialog.vue';
 import SongCard from '../components/SongCard.vue';
 import StateMessage from '../components/StateMessage.vue';
 import { useListing } from '../composables/useListing.js';
+import { makeRadioFromGroup } from '../api/radios.js';
 import { useAuthStore } from '../stores/auth.js';
-import { useArtistsStore, useEntityStore } from '../stores/library.js';
+import { useArtistsStore, useEntityStore, useRadiosStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
 
 //One artist, album or genre of the library with its songs
@@ -118,6 +133,8 @@ const SONG_FILTERS = {
 const NOT_FOUND_STATUS = 404;
 
 const { t } = useI18n();
+const router = useRouter();
+const radios = useRadiosStore();
 const artistsStore = useArtistsStore();
 const toasts = useToastStore();
 //Its picture did not load: the panel goes without it
@@ -132,6 +149,9 @@ const isShowingGhosts = ref(false);
 //The group asked for on open, and whether asking for it failed (the toast said what)
 const isReady = ref(false);
 const hasLoadFailed = ref(false);
+//The dialog that names the radio made from the group, and its request
+const isMakeRadioOpen = ref(false);
+const isMakingRadio = ref(false);
 
 const canManage = computed(function () {
     return auth.canEditLibrary;
@@ -249,5 +269,28 @@ function albumSubtitle(album) {
 
 function countText(count) {
     return t('app.library.songCount', { count: count }, count);
+}
+
+//A new radio with the songs the group has now; its page opens
+async function makeRadio(name) {
+    isMakingRadio.value = true;
+    let made = null;
+    try {
+        made = radios.put(await makeRadioFromGroup(props.kind, props.groupId, name));
+    } catch (requestError) {
+        toasts.showError(requestError);
+        return;
+    } finally {
+        isMakingRadio.value = false;
+    }
+    isMakeRadioOpen.value = false;
+    toasts.showSuccess(t('groups.radioMade', { name: made.name }));
+    const target = {
+        name: 'radio',
+        params: {
+            id: made.id
+        }
+    };
+    router.push(target);
 }
 </script>

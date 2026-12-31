@@ -59,6 +59,7 @@ const CLOSED = {
     total: null,
     isOpen: false,
     isLoading: false,
+    isRefreshing: false,
     error: null
 };
 
@@ -147,6 +148,7 @@ export const useListingsStore = defineStore('listings', function () {
             total: null,
             isOpen: true,
             isLoading: false,
+            isRefreshing: false,
             needsRefresh: false,
             error: null,
             version: (existing?.version ?? 0) + 1
@@ -191,6 +193,7 @@ export const useListingsStore = defineStore('listings', function () {
         const listing = listings[key];
         const version = listing.version;
         listing.isLoading = true;
+        listing.isRefreshing = isRefresh;
         listing.error = null;
         try {
             const result = await readRows(listing, isRefresh ? null : listing.cursor, wanted);
@@ -219,6 +222,7 @@ export const useListingsStore = defineStore('listings', function () {
         } finally {
             if (listings[key]?.version === version) {
                 listing.isLoading = false;
+                listing.isRefreshing = false;
             }
         }
         if (listings[key]?.version === version && listing.needsRefresh) {

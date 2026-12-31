@@ -9,6 +9,7 @@
     <InfiniteScroll
         :disabled="!listings.hasMore(listingKey) || listing.error !== null"
         :loading="listing.isLoading"
+        :is-refreshing="listing.isRefreshing"
         @load-more="listings.loadMore(listingKey)"
     />
 </template>

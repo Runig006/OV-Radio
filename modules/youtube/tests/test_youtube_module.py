@@ -253,7 +253,7 @@ class TestYtdlpClient(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(patcher.stop)
         # No block of an earlier test: the client reads the blocks of the registry when the module starts
         get_module_registry().blocks = ModuleBlocks()
-        await YOUTUBE.start_module()
+        await YOUTUBE.start_module(CALL)
         self.client = YOUTUBE.client
         self.cache_dir = TEMP_DIR / "cache"
 

@@ -77,6 +77,14 @@
                     :shell-class="shellClass"
                     :note="t('app.library.total', { total: listing.total ?? 0 }, listing.total ?? 0)"
                 >
+                    <template v-if="radio.can_edit && (listing.total ?? 0) > 1" #head>
+                        <IconButton
+                            icon="arrow-down-short-wide"
+                            :label="t('radios.sort')"
+                            is-icon-only
+                            @click="isSortOpen = true"
+                        />
+                    </template>
                     <StateMessage
                         v-if="listing.total === 0 && !radio.is_discovering && !radio.is_loading_source"
                         class="queue-empty"
@@ -163,6 +171,30 @@
             </template>
         </AppDialog>
 
+        <AppDialog
+            v-model="isSortOpen"
+            :title="t('radios.sortTitle', { name: radio === undefined ? '' : radio.name })"
+        >
+            <p>{{ t('radios.sortHint') }}</p>
+            <div class="queue-orders">
+                <button
+                    v-for="order in QUEUE_ORDERS"
+                    :key="order"
+                    type="button"
+                    class="btn btn-secondary"
+                    :disabled="isSorting"
+                    @click="sortQueue(order)"
+                >
+                    {{ t('radios.orders.' + order) }}
+                </button>
+            </div>
+            <template #actions>
+                <button type="button" class="btn btn-secondary" @click="isSortOpen = false">
+                    {{ t('radios.cancel') }}
+                </button>
+            </template>
+        </AppDialog>
+
         <ConfirmDialog
             v-model="isDeleteOpen"
             :title="t('radios.deleteTitle', { name: radio === undefined ? '' : radio.name })"
@@ -194,9 +226,10 @@ import RadioSharing from '../components/RadioSharing.vue';
 import RadioSongRow from '../components/RadioSongRow.vue';
 import SourceFields from '../components/SourceFields.vue';
 import StateMessage from '../components/StateMessage.vue';
+import { useBusyRequest } from '../composables/useBusyRequest.js';
 import { useListing } from '../composables/useListing.js';
 import { makePlaylistFromRadio } from '../api/playlists.js';
-import { addRadioSource } from '../api/radios.js';
+import { addRadioSource, sortRadioSongs } from '../api/radios.js';
 import { useSourceForm } from '../sourceForm.js';
 import { useAuthStore } from '../stores/auth.js';
 import { usePlaylistsStore, useRadiosStore, useSongsStore } from '../stores/library.js';
@@ -214,6 +247,8 @@ const props = defineProps({
 const NOT_FOUND_STATUS = 404;
 //What this page is called when it tells the player which radio it shows
 const PLAYER_KEY = 'radio';
+//The orders the queue can be put in, as the dialog offers them
+const QUEUE_ORDERS = ['random', 'artist', 'album', 'title', 'arrival'];
 
 //One radio: its queue in order, as the card grid of a playlist, and what its works do. The WS says when the queue or a
 //work of the radio changes (stores/ws.js): the radio is read again and the open list too, so nothing is polled
@@ -242,6 +277,9 @@ const isDiscoverOpen = ref(false);
 //The dialog that names the playlist made from the queue, and its request
 const isMakePlaylistOpen = ref(false);
 const isMakingPlaylist = ref(false);
+//The dialog that puts the queue in another order, and its request
+const isSortOpen = ref(false);
+const { isBusy: isSorting, run: runSort } = useBusyRequest();
 
 const radio = computed(function () {
     return radios.byId[props.id];
@@ -308,8 +346,8 @@ watch(function () {
     load();
 }, { immediate: true });
 
-//Leaving the page ends the sound of this browser (the audio is in the player, which goes with the page); the radio goes
-//on
+//Leaving the page does not stop the sound of this browser if it listens to this radio (the audio is in the listener of the
+//app); the page only stops reading the playback
 onBeforeUnmount(function () {
     player.hide(PLAYER_KEY);
 });
@@ -406,6 +444,16 @@ async function makePlaylist(name) {
         }
     };
     router.push(target);
+}
+
+//The WS says the queue changed and the open list is read again in its new order
+async function sortQueue(order) {
+    const isSorted = await runSort(async function () {
+        await sortRadioSongs(props.id, order);
+    });
+    if (isSorted) {
+        isSortOpen.value = false;
+    }
 }
 
 //Leaves the page once it is gone

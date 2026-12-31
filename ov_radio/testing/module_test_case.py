@@ -21,6 +21,9 @@ class ModuleTestCase(DatabaseTestCase):
         self.loaded = LoadedModule(found.name, found.version, found.priority, "loaded", None, found.instance)
         self.module = found.instance
         get_module_registry().modules_by_name[found.name] = self.loaded
+
+        # The settings of the module are registered before it starts, as the app does
+        await self.register_settings()
         await get_module_registry().start_module(self.loaded)
         register_external_keys(self.MODULE_DIR)
         for folder in self.KEY_MODULE_DIRS:

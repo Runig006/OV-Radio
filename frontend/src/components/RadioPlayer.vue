@@ -19,46 +19,24 @@
         <RadioControls
             :radio="radio"
             :is-queue-empty="listing.total === 0"
-            :is-blocked="isBlocked"
-            :audio-time="isAudioPlaying ? audioTime : null"
-            @press="onPress"
         />
-        <!-- The only sound of the app: it goes with this page, and the radio goes on for the others -->
-        <audio
-            ref="audio"
-            preload="auto"
-            @playing="onAudioPlaying"
-            @pause="onAudioStopped"
-            @ended="onAudioStopped"
-            @error="reportError"
-        ></audio>
     </AppSheet>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppSheet from './AppSheet.vue';
 import MiniDisc from './MiniDisc.vue';
 import RadioControls from './RadioControls.vue';
-import { useSongAudio } from '../composables/useSongAudio.js';
-import { songFileUrl } from '../api/songs.js';
-import { getPlaybackPosition, getRadioShellClass, joinArtistNames } from '../songDisplay.js';
+import { getRadioShellClass, joinArtistNames } from '../songDisplay.js';
 import { useArtistsStore, useSongsStore } from '../stores/library.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
 
-//The time of the file may be this far from the one of the server before it is corrected
-const MAX_DRIFT_SECONDS = 1.5;
-//The time of the file is read by a timer, not by the events of the audio
-const TICK_MS = 250;
-//The browser refused to start the sound by itself
-const BLOCKED_ERROR = 'NotAllowedError';
-
-//The player of a radio: the song that is on with its big MiniDisc, the dial and the keys. The one audio element of the
-//app is here and goes with the page: this browser hears the radio only while the page is open, and the server goes on.
-//The sound follows the state of the server (song, place, paused or not) and never goes on to the next song by itself.
-//The keys are for the editors of the radio; the rest only hear it
+//The player of a radio: the song that is on with its big MiniDisc, the dial and the keys. It has no sound: the radio
+//is heard where the listen key says (components/RadioListener.vue). The keys of the song are for the editors of the
+//radio; the rest only see it
 const props = defineProps({
     //A radio of stores/library.js
     radio: { type: Object, required: true },
@@ -71,15 +49,6 @@ const player = usePlayerStore();
 const songs = useSongsStore();
 const artists = useArtistsStore();
 const toasts = useToastStore();
-const audio = ref(null);
-//The time of the file while it sounds here
-const audioTime = ref(0);
-const isAudioPlaying = ref(false);
-//The browser refused to play: the server plays but this page is mute until one click
-const isBlocked = ref(false);
-//The song whose file the audio element has
-let loadedSongId = null;
-let timer = null;
 
 const shellClass = computed(function () {
     return getRadioShellClass(props.radio);
@@ -153,115 +122,4 @@ watch(function () {
     }
 }, { immediate: true });
 
-//The gain of the song that is on; null while the store does not have the song, or when nobody measured it
-const songGain = computed(function () {
-    if (song.value === undefined) {
-        return null;
-    }
-    return song.value.replaygain_track_gain;
-});
-
-//Every state the server gives (a change of anybody, or the answer of a key) sets the sound again
-watch(state, syncAudio);
-
-//Leaving the page stops the sound here
-const { play, resumeSound, isSoundRunning, onSoundStateChange } = useSongAudio(audio, songGain);
-onSoundStateChange(checkSoundBlocked);
-
-//The timer lives only while the audio plays here
-watch(isAudioPlaying, function (isPlaying) {
-    clearInterval(timer);
-    timer = null;
-    if (isPlaying) {
-        tick();
-        timer = setInterval(tick, TICK_MS);
-    }
-});
-
-onMounted(function () {
-    syncAudio();
-});
-
-onBeforeUnmount(function () {
-    clearInterval(timer);
-});
-
-function tick() {
-    audioTime.value = audio.value.currentTime;
-}
-
-//The audio takes the song and the place of the state, and plays or pauses as it says
-function syncAudio() {
-    if (!hasSong.value) {
-        silence();
-        return;
-    }
-    const target = getPlaybackPosition(state.value, performance.now());
-    if (loadedSongId !== state.value.song_id) {
-        loadedSongId = state.value.song_id;
-        audio.value.src = songFileUrl(state.value.song_id);
-        audio.value.currentTime = target;
-    } else if (Math.abs(audio.value.currentTime - target) > MAX_DRIFT_SECONDS) {
-        audio.value.currentTime = target;
-    }
-    if (state.value.is_paused) {
-        isBlocked.value = false;
-        audio.value.pause();
-        return;
-    }
-    play().then(checkSoundBlocked).catch(onPlayRefused);
-}
-
-//The file plays, but it is mute until the browser lets the sound start
-function checkSoundBlocked() {
-    if (audio.value.paused) {
-        return;
-    }
-    isBlocked.value = !isSoundRunning();
-}
-
-//A play blocked by the browser is shown on the play key; any other failure is the one of the file, which has its event
-function onPlayRefused(error) {
-    if (error.name === BLOCKED_ERROR) {
-        isBlocked.value = true;
-    }
-}
-
-//Nothing sounds: the file goes away
-function silence() {
-    isBlocked.value = false;
-    if (loadedSongId === null) {
-        return;
-    }
-    audio.value.pause();
-    audio.value.removeAttribute('src');
-    audio.value.load();
-    loadedSongId = null;
-    isAudioPlaying.value = false;
-    audioTime.value = 0;
-}
-
-function onAudioPlaying() {
-    isAudioPlaying.value = true;
-}
-
-function onAudioStopped() {
-    isAudioPlaying.value = false;
-}
-
-function reportError() {
-    if (audio.value.getAttribute('src') === null) {
-        return;
-    }
-    toasts.showError(new Error(t('radios.player.loadFailed')));
-}
-
-//The play key was pressed: the sound is resumed in the click itself, and a blocked one starts again; the controls
-//then ask the server, unless the sound was blocked
-function onPress() {
-    resumeSound();
-    if (isBlocked.value) {
-        syncAudio();
-    }
-}
 </script>

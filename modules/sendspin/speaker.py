@@ -3,16 +3,24 @@ from collections.abc import Callable
 
 from aiosendspin.server import SendspinClient
 
+from .cast_receiver import CastReceiver
+
 
 class Speaker:
-    # One speaker the module knows: where it listens, what the core wants of it and how its connection goes. It is filled
-    # and read by Speakers, which is the one that connects
+    # One speaker the module knows: where it listens, or the Cast device that launches its app, what the core wants of it
+    # and how its connection goes. It is filled and read by Speakers, which is the one that connects
 
     def __init__(self, device_key: str) -> None:
         self.device_key = device_key
 
         # Where it listens, None while the finder has not found it
         self.url: str | None = None
+
+        # The Cast device that runs its app, None while the cast finder has not found it, and what the app said of itself
+        # when it was launched: the client id it connects with and the token to pair with it, which is used once
+        self.cast_receiver: CastReceiver | None = None
+        self.cast_client_id: str | None = None
+        self.cast_pairing_token: str | None = None
 
         # What the core wants of it, from the radio that has it: None means not set and the speaker keeps its own
         self.is_wanted = False

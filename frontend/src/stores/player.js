@@ -5,15 +5,23 @@ import { handleAppError } from '../errors.js';
 import { useToastStore } from './toasts.js';
 import { useWsStore } from './ws.js';
 
+//The key of the radio this browser listens to: it keeps its state alive when no page shows that radio
+const LISTENING_KEY = 'listening';
+
 //The playback of the radios the pages show, as the server says it, and the controls that change it. It has no sound:
-//the one audio element is in the radio page (components/RadioPlayer.vue). The state comes from the WS (kind 'playback')
-//and from the answers of the controls. A state is {radio_id, song_id, position, is_paused, duration}, plus receivedAt,
-//the performance.now() of the moment it was read, so a page can tell how far a song that plays has gone since
+//the one audio element is in components/RadioListener.vue, which plays the radio this browser listens to. The state
+//comes from the WS (kind 'playback') and from the answers of the controls. A state is {radio_id, song_id, position,
+//is_paused, duration}, plus receivedAt, the performance.now() of the moment it was read, so a page can tell how far a
+//song that plays has gone since
 export const usePlayerStore = defineStore('player', function () {
     const ws = useWsStore();
     const toasts = useToastStore();
     //The state of each radio the pages showed, by radio id
     const states = ref({});
+    //The radio this browser listens to, one at a time; null when it listens to none
+    const listeningRadioId = ref(null);
+    //The time of the file while it sounds here
+    const listeningTime = ref(0);
     //The ids each page shows, by the name of the page
     const shown = {};
     //An answer older than one already kept is ignored: each read has its number, taken before it asks
@@ -98,6 +106,21 @@ export const usePlayerStore = defineStore('player', function () {
         };
     }
 
+    //The radio is read even when no page shows it, and its sound starts in the listener
+    async function startListening(radioId) {
+        listeningRadioId.value = radioId;
+        try {
+            await show(LISTENING_KEY, [radioId]);
+        } catch (error) {
+            toasts.showError(error);
+        }
+    }
+
+    function stopListening() {
+        listeningRadioId.value = null;
+        hide(LISTENING_KEY);
+    }
+
     //Asks the server and keeps the state it answers; what it refuses goes to a toast as it comes
     async function control(request) {
         lastSequence += 1;
@@ -142,9 +165,13 @@ export const usePlayerStore = defineStore('player', function () {
 
     return {
         states,
+        listeningRadioId,
+        listeningTime,
         show,
         hide,
         read,
+        startListening,
+        stopListening,
         play,
         pause,
         seek,

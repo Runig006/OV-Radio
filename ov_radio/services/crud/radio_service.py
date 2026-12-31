@@ -25,6 +25,18 @@ PARTY_TOKEN_BYTES = 32
 # What a guest is told of a link that is dead and of a song that is not in its queue: the same, so it learns nothing
 PARTY_NOT_FOUND = "Not found"
 
+# The orders a queue can be put in, by the song sorts of SongRepository in turn; arrival is the order they came in
+QUEUE_ORDERS = {
+    "random": ["random"],
+    "artist": ["artist", "album", "primary_track"],
+    "album": ["album", "primary_track"],
+    "title": ["title"],
+    "arrival": [],
+}
+
+# Entries of a queue given their new sort in one UPDATE
+QUEUE_SORT_BATCH_SIZE = 500
+
 
 class RadioService(SharedCrudService):
     # users: {"user_id": 2, "can_edit": True}, the whole list of who it is shared with, one editor at least
@@ -159,6 +171,32 @@ class RadioService(SharedCrudService):
         if entries:
             self.announce_changes([radio_id], [])
         return len(entries)
+
+    async def sort_songs(self, radio_id: int, order: str) -> None:
+        # The entry the radio is on goes first and every other one after it in that order, the played ones too; the marker
+        # stays on its entry. Under the lock of the queues, in batches of updates
+        if order not in QUEUE_ORDERS:
+            raise InvalidInputError(f"'{order}' is not an order of a queue")
+        await lock_for_save(self.session, self.repository.model.__tablename__)
+        await self.check_radio_exists(radio_id)
+        song_sorts = []
+        for name in QUEUE_ORDERS[order]:
+            song_sorts.append(self.song_repository.build_sort(name, {}))
+        current_id = await self.find_current_entry_id(radio_id)
+        entry_ids = await self.repository.find_entry_ids_in_order(radio_id, current_id, song_sorts)
+        for start in range(0, len(entry_ids), QUEUE_SORT_BATCH_SIZE):
+            await self.repository.save_entry_sorts(entry_ids[start:start + QUEUE_SORT_BATCH_SIZE], start)
+        await self.session.commit()
+        if entry_ids:
+            self.announce_changes([radio_id], [])
+
+    async def find_current_entry_id(self, radio_id: int) -> int | None:
+        # The marked entry, or the first one when none is marked; None for an empty queue
+        current = await self.repository.find_current_entries([radio_id])
+        if radio_id not in current:
+            return None
+        entries = await self.repository.find_entries_of_songs(radio_id, [current[radio_id][0]])
+        return entries[0].id
 
     async def move_marker_off_removed(self, radio_id: int, removed_entry: RadioSong) -> None:
         # The radio was on an entry that is gone: it goes on at the next one, or at the previous one when that was the

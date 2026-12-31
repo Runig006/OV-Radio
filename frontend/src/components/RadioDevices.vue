@@ -16,6 +16,7 @@
                     :shell-class="shellClass"
                     :refresh="refreshAll"
                     :is-busy="isSavingRadio"
+                    has-move
                     @move="openMove(speaker)"
                 />
             </ul>

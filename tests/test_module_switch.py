@@ -35,7 +35,7 @@ class FakeSwitchModule(Module):
         self.events = []
         self.start_errors = []
 
-    async def start_module(self) -> None:
+    async def start_module(self, context: ModuleContext) -> None:
         if self.start_errors:
             raise RuntimeError(self.start_errors.pop())
         self.events.append("start")

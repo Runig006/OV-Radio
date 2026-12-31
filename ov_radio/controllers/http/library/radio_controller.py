@@ -9,6 +9,7 @@ from ov_radio.controllers.http.base.shared_crud_controller import SharedCrudCont
 from ov_radio.database.base import Entity
 from ov_radio.database.sessions import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
+from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.radio import (
     MAX_AUTO_DISCOVER_BELOW,
     MAX_DISCOVER_COUNT,
@@ -26,14 +27,25 @@ from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.pipelines.payloads.radio_source_payload import RadioSourcePayload
 from ov_radio.modules.songs.song_hint import SongHint
+from ov_radio.services.crud.album_service import AlbumService
+from ov_radio.services.crud.artist_service import ArtistService
+from ov_radio.services.crud.genre_service import GenreService
 from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
+from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.radios.radio_auto_discover import get_radio_auto_discover
 from ov_radio.services.radios.radio_player import get_radio_player
 from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
+
+# The service of each kind of group a radio can be made from
+GROUP_SERVICES = {
+    "artists": ArtistService,
+    "albums": AlbumService,
+    "genres": GenreService,
+}
 
 
 def check_discover_count(count: int) -> None:
@@ -126,6 +138,28 @@ class RadioController(SharedCrudController):
         # playlist changing later does not change it. Anybody who sees the playlist may make one
         await PlaylistService(session).check_can_see([playlist_id], user.id)
         song_ids = await PlaylistService(session).find_song_ids(playlist_id)
+        return await self.create_radio_with_songs(session, user, name, song_ids)
+
+    async def create_from_group(
+        self,
+        kind: str = Body(embed=True),
+        group_id: int = Body(alias="id", embed=True),
+        name: str = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # A new radio of the user with the songs an artist, an album or a genre has now, put there by hand: an album in its
+        # tracklist, an artist or a genre album by album from the oldest. Whoever sees the library may make one
+        service_class = GROUP_SERVICES.get(kind)
+        if service_class is None:
+            raise InvalidInputError(f"'{kind}' is not a kind of group")
+        if not await service_class(session).find_by_ids([group_id]):
+            raise NotFoundError(f"The {kind} {group_id} does not exist")
+        song_ids = await SongService(session).find_group_song_ids(kind, group_id)
+        return await self.create_radio_with_songs(session, user, name, song_ids)
+
+    async def create_radio_with_songs(self, session: AsyncSession, user: User, name: str, song_ids: list[int]) -> dict[str, Any]:
+        # A copy: the songs go in once, by hand, and what they came from changing later does not change the radio
         item = {
             "name": name,
         }
@@ -206,6 +240,18 @@ class RadioController(SharedCrudController):
         await service.check_can_edit([radio_id], user.id)
         added = await service.add_songs(radio_id, song_ids, RadioSongOrigin.HAND)
         return {"added": added}
+
+    async def sort_songs(
+        self,
+        radio_id: int = Body(alias="id", embed=True),
+        order: str = Body(embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> None:
+        # The editors put the queue in another order (random, artist, album, title, arrival); the song that is on goes first
+        service = RadioService(session)
+        await service.check_can_edit([radio_id], user.id)
+        await service.sort_songs(radio_id, order)
 
     async def remove_songs(
         self,
@@ -412,10 +458,12 @@ class RadioController(SharedCrudController):
         add = [Depends(require_permission(Permission.LIBRARY_ADD))]
         router.add_api_route("/from-playlist", self.create_from_playlist, methods=["POST"], name="from_playlist",
                              dependencies=view)
+        router.add_api_route("/from-group", self.create_from_group, methods=["POST"], name="from_group", dependencies=view)
         router.add_api_route("/mode", self.change_mode, methods=["POST"], name="mode", dependencies=view)
         router.add_api_route("/party/renew", self.renew_party_token, methods=["POST"], name="renew_party", dependencies=view)
         router.add_api_route("/songs", self.scroll_songs, methods=["QUERY"], name="songs", dependencies=view)
         router.add_api_route("/songs/add", self.add_songs, methods=["POST"], name="add_songs", dependencies=view)
+        router.add_api_route("/songs/sort", self.sort_songs, methods=["POST"], name="sort_songs", dependencies=view)
         router.add_api_route("/songs/remove", self.remove_songs, methods=["DELETE"], name="remove_songs", dependencies=view)
         router.add_api_route("/playback", self.find_playback, methods=["QUERY"], name="playback", dependencies=view)
         router.add_api_route("/playback/play", self.play_radio, methods=["POST"], name="play", dependencies=view)

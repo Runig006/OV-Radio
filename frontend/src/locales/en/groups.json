@@ -1,5 +1,8 @@
 {
     "edit": "Edit",
+    "makeRadio": "Make radio",
+    "makeRadioTitle": "New radio with the songs of “{name}”",
+    "radioMade": "Radio “{name}” made",
     "mergeWith": "Merge with…",
     "editTitle": "Edit “{name}”",
     "mergeTitle": "Merge “{name}” with…",

@@ -8,7 +8,6 @@
             @click="emit('previous')"
         />
         <PlayButton
-            :class="{ blocked: isBlocked }"
             :is-playing="isPlaying"
             :play-text="playText"
             :pause-text="pauseText"
@@ -56,11 +55,6 @@ defineProps({
         default: false
     },
     isPlayDisabled: {
-        type: Boolean,
-        default: false
-    },
-    //The browser keeps the sound mute until a click: the play key says so
-    isBlocked: {
         type: Boolean,
         default: false
     }

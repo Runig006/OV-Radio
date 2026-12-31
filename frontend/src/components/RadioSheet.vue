@@ -12,8 +12,8 @@
             :to="{ name: 'radio', params: { id: radio.id } }"
             :aria-label="t('radios.queueOpen', { name: radio.name })"
         >
-            <span class="now-record" :class="{ spinning: isSounding, still: !isSounding }" aria-hidden="true">
-                <span class="ov-record"></span>
+            <span class="now-disc" aria-hidden="true">
+                <MiniDisc v-if="song !== undefined" :song="song" :spinning="isSounding" compact />
             </span>
             <span class="now-text">
                 <span class="now-title">{{ title }}</span>
@@ -31,6 +31,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 import AppSheet from './AppSheet.vue';
+import MiniDisc from './MiniDisc.vue';
 import RadioControls from './RadioControls.vue';
 import { getRadioShellClass, joinArtistNames } from '../songDisplay.js';
 import { useArtistsStore, useSongsStore } from '../stores/library.js';

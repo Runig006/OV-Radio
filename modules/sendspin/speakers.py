@@ -1,10 +1,14 @@
 import asyncio
+import socket
 from collections.abc import Awaitable, Callable, Coroutine
 from functools import partial
 from typing import Any
 
-from aiohttp import ClientError
+from aiohttp import ClientError, web
+from aiosendspin.models.types import PairMethod
 from aiosendspin.noise.keys import Identity
+from aiosendspin.noise.pairing import PairingAttempt
+from aiosendspin.noise.pairing_token import decode_psk_token
 from aiosendspin.noise.trust_store import InMemoryServerPairingStore
 from aiosendspin.server import (
     ClientAddedEvent,
@@ -19,10 +23,12 @@ from aiosendspin.server import (
     VolumeChangedEvent,
 )
 from aiosendspin.server.roles.player.v1 import PlayerV1Role
+from pychromecast.error import PyChromecastError
 
 from ov_radio.modules.module_log import LogSeverity, log
 from ov_radio.services.radios.device_hub import DeviceHub, DeviceState
 
+from .cast_receiver import CastReceiver
 from .radio_clock import RadioClock
 from .speaker import Speaker
 
@@ -37,7 +43,8 @@ class Speakers:
     # dials nothing by itself. A speaker is connected only while some radio wants it, and is disconnected when none does.
     # It sends the volume and the output delay the core has, reports the volume the speaker has when the core has none or
     # when somebody turns it on the speaker, and tells the module when a speaker can take audio, or cannot any more, so it
-    # joins or leaves what its radio sounds
+    # joins or leaves what its radio sounds. A Google Cast device is not dialed: its app is launched and told where the
+    # server listens for Cast receivers, and it connects by itself and is paired with the token it gave
 
     # Seconds a dial may take, and seconds before a speaker that did not answer, or said goodbye, is dialed again
     CONNECT_TIMEOUT_SECONDS = 10
@@ -53,10 +60,12 @@ class Speakers:
         self.speakers_by_key: dict[str, Speaker] = {}
         self.server: SendspinServer | None = None
         self.remove_server_listener: Callable[[], None] | None = None
+        self.cast_port: int | None = None
+        self.runner: web.AppRunner | None = None
 
     # region Start and stop
 
-    async def start(self) -> None:
+    async def start(self, cast_port: int) -> None:
         self.server = SendspinServer(
             asyncio.get_running_loop(),
             Identity.generate(),
@@ -67,7 +76,19 @@ class Speakers:
         )
         self.remove_server_listener = self.server.add_event_listener(self.handle_server_event)
 
+        # The listener of the Cast receivers, on all addresses: the server is not started, so nothing is advertised
+        self.cast_port = cast_port
+        app = web.Application()
+        app.router.add_get(SendspinServer.API_PATH, self.server.on_client_connect)
+        self.runner = web.AppRunner(app)
+        await self.runner.setup()
+        site = web.TCPSite(self.runner, port=cast_port)
+        await site.start()
+
     async def close(self) -> None:
+        # The listener first: a Cast receiver that is disconnected must not get back in
+        await self.runner.cleanup()
+        self.runner = None
         connect_tasks = []
         for speaker in self.speakers_by_key.values():
             if speaker.remove_listener is not None:
@@ -76,6 +97,9 @@ class Speakers:
                 speaker.connect_task.cancel()
                 connect_tasks.append(speaker.connect_task)
         await asyncio.gather(*connect_tasks, return_exceptions=True)
+        for speaker in self.speakers_by_key.values():
+            if speaker.cast_receiver is not None:
+                await speaker.cast_receiver.disconnect_receiver()
         self.speakers_by_key.clear()
         self.remove_server_listener()
         await self.server.close()
@@ -126,6 +150,27 @@ class Speakers:
             self.drop_connection(speaker, old_url)
         self.spawn_task(self.report_speaker_state(speaker))
 
+    def set_speaker_cast(self, device_key: str, cast_receiver: CastReceiver) -> None:
+        # The cast finder found the device, or found it somewhere else
+        speaker = self.find_or_create_speaker(device_key)
+        old_receiver = speaker.cast_receiver
+        speaker.cast_receiver = cast_receiver
+        if old_receiver is not None:
+            self.forget_connection(speaker)
+            self.spawn_task(old_receiver.disconnect_receiver())
+        if speaker.is_wanted:
+            self.start_connecting(speaker, 0)
+        self.spawn_task(self.report_speaker_state(speaker))
+
+    def clear_speaker_cast(self, device_key: str) -> None:
+        # The cast finder lost the device
+        speaker = self.speakers_by_key[device_key]
+        old_receiver = speaker.cast_receiver
+        speaker.cast_receiver = None
+        self.forget_connection(speaker)
+        self.spawn_task(old_receiver.disconnect_receiver())
+        self.spawn_task(self.report_speaker_state(speaker))
+
     def want_speaker(self, device_key: str, volume: int | None, output_delay_ms: int | None) -> None:
         # A radio has the speaker, with what the core wants of it
         speaker = self.find_or_create_speaker(device_key)
@@ -134,7 +179,7 @@ class Speakers:
         speaker.output_delay_ms = output_delay_ms
         if speaker.client is not None:
             self.spawn_task(self.apply_wanted_settings(speaker))
-        elif speaker.url is not None:
+        elif self.is_speaker_reachable(speaker):
             self.start_connecting(speaker, 0)
         self.spawn_task(self.report_speaker_state(speaker))
 
@@ -147,6 +192,8 @@ class Speakers:
             await asyncio.gather(speaker.connect_task, return_exceptions=True)
         if speaker.url is not None:
             self.drop_connection(speaker, speaker.url)
+        elif speaker.cast_receiver is not None:
+            await self.drop_cast_connection(speaker)
         await self.report_speaker_state(speaker)
 
     # endregion
@@ -158,21 +205,47 @@ class Speakers:
             self.speakers_by_key[device_key] = Speaker(device_key)
         return self.speakers_by_key[device_key]
 
+    def is_speaker_reachable(self, speaker: Speaker) -> bool:
+        # Where it listens is known, or the Cast device that launches its app
+        return speaker.url is not None or speaker.cast_receiver is not None
+
     def start_connecting(self, speaker: Speaker, delay_seconds: float) -> None:
         if speaker.connect_task is not None and not speaker.connect_task.done():
             return
-        speaker.connect_task = self.spawn_task(self.connect_speaker(speaker, delay_seconds))
+        if speaker.cast_receiver is not None:
+            connecting = self.connect_cast_speaker(speaker, delay_seconds)
+        else:
+            connecting = self.connect_speaker(speaker, delay_seconds)
+        speaker.connect_task = self.spawn_task(connecting)
 
     def drop_connection(self, speaker: Speaker, url: str) -> None:
         # The dial and the session at that url end, and what was ordered is forgotten
+        self.forget_connection(speaker)
+        self.server.disconnect_from_client(url)
+
+    async def drop_cast_connection(self, speaker: Speaker) -> None:
+        # The session ends, what was ordered is forgotten and the app is quit on the device
+        receiver = speaker.cast_receiver
+        self.forget_connection(speaker)
+        if receiver.is_connected:
+            try:
+                await receiver.quit_receiver_app()
+            except (PyChromecastError, TimeoutError) as error:
+                message = f"The Cast device {speaker.device_key} did not quit its receiver app: {repr(error)}"
+                log(LogSeverity.WARNING, message)
+            await receiver.disconnect_receiver()
+
+    def forget_connection(self, speaker: Speaker) -> None:
+        # The task that connects and the listener of the client end, and what was ordered and heard is forgotten
         if speaker.connect_task is not None:
             speaker.connect_task.cancel()
             speaker.connect_task = None
         if speaker.remove_listener is not None:
             speaker.remove_listener()
             speaker.remove_listener = None
-        self.server.disconnect_from_client(url)
         speaker.client = None
+        speaker.cast_client_id = None
+        speaker.cast_pairing_token = None
         speaker.is_settled = False
         speaker.ordered_volume = None
         speaker.volume_before_order = None
@@ -195,13 +268,63 @@ class Speakers:
                     log(LogSeverity.WARNING, message)
                 await asyncio.sleep(self.RETRY_SECONDS)
 
-    async def attach_client(self, client_id: str) -> None:
-        # A client connected: when it is at the url of a speaker it is taken, trusted for playback and told to its radio
-        url = self.server.get_client_url(client_id)
-        speaker = self.find_speaker_by_url(url)
-        if speaker is None:
+    async def connect_cast_speaker(self, speaker: Speaker, delay_seconds: float) -> None:
+        # A Cast device that does not launch its app is logged once and tried again after a pause, while it is wanted. Once
+        # the app has the config it connects by itself, and attach_client takes it from there
+        await asyncio.sleep(delay_seconds)
+        is_failure_logged = False
+        while True:
+            try:
+                await self.launch_cast_speaker(speaker)
+                return
+            except (PyChromecastError, TimeoutError, OSError, ValueError) as error:
+                if not is_failure_logged:
+                    is_failure_logged = True
+                    message = f"The Cast device {speaker.device_key} did not launch its receiver app: {repr(error)}"
+                    log(LogSeverity.WARNING, message)
+                await speaker.cast_receiver.disconnect_receiver()
+                await asyncio.sleep(self.RETRY_SECONDS)
+
+    async def launch_cast_speaker(self, speaker: Speaker) -> None:
+        receiver = speaker.cast_receiver
+        await receiver.connect_receiver()
+        await receiver.launch_receiver_app()
+        client_id, pairing_token = await receiver.request_receiver_identity()
+        speaker.cast_client_id = client_id
+        speaker.cast_pairing_token = pairing_token
+        server_url = f"ws://{self.find_local_address(receiver)}:{self.cast_port}"
+        receiver.send_receiver_config(server_url, receiver.name)
+
+    def find_local_address(self, receiver: CastReceiver) -> str:
+        # The address of this machine the device is reached from: a UDP socket that is connected sends nothing
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect((receiver.host, receiver.port))
+            return probe.getsockname()[0]
+
+    async def pair_cast_client(self, speaker: Speaker, client_id: str) -> None:
+        # The app is paired with the token it gave when it was launched, which is used once; it connects again with the
+        # same client id and the pairing it has
+        if speaker.cast_pairing_token is None:
             return
-        await self.server.approve_unpaired(client_id)
+        token = decode_psk_token(speaker.cast_pairing_token)
+        speaker.cast_pairing_token = None
+        if token.client_id != speaker.cast_client_id:
+            raise ValueError(f"The pairing token of the Cast receiver {speaker.device_key} is for another client")
+        attempt = PairingAttempt(PairMethod.PAIRING_PSK, client_id=token.client_id, pairing_psk=token.pairing_psk)
+        await self.server.initiate_pairing(client_id, attempt)
+
+    async def attach_client(self, client_id: str) -> None:
+        # A client connected: when it is the app of a Cast device it is paired, and when it is at the url of a speaker it
+        # is trusted for playback. Either is taken and told to its radio
+        speaker = self.find_speaker_by_cast_client_id(client_id)
+        if speaker is not None:
+            await self.pair_cast_client(speaker, client_id)
+        else:
+            url = self.server.get_client_url(client_id)
+            speaker = self.find_speaker_by_url(url)
+            if speaker is None:
+                return
+            await self.server.approve_unpaired(client_id)
         if speaker.remove_listener is not None:
             speaker.remove_listener()
         speaker.client = self.server.get_client(client_id)
@@ -234,8 +357,17 @@ class Speakers:
                 self.start_connecting(speaker, self.RETRY_SECONDS)
 
     def find_speaker_by_url(self, url: str | None) -> Speaker | None:
+        # A client that connected by itself has no url, and is no speaker's
+        if url is None:
+            return None
         for speaker in self.speakers_by_key.values():
             if speaker.url == url:
+                return speaker
+        return None
+
+    def find_speaker_by_cast_client_id(self, client_id: str) -> Speaker | None:
+        for speaker in self.speakers_by_key.values():
+            if speaker.cast_client_id == client_id:
                 return speaker
         return None
 
@@ -281,7 +413,7 @@ class Speakers:
 
     def find_speaker_state(self, speaker: Speaker) -> DeviceState | None:
         # The one place that works it out; report_speaker_state is called wherever something it reads can change
-        if not speaker.is_wanted or speaker.url is None:
+        if not speaker.is_wanted or not self.is_speaker_reachable(speaker):
             return None
         client = speaker.client
         if client is None or not client.is_connected or client.awaits_role_state("player"):

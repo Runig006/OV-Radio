@@ -5,8 +5,10 @@ from typing import Any
 
 from ov_radio.modules.module import Module
 from ov_radio.modules.module_context import ModuleContext
+from ov_radio.services.crud.setting_service import SettingService
 from ov_radio.services.radios.device_hub import get_device_hub
 
+from .cast_finder import CastFinder
 from .finder import Finder
 from .radio_clock import RadioClock
 from .radio_output import RadioOutput
@@ -24,25 +26,38 @@ class SendspinModule(Module):
         self.clock: RadioClock | None = None
         self.speakers: Speakers | None = None
         self.finder: Finder | None = None
+        self.cast_finder: CastFinder | None = None
         self.outputs_by_radio_id: dict[int, RadioOutput] = {}
 
     # region Module
 
-    async def start_module(self) -> None:
+    async def register_module_settings(self, setting_service: SettingService) -> None:
+        port_limits = {
+            "min": 1024,
+            "max": 65535,
+        }
+        await setting_service.register(self.name + ".cast_port", "int", 8927, port_limits)
+
+    async def start_module(self, context: ModuleContext) -> None:
+        cast_port = context.settings["cast_port"]
         self.clock = RadioClock(get_device_hub().read_clock_offset())
         self.speakers = Speakers(
             self.name, get_device_hub(), self.clock, self.spawn_task, self.handle_speaker_changed
         )
-        await self.speakers.start()
+        await self.speakers.start(cast_port)
         self.finder = Finder(self.name, get_device_hub(), self.speakers, self.spawn_task)
         await self.finder.start()
+        self.cast_finder = CastFinder(self.name, get_device_hub(), self.speakers, self.spawn_task)
+        await self.cast_finder.start()
 
     async def stop_module(self) -> None:
+        await self.cast_finder.stop()
         await self.finder.stop()
         for radio_id in list(self.outputs_by_radio_id.keys()):
             await self.stop_radio_output(radio_id)
         await self.speakers.close()
         await self.cancel_tasks()
+        self.cast_finder = None
         self.finder = None
         self.speakers = None
         self.clock = None

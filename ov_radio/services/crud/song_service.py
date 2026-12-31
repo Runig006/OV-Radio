@@ -34,6 +34,11 @@ class SongService(MergeableCrudService):
     async def find_songs_by_external_ids(self, provider: str, key_type: str, external_ids: list[str]) -> list[Song]:
         return await self.repository.find_songs_by_external_ids(provider, key_type, external_ids)
 
+    async def find_group_song_ids(self, kind: str, group_id: int) -> list[int]:
+        # Every song of an artist, an album or a genre (kind artists, albums, genres) that is not deleted, in the order a
+        # radio made from it gets them
+        return await self.repository.find_group_song_ids(kind, group_id)
+
     async def find_songs_by_title_and_artist(self, title_searchable: str, artist_searchable: str,
                                              variant: str | None) -> list[Song]:
         return await self.repository.find_songs_by_title_and_artist(title_searchable, artist_searchable, variant)

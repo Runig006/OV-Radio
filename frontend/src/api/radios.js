@@ -40,6 +40,26 @@ export function makeRadioFromPlaylist(playlistId, name) {
     return callApi('POST', '/api/radios/from-playlist', { id: playlistId, name: name });
 }
 
+//A new radio of the user with the songs an artist, an album or a genre (kind artists, albums, genres) has now, put by
+//hand: an album in its tracklist, an artist or a genre album by album from the oldest. Answers the radio
+export function makeRadioFromGroup(kind, groupId, name) {
+    const body = {
+        kind: kind,
+        id: groupId,
+        name: name
+    };
+    return callApi('POST', '/api/radios/from-group', body);
+}
+
+//The queue in another order (random, artist, album, title, arrival): the song that is on goes first, the rest after it
+export function sortRadioSongs(radioId, order) {
+    const body = {
+        id: radioId,
+        order: order
+    };
+    return callApi('POST', '/api/radios/songs/sort', body);
+}
+
 //The songs go to the end of the queue, by hand; the ones it has already are skipped: {added: n}
 export function addRadioSongs(radioId, songIds) {
     return callApi('POST', '/api/radios/songs/add', { id: radioId, song_ids: songIds });

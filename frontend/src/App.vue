@@ -15,6 +15,7 @@
             </aside>
         </div>
         <ToastStack />
+        <RadioListener v-if="hasSession" />
     </div>
 </template>
 
@@ -22,6 +23,7 @@
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppHeader from './components/AppHeader.vue';
+import RadioListener from './components/RadioListener.vue';
 import SongWindow from './components/SongWindow.vue';
 import SelectionBar from './components/SelectionBar.vue';
 import ToastStack from './components/ToastStack.vue';

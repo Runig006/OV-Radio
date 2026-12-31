@@ -32,7 +32,7 @@ class FakeDownloader(Module):
     async def register_module_settings(self, setting_service):
         await setting_service.register(self.name + ".label", "string", LABEL, {})
 
-    async def start_module(self):
+    async def start_module(self, context):
         self.events.append("start " + self.name)
 
     async def stop_module(self):
@@ -57,7 +57,7 @@ class FakeMeta(Module):
     async def register_module_settings(self, setting_service):
         raise RuntimeError("Settings are broken")
 
-    async def start_module(self):
+    async def start_module(self, context):
         raise RuntimeError("Port in use")
 
     async def process_songs(self, song_ids, call):

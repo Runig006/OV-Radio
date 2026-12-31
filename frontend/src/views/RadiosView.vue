@@ -7,7 +7,7 @@
         </PageHeader>
 
         <StateMessage v-if="listing.total === 0" :text="t('radios.empty')" />
-        <div v-if="listing.total !== null" class="radio-sheets">
+        <div v-if="listing.total !== null" class="radio-sheets" :class="{ dragging: heldSpeaker !== null }">
             <!-- The speakers of no radio, only for who manages them; they and the radios are where one is dropped -->
             <AppSheet
                 v-if="canManageSpeakers"

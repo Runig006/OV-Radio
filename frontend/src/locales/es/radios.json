@@ -40,6 +40,16 @@
     "sourceQueued": "En cola: {text}",
     "sourceAlreadyQueued": "Ya estaba en la cola: {text}",
     "emptyQueue": "La cola está vacía. Añade canciones de la biblioteca o de una fuente y luego pulsa Descubrir.",
+    "sort": "Ordenar",
+    "sortTitle": "Ordenar la cola de «{name}»",
+    "sortHint": "La canción que suena se queda la primera y todas las demás van detrás en el orden que elijas, también las que ya sonaron.",
+    "orders": {
+        "random": "Al azar",
+        "artist": "Por artista",
+        "album": "Por álbum",
+        "title": "Por título",
+        "arrival": "Por orden de llegada"
+    },
     "origin": {
         "1": "A mano",
         "2": "De una fuente",
@@ -104,7 +114,8 @@
         "play": "Reproducir",
         "pause": "Pausar",
         "next": "Siguiente",
-        "blocked": "El navegador no deja empezar el sonido solo: pulsa para oírlo aquí.",
+        "listen": "Escuchar aquí",
+        "stopListening": "Dejar de escuchar",
         "loadFailed": "No se pudo cargar el archivo de la canción."
     },
     "devices": {
