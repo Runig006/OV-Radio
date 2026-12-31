@@ -15,14 +15,17 @@ from .speakers import SpawnTask, Speakers
 class CastFinder:
     # The browser of the Google Cast devices of the network. It connects to nothing: it tells the DeviceHub of each device
     # it finds or loses, and Speakers the CastReceiver of each one. The device_key of a device is its uuid and its name is
-    # its friendly name. Cast groups are skipped: their members are devices of their own. pychromecast calls back in a
-    # thread of zeroconf, so what it says is handed to the loop
+    # its friendly name. Cast groups are skipped: their members are devices of their own. The receivers launch the Cast
+    # app whose id the module settings give. pychromecast calls back in a thread of zeroconf, so what it says is handed
+    # to the loop
 
-    def __init__(self, module_name: str, device_hub: DeviceHub, speakers: Speakers, spawn_task: SpawnTask) -> None:
+    def __init__(self, module_name: str, device_hub: DeviceHub, speakers: Speakers, spawn_task: SpawnTask,
+                 cast_app_id: str) -> None:
         self.module_name = module_name
         self.device_hub = device_hub
         self.speakers = speakers
         self.spawn_task = spawn_task
+        self.cast_app_id = cast_app_id
         self.loop: asyncio.AbstractEventLoop | None = None
         self.zeroconf: AsyncZeroconf | None = None
         self.browser: CastBrowser | None = None
@@ -76,7 +79,7 @@ class CastFinder:
             return
         if cast_info.friendly_name is None:
             raise ValueError(f"The Cast device {device_key} has no friendly name")
-        receiver = CastReceiver(cast_info, self.zeroconf.zeroconf)
+        receiver = CastReceiver(cast_info, self.zeroconf.zeroconf, self.cast_app_id)
         self.receivers_by_key[device_key] = receiver
         self.speakers.set_speaker_cast(device_key, receiver)
         await self.device_hub.report_device(self.module_name, device_key, cast_info.friendly_name)

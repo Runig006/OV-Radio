@@ -61,10 +61,16 @@ export function songFileUrl(id) {
     return '/api/songs/' + id + '/file';
 }
 
-//The URL that downloads the files of the songs, for a link: one song is its file, more a zip with all of them. Only
-//songs in the catalog; a 422 when one has no file there
-export function songsDownloadUrl(ids) {
-    return '/api/songs/download?' + buildQuery({ ids: ids });
+//Prepares the download of the songs a list filter ({search, filters, sort, direction}) matches, only the ones with their
+//file in the catalog: {ticket, total}. The ticket keeps the filter, not the songs; a 422 when none matches
+export function prepareSongsDownload(filter) {
+    return callApi('QUERY', '/api/songs/download/prepare', { filter: filter });
+}
+
+//The URL that downloads what a ticket of prepareSongsDownload says, to go to: one song is its file, more a zip with all
+//of them, in the order of the filter. The ticket lasts two minutes and can be used again until then; a 404 after it
+export function songsDownloadUrl(ticket) {
+    return '/api/songs/download?' + buildQuery({ ticket: ticket });
 }
 
 //Only the audio from startMs to endMs stays in the file of the song; the old file is gone. 204, a 422 when the song has

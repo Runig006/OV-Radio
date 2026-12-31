@@ -34,23 +34,6 @@ export const RADIO_ORIGIN = {
     DISCOVERED: 3
 };
 
-//A new radio of the user with the songs the playlist has now, in its order, put by hand: a copy that does not follow
-//the playlist. Anybody who sees the playlist may. Answers the radio
-export function makeRadioFromPlaylist(playlistId, name) {
-    return callApi('POST', '/api/radios/from-playlist', { id: playlistId, name: name });
-}
-
-//A new radio of the user with the songs an artist, an album or a genre (kind artists, albums, genres) has now, put by
-//hand: an album in its tracklist, an artist or a genre album by album from the oldest. Answers the radio
-export function makeRadioFromGroup(kind, groupId, name) {
-    const body = {
-        kind: kind,
-        id: groupId,
-        name: name
-    };
-    return callApi('POST', '/api/radios/from-group', body);
-}
-
 //The queue in another order (random, artist, album, title, arrival): the song that is on goes first, the rest after it
 export function sortRadioSongs(radioId, order) {
     const body = {
@@ -60,9 +43,10 @@ export function sortRadioSongs(radioId, order) {
     return callApi('POST', '/api/radios/songs/sort', body);
 }
 
-//The songs go to the end of the queue, by hand; the ones it has already are skipped: {added: n}
-export function addRadioSongs(radioId, songIds) {
-    return callApi('POST', '/api/radios/songs/add', { id: radioId, song_ids: songIds });
+//The songs a list filter of the songs matches ({search, filters, sort, direction}) go to the end of the queue, by hand,
+//in the order of its sort; the ones it has already are skipped: {added: n, total: m}, m the songs that matched
+export function addRadioSongs(radioId, filter) {
+    return callApi('POST', '/api/radios/songs/add', { id: radioId, filter: filter });
 }
 
 //Every entry of the songs leaves the queue and the songs stay in the library: {removed: n}

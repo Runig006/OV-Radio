@@ -1,6 +1,7 @@
 {
     "addButton": "Añadir a playlist",
     "removeButton": "Quitar de la lista",
+    "downloadButton": "Descargar",
     "addTitle": "Añadir 1 canción a una playlist | Añadir {count} canciones a una playlist",
     "noPlaylists": "No hay ninguna playlist que puedas editar.",
     "newPlaylist": "Crear una playlist",

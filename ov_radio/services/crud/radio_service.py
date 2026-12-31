@@ -29,13 +29,16 @@ PARTY_NOT_FOUND = "Not found"
 QUEUE_ORDERS = {
     "random": ["random"],
     "artist": ["artist", "album", "primary_track"],
-    "album": ["album", "primary_track"],
+    "album": ["year", "album", "primary_track"],
     "title": ["title"],
     "arrival": [],
 }
 
 # Entries of a queue given their new sort in one UPDATE
 QUEUE_SORT_BATCH_SIZE = 500
+
+# Songs a filter add reads and puts in the queue at a time
+FILTER_ADD_BATCH_SIZE = 500
 
 
 class RadioService(SharedCrudService):
@@ -106,6 +109,41 @@ class RadioService(SharedCrudService):
             await self.check_radio_exists(radio_id)
             song_ids = await self.keep_brought_songs(song_ids, new_since)
         await lock_for_save(self.session, self.repository.model.__tablename__)
+        added = await self.add_entries(radio_id, song_ids, origin)
+        await self.session.commit()
+        if added:
+            self.announce_changes([radio_id], [])
+        return added
+
+    async def add_songs_by_filter(self, radio_id: int, list_filter: dict[str, Any], origin: int) -> tuple[int, int]:
+        # The songs the filter matches go to the end in the order of its sort, read in batches, under one lock and one
+        # commit; the ones the queue has already are skipped. How many went in and how many matched
+        await lock_for_save(self.session, self.repository.model.__tablename__)
+        await self.check_radio_exists(radio_id)
+        added = 0
+        total = 0
+        cursor = None
+        while True:
+            page = {
+                "cursor": cursor,
+                "limit": FILTER_ADD_BATCH_SIZE,
+            }
+            batch = await self.song_repository.list_models(list_filter, page)
+            total = batch["total"]
+            song_ids = []
+            for song in batch["items"]:
+                song_ids.append(song.id)
+            added += await self.add_entries(radio_id, song_ids, origin)
+            cursor = batch["next_cursor"]
+            if cursor is None:
+                break
+        await self.session.commit()
+        if added:
+            self.announce_changes([radio_id], [])
+        return added, total
+
+    async def add_entries(self, radio_id: int, song_ids: list[int], origin: int) -> int:
+        # The queue gets the songs that are not in it yet, in the given order. Under the lock of the queues, without commit
         await self.check_radio_exists(radio_id)
         await self.check_songs_exist(song_ids)
         present_ids = await self.repository.find_present_song_ids(radio_id, song_ids)
@@ -118,9 +156,6 @@ class RadioService(SharedCrudService):
             entries.append(RadioSong(radio_id=radio_id, song_id=song_id, sort=sort, origin=origin))
             sort += 1
         await self.repository.add_models(entries)
-        await self.session.commit()
-        if entries:
-            self.announce_changes([radio_id], [])
         return len(entries)
 
     async def keep_brought_songs(self, song_ids: list[int], new_since: datetime) -> list[int]:

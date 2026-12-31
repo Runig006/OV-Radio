@@ -108,7 +108,7 @@
     <ScrapeDialog v-if="song !== null" v-model="isScrapeOpen" :song-ids="[song.id]" />
     <RedownloadDialog v-if="song !== null" v-model="isRedownloadOpen" :song-ids="[song.id]" />
     <AddToPlaylistDialog v-if="song !== null" v-model="isPlaylistOpen" :song-ids="[song.id]" />
-    <AddToRadioDialog v-if="song !== null" v-model="isRadioOpen" :song-ids="[song.id]" />
+    <AddToRadioDialog v-if="song !== null" v-model="isRadioOpen" :filter="songFilter" :count="1" />
     <FindDialog v-if="song !== null" v-model="isFindOpen" :song="song" />
     <SongCutDialog v-if="song !== null" v-model="isCutOpen" :song="song" />
     <SongGainDialog v-if="song !== null" v-model="isGainOpen" :song="song" />
@@ -141,7 +141,7 @@ import { useRoute } from 'vue-router';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
 import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
-import { deleteSongsForGood, restoreSongs, songsDownloadUrl } from '../api/songs.js';
+import { deleteSongsForGood, prepareSongsDownload, restoreSongs, songsDownloadUrl } from '../api/songs.js';
 import { useBusyRequest } from '../composables/useBusyRequest.js';
 import ConfirmDialog from './ConfirmDialog.vue';
 import IconButton from './IconButton.vue';
@@ -198,6 +198,7 @@ const isRedownloadOpen = ref(false);
 const isPlaylistOpen = ref(false);
 const isRadioOpen = ref(false);
 const { isBusy: isKeeping, run: runKeeping } = useBusyRequest();
+const { isBusy: isDownloading, run: runDownload } = useBusyRequest();
 const isFindOpen = ref(false);
 const isCutOpen = ref(false);
 const isGainOpen = ref(false);
@@ -207,6 +208,15 @@ const song = computed(function () {
         return null;
     }
     return songs.byId[windowStore.songId] ?? null;
+});
+
+//The song as the list filter of the songs
+const songFilter = computed(function () {
+    return {
+        filters: {
+            ids: [song.value.id]
+        }
+    };
 });
 
 const album = computed(function () {
@@ -294,10 +304,6 @@ const canDownload = computed(function () {
     return !isInTrash.value && CATALOG_FILE_STATUSES.includes(song.value.file_status);
 });
 
-const downloadUrl = computed(function () {
-    return songsDownloadUrl([song.value.id]);
-});
-
 //A person marks a song as ready when it is not tagged yet, e.g. one the module did not know
 const canMarkTagged = computed(function () {
     return canEdit.value && song.value.info_status !== INFO_STATUS.TAGGED;
@@ -356,7 +362,8 @@ const actionGroups = computed(function () {
             icon: 'download',
             label: t('app.songWindow.tiles.download'),
             title: t('app.songWindow.download'),
-            href: downloadUrl.value
+            isBusy: isDownloading.value,
+            run: download
         };
         fileActions.push(downloadAction);
     }
@@ -466,6 +473,15 @@ async function confirmDelete() {
         isDeleteOpen.value = false;
         windowStore.close();
     }
+}
+
+//The song is prepared on the backend and the browser goes to the ticket, which saves its file
+function download() {
+    const filter = songFilter.value;
+    runDownload(async function () {
+        const answer = await prepareSongsDownload(filter);
+        window.location.assign(songsDownloadUrl(answer.ticket));
+    });
 }
 
 //The song is downloaded again when a module can, and leaves the trash; if none can it stays there. The window closes

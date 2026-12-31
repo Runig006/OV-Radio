@@ -9,8 +9,7 @@ from zeroconf import Zeroconf
 
 from ov_radio.modules.module_log import LogSeverity, log
 
-# The Sendspin Cast receiver app and the namespace it talks on
-APP_ID = "938CBF87"
+# The namespace the Sendspin Cast receiver app talks on
 NAMESPACE = "urn:x-cast:sendspin"
 
 # Seconds the device has to answer each step of getting it ready, and to let go
@@ -27,8 +26,8 @@ class CastReceiver(BaseController):
     # works with threads: what blocks runs in a thread, and what its thread hears is handed to the loop. A pychromecast
     # connection cannot be reopened, so every connect_receiver after a disconnect_receiver makes a new one
 
-    def __init__(self, cast_info: CastInfo, zeroconf: Zeroconf) -> None:
-        super().__init__(NAMESPACE, APP_ID)
+    def __init__(self, cast_info: CastInfo, zeroconf: Zeroconf, app_id: str) -> None:
+        super().__init__(NAMESPACE, app_id)
         self.cast_info = cast_info
         self.zeroconf = zeroconf
         self.loop = asyncio.get_running_loop()
@@ -38,6 +37,9 @@ class CastReceiver(BaseController):
         self.host = cast_info.host
         self.port = cast_info.port
         self.name = cast_info.friendly_name
+
+        # The Cast app launched on the device
+        self.app_id = app_id
 
         # The answer the app owes to the last identify, and the last error it reported, so a repeated one is logged once
         self.identity_future: asyncio.Future[tuple[str, str]] | None = None
@@ -73,7 +75,7 @@ class CastReceiver(BaseController):
     async def launch_receiver_app(self) -> None:
         # Launched again even when it runs, so its client id and pairing token are the ones of a new start
         await asyncio.to_thread(
-            self.chromecast.start_app, APP_ID, force_launch=True, timeout=LAUNCH_TIMEOUT_SECONDS
+            self.chromecast.start_app, self.app_id, force_launch=True, timeout=LAUNCH_TIMEOUT_SECONDS
         )
 
     async def quit_receiver_app(self) -> None:

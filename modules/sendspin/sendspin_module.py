@@ -37,9 +37,11 @@ class SendspinModule(Module):
             "max": 65535,
         }
         await setting_service.register(self.name + ".cast_port", "int", 8927, port_limits)
+        await setting_service.register(self.name + ".cast_app_id", "string", "938CBF87", {})
 
     async def start_module(self, context: ModuleContext) -> None:
         cast_port = context.settings["cast_port"]
+        cast_app_id = context.settings["cast_app_id"]
         self.clock = RadioClock(get_device_hub().read_clock_offset())
         self.speakers = Speakers(
             self.name, get_device_hub(), self.clock, self.spawn_task, self.handle_speaker_changed
@@ -47,7 +49,7 @@ class SendspinModule(Module):
         await self.speakers.start(cast_port)
         self.finder = Finder(self.name, get_device_hub(), self.speakers, self.spawn_task)
         await self.finder.start()
-        self.cast_finder = CastFinder(self.name, get_device_hub(), self.speakers, self.spawn_task)
+        self.cast_finder = CastFinder(self.name, get_device_hub(), self.speakers, self.spawn_task, cast_app_id)
         await self.cast_finder.start()
 
     async def stop_module(self) -> None:

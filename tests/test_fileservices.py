@@ -339,6 +339,11 @@ class TestLayout(unittest.TestCase):
         )
         self.assertEqual(PathBuilder.song_file(song), expected)
 
+    def test_song_dir_and_file_name_without_id(self) -> None:
+        song, album_song = self.make_album_song(2)
+        self.assertEqual(PathBuilder.song_dir(song, False), "H\u00e9roes del Silencio/Senderos de traici\u00f3n")
+        self.assertEqual(PathBuilder.song_file_name(song, ".opus", False), "2-03 - Entre dos tierras.opus")
+
     def test_song_file_artist_only(self) -> None:
         artist = self.make_artist()
 
@@ -366,6 +371,7 @@ class TestLayout(unittest.TestCase):
 
     def test_folder_name(self) -> None:
         self.assertEqual(PathBuilder.folder_name("AC/DC", 7), "ACDC (7)")
+        self.assertEqual(PathBuilder.folder_name("AC/DC", 7, False), "ACDC")
         self.assertEqual(PathBuilder.folder_name("", 1), "_ (1)")
         self.assertEqual(PathBuilder.folder_name("Test   Name", 2), "Test Name (2)")
         self.assertEqual(PathBuilder.folder_name("Test...", 3), "Test (3)")

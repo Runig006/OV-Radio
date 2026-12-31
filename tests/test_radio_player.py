@@ -97,13 +97,16 @@ class TestRadioPlayer(HttpTestCase):
         response = await self.client.post("/radios/save", json=[item])
         self.assertEqual(response.status_code, 200, msg=response.text)
         radio_id = response.json()[0]["id"]
-        song_ids = []
+
+        # One song at a time, so the queue keeps the order of the titles given
         for title in titles:
-            song_ids.append(self.song_ids[title])
-        if song_ids:
             body = {
                 "id": radio_id,
-                "song_ids": song_ids,
+                "filter": {
+                    "filters": {
+                        "ids": [self.song_ids[title]],
+                    },
+                },
             }
             response = await self.client.post("/radios/songs/add", json=body)
             self.assertEqual(response.status_code, 200, msg=response.text)
@@ -176,7 +179,11 @@ class TestRadioPlayer(HttpTestCase):
         self.assertEqual(await self.read_marked_song_ids(radio_id), [])
         body = {
             "id": radio_id,
-            "song_ids": [self.song_ids["Echo"]],
+            "filter": {
+                "filters": {
+                    "ids": [self.song_ids["Echo"]],
+                },
+            },
         }
         await self.client.post("/radios/songs/add", json=body)
         self.assertEqual(await self.read_marked_song_ids(radio_id), [])

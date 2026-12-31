@@ -17,8 +17,6 @@
                 :icon="action.icon"
                 :label="action.label"
                 :variant="action.variant"
-                :href="action.href"
-                :download="action.href === null ? null : ''"
                 :is-icon-only="action.isIconOnly"
                 :is-busy="action.showsBusy && isBusy"
                 :disabled="isBusy && !action.isAlwaysOn"
@@ -30,7 +28,12 @@
     <!-- Outside the bar: an open dialog stays up when the selection empties -->
     <SongBatchEditor v-model="isEditorOpen" :song-ids="selection.ids" />
     <AddToPlaylistDialog v-model="isPlaylistOpen" :song-ids="selection.ids" @added="selection.clear()" />
-    <AddToRadioDialog v-model="isRadioOpen" :song-ids="selection.ids" @added="selection.clear()" />
+    <AddToRadioDialog
+        v-model="isRadioOpen"
+        :filter="selectionFilter"
+        :count="selection.ids.length"
+        @added="selection.clear()"
+    />
     <ScrapeDialog v-model="isScrapeOpen" :song-ids="selection.ids" @sent="selection.clear()" />
     <RedownloadDialog v-model="isRedownloadOpen" :song-ids="selection.ids" />
     <ConfirmDialog
@@ -84,7 +87,7 @@ import ScrapeDialog from './ScrapeDialog.vue';
 import RedownloadDialog from './RedownloadDialog.vue';
 import { removePlaylistSongs } from '../api/playlists.js';
 import { removeRadioSongs } from '../api/radios.js';
-import { deleteSongsForGood, restoreSongs, songsDownloadUrl } from '../api/songs.js';
+import { deleteSongsForGood, prepareSongsDownload, restoreSongs, songsDownloadUrl } from '../api/songs.js';
 import { CATALOG_FILE_STATUSES } from '../fileStatus.js';
 import { INFO_STATUS } from '../infoStatus.js';
 import { SONG_STATUS } from '../songStatus.js';
@@ -181,6 +184,15 @@ const canRemoveFromRadio = computed(function () {
     return radio !== undefined && radio.can_edit;
 });
 
+//The picked songs as the list filter of the songs
+const selectionFilter = computed(function () {
+    return {
+        filters: {
+            ids: selection.ids
+        }
+    };
+});
+
 //The rows of the picked songs the store has, in the order they were picked
 const rows = computed(function () {
     const found = [];
@@ -223,11 +235,16 @@ const downloadIds = computed(function () {
     return idsWhere(hasCatalogFile);
 });
 
-const downloadUrl = computed(function () {
-    return songsDownloadUrl(downloadIds.value);
+//The songs that download as the list filter of the songs
+const downloadFilter = computed(function () {
+    return {
+        filters: {
+            ids: downloadIds.value
+        }
+    };
 });
 
-//The keys of the bar in their order: the labelled ones, then the squares. Each one runs a function or is a link
+//The keys of the bar in their order: the labelled ones, then the squares. Each one runs a function
 const barActions = computed(function () {
     const isLive = isLiveSelection.value;
     const canChange = canManage.value && isLive;
@@ -249,7 +266,7 @@ const barActions = computed(function () {
     if (isLive && downloadIds.value.length > 0) {
         const count = downloadIds.value.length;
         const label = t('app.selection.download', { count: count }, count);
-        actions.push(buildAction('download', 'download', label, null, { isIconOnly: true, href: downloadUrl.value }));
+        actions.push(buildAction('download', 'download', label, download, { isIconOnly: true, showsBusy: true }));
     }
     if (canAddToPlaylist.value && isLive) {
         const label = t('playlistsongs.addButton');
@@ -302,7 +319,6 @@ function buildAction(key, icon, label, run, options) {
         run: run,
         variant: options?.variant ?? 'secondary',
         isIconOnly: options?.isIconOnly ?? false,
-        href: options?.href ?? null,
         showsBusy: options?.showsBusy ?? false,
         isAlwaysOn: options?.isAlwaysOn ?? false
     };
@@ -315,11 +331,8 @@ function openerOf(flag) {
     };
 }
 
-//A link runs nothing: the browser follows it
 function runAction(action) {
-    if (action.run !== null) {
-        action.run();
-    }
+    action.run();
 }
 
 //The picked songs of a kind that the batch action takes
@@ -394,6 +407,15 @@ async function confirmDelete() {
         isDeleteOpen.value = false;
         selection.clear();
     }
+}
+
+//The picked songs are prepared on the backend and the browser goes to the ticket, which saves the file or the zip
+async function download() {
+    const filter = downloadFilter.value;
+    await runRequest(async function () {
+        const answer = await prepareSongsDownload(filter);
+        window.location.assign(songsDownloadUrl(answer.ticket));
+    });
 }
 
 //The songs of the trash are downloaded again when a module can; the ones it cannot stay in the trash

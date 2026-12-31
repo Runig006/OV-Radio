@@ -104,11 +104,6 @@ class PlaylistService(SharedCrudService):
             ordered_songs.append(songs_by_id[entry.song_id])
         return ordered_songs, next_cursor, total
 
-    async def find_song_ids(self, playlist_id: int) -> list[int]:
-        # Every song of the playlist that is not deleted, in playlist order: what a radio made from it gets
-        await self.check_playlist_exists(playlist_id)
-        return await self.repository.find_song_ids(playlist_id)
-
     async def add_songs(self, playlist_id: int, song_ids: list[int]) -> int:
         # The songs go to the end in the given order, by hand: without source, so no sync takes them out. The ones the
         # playlist has already, and the repeated ones, are skipped. How many went in

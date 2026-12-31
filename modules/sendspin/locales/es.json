@@ -5,6 +5,10 @@
         "cast_port": {
             "label": "Puerto para Google Cast",
             "help": "El puerto donde OV-Radio espera a que se conecten los dispositivos Google Cast. Un cambio se aplica al volver a activar el módulo."
+        },
+        "cast_app_id": {
+            "label": "App de Google Cast",
+            "help": "El id de la app receptora que se lanza en los dispositivos Google Cast. Por defecto, 938CBF87, la de Sendspin. Un cambio se aplica al volver a activar el módulo."
         }
     },
     "devices": {

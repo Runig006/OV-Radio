@@ -6,6 +6,11 @@
         .actions {
             align-items: center;
             gap: 16px;
+
+            //On a phone the keys are centred
+            @media (max-width: 599.98px) {
+                justify-content: center;
+            }
         }
     }
 }

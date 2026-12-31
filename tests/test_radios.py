@@ -2,6 +2,7 @@ from ov_radio.testing.test_environment import TEMP_DIR  # noqa: F401
 
 from datetime import datetime
 from typing import Any
+from unittest.mock import patch
 
 
 import httpx
@@ -24,7 +25,7 @@ from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.user_service import UserService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.ws.ws_hub import get_ws_hub
-from ov_radio.testing.catalog_samples import create_song, make_source_form
+from ov_radio.testing.catalog_samples import build_added_answer, build_ids_filter, create_song, make_source_form
 from ov_radio.testing.http_test_case import HttpTestCase
 from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 
@@ -42,6 +43,13 @@ def build_songs_body(radio_id: int, song_ids: list[int]) -> dict[str, Any]:
     return {
         "id": radio_id,
         "song_ids": song_ids,
+    }
+
+
+def build_add_body(radio_id: int, list_filter: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": radio_id,
+        "filter": list_filter,
     }
 
 
@@ -112,7 +120,10 @@ class TestRadios(HttpTestCase):
         return titles
 
     async def add_songs(self, radio_id: int, song_ids: list[int]) -> httpx.Response:
-        return await self.client.post("/radios/songs/add", json=build_songs_body(radio_id, song_ids))
+        return await self.add_songs_by_filter(radio_id, build_ids_filter(song_ids))
+
+    async def add_songs_by_filter(self, radio_id: int, list_filter: dict[str, Any]) -> httpx.Response:
+        return await self.client.post("/radios/songs/add", json=build_add_body(radio_id, list_filter))
 
     def drain_messages(self) -> list[dict[str, Any]]:
         messages = []
@@ -170,6 +181,7 @@ class TestRadios(HttpTestCase):
         radio_id = await self.make_radio()
         await self.log_in("other")
         songs = build_songs_body(radio_id, [self.song_ids[0]])
+        add = build_add_body(radio_id, build_ids_filter([self.song_ids[0]]))
         rename = {
             "id": radio_id,
             "name": "Taken",
@@ -191,7 +203,7 @@ class TestRadios(HttpTestCase):
             "find": ("QUERY", "/radios/find", {"ids": [radio_id]}),
             "songs": ("QUERY", "/radios/songs", {"id": radio_id}),
             "save": ("POST", "/radios/save", [rename]),
-            "add": ("POST", "/radios/songs/add", songs),
+            "add": ("POST", "/radios/songs/add", add),
             "remove": ("DELETE", "/radios/songs/remove", songs),
             "delete": ("DELETE", "/radios/delete", {"ids": [radio_id]}),
             "source": ("POST", "/radios/sources/add", source),
@@ -210,9 +222,9 @@ class TestRadios(HttpTestCase):
         alpha, bravo, charlie, delta, echo = self.song_ids
 
         response = await self.add_songs(radio_id, [alpha, bravo, charlie])
-        self.assertEqual(response.json(), {"added": 3})
+        self.assertEqual(response.json(), build_added_answer(3, 3))
         response = await self.add_songs(radio_id, [bravo, delta, delta])
-        self.assertEqual(response.json(), {"added": 1})
+        self.assertEqual(response.json(), build_added_answer(1, 2))
 
         self.assertEqual(await self.list_titles(radio_id), ["Alpha", "Bravo", "Charlie", "Delta"])
         items = (await self.scroll_songs(radio_id))["items"]
@@ -245,15 +257,67 @@ class TestRadios(HttpTestCase):
         async with session_factory() as session:
             self.assertEqual(len(await SongService(session).find_by_ids([bravo])), 1)
 
-    async def test_a_song_in_the_trash_or_missing_is_refused(self) -> None:
+    async def test_a_song_in_the_trash_or_missing_is_not_matched_by_the_filter(self) -> None:
         radio_id = await self.make_radio()
         async with session_factory() as session:
             await SongService(session).delete([self.song_ids[0]], trash=True)
 
-        response = await self.add_songs(radio_id, [self.song_ids[0], self.song_ids[1]])
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.json(), {"detail": f"Songs [{self.song_ids[0]}] do not exist"})
-        self.assertEqual((await self.add_songs(radio_id, [999999])).status_code, 404)
+        response = await self.add_songs(radio_id, [self.song_ids[0], self.song_ids[1], 999999])
+        self.assertEqual(response.status_code, 200, msg=response.text)
+        self.assertEqual(response.json(), build_added_answer(1, 1))
+        response = await self.add_songs(radio_id, [999999])
+        self.assertEqual(response.json(), build_added_answer(0, 0))
+        self.assertEqual(await self.list_titles(radio_id), ["Bravo"])
+
+    async def test_the_songs_of_a_filter_go_in_by_its_sort_and_direction(self) -> None:
+        radio_id = await self.make_radio()
+        list_filter = build_ids_filter(self.song_ids)
+        list_filter["sort"] = "title"
+        list_filter["direction"] = "desc"
+
+        response = await self.add_songs_by_filter(radio_id, list_filter)
+
+        self.assertEqual(response.json(), build_added_answer(5, 5))
+        self.assertEqual(await self.list_titles(radio_id), ["Echo", "Delta", "Charlie", "Bravo", "Alpha"])
+
+    async def test_a_filter_is_read_in_batches_that_follow_each_other(self) -> None:
+        radio_id = await self.make_radio()
+        await self.add_songs(radio_id, [self.song_ids[1]])
+
+        with patch("ov_radio.services.crud.radio_service.FILTER_ADD_BATCH_SIZE", 2):
+            response = await self.add_songs_by_filter(radio_id, build_ids_filter(self.song_ids))
+
+        self.assertEqual(response.json(), build_added_answer(4, 5))
+        self.assertEqual(await self.list_titles(radio_id), ["Bravo", "Alpha", "Charlie", "Delta", "Echo"])
+
+    async def test_a_filter_with_a_sort_that_has_no_cursor_or_an_unknown_one_is_refused(self) -> None:
+        radio_id = await self.make_radio()
+        list_filter = build_ids_filter(self.song_ids)
+
+        list_filter["sort"] = "random"
+        response = await self.add_songs_by_filter(radio_id, list_filter)
+        self.assertEqual(response.status_code, 422, msg=response.text)
+        list_filter["sort"] = "colour"
+        response = await self.add_songs_by_filter(radio_id, list_filter)
+        self.assertEqual(response.status_code, 422, msg=response.text)
+        self.assertEqual(response.json(), {"detail": "Song has no sort 'colour'"})
+        self.assertEqual(await self.list_titles(radio_id), [])
+
+    async def test_a_radio_the_user_sees_but_cannot_edit_is_refused(self) -> None:
+        radio_id = await self.make_radio()
+        mode = {
+            "id": radio_id,
+            "mode": "public",
+        }
+        response = await self.client.post("/radios/mode", json=mode)
+        self.assertEqual(response.status_code, 200, msg=response.text)
+        await self.log_in("other")
+
+        response = await self.add_songs(radio_id, [self.song_ids[0]])
+
+        self.assertEqual(response.status_code, 403, msg=response.text)
+        self.assertEqual(response.json(), {"detail": f"Radios [{radio_id}] are read only for you"})
+        await self.log_in("owner")
         self.assertEqual(await self.list_titles(radio_id), [])
 
     async def test_the_song_count_does_not_count_the_deleted_songs(self) -> None:

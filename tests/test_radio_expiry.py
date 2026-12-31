@@ -447,7 +447,12 @@ class TestRadioExpiry(DatabaseTestCase):
         expires_at = (await find_song(song_id)).expires_at
 
         async with session_factory() as session:
-            await RadioController().add_songs(radio_id=self.radio_id, song_ids=[song_id], session=session,
+            list_filter = {
+                "filters": {
+                    "ids": [song_id],
+                },
+            }
+            await RadioController().add_songs(radio_id=self.radio_id, list_filter=list_filter, session=session,
                                               user=self.build_caller())
 
         self.assertEqual((await find_song(song_id)).expires_at, expires_at)

@@ -77,12 +77,15 @@ import { useToastStore } from '../stores/toasts.js';
 const OWN_RADIOS_KEY = 'own-radios';
 
 const props = defineProps({
-    //The ids of the songs to add
-    songIds: {
-        type: Array,
-        default: function () {
-            return [];
-        }
+    //The list filter of the songs to add: {search, filters, sort, direction}, as the song listings take it
+    filter: {
+        type: Object,
+        required: true
+    },
+    //How many songs the filter matches, for the title
+    count: {
+        type: Number,
+        required: true
     }
 });
 //Whether it is open: v-model
@@ -114,7 +117,7 @@ const openedCount = ref(0);
 //The form starts again each time it opens
 watch(isOpen, function (isShown) {
     if (isShown) {
-        openedCount.value = props.songIds.length;
+        openedCount.value = props.count;
         pickedId.value = null;
         pickedName.value = '';
         newName.value = '';
@@ -134,13 +137,14 @@ async function makeRadio() {
     return saved[0];
 }
 
-//The songs go to the end of the radio, the ones it has already are skipped; the parent hears added, the dialog closes
-//and a toast says how many went
+//The songs the filter matches go to the end of the radio, the ones it has already are skipped; the parent hears added,
+//the dialog closes and a toast says how many went
 async function send() {
     let radioId = pickedId.value;
     let radioName = pickedName.value;
     isSending.value = true;
     let added = 0;
+    let total = 0;
     try {
         if (radioId === null) {
             const made = await makeRadio();
@@ -151,15 +155,16 @@ async function send() {
             pickedName.value = made.name;
             newName.value = '';
         }
-        const answer = await addRadioSongs(radioId, props.songIds);
+        const answer = await addRadioSongs(radioId, props.filter);
         added = answer.added;
+        total = answer.total;
     } catch (error) {
         toasts.showError(error);
         return;
     } finally {
         isSending.value = false;
     }
-    const skipped = props.songIds.length - added;
+    const skipped = total - added;
     let text = t('radios.added', { added: added, name: radioName }, added);
     if (skipped > 0) {
         text += ' ' + t('radios.skipped', { n: skipped }, skipped);

@@ -1,6 +1,7 @@
 {
     "addButton": "Add to playlist",
     "removeButton": "Remove from list",
+    "downloadButton": "Download",
     "addTitle": "Add 1 song to a playlist | Add {count} songs to a playlist",
     "noPlaylists": "There is no playlist you can edit.",
     "newPlaylist": "Create a playlist",

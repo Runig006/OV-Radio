@@ -51,14 +51,16 @@ class PathBuilder:
         return result_str
 
     @staticmethod
-    def folder_name(name: str, entity_id: int) -> str:
-        # Cleaned name, then " (<id>)"
+    def folder_name(name: str, entity_id: int, add_id: bool = True) -> str:
+        # Cleaned name, then " (<id>)" unless add_id is False
+        if not add_id:
+            return PathBuilder.clean_name(name)
         return f"{PathBuilder.clean_name(name)} ({entity_id})"
 
     @staticmethod
-    def artist_dir(artist: Artist) -> str:
+    def artist_dir(artist: Artist, add_id: bool = True) -> str:
         # Return artist directory name
-        return PathBuilder.folder_name(artist.name, artist.id)
+        return PathBuilder.folder_name(artist.name, artist.id, add_id)
 
     @staticmethod
     def artist_images_dir(artist: Artist) -> str:
@@ -66,13 +68,13 @@ class PathBuilder:
         return f"{PathBuilder.artist_dir(artist)}/images"
 
     @staticmethod
-    def album_dir(album: Album) -> str:
+    def album_dir(album: Album, add_id: bool = True) -> str:
         # Return album directory name, under the folder of its first artist; the album_artists must be loaded
         artist_dir = VARIOUS_DIR
         artist = album.get_first_artist()
         if artist is not None:
-            artist_dir = PathBuilder.artist_dir(artist)
-        album_folder = PathBuilder.folder_name(album.name, album.id)
+            artist_dir = PathBuilder.artist_dir(artist, add_id)
+        album_folder = PathBuilder.folder_name(album.name, album.id, add_id)
         return f"{artist_dir}/{album_folder}"
 
     @staticmethod
@@ -86,25 +88,26 @@ class PathBuilder:
         return f"{PathBuilder.album_music_dir(album)}/images"
 
     @staticmethod
-    def song_music_dir(song: Song) -> str:
-        # Music folder, under the primary album, else the primary artist, else the unknown folder
+    def song_dir(song: Song, add_id: bool = True) -> str:
+        # Folder of the song, the primary album, else the primary artist, else the unknown folder
         album = song.get_primary_album()
         if album is not None:
-            return PathBuilder.album_music_dir(album)
+            return PathBuilder.album_dir(album, add_id)
 
         artist = song.get_primary_artist()
         if artist is not None:
-            return f"{PathBuilder.artist_dir(artist)}/music"
+            return PathBuilder.artist_dir(artist, add_id)
 
-        return f"{UNKNOWN_DIR}/music"
+        return UNKNOWN_DIR
 
     @staticmethod
-    def song_file(song: Song, extension: str = ".opus") -> str:
-        # Return song file path
-        music_dir = PathBuilder.song_music_dir(song)
-        files_dir = f"{music_dir}/files"
+    def song_music_dir(song: Song) -> str:
+        # Music folder, inside the folder of the song
+        return f"{PathBuilder.song_dir(song)}/music"
 
-        # Track prefix from the primary album, D-NN when disc > 1
+    @staticmethod
+    def song_file_name(song: Song, extension: str = ".opus", add_id: bool = True) -> str:
+        # Name of the song file, with the track prefix from the primary album, D-NN when disc > 1
         album_song = song.get_primary_album_song()
         prefix = ""
         if album_song is not None and album_song.track is not None:
@@ -114,10 +117,13 @@ class PathBuilder:
                 prefix = f"{album_song.track:02d} - "
 
         # Build name
-        name = PathBuilder.folder_name(song.title, song.id)
-        file_name = f"{prefix}{name}{extension}"
+        name = PathBuilder.folder_name(song.title, song.id, add_id)
+        return f"{prefix}{name}{extension}"
 
-        return f"{files_dir}/{file_name}"
+    @staticmethod
+    def song_file(song: Song, extension: str = ".opus") -> str:
+        # Return song file path
+        return f"{PathBuilder.song_music_dir(song)}/files/{PathBuilder.song_file_name(song, extension)}"
 
     @staticmethod
     def download_name(song: Song, extension: str) -> str:

@@ -187,7 +187,11 @@ class TestDevices(HttpTestCase):
         radio_id = response.json()[0]["id"]
         body = {
             "id": radio_id,
-            "song_ids": [self.song_id],
+            "filter": {
+                "filters": {
+                    "ids": [self.song_id],
+                },
+            },
         }
         response = await self.client.post("/radios/songs/add", json=body)
         self.assertEqual(response.status_code, 200, msg=response.text)

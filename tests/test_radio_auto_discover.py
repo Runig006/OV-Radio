@@ -308,10 +308,15 @@ class TestRadioAutoDiscover(DatabaseTestCase):
     async def test_adding_songs_does_not_look_at_it(self) -> None:
         await self.add_songs(1)
         await self.enable()
+        list_filter = {
+            "filters": {
+                "ids": [await create_song("By hand")],
+            },
+        }
         async with session_factory() as session:
             await RadioController().add_songs(
                 radio_id=self.radio_id,
-                song_ids=[await create_song("By hand")],
+                list_filter=list_filter,
                 session=session,
                 user=self.build_caller(),
             )

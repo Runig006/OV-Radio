@@ -84,7 +84,11 @@ class TestRadioModes(HttpTestCase):
         await self.log_in("maker")
         body = {
             "id": radio_id,
-            "song_ids": [self.playable_id, self.silent_id],
+            "filter": {
+                "filters": {
+                    "ids": [self.playable_id, self.silent_id],
+                },
+            },
         }
         response = await self.client.post("/radios/songs/add", json=body)
         self.assertEqual(response.status_code, 200, msg=response.text)

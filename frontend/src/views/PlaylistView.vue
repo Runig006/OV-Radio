@@ -23,11 +23,13 @@
                     </span>
                 </template>
                 <template #actions>
-                    <!-- Whoever sees the playlist makes a radio of its own from it -->
+                    <!-- Whoever sees the playlist adds its songs to a radio it edits -->
+                    <IconButton icon="tower-broadcast" :label="t('radios.addButton')" @click="isRadioOpen = true" />
                     <IconButton
-                        icon="tower-broadcast"
-                        :label="t('app.playlists.makeRadio')"
-                        @click="isMakeRadioOpen = true"
+                        icon="download"
+                        :label="t('playlistsongs.downloadButton')"
+                        :is-busy="isDownloading"
+                        @click="download"
                     />
                     <IconButton
                         v-if="canEdit && playlist.sources.length > 0 && auth.can('library.add')"
@@ -67,14 +69,7 @@
             <ListingScroll :listing-key="listingKey" />
         </template>
 
-        <RadioNameDialog
-            v-model="isMakeRadioOpen"
-            :title="t('app.playlists.makeRadioTitle', { name: playlist === undefined ? '' : playlist.name })"
-            :confirm-text="t('radios.create')"
-            :name="playlist === undefined ? '' : playlist.name"
-            :is-sending="isMakingRadio"
-            @confirm="makeRadio"
-        />
+        <AddToRadioDialog v-model="isRadioOpen" :filter="songsFilter" :count="listing.total ?? 0" />
 
         <ConfirmDialog
             v-model="isDeleteOpen"
@@ -91,19 +86,20 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
+import AddToRadioDialog from '../components/AddToRadioDialog.vue';
 import AppLoading from '../components/AppLoading.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import IconButton from '../components/IconButton.vue';
 import ListingScroll from '../components/ListingScroll.vue';
 import PageHeader from '../components/PageHeader.vue';
-import RadioNameDialog from '../components/RadioNameDialog.vue';
 import SongCard from '../components/SongCard.vue';
 import StateMessage from '../components/StateMessage.vue';
+import { useBusyRequest } from '../composables/useBusyRequest.js';
 import { useListing } from '../composables/useListing.js';
 import { syncPlaylist } from '../api/playlists.js';
-import { makeRadioFromPlaylist } from '../api/radios.js';
+import { prepareSongsDownload, songsDownloadUrl } from '../api/songs.js';
 import { useAuthStore } from '../stores/auth.js';
-import { usePlaylistsStore, useRadiosStore, useSongsStore } from '../stores/library.js';
+import { usePlaylistsStore, useSongsStore } from '../stores/library.js';
 import { useToastStore } from '../stores/toasts.js';
 import { refText } from '../utils.js';
 
@@ -118,7 +114,6 @@ const { t } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
 const playlists = usePlaylistsStore();
-const radios = useRadiosStore();
 const songs = useSongsStore();
 const toasts = useToastStore();
 //Asking for the playlist failed: the not found text does not show, the toast said what failed
@@ -127,9 +122,9 @@ const isReady = ref(false);
 const isDeleteOpen = ref(false);
 const isDeleting = ref(false);
 const deleteName = ref('');
-//The dialog that names the radio made from the playlist, and its request
-const isMakeRadioOpen = ref(false);
-const isMakingRadio = ref(false);
+//The dialog that adds the songs of the playlist to a radio
+const isRadioOpen = ref(false);
+const { isBusy: isDownloading, run: runDownload } = useBusyRequest();
 //The cover did not load: the header goes on without it
 const hasCoverFailed = ref(false);
 //Waiting for a sync that was queued: the attempts of its sources when it was asked, to see them change
@@ -146,6 +141,16 @@ const listingKey = computed(function () {
 
 const { listing } = useListing(listingKey, 'playlist-songs', function () {
     return { id: props.id };
+});
+
+//The songs of the playlist as the list filter of the songs, in the order of the playlist
+const songsFilter = computed(function () {
+    return {
+        filters: {
+            playlist_ids: [props.id]
+        },
+        sort: 'playlist'
+    };
 });
 
 const canEdit = computed(function () {
@@ -212,6 +217,15 @@ function attemptsOf() {
     return JSON.stringify(attempts);
 }
 
+//The songs of the playlist are prepared on the backend and the browser goes to the ticket, which saves the file or the zip
+function download() {
+    const filter = songsFilter.value;
+    runDownload(async function () {
+        const answer = await prepareSongsDownload(filter);
+        window.location.assign(songsDownloadUrl(answer.ticket));
+    });
+}
+
 async function sync() {
     //Taken before asking: a quick sync can end before its answer comes
     const attempts = attemptsOf();
@@ -224,29 +238,6 @@ async function sync() {
     } catch (requestError) {
         toasts.showError(requestError);
     }
-}
-
-//A new radio with the songs the playlist has now; its page opens
-async function makeRadio(name) {
-    isMakingRadio.value = true;
-    let made = null;
-    try {
-        made = radios.put(await makeRadioFromPlaylist(props.id, name));
-    } catch (requestError) {
-        toasts.showError(requestError);
-        return;
-    } finally {
-        isMakingRadio.value = false;
-    }
-    isMakeRadioOpen.value = false;
-    toasts.showSuccess(t('app.playlists.radioMade', { name: made.name }));
-    const target = {
-        name: 'radio',
-        params: {
-            id: made.id
-        }
-    };
-    router.push(target);
 }
 
 function openDelete() {

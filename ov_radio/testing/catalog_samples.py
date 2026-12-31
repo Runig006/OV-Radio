@@ -43,6 +43,23 @@ def make_external_id(provider: str, key_type: str, external_id: str) -> dict[str
     }
 
 
+def build_ids_filter(song_ids: list[int]) -> dict[str, Any]:
+    # The list filter of the songs with those ids, as the add to a radio takes it
+    return {
+        "filters": {
+            "ids": song_ids,
+        },
+    }
+
+
+def build_added_answer(added: int, total: int) -> dict[str, int]:
+    # What the add of songs to a radio answers
+    return {
+        "added": added,
+        "total": total,
+    }
+
+
 async def create_artist(name: str) -> int:
     async with session_factory() as session:
         artists = await ArtistService(session).save([{"name": name}])

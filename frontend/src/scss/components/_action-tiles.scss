@@ -78,6 +78,19 @@
     color: var(--ov-muted);
 }
 
+//On a phone the title goes on its own line above the tiles, and the tiles are centred
+@media (max-width: 599.98px) {
+    .sort-tiles,
+    .sort-tiles-fields {
+        justify-content: center;
+    }
+
+    .sort-tiles-title {
+        flex-basis: 100%;
+        margin-right: 0;
+    }
+}
+
 //The name of a tile, also of an IconButton that is a tile
 .action-tile-label,
 .btn.action-tile > .label {

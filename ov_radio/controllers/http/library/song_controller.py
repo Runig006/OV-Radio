@@ -19,14 +19,17 @@ from ov_radio.modules.songs.found_source import FoundSource
 from ov_radio.modules.songs.hint_reader import read_song_hint
 from ov_radio.modules.songs.song_candidate import SongCandidate
 from ov_radio.modules.songs.song_hint import SongHint
+from ov_radio.repositories.basic_repository import check_list_filter
 from ov_radio.services.crud.basic_crud_service import BasicCrudService
 from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.files.backend_builder import get_file_service
 from ov_radio.services.files.song_stream import (
     SONG_MEDIA_TYPE,
-    build_download_entries,
-    build_download_response,
+    build_single_download_response,
     build_stream_response,
+    build_zip_download_response,
+    create_download_ticket,
+    find_download_filter,
 )
 from ov_radio.workers.pipelines.download_worker import get_download_worker
 from ov_radio.workers.pipelines.meta_worker import get_meta_worker
@@ -319,32 +322,67 @@ class SongController(MergeableCrudController):
         await session.commit()
         return await build_stream_response(get_file_service(), ref, size, request, SONG_MEDIA_TYPE)
 
+    def build_catalog_filter(self, list_filter: dict[str, Any]) -> dict[str, Any]:
+        # The filter with only the songs that have their file in the catalog: the file statuses it asks for that are in
+        # the catalog, or all of them when it asks for none
+        filters = list_filter.get("filters") or {}
+        if not isinstance(filters, dict):
+            raise InvalidInputError("The filters of a list are an object")
+        file_statuses = []
+        if "file_statuses" in filters:
+            for file_status in check_list_filter("file_statuses", filters["file_statuses"]):
+                if file_status in CATALOG_FILE_STATUSES:
+                    file_statuses.append(file_status)
+        else:
+            file_statuses = list(CATALOG_FILE_STATUSES)
+        catalog_filters = dict(filters)
+        catalog_filters["file_statuses"] = file_statuses
+        catalog_filter = dict(list_filter)
+        catalog_filter["filters"] = catalog_filters
+        return catalog_filter
+
+    async def read_download_head(self, session: AsyncSession, list_filter: dict[str, Any]) -> dict[str, Any]:
+        # The first song of the filter and how many songs match in all, the only read that is not in batches
+        page = {
+            "limit": 1,
+        }
+        head = await SongService(session).list_models(list_filter, page)
+        if head["total"] == 0:
+            raise InvalidInputError("No song with a file in the catalog matches the filter")
+        return head
+
+    async def prepare_song_download(
+        self,
+        list_filter: dict[str, Any] = Body(alias="filter", embed=True),
+        session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        # The download of the songs a filter of the song lists matches. The ticket keeps the filter, not the songs: they
+        # are read, in batches, when the download goes
+        catalog_filter = self.build_catalog_filter(list_filter)
+        head = await self.read_download_head(session, catalog_filter)
+        return {
+            "ticket": create_download_ticket(user.id, catalog_filter),
+            "total": head["total"],
+        }
+
     async def download_song_files(
         self,
         request: Request,
-        ids: list[int] = Query(min_length=1, max_length=MAXIMUM_PAGE_SIZE),
+        ticket: str = Query(),
         session: AsyncSession = Depends(get_session),
+        user: User = Depends(current_user),
     ) -> Response:
-        # The files of the songs for the user to keep: one song is its file, more go in one zip, in the order asked. Only a
-        # song in the catalog has a file to give
-        song_ids = list(dict.fromkeys(ids))
-        songs_by_id = {}
-        for song in await self.find_songs(session, song_ids):
-            songs_by_id[song.id] = song
-        songs = []
-        without_file_ids = []
-        for song_id in song_ids:
-            song = songs_by_id[song_id]
-            if song.file_status not in CATALOG_FILE_STATUSES or song.file is None or song.size is None:
-                without_file_ids.append(song_id)
-            songs.append(song)
-        if without_file_ids:
-            raise InvalidInputError(f"Songs {without_file_ids} have no file in the catalog")
-        entries = build_download_entries(songs)
+        # The files of the songs of a ticket for the user to keep, in the order of its filter: one song is its file, more
+        # go in one zip. The ticket can be used again until it expires, so a download can resume
+        list_filter = find_download_filter(ticket, user.id)
+        head = await self.read_download_head(session, list_filter)
 
         # The database is not needed while the files are read
         await session.commit()
-        return await build_download_response(get_file_service(), entries, request)
+        if head["total"] == 1:
+            return await build_single_download_response(get_file_service(), head["items"][0], request)
+        return build_zip_download_response(get_file_service(), list_filter)
 
     async def cut_song_file(
         self,
@@ -402,5 +440,7 @@ class SongController(MergeableCrudController):
         router.add_api_route("/retag", self.retag_songs, methods=["POST"], status_code=202, name="retag",
                              dependencies=[Depends(require_permission(Permission.SETTINGS_MANAGE))])
         router.add_api_route("/{id}/file", self.stream_song_file, methods=["GET"], name="file", dependencies=view)
+        router.add_api_route("/download/prepare", self.prepare_song_download, methods=["QUERY"], name="prepare_download",
+                             dependencies=view)
         router.add_api_route("/download", self.download_song_files, methods=["GET"], name="download", dependencies=view)
         return router

@@ -9,7 +9,6 @@ from ov_radio.controllers.http.base.shared_crud_controller import SharedCrudCont
 from ov_radio.database.base import Entity
 from ov_radio.database.sessions import get_session
 from ov_radio.errors.invalid_input_error import InvalidInputError
-from ov_radio.errors.not_found_error import NotFoundError
 from ov_radio.models.radio import (
     MAX_AUTO_DISCOVER_BELOW,
     MAX_DISCOVER_COUNT,
@@ -27,25 +26,13 @@ from ov_radio.modules.module_capability import ModuleCapability
 from ov_radio.modules.module_registry import get_module_registry
 from ov_radio.modules.pipelines.payloads.radio_source_payload import RadioSourcePayload
 from ov_radio.modules.songs.song_hint import SongHint
-from ov_radio.services.crud.album_service import AlbumService
-from ov_radio.services.crud.artist_service import ArtistService
-from ov_radio.services.crud.genre_service import GenreService
-from ov_radio.services.crud.playlist_service import PlaylistService
 from ov_radio.services.crud.radio_service import RadioService
 from ov_radio.services.crud.shared_crud_service import SharedCrudService
-from ov_radio.services.crud.song_service import SongService
 from ov_radio.services.crud.work_service import WorkService
 from ov_radio.services.radios.radio_auto_discover import get_radio_auto_discover
 from ov_radio.services.radios.radio_player import get_radio_player
 from ov_radio.workers.pipelines.discover_worker import get_discover_worker
 from ov_radio.workers.pipelines.download_worker import get_download_worker
-
-# The service of each kind of group a radio can be made from
-GROUP_SERVICES = {
-    "artists": ArtistService,
-    "albums": AlbumService,
-    "genres": GenreService,
-}
 
 
 def check_discover_count(count: int) -> None:
@@ -127,49 +114,6 @@ class RadioController(SharedCrudController):
             saved_ids.append(radio.id)
         return await self.serialize_radios(session, await self.find_in_order(service, saved_ids), user)
 
-    async def create_from_playlist(
-        self,
-        playlist_id: int = Body(alias="id", embed=True),
-        name: str = Body(embed=True),
-        session: AsyncSession = Depends(get_session),
-        user: User = Depends(current_user),
-    ) -> dict[str, Any]:
-        # A new radio of the user, with the songs the playlist has now in its order, put there by hand: a copy, the
-        # playlist changing later does not change it. Anybody who sees the playlist may make one
-        await PlaylistService(session).check_can_see([playlist_id], user.id)
-        song_ids = await PlaylistService(session).find_song_ids(playlist_id)
-        return await self.create_radio_with_songs(session, user, name, song_ids)
-
-    async def create_from_group(
-        self,
-        kind: str = Body(embed=True),
-        group_id: int = Body(alias="id", embed=True),
-        name: str = Body(embed=True),
-        session: AsyncSession = Depends(get_session),
-        user: User = Depends(current_user),
-    ) -> dict[str, Any]:
-        # A new radio of the user with the songs an artist, an album or a genre has now, put there by hand: an album in its
-        # tracklist, an artist or a genre album by album from the oldest. Whoever sees the library may make one
-        service_class = GROUP_SERVICES.get(kind)
-        if service_class is None:
-            raise InvalidInputError(f"'{kind}' is not a kind of group")
-        if not await service_class(session).find_by_ids([group_id]):
-            raise NotFoundError(f"The {kind} {group_id} does not exist")
-        song_ids = await SongService(session).find_group_song_ids(kind, group_id)
-        return await self.create_radio_with_songs(session, user, name, song_ids)
-
-    async def create_radio_with_songs(self, session: AsyncSession, user: User, name: str, song_ids: list[int]) -> dict[str, Any]:
-        # A copy: the songs go in once, by hand, and what they came from changing later does not change the radio
-        item = {
-            "name": name,
-        }
-        self.add_maker(item, user.id)
-        service = RadioService(session)
-        radio = (await service.save([item]))[0]
-        if song_ids:
-            await service.add_songs(radio.id, song_ids, RadioSongOrigin.HAND)
-        return (await self.serialize_radios(session, await service.find_by_ids([radio.id]), user))[0]
-
     async def delete_models(
         self,
         ids: list[int] = Body(embed=True),
@@ -232,14 +176,18 @@ class RadioController(SharedCrudController):
     async def add_songs(
         self,
         radio_id: int = Body(alias="id", embed=True),
-        song_ids: list[int] = Body(min_length=1, max_length=MAXIMUM_PAGE_SIZE, embed=True),
+        list_filter: dict[str, Any] = Body(alias="filter", embed=True),
         session: AsyncSession = Depends(get_session),
         user: User = Depends(current_user),
     ) -> dict[str, int]:
+        # The songs a filter of the song lists matches go to the end of the queue, in the order of its sort
         service = RadioService(session)
         await service.check_can_edit([radio_id], user.id)
-        added = await service.add_songs(radio_id, song_ids, RadioSongOrigin.HAND)
-        return {"added": added}
+        added, total = await service.add_songs_by_filter(radio_id, list_filter, RadioSongOrigin.HAND)
+        return {
+            "added": added,
+            "total": total,
+        }
 
     async def sort_songs(
         self,
@@ -456,9 +404,6 @@ class RadioController(SharedCrudController):
         router = super().build_router()
         view = [Depends(require_permission(self.VIEW_PERMISSION))]
         add = [Depends(require_permission(Permission.LIBRARY_ADD))]
-        router.add_api_route("/from-playlist", self.create_from_playlist, methods=["POST"], name="from_playlist",
-                             dependencies=view)
-        router.add_api_route("/from-group", self.create_from_group, methods=["POST"], name="from_group", dependencies=view)
         router.add_api_route("/mode", self.change_mode, methods=["POST"], name="mode", dependencies=view)
         router.add_api_route("/party/renew", self.renew_party_token, methods=["POST"], name="renew_party", dependencies=view)
         router.add_api_route("/songs", self.scroll_songs, methods=["QUERY"], name="songs", dependencies=view)

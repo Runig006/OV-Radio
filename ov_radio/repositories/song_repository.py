@@ -163,27 +163,6 @@ class SongRepository(MergeableRepository):
         result = await self.session.scalars(statement)
         return list(result.all())
 
-    async def find_group_song_ids(self, kind: str, group_id: int) -> list[int]:
-        # The songs of an artist, an album or a genre that are not deleted: an album in its tracklist, an artist or a genre
-        # album by album from the oldest year, the songs without album at the end
-        statement = select(Song.id)
-        statement = statement.where(Song.deleted_at.is_(None))
-        match kind:
-            case "artists":
-                statement = statement.where(self.build_artist_ids_condition([group_id]))
-                statement = statement.order_by(*self.build_discography_order())
-            case "albums":
-                statement = statement.where(self.build_album_ids_condition([group_id]))
-                statement = statement.order_by(self.build_track_position(group_id), Song.title_searchable)
-            case "genres":
-                statement = statement.where(self.build_genre_ids_condition([group_id]))
-                statement = statement.order_by(*self.build_discography_order())
-            case _:
-                raise InvalidInputError(f"'{kind}' is not a kind of group")
-        statement = statement.order_by(Song.id)
-        result = await self.session.scalars(statement)
-        return list(result.all())
-
     # Songs are duplicates by their title
     DUPLICATE_COLUMN = "title_searchable"
 
@@ -262,6 +241,8 @@ class SongRepository(MergeableRepository):
 
     def build_filter_condition(self, name: str, value: Any) -> ColumnElement[bool]:
         match name:
+            case "ids":
+                return Song.id.in_(check_list_filter(name, value))
             case "artist_ids":
                 return self.build_artist_ids_condition(check_list_filter(name, value))
             case "album_ids":
@@ -404,6 +385,8 @@ class SongRepository(MergeableRepository):
             return func.coalesce(self.build_track_position(self.get_single_album_id(filters)), 0)
         if name == "primary_track":
             return func.coalesce(self.build_primary_track_position(), 0)
+        if name == "playlist":
+            return self.build_playlist_position(self.get_single_playlist_id(filters))
         if name == "random":
             return func.random()
         return super().build_sort(name, filters)
@@ -432,6 +415,19 @@ class SongRepository(MergeableRepository):
             raise InvalidInputError("Sort 'track' needs one album in album_ids")
         return album_ids[0]
 
+    def get_single_playlist_id(self, filters: dict[str, Any]) -> int:
+        playlist_ids = filters.get("playlist_ids")
+        if not isinstance(playlist_ids, list) or len(playlist_ids) != 1:
+            raise InvalidInputError("Sort 'playlist' needs one playlist in playlist_ids")
+        return playlist_ids[0]
+
+    def build_playlist_position(self, playlist_id: int) -> ColumnElement[Any]:
+        # The first place of the song in the playlist: a song can be in it twice
+        statement = select(func.min(PlaylistSong.sort))
+        statement = statement.where(PlaylistSong.song_id == Song.id, PlaylistSong.playlist_id == playlist_id)
+        statement = statement.correlate(Song)
+        return statement.scalar_subquery()
+
     def build_track_position(self, album_id: int) -> ColumnElement[Any]:
         statement = select(self.build_album_position())
         statement = statement.where(AlbumSong.song_id == Song.id, AlbumSong.album_id == album_id)
@@ -448,18 +444,5 @@ class SongRepository(MergeableRepository):
     def build_album_position(self) -> ColumnElement[Any]:
         # Disc first, then track; a song without them goes after the numbered ones of its disc
         return func.coalesce(AlbumSong.disc, 1) * 10000 + func.coalesce(AlbumSong.track, 9999)
-
-    def build_discography_order(self) -> list[ColumnElement[Any]]:
-        # The year of the primary album, the songs without one last; then the album, one album apart from another of the
-        # same name, and its tracklist
-        year = self.build_primary_album_field(Album.year)
-        return [
-            year.is_(None),
-            year,
-            self.build_primary_album_field(Album.name_searchable),
-            self.build_primary_album_field(Album.id),
-            self.build_primary_track_position(),
-            Song.title_searchable,
-        ]
 
     # endregion

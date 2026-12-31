@@ -8,13 +8,20 @@ from ov_radio.models.user import Permission
 from ov_radio.services.crud.album_service import AlbumService
 from ov_radio.services.crud.genre_service import GenreService
 from ov_radio.services.crud.radio_service import RadioService
-from ov_radio.testing.catalog_samples import create_album, create_artist, create_song, save_song_values
+from ov_radio.testing.catalog_samples import (
+    build_added_answer,
+    build_ids_filter,
+    create_album,
+    create_artist,
+    create_song,
+    save_song_values,
+)
 from ov_radio.testing.http_test_case import HttpTestCase
 
 
 class TestRadioGroupsAndSorts(HttpTestCase):
-    # A radio made from an artist, an album or a genre, with its songs in the order of their albums; and a queue put in
-    # another order, the song that is on first
+    # The songs of an album or a genre put in a radio by a filter, in the order of its sort; and a queue put in another
+    # order, the song that is on first
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -47,32 +54,26 @@ class TestRadioGroupsAndSorts(HttpTestCase):
             await save_song_values(song_id, {"albums": [album_entry]})
         return song_id
 
-    async def make_radio(self, song_ids: list[int]) -> int:
+    async def make_empty_radio(self) -> int:
         await self.log_in("maker")
         response = await self.client.post("/radios/save", json=[{"name": "Mix"}])
         self.assertEqual(response.status_code, 200, msg=response.text)
-        radio_id = response.json()[0]["id"]
-        body = {
-            "id": radio_id,
-            "song_ids": song_ids,
-        }
-        response = await self.client.post("/radios/songs/add", json=body)
-        self.assertEqual(response.status_code, 200, msg=response.text)
+        return response.json()[0]["id"]
+
+    async def make_radio(self, song_ids: list[int]) -> int:
+        # One song at a time, so the queue keeps the order of the ids given
+        radio_id = await self.make_empty_radio()
+        for song_id in song_ids:
+            response = await self.add_by_filter(radio_id, build_ids_filter([song_id]))
+            self.assertEqual(response.status_code, 200, msg=response.text)
         return radio_id
 
-    async def post_from_group(self, kind: str, group_id: int) -> Any:
-        await self.log_in("maker")
+    async def add_by_filter(self, radio_id: int, list_filter: dict[str, Any]) -> Any:
         body = {
-            "kind": kind,
-            "id": group_id,
-            "name": "Group radio",
+            "id": radio_id,
+            "filter": list_filter,
         }
-        return await self.client.post("/radios/from-group", json=body)
-
-    async def make_from_group(self, kind: str, group_id: int) -> dict[str, Any]:
-        response = await self.post_from_group(kind, group_id)
-        self.assertEqual(response.status_code, 200, msg=response.text)
-        return response.json()
+        return await self.client.post("/radios/songs/add", json=body)
 
     async def post_sort(self, radio_id: int, order: str) -> Any:
         body = {
@@ -98,36 +99,50 @@ class TestRadioGroupsAndSorts(HttpTestCase):
 
     # endregion
 
-    async def test_a_radio_from_an_album_has_its_tracklist_put_by_hand(self) -> None:
+    async def test_an_album_filter_sorted_by_track_goes_in_by_the_tracklist_put_by_hand(self) -> None:
         album_id = await self.make_album("First", 2000)
         third = await self.make_song("Third", album_id, 3)
         first = await self.make_song("First", album_id, 1)
         second = await self.make_song("Second", album_id, 2)
+        await self.make_song("Other album", None, None)
+        radio_id = await self.make_empty_radio()
+        list_filter = {
+            "filters": {
+                "album_ids": [album_id],
+            },
+            "sort": "track",
+        }
 
-        row = await self.make_from_group("albums", album_id)
+        response = await self.add_by_filter(radio_id, list_filter)
 
-        self.assertEqual(row["name"], "Group radio")
-        self.assertEqual(row["radio_users"][0]["user_id"], self.maker_id)
-        items = await self.read_queue_items(row["id"])
+        self.assertEqual(response.status_code, 200, msg=response.text)
+        self.assertEqual(response.json(), build_added_answer(3, 3))
+        items = await self.read_queue_items(radio_id)
         ids = []
         for item in items:
             ids.append(item["id"])
             self.assertEqual(item["radio_origin"], int(RadioSongOrigin.HAND))
         self.assertEqual(ids, [first, second, third])
 
-    async def test_a_radio_from_an_artist_goes_album_by_album_from_the_oldest(self) -> None:
-        new_album_id = await self.make_album("New", 2010)
-        old_album_id = await self.make_album("Old", 1990)
-        loose = await self.make_song("Loose", None, None)
-        new_second = await self.make_song("New two", new_album_id, 2)
-        new_first = await self.make_song("New one", new_album_id, 1)
-        old_first = await self.make_song("Old one", old_album_id, 1)
+    async def test_the_track_sort_needs_one_album_in_the_filter(self) -> None:
+        first_album_id = await self.make_album("First", 2000)
+        second_album_id = await self.make_album("Second", 2001)
+        await self.make_song("One", first_album_id, 1)
+        radio_id = await self.make_empty_radio()
+        list_filter = {
+            "filters": {
+                "album_ids": [first_album_id, second_album_id],
+            },
+            "sort": "track",
+        }
 
-        row = await self.make_from_group("artists", self.artist_id)
+        response = await self.add_by_filter(radio_id, list_filter)
 
-        self.assertEqual(await self.read_queue(row["id"]), [old_first, new_first, new_second, loose])
+        self.assertEqual(response.status_code, 422, msg=response.text)
+        self.assertEqual(response.json(), {"detail": "Sort 'track' needs one album in album_ids"})
+        self.assertEqual(await self.read_queue(radio_id), [])
 
-    async def test_a_radio_from_a_genre_goes_album_by_album_from_the_oldest(self) -> None:
+    async def test_a_filter_by_genre_goes_in_by_the_sort_it_says(self) -> None:
         new_album_id = await self.make_album("New", 2010)
         old_album_id = await self.make_album("Old", 1990)
         new_song = await self.make_song("New one", new_album_id, 1)
@@ -138,18 +153,18 @@ class TestRadioGroupsAndSorts(HttpTestCase):
         await save_song_values(new_song, {"genre_ids": [genres[0].id]})
         await save_song_values(old_song, {"genre_ids": [genres[0].id]})
         await save_song_values(other_song, {"genre_ids": [genres[1].id]})
+        radio_id = await self.make_empty_radio()
+        list_filter = {
+            "filters": {
+                "genre_ids": [genres[0].id],
+            },
+            "sort": "year",
+        }
 
-        row = await self.make_from_group("genres", genres[0].id)
+        response = await self.add_by_filter(radio_id, list_filter)
 
-        self.assertEqual(await self.read_queue(row["id"]), [old_song, new_song])
-
-    async def test_a_radio_from_a_group_that_does_not_exist_is_refused(self) -> None:
-        response = await self.post_from_group("albums", 999999)
-        self.assertEqual(response.status_code, 404, msg=response.text)
-
-        response = await self.post_from_group("playlists", 1)
-        self.assertEqual(response.status_code, 422, msg=response.text)
-        self.assertEqual(response.json(), {"detail": "'playlists' is not a kind of group"})
+        self.assertEqual(response.json(), build_added_answer(2, 2))
+        self.assertEqual(await self.read_queue(radio_id), [old_song, new_song])
 
     async def test_a_sorted_queue_keeps_the_song_that_is_on_first_and_moves_the_played_ones_too(self) -> None:
         alpha = await self.make_song("Alpha", None, None)
@@ -177,16 +192,18 @@ class TestRadioGroupsAndSorts(HttpTestCase):
         self.assertEqual(queue[0], charlie)
         self.assertEqual(sorted(queue), sorted([alpha, bravo, charlie]))
 
-    async def test_a_queue_by_album_follows_the_tracklists(self) -> None:
-        album_id = await self.make_album("Only", 2000)
-        second = await self.make_song("Second", album_id, 2)
-        first = await self.make_song("First", album_id, 1)
+    async def test_a_queue_by_album_goes_by_the_year_of_the_albums_and_then_their_tracklists(self) -> None:
+        new_album_id = await self.make_album("Alpha", 2010)
+        old_album_id = await self.make_album("Zulu", 1990)
+        new_first = await self.make_song("New one", new_album_id, 1)
+        old_second = await self.make_song("Old two", old_album_id, 2)
+        old_first = await self.make_song("Old one", old_album_id, 1)
         loose = await self.make_song("Aardvark", None, None)
-        radio_id = await self.make_radio([loose, second, first])
+        radio_id = await self.make_radio([loose, new_first, old_second, old_first])
 
         await self.sort_queue(radio_id, "album")
 
-        self.assertEqual(await self.read_queue(radio_id), [loose, first, second])
+        self.assertEqual(await self.read_queue(radio_id), [loose, old_first, old_second, new_first])
 
     async def test_an_unknown_order_and_a_radio_of_someone_else_are_refused(self) -> None:
         radio_id = await self.make_radio([await self.make_song("Alpha", None, None)])
