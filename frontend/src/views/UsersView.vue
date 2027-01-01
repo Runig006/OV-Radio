@@ -28,7 +28,7 @@
                             :to="{ name: 'user-edit', params: { id: user.id } }"
                         />
                         <IconButton
-                            v-if="user.id !== auth.user.id"
+                            :disabled="user.id === auth.user.id"
                             icon="trash"
                             variant="danger"
                             :label="t('app.users.delete')"
