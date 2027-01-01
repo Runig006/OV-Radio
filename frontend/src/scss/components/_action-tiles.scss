@@ -78,16 +78,22 @@
     color: var(--ov-muted);
 }
 
-//On a phone the title goes on its own line above the tiles, and the tiles are centred
+//On a phone the title goes on its own line and the fields share the next one in equal parts: five tiles of 72px do
+//not fit in 360px
 @media (max-width: 599.98px) {
-    .sort-tiles,
-    .sort-tiles-fields {
-        justify-content: center;
-    }
-
     .sort-tiles-title {
         flex-basis: 100%;
         margin-right: 0;
+    }
+
+    .sort-tiles-fields {
+        flex-basis: 100%;
+
+        > .btn.action-tile.small {
+            flex: 1 1 0;
+            min-width: 0;
+            padding: 6px 2px;
+        }
     }
 }
 

@@ -7,9 +7,22 @@
             align-items: center;
             gap: 16px;
 
-            //On a phone the keys are centred
+            //On a phone the keys take the whole width: the sort opens up, so its direction shares the last line with the
+            //keys of the page in equal parts
             @media (max-width: 599.98px) {
-                justify-content: center;
+                flex-basis: 100%;
+                gap: 8px;
+                margin-left: 0;
+
+                .sort-tiles {
+                    display: contents;
+                }
+
+                > .btn,
+                .sort-tiles > .btn {
+                    flex: 1 1 0;
+                    min-width: 0;
+                }
             }
         }
     }
