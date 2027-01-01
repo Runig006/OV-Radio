@@ -297,27 +297,12 @@
             min-width: 20px;
         }
 
-        //Without room for the labels, the keys are squares
-        @container (max-width: 1239.98px) {
-            .btn {
-                width: 48px;
-                padding: 0;
-            }
-
-            .label {
-                display: none;
-            }
-        }
-
-        //The name on its line, and the keys on the next one in equal parts
+        //The name on its line, and the keys on the next one as a grid of tiles
         @container (max-width: 639.98px) {
             .actions {
+                display: grid;
                 flex: 1 1 100%;
-
-                .btn {
-                    flex: 1 1 0;
-                    width: auto;
-                }
+                grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
             }
         }
     }

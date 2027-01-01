@@ -24,8 +24,14 @@
                 </template>
                 <template #actions>
                     <!-- Whoever sees the playlist adds its songs to a radio it edits -->
-                    <IconButton icon="tower-broadcast" :label="t('radios.addButton')" @click="isRadioOpen = true" />
                     <IconButton
+                        class="action-tile small"
+                        icon="tower-broadcast"
+                        :label="t('radios.addButton')"
+                        @click="isRadioOpen = true"
+                    />
+                    <IconButton
+                        class="action-tile small"
                         icon="download"
                         :label="t('playlistsongs.downloadButton')"
                         :is-busy="isDownloading"
@@ -33,6 +39,7 @@
                     />
                     <IconButton
                         v-if="canEdit && playlist.sources.length > 0 && auth.can('library.add')"
+                        class="action-tile small"
                         icon="rotate"
                         :label="t('app.playlists.sync')"
                         :disabled="isSyncing"
@@ -40,12 +47,14 @@
                     />
                     <template v-if="canEdit">
                         <IconButton
+                            class="action-tile small"
                             icon="pen"
                             variant="primary"
                             :label="t('app.playlists.edit')"
                             :to="{ name: 'playlist-edit', params: { id: id } }"
                         />
                         <IconButton
+                            class="action-tile small"
                             icon="trash"
                             variant="danger"
                             :label="t('app.playlists.delete')"

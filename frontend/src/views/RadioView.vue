@@ -22,6 +22,7 @@
                     <!-- Whoever sees the radio and makes playlists saves its queue as one of its own -->
                     <IconButton
                         v-if="canMakePlaylist"
+                        class="action-tile small"
                         icon="list"
                         :label="t('radios.makePlaylist')"
                         @click="isMakePlaylistOpen = true"
@@ -30,6 +31,7 @@
                     <template v-if="radio.can_edit">
                         <IconButton
                             v-if="canDiscover"
+                            class="action-tile small"
                             icon="wand-magic-sparkles"
                             :label="discoverText"
                             :is-running="radio.is_discovering"
@@ -37,18 +39,26 @@
                         />
                         <IconButton
                             v-if="auth.can('library.add')"
+                            class="action-tile small"
                             icon="plus"
                             :label="t('radios.addSource')"
                             @click="openSource"
                         />
-                        <IconButton icon="share-nodes" :label="t('radios.share')" @click="toggleSharing" />
                         <IconButton
+                            class="action-tile small"
+                            icon="share-nodes"
+                            :label="t('radios.share')"
+                            @click="toggleSharing"
+                        />
+                        <IconButton
+                            class="action-tile small"
                             icon="pen"
                             variant="primary"
                             :label="t('radios.rename')"
                             @click="isRenameOpen = true"
                         />
                         <IconButton
+                            class="action-tile small"
                             icon="trash"
                             variant="danger"
                             :label="t('radios.delete')"

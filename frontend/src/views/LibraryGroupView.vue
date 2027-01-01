@@ -25,20 +25,37 @@
                 </p>
                 <p class="line">{{ lineText }}</p>
                 <ExternalLinks class="links" :external-ids="group.external_ids" />
-                <div class="group-manage">
+                <div class="action-group-tiles">
                     <!-- Whoever sees the library adds the songs of the group to a radio it edits -->
-                    <IconButton icon="tower-broadcast" :label="t('radios.addButton')" @click="isRadioOpen = true" />
                     <IconButton
+                        class="action-tile small"
+                        icon="tower-broadcast"
+                        :label="t('radios.addButton')"
+                        @click="isRadioOpen = true"
+                    />
+                    <IconButton
+                        class="action-tile small"
                         icon="download"
                         :label="t('playlistsongs.downloadButton')"
                         :is-busy="isDownloading"
                         @click="download"
                     />
                     <template v-if="canManage">
-                        <IconButton icon="pen" :label="t('groups.edit')" @click="isEditing = true" />
-                        <IconButton icon="object-group" :label="t('groups.mergeWith')" @click="isMerging = true" />
+                        <IconButton
+                            class="action-tile small"
+                            icon="pen"
+                            :label="t('groups.edit')"
+                            @click="isEditing = true"
+                        />
+                        <IconButton
+                            class="action-tile small"
+                            icon="object-group"
+                            :label="t('groups.mergeWith')"
+                            @click="isMerging = true"
+                        />
                         <IconButton
                             v-if="hasGhosts"
+                            class="action-tile small"
                             icon="ghost"
                             :label="ghostsButtonText"
                             :aria-pressed="String(isShowingGhosts)"
