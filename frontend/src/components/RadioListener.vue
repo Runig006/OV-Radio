@@ -15,8 +15,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useSongAudio } from '../composables/useSongAudio.js';
 import { songFileUrl } from '../api/songs.js';
-import { getPlaybackPosition } from '../songDisplay.js';
-import { useSongsStore } from '../stores/library.js';
+import { getPlaybackPosition, joinArtistNames } from '../songDisplay.js';
+import { getSongCover, useAlbumsStore, useArtistsStore, useSongsStore } from '../stores/library.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useToastStore } from '../stores/toasts.js';
 
@@ -26,6 +26,8 @@ const MAX_DRIFT_SECONDS = 1.5;
 const TICK_MS = 250;
 //The browser refused to start the sound
 const REFUSED_ERROR = 'NotAllowedError';
+//The keys of the lock screen and the notification the listener answers
+const MEDIA_ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'];
 
 //The one audio element of the app, mounted while there is a session. It plays the radio this browser listens to (the
 //store says which, and it is none until a key asks for it) and goes on when the user leaves the radio page. The sound
@@ -33,6 +35,8 @@ const REFUSED_ERROR = 'NotAllowedError';
 const { t } = useI18n();
 const player = usePlayerStore();
 const songs = useSongsStore();
+const artists = useArtistsStore();
+const albums = useAlbumsStore();
 const toasts = useToastStore();
 const audio = ref(null);
 const isAudioPlaying = ref(false);
@@ -88,6 +92,26 @@ const songGain = computed(function () {
 //Every state the server gives (a change of anybody, or the answer of a key) sets the sound again
 watch(state, syncAudio);
 
+//What the notification says of the song that is on; it changes too when its artists or its album arrive later
+const mediaFields = computed(function () {
+    if (song.value === undefined) {
+        return null;
+    }
+    let albumName = '';
+    const album = albums.byId[song.value.album_id];
+    if (album !== undefined) {
+        albumName = album.name;
+    }
+    return {
+        title: song.value.title,
+        artist: joinArtistNames(song.value, artists, t('app.library.unknownArtist')),
+        album: albumName,
+        cover: getSongCover(song.value)
+    };
+});
+
+watch(mediaFields, updateMediaSession);
+
 const { play } = useSongAudio(audio, songGain);
 
 //The timer lives only while the audio plays here
@@ -103,6 +127,7 @@ watch(isAudioPlaying, function (isPlaying) {
 //The sound goes with the component, and the store must not say that it listens
 onBeforeUnmount(function () {
     clearInterval(timer);
+    tearDownMediaSession();
     player.stopListening();
 });
 
@@ -125,11 +150,20 @@ function syncAudio() {
     } else if (Math.abs(audio.value.currentTime - target) > MAX_DRIFT_SECONDS) {
         audio.value.currentTime = target;
     }
+    updatePlaybackState();
     if (state.value.is_paused) {
         audio.value.pause();
         return;
     }
     play().catch(onPlayRefused);
+}
+
+//The notification follows the state of the server, not the events of the audio
+function updatePlaybackState() {
+    if (!('mediaSession' in navigator)) {
+        return;
+    }
+    navigator.mediaSession.playbackState = state.value.is_paused ? 'paused' : 'playing';
 }
 
 //A file that fails has its own event, and a play cut by the next song is no error: only the refusal of the browser
@@ -151,6 +185,70 @@ function silence() {
     loadedSongId = null;
     isAudioPlaying.value = false;
     player.listeningTime = 0;
+    tearDownMediaSession();
+}
+
+//The lock screen and the notification: the song that is on, and the keys that drive the radio this browser listens to
+function updateMediaSession(fields) {
+    if (!('mediaSession' in navigator)) {
+        return;
+    }
+    if (fields === null) {
+        return;
+    }
+    setUpMediaSession();
+    const artwork = [];
+    if (fields.cover !== null) {
+        const coverAbsoluteUrl = new URL(fields.cover, location.href).href;
+        artwork.push({
+            src: coverAbsoluteUrl,
+            sizes: '512x512'
+        });
+    }
+    navigator.mediaSession.metadata = new MediaMetadata({
+        title: fields.title,
+        artist: fields.artist,
+        album: fields.album,
+        artwork: artwork
+    });
+}
+
+function setUpMediaSession() {
+    navigator.mediaSession.setActionHandler('play', playListeningRadio);
+    navigator.mediaSession.setActionHandler('pause', pauseListeningRadio);
+    navigator.mediaSession.setActionHandler('previoustrack', playPreviousOfListeningRadio);
+    navigator.mediaSession.setActionHandler('nexttrack', playNextOfListeningRadio);
+    navigator.mediaSession.setActionHandler('seekto', seekListeningRadio);
+}
+
+function tearDownMediaSession() {
+    if (!('mediaSession' in navigator)) {
+        return;
+    }
+    for (const action of MEDIA_ACTIONS) {
+        navigator.mediaSession.setActionHandler(action, null);
+    }
+    navigator.mediaSession.metadata = null;
+}
+
+function playListeningRadio() {
+    player.play(player.listeningRadioId);
+}
+
+function pauseListeningRadio() {
+    player.pause(player.listeningRadioId);
+}
+
+function playPreviousOfListeningRadio() {
+    player.previous(player.listeningRadioId);
+}
+
+function playNextOfListeningRadio() {
+    player.next(player.listeningRadioId);
+}
+
+function seekListeningRadio(details) {
+    player.seek(player.listeningRadioId, details.seekTime);
 }
 
 function onAudioPlaying() {
