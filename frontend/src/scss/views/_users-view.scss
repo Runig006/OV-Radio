@@ -7,6 +7,11 @@
     min-width: 0;
 }
 
+//The two keys of a user stay on the line of its label, which takes what is left
+.users-view .spine {
+    flex-wrap: nowrap;
+}
+
 .user-edit-view .form {
     display: flex;
     flex-direction: column;
